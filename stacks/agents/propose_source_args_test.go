@@ -174,3 +174,27 @@ func TestProposePanel_AWrongColumnIsStillRefused(t *testing.T) {
 		t.Errorf("%v %s", err, res.Text)
 	}
 }
+
+// Two rankings LFM2.5 lost on 2026-12-23: it had the tool right, and no refusal said that a rank is the order of the rows, or how a draft asks for one.
+func TestProposePanel_ARefusedRankingSaysHowOneIsMade(t *testing.T) {
+	s := rankStack(t)
+	const columns = `"columns":[{"label":"Rank","path":"rank"},{"label":"Film","path":"name"},{"label":"Plays","path":"play_count"}]`
+	const how = `a rank is the order of the rows, not a value in them: write sort as the value that ranks them ("-play_count" for the largest first) with top, and leave the rank out`
+	for name, c := range map[string]struct{ args, want string }{
+		"a rank column and no order": {`{"title":"x","tool":"source__jellyfin","args":{"read":"films"},"pieces":[{"kind":"table","title":"y","path":"items",` + columns + `}]}`, how},
+		"sorted by the rank":         {`{"title":"x","tool":"source__jellyfin","args":{"read":"films"},"pieces":[{"kind":"table","title":"y","path":"items",` + columns + `}],"sort":"-rank","top":5}`, how},
+		"the simple form":            {`{"title":"x","tool":"source__jellyfin","args":{"read":"films"},"sort":"-rank","top":5}`, how},
+		"a draft that cannot be read": {`{"title":"x","tool":"source__jellyfin","pieces":[{"kind":"text","title":"y","label":["1","Film 18"]}]}`,
+			`For a ranking add "sort":"-key" and "top":5; for a sum "total":"sum" and "show":["key"]`},
+	} {
+		res, err := s.CallDynamic(t.Context(), ProposePanelTool, json.RawMessage(c.args))
+		if err != nil || !res.IsError || !strings.Contains(res.Text, c.want) {
+			t.Errorf("%s: %v %s", name, err, res.Text)
+		}
+	}
+	// Any other missing key is no rank, and gets no lesson about one.
+	res, _ := s.CallDynamic(t.Context(), ProposePanelTool, json.RawMessage(`{"title":"x","tool":"source__jellyfin","args":{"read":"films"},"sort":"-stars","top":5}`))
+	if !res.IsError || strings.Contains(res.Text, "a rank is") {
+		t.Errorf("%s", res.Text)
+	}
+}

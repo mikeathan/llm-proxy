@@ -5,6 +5,7 @@ package panels
 
 import (
 	"bytes"
+	"cmp"
 	"context"
 	"encoding/base64"
 	"encoding/json"
@@ -608,16 +609,18 @@ func emptyParts(pc Piece, body any) string {
 		return ""
 	}
 	var empty []string
+	how := ""
 	for _, c := range parts {
 		held := func(row any) bool { _, ok := get(c.Path, row); return ok }
 		if c.Path != "" && !slices.ContainsFunc(rows, held) {
 			empty = append(empty, fmt.Sprintf("%s (path %s)", cut(c.Label, MaxTitleLen), quotePath(c.Path)))
+			how = cmp.Or(how, howRanked(c.Label, rows))
 		}
 	}
 	if len(empty) == 0 {
 		return ""
 	}
-	return "no row has anything for " + strings.Join(empty, ", ") + rowKeys(rows)
+	return "no row has anything for " + strings.Join(empty, ", ") + rowKeys(rows) + how
 }
 
 // rowKeys names the keys the rows have, the tool's own words, so a wrong path is corrected and not guessed again.

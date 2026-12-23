@@ -156,6 +156,18 @@ func FillEnd(pc Piece) (filled Piece, problem string) {
 // rankNames are what a column that only numbers the rows is called.
 var rankNames = []string{"rank", "ranking", "position", "place", "index"}
 
+// howRanked tells a draft that asks its rows for their rank, when they have none, how a ranking is made; "" for any other name.
+func howRanked(name string, rows []any) string {
+	if !slices.Contains(rankNames, squash(name)) {
+		return ""
+	}
+	example := "key"
+	if numbers := numberKeys(rows); len(numbers) > 0 && numbers[0] != "" {
+		example = numbers[0]
+	}
+	return fmt.Sprintf(`; a rank is the order of the rows, not a value in them: write sort as the value that ranks them ("-%s" for the largest first) with top, and leave the rank out`, example)
+}
+
 // DropRank leaves out a column that asks for the place of each row in a sorted table, when no row has such a value: the order of the rows shows it.
 func DropRank(ctx context.Context, call Caller, pc Piece) (filled Piece, note string) {
 	if pc.Kind != KindTable || pc.Sort == "" {

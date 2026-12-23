@@ -35,7 +35,7 @@ func simpleForm(names map[string]bool, set settings) string {
 	for i, name := range list {
 		list[i] += readsNamed(name, set)
 	}
-	return fmt.Sprintf("\nThe simple way: leave pieces out and pass title and tool (args too if the tool needs them); the pieces are then built from the tool's answer. Tools: %s.", strings.Join(list, ", "))
+	return fmt.Sprintf("\nThe simple way: leave pieces out and pass title and tool (args too if the tool needs them); the pieces are then built from the tool's answer. For a ranking add \"sort\":\"-key\" and \"top\":5; for a sum \"total\":\"sum\" and \"show\":[\"key\"]. Tools: %s.", strings.Join(list, ", "))
 }
 
 // maxReadsNamed bounds the reads named beside a source.

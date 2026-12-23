@@ -114,7 +114,7 @@ func ranked(pc Piece, got any) (out any, note, problem string) {
 func ordered(pc Piece, rows []any) (out []any, note, problem string) {
 	path, down := pc.sorting()
 	if !slices.ContainsFunc(rows, func(row any) bool { _, ok := rowValue(path, row); return ok }) {
-		return nil, "", "no row has anything at " + quotePath(path) + " to sort by" + rowKeys(rows)
+		return nil, "", "no row has anything at " + quotePath(path) + " to sort by" + rowKeys(rows) + howRanked(path, rows)
 	}
 	if mixed := rowUnits(path, rows); len(mixed) > 1 {
 		return nil, "", "the rows are in different units (" + strings.Join(mixed, ", ") + "), so they cannot be compared"

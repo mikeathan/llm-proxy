@@ -78,7 +78,11 @@ func (r Recipe) ofFirst(totals Built, lists []ranking) Built {
 }
 
 func lacksKey(want string, lists []ranking) string {
-	return fmt.Sprintf("no list of its answer has %q in its rows; they have: %s", cut(want, MaxTitleLen), keysOf(lists))
+	var rows []any
+	for _, l := range lists {
+		rows = append(rows, l.rows...)
+	}
+	return fmt.Sprintf("no list of its answer has %q in its rows; they have: %s%s", cut(want, MaxTitleLen), keysOf(lists), howRanked(want, rows))
 }
 
 // rankedLists is every list that has the key to sort by, in order and cut; with no key, every list is only cut.
