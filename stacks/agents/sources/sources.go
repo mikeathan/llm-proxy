@@ -458,7 +458,7 @@ func (s Source) Tool() stacksdk.DynamicTool {
 	return stacksdk.DynamicTool{
 		Name: ToolName(s.Name), Title: s.Name, Source: "sources",
 		Description: stacksdk.CleanText(strings.TrimSuffix(b.String(), ";")+".", stacksdk.MaxDynamicToolDescription),
-		Schema:      schema,
+		Schema:      schema, ReadOnly: true,
 	}
 }
 

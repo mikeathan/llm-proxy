@@ -1673,3 +1673,35 @@ func TestToolCtxWithTimeout_EditFileBlockUsesFilesystemTimeout(t *testing.T) {
 		t.Errorf("edit_file_block timeout should be the 30s filesystem one (deadline set: %v)", ok)
 	}
 }
+
+// A failed read of an outside tool (an MCP server that marks it read-only, or one of the owner's sources) leaves the other reads of the step running, in a
+// chat and in an automation; a call that may change something is skipped, and one without the mark stops the step as before.
+func TestProcessToolCalls_AFailedOutsideReadLeavesTheOtherReadsRunning(t *testing.T) {
+	outside := func(name string, readOnly bool) proxy.Tool {
+		return proxy.Tool{Type: "function", ReadOnly: readOnly, Function: proxy.FunctionSchema{Name: name}}
+	}
+	list := append(batchTools(), outside("mcp__home__query", true), outside("mcp__home__switch", false))
+	for _, tt := range []struct{ name, first, want string }{
+		{"marked read-only", "mcp__home__query", "c1,c2,c4"},
+		{"not marked", "mcp__home__switch", "c1"},
+	} {
+		for _, channel := range []EventChannel{ChannelAssistant, ChannelAutomation} {
+			engine := &scriptedEngine{errs: map[string]error{"c1": errors.New("unknown device")}}
+			agent := newBatchAgent(channel, engine)
+			msg := proxy.Message{Role: proxy.AssistantRole, ToolCalls: []proxy.ToolCall{
+				batchCall("c1", tt.first, `{}`), batchCall("c2", "mcp__home__query", `{"device":"b"}`), batchCall("c3", "mcp__home__switch", `{}`), fetchCall("c4"),
+			}}
+			history := []proxy.Message{{Role: proxy.UserRole, Content: "task"}, msg}
+			if _, err := agent.processToolCalls(t.Context(), msg, &history, list); err != nil {
+				t.Fatalf("%s, %s: %v", tt.name, channel, err)
+			}
+			if got := strings.Join(engine.executed, ","); got != tt.want {
+				t.Errorf("%s, %s: executed %q, want %q", tt.name, channel, got, tt.want)
+			}
+			if toolResultFor(history, "c3") != skippedResult(t) {
+				t.Errorf("%s, %s: a call that may change something is skipped: %q", tt.name, channel, toolResultFor(history, "c3"))
+			}
+			assertEveryCallAnswered(t, msg, history)
+		}
+	}
+}

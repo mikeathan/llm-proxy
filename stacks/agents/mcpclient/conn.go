@@ -115,6 +115,7 @@ type ToolInfo struct {
 	Name        string
 	Description string
 	Schema      json.RawMessage
+	ReadOnly    bool // the server marks it as changing nothing
 }
 
 // Info is what a server said about itself when the connection was made, cleaned and cut.
@@ -534,7 +535,8 @@ func toolInfo(t mcp.Tool) ToolInfo {
 	if len(schema) == 0 || len(schema) > stacksdk.MaxDynamicToolSchema || !json.Valid(schema) {
 		schema = json.RawMessage(`{"type":"object","properties":{}}`)
 	}
-	return ToolInfo{Name: t.Name, Description: Text(t.Description, stacksdk.MaxDynamicToolDescription), Schema: schema}
+	hint := t.Annotations.ReadOnlyHint
+	return ToolInfo{Name: t.Name, Description: Text(t.Description, stacksdk.MaxDynamicToolDescription), Schema: schema, ReadOnly: hint != nil && *hint}
 }
 
 // call runs one tool. A session the server ended (a 404 for a session it issued) is made again and the call is tried once more, as the

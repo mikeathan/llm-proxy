@@ -350,7 +350,8 @@
           "description": "panel only: read it now instead of showing the kept reading"
         }
       }
-    }
+    },
+    "read_only": true
   },
   {
     "name": "propose_source",
@@ -717,6 +718,7 @@
         "read"
       ],
       "type": "object"
-    }
+    },
+    "read_only": true
   }
 ]

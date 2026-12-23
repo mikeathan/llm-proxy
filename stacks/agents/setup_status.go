@@ -158,7 +158,7 @@ func checkSetupTool(items []setupItem) stacksdk.DynamicTool {
 	desc := checkSetupDescription + setupBrief(items, stacksdk.MaxDynamicToolDescription-len(checkSetupDescription))
 	return stacksdk.DynamicTool{
 		Name: CheckSetupTool, Title: "Check setup", Source: "setup",
-		Description: stacksdk.CleanText(desc, stacksdk.MaxDynamicToolDescription), Schema: json.RawMessage(checkSetupSchema),
+		Description: stacksdk.CleanText(desc, stacksdk.MaxDynamicToolDescription), Schema: json.RawMessage(checkSetupSchema), ReadOnly: true,
 	}
 }
 

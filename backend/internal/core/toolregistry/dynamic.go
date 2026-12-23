@@ -124,7 +124,7 @@ func convertDynamic(t stacksdk.DynamicTool, seen map[string]bool) (proxy.Tool, s
 		schema["type"] = "object"
 	}
 	schemaRequiredFirst(schema)
-	return proxy.Tool{Type: "function", Function: proxy.FunctionSchema{
+	return proxy.Tool{Type: "function", ReadOnly: t.ReadOnly && !t.Ask, Function: proxy.FunctionSchema{
 		Name: t.Name, Description: stacksdk.CleanText(t.Description, stacksdk.MaxDynamicToolDescription), Parameters: schema,
 	}}, ""
 }

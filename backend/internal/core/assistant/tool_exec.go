@@ -368,7 +368,8 @@ func (a *Agent) runFailureLimit() int {
 // processToolCalls validates tool args, resolves guardrails, and executes
 // via Engine. Every call of a batch is emitted before any result, so a call
 // can only depend on another's side effects, never on its output: a non-fatal
-// failure of a read-only tool (toolpolicy.EffectReadOnly) lets the batch go on,
+// failure of a read-only tool (toolpolicy.EffectReadOnly) lets the batch go on
+// (its reads only, when the tool is an outside one that is marked read-only),
 // while invalid arguments, a guardrail denial, a run-fatal error or a failure
 // of any other tool stops it. When the batch stops early, each call left unrun
 // is answered with prompts.ToolCallNotExecuted so every tool_call id has a
@@ -388,6 +389,7 @@ func (a *Agent) processToolCalls(ctx context.Context, msg proxy.Message, history
 	a.beginResultCap(len(msg.ToolCalls))
 	defer a.endResultCap()
 
+	readsOnly := false
 	for i, tc := range msg.ToolCalls {
 		if err := ctx.Err(); err != nil {
 			return "", err
@@ -396,7 +398,14 @@ func (a *Agent) processToolCalls(ctx context.Context, msg proxy.Message, history
 			continue
 		}
 
+		if readsOnly && !isRead(tc.Function.Name, toolsList) {
+			mu.Lock()
+			a.appendSkippedToolResults(history, []proxy.ToolCall{tc})
+			mu.Unlock()
+			continue
+		}
 		step := a.runBatchCall(ctx, tc, history, &mu, toolsList)
+		readsOnly = readsOnly || step.readsOnly
 		if step.report != "" {
 			// Salvaged report: the run completes with it and handleToolTurn
 			// drops the turn's tool calls, so nothing is left to answer.
@@ -431,6 +440,14 @@ type batchStep struct {
 	report string // salvaged write content: the run's final answer
 	stop   bool   // the remaining calls of the batch must not run
 	err    error  // run-fatal error (returned by processToolCalls)
+	// readsOnly: of the remaining calls only reads may run
+	readsOnly bool
+}
+
+// isRead reports whether a tool changes nothing: the catalog says so of a built-in one, and its stack or its server of any other (proxy.Tool.ReadOnly).
+func isRead(name string, tools []proxy.Tool) bool {
+	return toolpolicy.EffectFor(name) == toolpolicy.EffectReadOnly ||
+		slices.ContainsFunc(tools, func(t proxy.Tool) bool { return t.ReadOnly && t.Function.Name == name })
 }
 
 // runBatchCall validates and executes one call of a batch and decides whether
@@ -457,6 +474,10 @@ func (a *Agent) runBatchCall(ctx context.Context, tc proxy.ToolCall, history *[]
 	case toolpolicy.EffectFor(tc.Function.Name) == toolpolicy.EffectReadOnly:
 		a.deps.Logger.Warn("read-only tool failed - continuing batch", "name", tc.Function.Name, "error", execErr)
 		return batchStep{}
+	case isRead(tc.Function.Name, toolsList):
+		// Its word is a server's, not the catalog's: the other reads go on, and a call that may change something waits for the model to ask again.
+		a.deps.Logger.Warn("read of an outside tool failed - continuing the batch's reads", "name", tc.Function.Name, "error", execErr)
+		return batchStep{readsOnly: true}
 	default:
 		a.deps.Logger.Warn("tool execution failed - stopping batch", "name", tc.Function.Name, "error", execErr)
 		return batchStep{stop: true}

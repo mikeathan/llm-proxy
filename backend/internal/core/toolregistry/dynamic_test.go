@@ -324,3 +324,16 @@ func TestStackTools_UnattendedOffersSayWhatAnAutomationMayUse(t *testing.T) {
 		t.Errorf("a name without its prefix is answered with the whole one: %v", err)
 	}
 }
+
+// The read-only mark reaches the agent loop only for a tool that may run without asking, and is never sent to a model.
+func TestConvertDynamic_TheReadOnlyMark(t *testing.T) {
+	for _, c := range []struct{ readOnly, ask, want bool }{{true, false, true}, {true, true, false}, {false, false, false}} {
+		tool, reason := convertDynamic(stacksdk.DynamicTool{Name: "mcp__home__query", Schema: json.RawMessage(`{}`), ReadOnly: c.readOnly, Ask: c.ask}, nil)
+		if reason != "" || tool.ReadOnly != c.want {
+			t.Errorf("%+v: got %v %q", c, tool.ReadOnly, reason)
+		}
+		if raw, _ := json.Marshal(tool); strings.Contains(strings.ToLower(string(raw)), "readonly") {
+			t.Errorf("the mark is for the loop only: %s", raw)
+		}
+	}
+}

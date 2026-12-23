@@ -275,7 +275,7 @@ func (p *Pool) Tools() []stacksdk.DynamicTool {
 				desc = withGuidePointer(desc, GuideToolName(srv.Name))
 			}
 			out = append(out, stacksdk.DynamicTool{
-				Name: name, Title: Text(t.Name, 120), Source: srv.Name, Description: desc, Schema: t.Schema, Ask: srv.Trust != TrustAllow,
+				Name: name, Title: Text(t.Name, 120), Source: srv.Name, Description: desc, Schema: t.Schema, Ask: srv.Trust != TrustAllow, ReadOnly: t.ReadOnly,
 			})
 		}
 	}
