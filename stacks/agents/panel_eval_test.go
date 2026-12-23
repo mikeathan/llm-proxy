@@ -35,6 +35,9 @@ const (
 	panelEvalOnly    = "PANEL_EVAL_ONLY"
 	panelEvalModel   = "PANEL_EVAL_MODEL"
 	panelEvalToken   = "PANEL_EVAL_TOKEN" //nolint:gosec // the name of a variable
+	// panelEvalThinking bounds a local model's thinking in tokens, as a chat does (a third of its answer: 1365 of 4096). Without it a local model behind the
+	// service may think its whole answer away and say nothing. Leave it out for a cloud model, which may refuse the field.
+	panelEvalThinking = "PANEL_EVAL_THINKING"
 	// panelEvalTurns and panelEvalRefusals are where a chat gives up too: the turns of a run, and the failures in a row that stop a tool (ADR-0170).
 	panelEvalTurns    = 10
 	panelEvalRefusals = 3
@@ -250,6 +253,9 @@ func panelEvalAsk(t *testing.T, url string, msgs []evalMessage, tools []evalTool
 		ask["model"] = model
 	} else {
 		ask["thinking_budget_tokens"] = 1365 // llama-server's own field: a cloud model may refuse it
+	}
+	if n, err := strconv.Atoi(os.Getenv(panelEvalThinking)); err == nil {
+		ask["thinking_budget_tokens"] = n
 	}
 	body, err := json.Marshal(ask)
 	if err != nil {

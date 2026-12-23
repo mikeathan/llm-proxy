@@ -68,6 +68,7 @@ describe('what a card can watch', () => {
     expect(watchTarget({ ...piece, kind: 'text' }, [src])).toBeNull()
     expect(watchTarget({ ...piece, tool: 'mcp__nh__status' }, [src])).toBeNull()
     expect(watchTarget({ ...piece, path: 'other' }, [src])).toBeNull()
+    expect(watchTarget({ ...piece, total: 'sum', value: 'x' }, [src])).toBeNull()
     expect(watchTarget({ ...piece, args: { read: 'nope' } }, [src])).toBeNull()
     expect(watchTarget(piece, [])).toBeNull()
     expect(watchTarget(undefined, [src])).toBeNull()

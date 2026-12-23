@@ -10,6 +10,7 @@ import (
 
 	"llm-proxy-stacks/agents/panels"
 	"llm-proxy-stacks/agents/sources"
+	"llm-proxy-stacks/sdk"
 )
 
 // The simple form of a drafted panel (ADR-0172): a title and a tool. The pieces are built from the tool's answer, so a model does not have to write a small
@@ -22,11 +23,35 @@ type draftPanel struct {
 	Args json.RawMessage `json:"args,omitempty"`
 	// Show names the only values of the tool's answer to show, by their keys.
 	Show []string `json:"show,omitempty"`
+	// Sort, Top and Total rank the rows of the answer or add one of their values up, by the name of a key (ADR-0174).
+	Sort  string       `json:"sort,omitempty"`
+	Top   int          `json:"top,omitempty"`
+	Total panels.Total `json:"total,omitempty"`
 }
 
 // simpleForm ends the refusal of a draft with the call that works whatever was wrong with the pieces.
-func simpleForm(names map[string]bool) string {
-	return fmt.Sprintf("\nThe simple way: leave pieces out and pass title and tool (args too if the tool needs them); the pieces are then built from the tool's answer. Tools: %s.", strings.Join(readableNames(slices.Collect(maps.Keys(names))), ", "))
+func simpleForm(names map[string]bool, set settings) string {
+	list := readableNames(slices.Collect(maps.Keys(names)))
+	for i, name := range list {
+		list[i] += readsNamed(name, set)
+	}
+	return fmt.Sprintf("\nThe simple way: leave pieces out and pass title and tool (args too if the tool needs them); the pieces are then built from the tool's answer. Tools: %s.", strings.Join(list, ", "))
+}
+
+// maxReadsNamed bounds the reads named beside a source.
+const maxReadsNamed = 6
+
+// readsNamed is the arguments a source with several reads needs, beside its name in a list of tools, so that a model learns both from one refusal.
+func readsNamed(tool string, set settings) string {
+	at := slices.IndexFunc(set.Sources, func(s sources.Source) bool { return sources.ToolName(s.Name) == tool })
+	if at < 0 || len(set.Sources[at].Reads) < 2 {
+		return ""
+	}
+	var reads []string
+	for _, r := range set.Sources[at].Reads[:min(len(set.Sources[at].Reads), maxReadsNamed)] {
+		reads = append(reads, fmt.Sprintf("%q", r.Name))
+	}
+	return ` (args {"read": ` + strings.Join(reads, " or ") + "})"
 }
 
 // complete turns what the model wrote into pieces that can be checked: a tool alone, or a piece with nothing but a tool, becomes the pieces its answer
@@ -35,8 +60,9 @@ func simpleForm(names map[string]bool) string {
 func (s *Stack) complete(ctx context.Context, d *draftPanel, t *toolsState, set settings) (notes, msg string) {
 	d.Tool = strings.TrimSpace(d.Tool)
 	show := d.Show
+	rank := panels.Piece{Sort: strings.TrimSpace(d.Sort), Top: d.Top, Total: d.Total}
 	d.Pieces = toolPieces(d)
-	d.Tool, d.Args, d.Show = "", nil, nil
+	d.Tool, d.Args, d.Show, d.Sort, d.Top, d.Total = "", nil, nil, "", 0, ""
 	d.Panel = d.Normalize()
 	for i := range d.Pieces {
 		d.Pieces[i].Title = pieceTitle(d.Pieces[i])
@@ -44,21 +70,31 @@ func (s *Stack) complete(ctx context.Context, d *draftPanel, t *toolsState, set 
 	if d.Title == "" {
 		d.Title = draftTitle(d.Pieces)
 	}
-	if msg := panelsOnlyRefusal(d.Panel, set); msg != "" {
+	if msg := settlePieces(d.Panel, t, set); msg != "" {
 		return "", msg
 	}
-	if msg := toolProblem(d.Panel, panelData(t, set), set.MCPServers); msg != "" {
-		return "", msg
-	}
-	for i, pc := range d.Pieces {
-		if err := panels.ValidArgs(pc.Args); err != nil {
-			return "", fmt.Sprintf("%s (piece %d)", strings.TrimPrefix(err.Error(), panels.ErrInvalid.Error()+": "), i+1)
-		}
-	}
-	return s.expand(ctx, d, show)
+	return s.expand(ctx, d, show, rank)
 }
 
-// toolPieces is the draft's pieces with the panel's own tool put where a piece names none: one piece for the whole answer when there are no pieces.
+// settlePieces settles which tool and arguments each drafted piece means, in place, and says why one may not be read at all, or "". Nothing is read before it:
+// the pieces of a panel, of a board and the readings of a widget all pass here.
+func settlePieces(p panels.Panel, t *toolsState, set settings) string {
+	nameSources(p.Pieces, set)
+	if msg := panelsOnlyRefusal(p, set); msg != "" {
+		return msg
+	}
+	if msg := toolProblem(p, panelData(t, set), set.MCPServers); msg != "" {
+		return msg
+	}
+	for i, pc := range p.Pieces {
+		if err := panels.ValidArgs(pc.Args); err != nil {
+			return fmt.Sprintf("%s (piece %d)", strings.TrimPrefix(err.Error(), panels.ErrInvalid.Error()+": "), i+1)
+		}
+	}
+	return readMissing(p.Pieces, set)
+}
+
+// toolPieces is the draft's pieces with the panel's own tool put where a piece names none, and its arguments where a piece of that tool gives none: one piece for the whole answer when there are no pieces.
 func toolPieces(d *draftPanel) []panels.Piece {
 	pieces := slices.Clone(d.Pieces)
 	switch {
@@ -66,15 +102,52 @@ func toolPieces(d *draftPanel) []panels.Piece {
 		pieces = []panels.Piece{{Tool: d.Tool, Args: d.Args}}
 	case d.Tool != "":
 		for i := range pieces {
-			if strings.TrimSpace(pieces[i].Tool) == "" {
-				pieces[i].Tool = d.Tool
-				if len(pieces[i].Args) == 0 {
-					pieces[i].Args = d.Args
-				}
+			if own := strings.TrimSpace(pieces[i].Tool); own != "" && own != d.Tool {
+				continue
+			}
+			pieces[i].Tool = d.Tool
+			if panels.NoArgs(pieces[i].Args) {
+				pieces[i].Args = d.Args
 			}
 		}
 	}
 	return pieces
+}
+
+// placeRank puts the panel's own sort, top and total in the pieces they are for: the ones built from an answer, and for sort and top every drafted piece that
+// shows rows and has none of its own. A draft with no such piece is refused, so that what was asked for is never dropped without a word.
+func placeRank(pieces []panels.Piece, rank panels.Piece) string {
+	placed := true
+	if rank.Total != "" {
+		placed = give(pieces, panels.Piece.Whole, func(pc *panels.Piece) {
+			if pc.Total == "" {
+				pc.Total = rank.Total
+			}
+		})
+	}
+	if rank.Sort != "" || rank.Top != 0 {
+		rows := func(pc panels.Piece) bool { return pc.Whole() || pc.ShowsRows() }
+		placed = give(pieces, rows, func(pc *panels.Piece) {
+			if pc.Sort == "" && pc.Top == 0 {
+				pc.Sort, pc.Top = rank.Sort, rank.Top
+			}
+		}) && placed
+	}
+	if !placed {
+		return "sort, top and total are for rows, and no piece here shows any: leave pieces out, or put them in the piece they are for"
+	}
+	return ""
+}
+
+// give changes every piece that fits, and says whether one did.
+func give(pieces []panels.Piece, fits func(panels.Piece) bool, change func(*panels.Piece)) (fitted bool) {
+	for i := range pieces {
+		if fits(pieces[i]) {
+			change(&pieces[i])
+			fitted = true
+		}
+	}
+	return fitted
 }
 
 // draftTitle names a panel drafted without a title by its first piece, or by the tool that one reads: "source__jellyfin" is "Jellyfin".
@@ -106,28 +179,43 @@ func pieceTitle(pc panels.Piece) string {
 }
 
 // expand replaces each piece that names only a tool by the pieces its answer makes, and gives a table without columns the ones its rows have.
-func (s *Stack) expand(ctx context.Context, d *draftPanel, show []string) (notes, msg string) {
+func (s *Stack) expand(ctx context.Context, d *draftPanel, show []string, rank panels.Piece) (notes, msg string) {
 	ctx, cancel := context.WithTimeout(ctx, resolveTimeout)
 	defer cancel()
-	caller := stackCaller{s: s}
+	caller := onceCaller{call: stackCaller{s: s}, had: map[string]onceAnswer{}}
+	notes = shapePieces(ctx, caller, d.Pieces)
+	if msg := placeRank(d.Pieces, rank); msg != "" {
+		return "", msg
+	}
 	groups := make([][]panels.Piece, 0, len(d.Pieces))
 	done := map[string]bool{}
+	var faults []string
 	for _, pc := range d.Pieces {
-		if pc.Kind == panels.KindTable && len(pc.Columns) == 0 && pc.Path != "" {
-			pc.Columns = panels.RowColumns(panels.Rows(ctx, caller, pc))
-		}
 		if !pc.Whole() {
-			groups = append(groups, []panels.Piece{pc})
+			filled, note, problem := fillPiece(ctx, caller, pc)
+			if problem != "" {
+				faults = append(faults, fmt.Sprintf("%q could not be shown: %s", pc.Title, problem))
+			}
+			notes += note
+			groups = append(groups, []panels.Piece{filled})
 			continue
 		}
 		if pc.Tool == coreMachineTool {
 			pc.Args = nil // it takes none: invented ones made the same readings twice
 		}
-		key := pc.Tool + "\x00" + string(pc.Args)
+		key := fmt.Sprint(pc.Tool, "\x00", string(pc.Args), "\x00", pc.Sort, "\x00", pc.Top, "\x00", pc.Total)
+		if pc.Total != "" {
+			key += "\x00" + pc.Value // without a total it is a typed reading, and says nothing
+		}
 		if done[key] {
 			continue // the same answer once
 		}
 		done[key] = true
+		pc, problem := panels.FillEnd(pc)
+		if problem != "" {
+			faults = append(faults, problem)
+			continue
+		}
 		built, note := composeAnswer(ctx, caller, pc, show)
 		if built.Problem != "" {
 			return "", fmt.Sprintf("%s could not be shown: %s", pc.Tool, built.Problem)
@@ -135,12 +223,83 @@ func (s *Stack) expand(ctx context.Context, d *draftPanel, show []string) (notes
 		notes += note
 		groups = append(groups, built.Pieces)
 	}
+	if len(faults) > 0 {
+		return "", strings.Join(faults, "; ")
+	}
 	out, all := fitPieces(groups)
 	if len(out) < all {
 		notes += fmt.Sprintf(" Only %d of %d pieces fit; the rest needs a panel of its own.", len(out), all)
 	}
 	d.Pieces = out
 	return notes, ""
+}
+
+// shapePieces settles, in place, where each drafted piece reads and whether its kind can show what is there: a sort is only for pieces that show rows.
+func shapePieces(ctx context.Context, caller panels.Caller, pieces []panels.Piece) (notes string) {
+	for i, pc := range pieces {
+		if !pc.Whole() {
+			filled, note := panels.FillKind(ctx, caller, panels.FillPath(ctx, caller, pc))
+			pieces[i], notes = filled, notes+note
+		}
+	}
+	return notes
+}
+
+// fillPieces is fillPiece for each of a list, in place; msg names every one that could not be settled, or is "".
+func (s *Stack) fillPieces(ctx context.Context, pieces []panels.Piece) (msg string) {
+	ctx, cancel := context.WithTimeout(ctx, resolveTimeout)
+	defer cancel()
+	caller := onceCaller{call: stackCaller{s: s}, had: map[string]onceAnswer{}}
+	shapePieces(ctx, caller, pieces)
+	var faults []string
+	for i, pc := range pieces {
+		filled, _, problem := fillPiece(ctx, caller, pc) // the builder is told what is left, not what was dropped
+		if problem != "" {
+			faults = append(faults, fmt.Sprintf("%q could not be shown: %s", pc.Title, problem))
+		}
+		pieces[i] = filled
+	}
+	return strings.Join(faults, "; ")
+}
+
+// onceCaller answers the same call from the first answer: settling a draft's pieces looks at one answer many times, and a tool may be slow or metered. It is
+// for one draft and one goroutine.
+type onceCaller struct {
+	call panels.Caller
+	had  map[string]onceAnswer
+}
+
+type onceAnswer struct {
+	res stacksdk.ToolResult
+	err error
+}
+
+func (c onceCaller) Call(ctx context.Context, tool string, args json.RawMessage) (stacksdk.ToolResult, error) {
+	key := tool + "\x00" + string(args)
+	a, ok := c.had[key]
+	if !ok {
+		a.res, a.err = c.call.Call(ctx, tool, args)
+		c.had[key] = a
+	}
+	return a.res, a.err
+}
+
+// fillPiece gives a drafted piece what it left out and its answer settles: a table's columns, a chart's value, the key a sort or a total means.
+func fillPiece(ctx context.Context, caller panels.Caller, pc panels.Piece) (filled panels.Piece, note, problem string) {
+	pc = panels.FillPath(ctx, caller, pc)
+	if pc, problem = panels.FillEnd(pc); problem != "" {
+		return pc, "", problem
+	}
+	switch {
+	case pc.Kind == panels.KindTable && len(pc.Columns) == 0:
+		pc, problem = panels.FillColumns(ctx, caller, pc)
+	case pc.Kind == panels.KindChart && pc.Value == "":
+		pc, problem = panels.FillChart(ctx, caller, pc)
+	}
+	if problem == "" && (pc.Sort != "" || pc.Total != "") {
+		pc, note = panels.DropRank(ctx, caller, panels.FillRank(ctx, caller, pc))
+	}
+	return pc, note, problem
 }
 
 // fitPieces is the pieces of every group in order, at most panels.MaxPieces: when there are more, each group gives its first ones in turn, so the second tool of
@@ -166,8 +325,11 @@ func fitPieces(groups [][]panels.Piece) (out []panels.Piece, all int) {
 
 // composeAnswer builds the pieces of one tool's answer. When it has none of the parts named in show, it builds them all and
 // the note says so: a small model names piece kinds there ("text", "table"), and a whole panel serves the owner better than none.
-func composeAnswer(ctx context.Context, caller stackCaller, pc panels.Piece, show []string) (panels.Built, string) {
-	recipe := panels.Recipe{Piece: pc, Show: show}
+func composeAnswer(ctx context.Context, caller panels.Caller, pc panels.Piece, show []string) (panels.Built, string) {
+	recipe := panels.Recipe{Piece: pc, Show: show, Sort: pc.Sort, Top: pc.Top, Total: pc.Total}
+	if pc.Total != "" && pc.Value != "" {
+		recipe.Show = append([]string{pc.Value}, show...)
+	}
 	switch {
 	case pc.Tool == coreWeatherTool:
 		recipe.Known = weatherPieces(pc.Args)
@@ -175,11 +337,15 @@ func composeAnswer(ctx context.Context, caller stackCaller, pc panels.Piece, sho
 		recipe.Skip = sources.HeaderKeys
 	}
 	built := panels.Compose(ctx, caller, recipe)
+	said := ""
+	for _, n := range built.Notes {
+		said += " " + n
+	}
 	if built.Problem != "" || len(built.Missing) == 0 {
-		return built, ""
+		return built, said
 	}
 	if len(built.Pieces) > 0 {
-		return built, fmt.Sprintf(" Not in the answer of %s and left out: %s.", pc.Tool, strings.Join(built.Missing, ", "))
+		return built, said + fmt.Sprintf(" Not in the answer of %s and left out: %s.", pc.Tool, strings.Join(built.Missing, ", "))
 	}
 	missing, have := strings.Join(built.Missing, ", "), panelsCut(strings.Join(built.Have, ", "), maxHaveShown)
 	recipe.Show = nil

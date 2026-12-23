@@ -195,6 +195,7 @@ const keptNote = (p: PieceView) =>
       <p v-else-if="p.kind === 'image'" class="m-0 text-[length:var(--text-small)] text-state-error" data-test="piece-problem">{{ PIECE_NOT_A_PICTURE }}</p>
 
       <p v-if="p.more" class="m-0 text-[length:var(--text-small)] text-muted">and {{ p.more }} more</p>
+      <p v-if="p.note && !p.problem" class="m-0 text-[length:var(--text-micro)] text-faint" data-test="piece-note">{{ p.note }}</p>
       <p v-if="p.at && !p.problem" class="m-0 text-[length:var(--text-micro)] text-faint" :title="asOf(p.at).title" data-test="piece-at">as of {{ asOf(p.at).text }}</p>
       <p v-if="p.kept" class="m-0 text-[length:var(--text-micro)] text-faint" :title="p.kept_at ? formatAbsoluteTime(p.kept_at) : undefined" data-test="piece-kept">{{ keptNote(p) }}</p>
       <slot name="piece-extra" :piece="p" :index="i" />

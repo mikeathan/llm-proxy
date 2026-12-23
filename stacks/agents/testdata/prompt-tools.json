@@ -3,7 +3,7 @@
     "name": "propose_panel",
     "title": "Propose a panel",
     "source": "panels",
-    "description": "Draft a dashboard panel: pass title and tool. The tool is read again at each refresh: weather (never look up the owner's place), machine (this computer's CPU, memory, disks), an HTTP source or an MCP tool. Best without pieces: they are built from the tool's answer. show keeps only some of its keys. args: an HTTP source takes {\"read\": one of its reads}. Write pieces only for several tools or a special layout: each names its tool, and paths into the answer, never readings: keys joined by dots, [n] a position, [*] every item. number, status, text read path (a number over a list counts it); list, table, chart read a list at path and, in each item, label and value, columns, or x and value. The owner previews and adds the card; nothing is saved. To change a saved panel, pass its id in replaces. Up to 4 buttons (actions), each an MCP tool the owner presses.",
+    "description": "Draft a dashboard panel: pass title and tool. The tool is read again at each refresh: weather (never look up the owner's place), machine (this computer's CPU, memory, disks), an HTTP source or an MCP tool. Best without pieces: they are built from the tool's answer; show, sort, top and total shape them, so a ranking or a sum needs no script. args: an HTTP source takes {\"read\": one of its reads}. Write pieces only for several tools or a special layout: each names its tool, and paths into the answer, never readings: keys joined by dots, [n] a position, [*] every item. number, status, text read path (a number over a list counts it); list, table, chart read a list at path and, in each item, label and value, columns, or x and value. The owner previews and adds the card; nothing is saved. To change a saved panel, pass its id in replaces. Up to 4 buttons (actions), each an MCP tool the owner presses.",
     "schema": {
       "type": "object",
       "required": [
@@ -29,13 +29,32 @@
           },
           "description": "only these keys of its answer"
         },
+        "sort": {
+          "type": "string",
+          "description": "key to order rows by: -key largest first, +key smallest"
+        },
+        "top": {
+          "type": "integer",
+          "description": "rows to keep"
+        },
+        "total": {
+          "type": "string",
+          "enum": [
+            "sum",
+            "avg",
+            "min",
+            "max",
+            "count"
+          ],
+          "description": "one number over all rows, of the key in show"
+        },
         "replaces": {
           "type": "string",
-          "description": "the id of the saved panel it replaces"
+          "description": "id of the saved panel it replaces"
         },
         "every": {
           "type": "integer",
-          "description": "seconds between refreshes, 30 to 86400; default 60"
+          "description": "seconds between refreshes, 30 or more; default 60"
         },
         "pieces": {
           "type": "array",
@@ -71,7 +90,7 @@
               },
               "path": {
                 "type": "string",
-                "description": "where the value (or, for list, table and chart, the list; for image, base64 picture text) is in the answer"
+                "description": "where the value is, or for list, table and chart the list (image: base64 text)"
               },
               "unit": {
                 "type": "string"
@@ -81,23 +100,33 @@
                 "items": {
                   "type": "string"
                 },
-                "description": "status: the values that mean OK"
+                "description": "status: values that mean OK"
               },
               "label": {
                 "type": "string",
-                "description": "list: the path of each item's label"
+                "description": "list: path in each item"
               },
               "value": {
                 "type": "string",
-                "description": "list and chart: the path of each item's value"
+                "description": "list, chart, total: path in each item"
               },
               "x": {
                 "type": "string",
-                "description": "chart: the path of each point's time or label"
+                "description": "chart: path in each item, a time or label"
               },
               "time": {
                 "type": "string",
-                "description": "the path of the reading's own time"
+                "description": "path of the reading's own time"
+              },
+              "sort": {
+                "type": "string"
+              },
+              "top": {
+                "type": "integer"
+              },
+              "total": {
+                "type": "string",
+                "description": "number: as above, of the list at path"
               },
               "columns": {
                 "type": "array",
@@ -143,20 +172,19 @@
             "properties": {
               "label": {
                 "type": "string",
-                "description": "at most 30 characters, saying what the button does"
+                "description": "what it does, at most 30 characters"
               },
               "tool": {
                 "type": "string",
-                "description": "an MCP tool (any trust: the owner confirms each press)"
+                "description": "an MCP tool of any trust"
               },
               "args": {
-                "type": "object",
-                "description": "the arguments it is always called with"
+                "type": "object"
               },
               "inputs": {
                 "type": "array",
                 "maxItems": 2,
-                "description": "arguments the owner types when pressing; never fill them in",
+                "description": "arguments the owner types; never fill them in",
                 "items": {
                   "type": "object",
                   "required": [
@@ -207,7 +235,7 @@
                     },
                     "every": {
                       "type": "integer",
-                      "description": "seconds between refreshes, 30 to 86400; default 60"
+                      "description": "seconds between refreshes, 30 or more; default 60"
                     },
                     "pieces": {
                       "type": "array",
@@ -243,7 +271,7 @@
                           },
                           "path": {
                             "type": "string",
-                            "description": "where the value (or, for list, table and chart, the list; for image, base64 picture text) is in the answer"
+                            "description": "where the value is, or for list, table and chart the list (image: base64 text)"
                           },
                           "unit": {
                             "type": "string"
@@ -253,23 +281,33 @@
                             "items": {
                               "type": "string"
                             },
-                            "description": "status: the values that mean OK"
+                            "description": "status: values that mean OK"
                           },
                           "label": {
                             "type": "string",
-                            "description": "list: the path of each item's label"
+                            "description": "list: path in each item"
                           },
                           "value": {
                             "type": "string",
-                            "description": "list and chart: the path of each item's value"
+                            "description": "list, chart, total: path in each item"
                           },
                           "x": {
                             "type": "string",
-                            "description": "chart: the path of each point's time or label"
+                            "description": "chart: path in each item, a time or label"
                           },
                           "time": {
                             "type": "string",
-                            "description": "the path of the reading's own time"
+                            "description": "path of the reading's own time"
+                          },
+                          "sort": {
+                            "type": "string"
+                          },
+                          "top": {
+                            "type": "integer"
+                          },
+                          "total": {
+                            "type": "string",
+                            "description": "number: as above, of the list at path"
                           },
                           "columns": {
                             "type": "array",
@@ -302,6 +340,10 @@
                       },
                       "description": "only these keys of its answer"
                     },
+                    "sort": {
+                      "type": "string",
+                      "description": "key to order rows by: -key largest first, +key smallest"
+                    },
                     "title": {
                       "type": "string",
                       "description": "at most 60 characters"
@@ -309,6 +351,21 @@
                     "tool": {
                       "type": "string",
                       "description": "the tool to build the panel from: weather, machine, an HTTP source tool or an MCP tool"
+                    },
+                    "top": {
+                      "type": "integer",
+                      "description": "rows to keep"
+                    },
+                    "total": {
+                      "type": "string",
+                      "enum": [
+                        "sum",
+                        "avg",
+                        "min",
+                        "max",
+                        "count"
+                      ],
+                      "description": "one number over all rows, of the key in show"
                     }
                   },
                   "required": [
@@ -527,7 +584,7 @@
     "name": "propose_script_source",
     "title": "Build a script",
     "source": "scripts",
-    "description": "Build a script that computes from JSON answers (sum, percent change, join, convert units, rank, group) so a panel can show a number, status, text, list, table or chart. Give the request in plain words; never write code: the core builds it from the answers' shape and takes a few minutes; the owner adds it from a card. For an MCP server give calls: read its guide, try the calls you need, then pass each (name, server, tool, args) with the fields you read; no saved read is needed. For a saved HTTP source give source and read. A script sees only the answers now: never an earlier answer, a history or a 'last two readings'; no internet, files or secrets. Picking values needs no script: use propose_panel. Draft the fix in the same reply, without asking first: it is only a card the owner reviews and saves. A question a saved read already answers gets its answer, not a draft.",
+    "description": "Build a script that computes from JSON answers what a panel cannot: percent change, a join, other units, groups. Give the request in plain words, never code: the core builds it in a few minutes and the owner adds it from a card. For an MCP server give calls: read its guide, try the calls you need, then pass each (name, server, tool, args) with the fields you read; no saved read is needed. For a saved HTTP source give source and read. A script sees only the answers now: never an earlier answer, a history or a 'last two readings'; no internet, files or secrets. Picking, ranking and totals need no script: use propose_panel. Draft the fix in the same reply, without asking first: it is only a card the owner reviews and saves. A question a saved read already answers gets its answer, not a draft.",
     "schema": {
       "type": "object",
       "required": [
@@ -536,7 +593,7 @@
       "properties": {
         "request": {
           "type": "string",
-          "description": "what to compute, in the owner's words, at most 600 characters"
+          "description": "what to compute, in the owner's words"
         },
         "title": {
           "type": "string",
@@ -587,7 +644,7 @@
                     },
                     "path": {
                       "type": "string",
-                      "description": "e.g. data[0].values[0].value; in a list of named records write [key=name] (items[name=cpu].value), not a position: a server may reorder it"
+                      "description": "e.g. data[0].values[0].value; a named record by its name, items[name=cpu].value, as positions move"
                     },
                     "unit": {
                       "type": "string"

@@ -35,6 +35,8 @@ type Built struct {
 	Pieces []Piece
 	// Missing are the names of show that nothing in the answer has, and Have the names it does have.
 	Missing, Have []string
+	// Notes are what else the model must be told of what was built.
+	Notes []string
 	// Problem is why nothing could be built, or "".
 	Problem string
 }
@@ -49,6 +51,10 @@ type Recipe struct {
 	Show []string
 	// Skip are the answer's top keys that are about the reading and not of it: a source's name, the time it was read.
 	Skip []string
+	// Sort, Top and Total are a piece's own, by the name of a key of the rows (compose_rank.go).
+	Sort  string
+	Top   int
+	Total Total
 }
 
 // Compose calls the piece's tool once and builds pieces from its answer.
@@ -58,21 +64,16 @@ func Compose(ctx context.Context, call Caller, r Recipe) Built {
 	if a.problem != "" {
 		return Built{Problem: a.problem}
 	}
+	if r.ranks() {
+		return r.composeRanked(a)
+	}
 	if _, isObject := a.body.(map[string]any); !isObject && pc.Kind != "" && draw(pc, a).Problem == "" {
 		return Built{Pieces: []Piece{pc}} // the whole answer is what the piece shows: one value, or how many a list has
 	}
 	c := composer{piece: pc, body: a.body, skip: r.Skip}
 	c.walk(a.body, rootPath, 0)
 	known = drawn(known, a)
-	var out Built
-	for _, p := range slices.Concat(known, c.values, c.lists) {
-		out.Have = append(out.Have, lastPathKey(p.Path))
-		for _, col := range p.Columns {
-			out.Have = append(out.Have, col.Path)
-		}
-	}
-	slices.Sort(out.Have)
-	out.Have = slices.Compact(out.Have)
+	out := Built{Have: namesIn(slices.Concat(known, c.values, c.lists))}
 	var picked []Piece
 	switch {
 	case len(show) > 0:
@@ -91,17 +92,32 @@ func Compose(ctx context.Context, call Caller, r Recipe) Built {
 	return out
 }
 
+// namesIn is the keys the pieces and their columns read, sorted.
+func namesIn(pieces []Piece) []string {
+	var out []string
+	for _, p := range pieces {
+		out = append(out, lastPathKey(p.Path))
+		for _, col := range p.Columns {
+			out = append(out, col.Path)
+		}
+	}
+	slices.Sort(out)
+	return slices.Compact(out)
+}
+
 // drawn is pieces without the ones that show nothing of the answer.
 func drawn(pieces []Piece, a answer) []Piece {
 	return slices.DeleteFunc(slices.Clone(pieces), func(p Piece) bool { return draw(p, a).Problem != "" })
 }
 
 type composer struct {
-	piece  Piece
-	body   any
-	skip   []string
-	values []Piece
-	lists  []Piece
+	// lists of named values are kept as rows, to be ranked, and not split into a piece each
+	ranking bool
+	piece   Piece
+	body    any
+	skip    []string
+	values  []Piece
+	lists   []Piece
 }
 
 func (c *composer) walk(v any, path string, depth int) {
@@ -113,6 +129,9 @@ func (c *composer) walk(v any, path string, depth int) {
 		if label, isReading := reading(t); isReading {
 			c.addValue(t["value"], join(path, "value"), label)
 			return
+		} else if list, isList := t["value"].([]any); isList && label != "" {
+			c.addList(list, join(path, "value"), label, depth) // a source's read that picks one list
+			return
 		}
 		keys := slices.Sorted(maps.Keys(t))
 		slices.SortStableFunc(keys, func(a, b string) int { return nested(t[a]) - nested(t[b]) }) // its own values before what is inside it
@@ -122,7 +141,7 @@ func (c *composer) walk(v any, path string, depth int) {
 			}
 		}
 	case []any:
-		c.addList(t, path, depth)
+		c.addList(t, path, "", depth)
 	default:
 		c.addValue(v, path, "")
 	}
@@ -179,28 +198,37 @@ func (c *composer) addValue(v any, path, label string) {
 }
 
 // addList is a table of a list of records, a list of plain values, or, for a source's named values, one piece each.
-func (c *composer) addList(list []any, path string, depth int) {
+func (c *composer) addList(list []any, path, label string, depth int) {
 	if len(list) == 0 {
 		return
+	}
+	name, _ := TitleOf(path)
+	if label != "" {
+		name = cut(label, MaxTitleLen)
 	}
 	first, isRecord := list[0].(map[string]any)
 	if !isRecord {
 		if plain(list[0]) {
-			name, _ := TitleOf(path)
 			c.add(Piece{Kind: KindList, Title: name, Path: path})
 		}
 		return
 	}
-	if _, named := reading(first); named || len(list) == 1 && len(RowColumns(list)) == 0 {
+	if c.splits(first, list) {
 		for i, it := range list {
 			c.walk(it, path+"["+strconv.Itoa(i)+"]", depth+1)
 		}
 		return
 	}
 	if cols := RowColumns(list); len(cols) > 0 {
-		name, _ := TitleOf(path)
 		c.add(Piece{Kind: KindTable, Title: name, Path: path, Columns: cols})
 	}
+}
+
+// splits says whether a list is shown as what each of its items holds, and not as rows: a source's named values, or one envelope round the data.
+func (c *composer) splits(first map[string]any, list []any) bool {
+	label, named := reading(first)
+	_, holdsList := first["value"].([]any)
+	return named && !c.ranking || label != "" && holdsList || len(list) == 1 && len(RowColumns(list)) == 0
 }
 
 // firstColumns are the keys a row is known by, shown before its values.
@@ -249,7 +277,7 @@ func keepShown(all []Piece, show []string) (kept []Piece, missing []string) {
 		at := slices.IndexFunc(all, func(p Piece) bool { return squashedEqual(want, lastPathKey(p.Path), p.Path, p.Title) })
 		if at < 0 {
 			at = slices.IndexFunc(all, func(p Piece) bool {
-				return slices.ContainsFunc(p.Columns, func(c Column) bool { return squashedEqual(want, c.Path, c.Label) })
+				return slices.ContainsFunc(p.Columns, func(c Column) bool { return rowNamed(want, p.Path, c.Path, c.Label) })
 			})
 			if at < 0 {
 				missing = append(missing, cut(want, MaxTitleLen))
@@ -264,11 +292,16 @@ func keepShown(all []Piece, show []string) (kept []Piece, missing []string) {
 	for i, p := range kept {
 		if want := columns[p.Path]; len(want) > 0 {
 			kept[i].Columns = slices.DeleteFunc(slices.Clone(p.Columns), func(c Column) bool {
-				return rank(c.Path) == len(firstColumns) && !slices.ContainsFunc(want, func(w string) bool { return squashedEqual(w, c.Path, c.Label) })
+				return rank(c.Path) == len(firstColumns) && !slices.ContainsFunc(want, func(w string) bool { return rowNamed(w, p.Path, c.Path, c.Label) })
 			})
 		}
 	}
 	return kept, missing
+}
+
+// rowNamed says whether want names a key of a list's rows: the key, what it is called, or the key with its list before it ("items.size", "items[*].size").
+func rowNamed(want, list, key, called string) bool {
+	return squashedEqual(want, key, called, join(list, key), join(lastPathKey(list), key))
 }
 
 func squashedEqual(want string, names ...string) bool {

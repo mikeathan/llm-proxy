@@ -287,12 +287,11 @@ func (s *Stack) callSource(ctx context.Context, t *toolsState, set settings, nam
 		if sources.ToolName(src.Name) != name || !src.Enabled || src.Validate() != nil {
 			continue
 		}
+		if in.Read == "" && len(src.Reads) == 1 {
+			in.Read = src.Reads[0].Name // there is nothing to choose
+		}
 		if _, found := src.ReadNamed(in.Read); !found {
-			names := make([]string, 0, len(src.Reads))
-			for _, r := range src.Reads {
-				names = append(names, r.Name)
-			}
-			return stacksdk.ToolResult{IsError: true, Text: fmt.Sprintf("%s has no read %q; its reads are: %s", name, stacksdk.CleanText(in.Read, 40), strings.Join(names, ", "))}, nil
+			return noRead(name, src.Reads, in.Read), nil
 		}
 		reading, err := t.reader.Read(ctx, src, in.Read)
 		if err != nil {

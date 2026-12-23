@@ -5,6 +5,7 @@ import (
 	"net/http"
 	"strings"
 	"testing"
+	"time"
 
 	"llm-proxy-stacks/agents/panels"
 )
@@ -21,7 +22,7 @@ func drafted(t *testing.T, s *Stack, args string) (panels.Panel, string) {
 	if json.Unmarshal(res.Card.Data, &raw) != nil || json.Unmarshal(res.Card.Data, &p) != nil {
 		t.Fatalf("card: %s", res.Card.Data)
 	}
-	for _, k := range []string{"tool", "args", "show"} {
+	for _, k := range []string{"tool", "args", "show", "sort", "top", "total"} {
 		if _, has := raw[k]; has {
 			t.Errorf("%q is how a draft is written, not part of a saved panel: %s", k, res.Card.Data)
 		}
@@ -169,5 +170,90 @@ func TestProposePanel_TheSimpleFormsCardCanBeSaved(t *testing.T) {
 		if status, out := call(t, s, http.MethodPost, RoutePanels, string(body)); status != http.StatusCreated {
 			t.Errorf("%s: %d %v", tool, status, out)
 		}
+	}
+}
+
+// rankStack has the media server and the home server of the script eval: 30 films, one never played, and five libraries.
+func rankStack(t *testing.T) *Stack {
+	t.Helper()
+	s, _ := scriptEvalStack(t)
+	return s
+}
+
+func shownPieces(t *testing.T, s *Stack, p panels.Panel) []panels.PieceView {
+	t.Helper()
+	return panels.Resolve(t.Context(), p, stackCaller{s: s, card: true}, time.Now()).Pieces
+}
+
+func TestProposePanel_RanksAndTotalsWithoutAScript(t *testing.T) {
+	s := rankStack(t)
+	for _, args := range []string{
+		`{"title":"Top films","tool":"source__jellyfin","args":{"read":"films"},"sort":"-play_count","top":5}`,
+		`{"title":"Top films","tool":"source__jellyfin","args":{"read":"films"},"show":["name","play count"],"sort":"-play count","top":"5"}`,
+		`{"title":"Top films","tool":"source__jellyfin","args":{"read":"films"},"pieces":[{"kind":"table"}],"sort":"-play_count","top":5}`,
+		`{"title":"Top films","pieces":[{"kind":"table","tool":"source__jellyfin","args":{"read":"films"},"path":"answer.items","sort":"-play_count","top":5}]}`,
+		`{"title":"Top films","sort":"-play_count","top":5,"pieces":[{"kind":"list","label":"name","value":"play_count","tool":"source__jellyfin","args":{"read":"films"},"path":"answer.items"}]}`,
+		`{"title":"Top films","sort":"-play_count","top":5,"pieces":[{"kind":"chart","x":"name","columns":[{"label":"Plays","path":"play_count"}],"tool":"source__jellyfin","args":{"read":"films"},"path":"answer.items"}]}`,
+	} {
+		p, _ := drafted(t, s, args)
+		if ok, how := judgeTop(scriptEvalGot{pieces: shownPieces(t, s, p)}); !ok || len(p.Pieces) != 1 {
+			t.Errorf("%s\n%s %+v", args, how, p.Pieces)
+		}
+	}
+	for _, args := range []string{
+		`{"title":"Library","tool":"source__jellyfin","args":{"read":"libraries"},"total":"sum"}`,
+		`{"title":"Library","tool":"source__jellyfin","args":{"read":"libraries"},"show":["size_gb"],"total":"sum"}`,
+		`{"title":"Library","pieces":[{"kind":"number","tool":"source__jellyfin","args":{"read":"libraries"},"total":"sum","value":"size_gb"}]}`,
+		`{"title":"Library","pieces":[{"kind":"number","tool":"source__jellyfin","args":{"read":"libraries"},"total":"sum","path":"answer.libraries","value":"size_gb"}]}`,
+		`{"title":"Library","pieces":[{"kind":"number","tool":"source__jellyfin","args":{"read":"libraries"},"total":"sum","path":"answer.libraries[*].size_gb"}]}`,
+	} {
+		p, _ := drafted(t, s, args)
+		if ok, how := judgeTotal(scriptEvalGot{pieces: shownPieces(t, s, p)}); !ok || len(p.Pieces) != 1 {
+			t.Errorf("%s\n%s %+v", args, how, p.Pieces)
+		}
+	}
+}
+
+func TestProposePanel_ARankingItCannotMakeIsRefusedWithTheNamesThereAre(t *testing.T) {
+	s := rankStack(t)
+	for args, want := range map[string]string{
+		`{"title":"x","tool":"source__jellyfin","args":{"read":"films"},"sort":"-plays","top":5}`:                                                                   "they have: name, play_count, year",
+		`{"title":"x","tool":"source__jellyfin","args":{"read":"films"},"total":"sum"}`:                                                                             "numbers at: play_count, year",
+		`{"title":"x","tool":"mcp__home__list_disks","sort":"-weight"}`:                                                                                             `no list of its answer has "weight"`,
+		`{"title":"x","tool":"source__jellyfin","args":{"read":"films"},"total":"median"}`:                                                                          "sum, avg, min, max, count",
+		`{"title":"x","total":"sum","pieces":[{"kind":"table","tool":"source__jellyfin","args":{"read":"films"},"path":"answer.items"}]}`:                           "no piece here shows any",
+		`{"title":"x","pieces":[{"kind":"table","tool":"source__jellyfin","args":{"read":"films"},"path":"answer.items","sort":"-plays"}]}`:                         "the rows have the keys name, play_count, year",
+		`{"title":"x","pieces":[{"kind":"chart","title":"Plays","tool":"source__jellyfin","args":{"read":"films"},"path":"answer.items","x":"name","columns":[]}]}`: `name it in "value", not in columns; its rows have numbers at play_count, year`,
+		`{"title":"x","tool":"source__jellyfin","args":{"read":"films"},"sort":"+year","top":51}`:                                                                   "top must be 1 to 50",
+	} {
+		res, err := s.CallDynamic(t.Context(), ProposePanelTool, json.RawMessage(args))
+		if err != nil || !res.IsError || !strings.Contains(res.Text, want) {
+			t.Errorf("%s\n  -> %v %s", args, err, res.Text)
+		}
+	}
+}
+
+// A board's panels take them alike, and a status answer shows them, so a panel can be changed by what it is.
+func TestProposeBoard_PanelsRankToo(t *testing.T) {
+	s := rankStack(t)
+	res, err := s.CallDynamic(t.Context(), ProposeBoardTool, json.RawMessage(`{"title":"Media","sections":[{"panels":[{"title":"Top","tool":"source__jellyfin","args":{"read":"films"},"sort":"-play_count","top":5}]}]}`))
+	if err != nil || res.IsError || !strings.Contains(string(res.Card.Data), `"sort":"-play_count","top":5`) {
+		t.Fatalf("%v %s %s", err, res.Text, res.Card.Data)
+	}
+}
+
+// Readings typed in the wrong place make one answer, not one for each of them; and every chart that lacks its value is named at once.
+func TestProposePanel_WhatWasTypedWrongIsReadOnce(t *testing.T) {
+	s := rankStack(t)
+	p, _ := drafted(t, s, `{"title":"Weather","pieces":[{"kind":"text","tool":"weather","value":"Cloudy"},{"kind":"text","tool":"weather","value":"9 degrees"}]}`)
+	if len(p.Pieces) != 7 {
+		t.Errorf("the weather once: %s", pieceTitles(p))
+	}
+	chart := func(title string) string {
+		return `{"kind":"chart","title":"` + title + `","tool":"source__jellyfin","args":{"read":"films"},"path":"answer.items","x":"name"}`
+	}
+	res, err := s.CallDynamic(t.Context(), ProposePanelTool, json.RawMessage(`{"title":"x","pieces":[`+chart("One")+`,`+chart("Two")+`]}`))
+	if err != nil || !res.IsError || !strings.Contains(res.Text, `"One"`) || !strings.Contains(res.Text, `"Two"`) {
+		t.Errorf("%v %s", err, res.Text)
 	}
 }

@@ -19,6 +19,7 @@ export function watchId(label: string, taken: string[]): string {
  * of another kind has no Watch button.
  */
 export function watchTarget(piece: PanelPiece | undefined, sources: readonly HttpSource[]): WatchTarget | null {
+  if (piece?.total) return null // a total of many rows is no field a watch can read
   if (piece?.kind === 'number' && piece.tool === MACHINE_TOOL && (MACHINE_WATCH_PATHS as readonly string[]).includes(piece.path ?? '')) {
     return { source: CORE_WATCH_SOURCE, read: MACHINE_TOOL, field: piece.path!, label: piece.title, ...(piece.unit ? { unit: piece.unit } : {}) }
   }

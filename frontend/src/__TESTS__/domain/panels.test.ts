@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest'
 import type { PanelPiece } from '../../types/panels'
-import { isPictureAddress, readableTime, clampedText, listBars, meterFraction, numericColumns, readingNumber, textTime, nextSort, sortedRows, argsText, niceTicks, chartGeometry, xLabels, nearestPoint, fixPanelPrompt, askServerPrompt, fixSourcePrompt, isFailing, panelCardCols, formatNumber, isPanelCard, panelCardId, panelIdOf, parsePanelDef, pollMs, readingTime, refreshLabel, refreshOf, withRefresh, displayOrder, statColumns, cellText } from '../../domain/panels'
+import { isPictureAddress, readableTime, clampedText, listBars, meterFraction, numericColumns, readingNumber, textTime, nextSort, sortedRows, argsText, niceTicks, chartGeometry, xLabels, nearestPoint, fixPanelPrompt, askServerPrompt, fixSourcePrompt, isFailing, panelCardCols, formatNumber, isPanelCard, panelCardId, panelIdOf, parsePanelDef, rankWords, pollMs, readingTime, refreshLabel, refreshOf, withRefresh, displayOrder, statColumns, cellText } from '../../domain/panels'
 import type { PieceView } from '../../types/panels'
 
 describe('panel card ids', () => {
@@ -17,6 +17,18 @@ describe('parsePanelDef', () => {
   const good = { id: 'tv', title: 'TV', every: 60, pieces: [{ kind: 'number', title: 'Power', tool: 'mcp__nh__query', args: { q: 'x' }, path: 'value', unit: 'W' }] }
   it('keeps a panel', () => {
     expect(parsePanelDef(good)).toEqual(good)
+  })
+  it('keeps how a piece ranks and totals its rows, and drops one that is not of that shape', () => {
+    const top = { ...good, pieces: [{ kind: 'table', title: 'Films', tool: 't', path: 'rows', columns: [{ label: 'N', path: 'n' }], sort: '-plays', top: 5 }, { kind: 'number', title: 'Size', tool: 't', path: 'rows', value: 'size', total: 'sum' }] }
+    expect(parsePanelDef(top)).toEqual(top)
+    for (const bad of [{ sort: 1 }, { top: '5' }, { total: ['sum'] }]) expect(parsePanelDef({ ...good, pieces: [{ ...good.pieces[0], ...bad }] })).toBeNull()
+  })
+  it('says in words what a piece does with its rows', () => {
+    expect(rankWords({ sort: '-play_count', top: 5 })).toBe('largest play_count first, top 5')
+    expect(rankWords({ sort: 'name' })).toBe('smallest name first')
+    expect(rankWords({ total: 'sum', value: 'size_gb' })).toBe('sum of size_gb')
+    expect(rankWords({ total: 'count' })).toBe('count of the rows')
+    expect(rankWords({ value: 'x' })).toBe('')
   })
   it('drops what is not a panel', () => {
     expect(parsePanelDef(null)).toBeNull()

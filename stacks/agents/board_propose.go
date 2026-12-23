@@ -46,7 +46,7 @@ var boardSchema = sync.OnceValue(func() json.RawMessage {
 	}
 	item, err := json.Marshal(map[string]any{
 		"type": "object", "required": []string{"title"},
-		"properties": map[string]json.RawMessage{"title": panel.Properties["title"], "tool": panel.Properties["tool"], "args": panel.Properties["args"], "show": panel.Properties["show"], "every": panel.Properties["every"], "pieces": panel.Properties["pieces"]},
+		"properties": map[string]json.RawMessage{"title": panel.Properties["title"], "tool": panel.Properties["tool"], "args": panel.Properties["args"], "show": panel.Properties["show"], "sort": panel.Properties["sort"], "top": panel.Properties["top"], "total": panel.Properties["total"], "every": panel.Properties["every"], "pieces": panel.Properties["pieces"]},
 	})
 	if err != nil {
 		panic(err)
@@ -122,7 +122,7 @@ const boardDryRuns = 3
 // model can correct it; it names the panel by its number in the board, counting across sections, and a board whose panels fail their dry run lists
 // every one of them, as a single panel's draft lists every piece.
 func (s *Stack) proposeBoard(ctx context.Context, t *toolsState, set settings, args json.RawMessage) stacksdk.ToolResult {
-	help := simpleForm(readable(panelData(t, set), set.MCPServers))
+	help := simpleForm(readable(panelData(t, set), set.MCPServers), set)
 	refuse := func(text string) stacksdk.ToolResult { return stacksdk.ToolResult{IsError: true, Text: text + help} }
 	var d boardDraft
 	if err := stacksdk.DecodeArgs(args, &d); err != nil {

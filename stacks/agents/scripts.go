@@ -101,18 +101,18 @@ const (
 	scriptIsOff   = "this script is switched off: switch it on under Agents, Tools, Scripts"
 )
 
-const proposeScriptDescription = "Build a script that computes from JSON answers (sum, percent change, join, convert units, rank, group) so a panel can show a number, status, text, list, table or chart. " +
-	"Give the request in plain words; never write code: the core builds it from the answers' shape and takes a few minutes; the owner adds it from a card. " +
+const proposeScriptDescription = "Build a script that computes from JSON answers what a panel cannot: percent change, a join, other units, groups. " +
+	"Give the request in plain words, never code: the core builds it in a few minutes and the owner adds it from a card. " +
 	"For an MCP server give calls: read its guide, try the calls you need, then pass each (name, server, tool, args) with the fields you read; no saved read is needed. For a saved HTTP source give source and read. " +
-	"A script sees only the answers now: never an earlier answer, a history or a 'last two readings'; no internet, files or secrets. Picking values needs no script: use propose_panel. " + stacksdk.DraftFixRule
+	"A script sees only the answers now: never an earlier answer, a history or a 'last two readings'; no internet, files or secrets. Picking, ranking and totals need no script: use propose_panel. " + stacksdk.DraftFixRule
 
 const proposeScriptSchema = `{"type":"object","required":["request"],"properties":{` +
-	`"request":{"type":"string","description":"what to compute, in the owner's words, at most 600 characters"},` +
+	`"request":{"type":"string","description":"what to compute, in the owner's words"},` +
 	`"title":{"type":"string","description":"2 to 5 words saying what it shows"},` +
 	`"calls":{"type":"array","minItems":1,"maxItems":4,"description":"MCP calls the script reads, each made once now; give calls or source","items":{"type":"object","required":["name","server","tool","fields"],"properties":{` +
 	`"name":{"type":"string","description":"key of this call's answer in the input: lower-case letters, digits, hyphens"},` +
 	`"server":{"type":"string"},"tool":{"type":"string"},"args":{"type":"object","description":"every value the tool requires, from its guide"},` +
-	`"fields":{"type":"array","minItems":1,"maxItems":8,"description":"the values the request needs","items":{"type":"object","required":["label","path"],"properties":{"label":{"type":"string"},"path":{"type":"string","description":"e.g. data[0].values[0].value; in a list of named records write [key=name] (items[name=cpu].value), not a position: a server may reorder it"},"unit":{"type":"string"}}}}}}},` +
+	`"fields":{"type":"array","minItems":1,"maxItems":8,"description":"the values the request needs","items":{"type":"object","required":["label","path"],"properties":{"label":{"type":"string"},"path":{"type":"string","description":"e.g. data[0].values[0].value; a named record by its name, items[name=cpu].value, as positions move"},"unit":{"type":"string"}}}}}}},` +
 	choicesProperty + `,` +
 	`"source":{"type":"string","description":"a saved HTTP source, without calls"},` +
 	`"read":{"type":"string","description":"its read; optional when it has one"}}}`
@@ -594,11 +594,7 @@ func listFullFor(set settings, source, kind string) *stacksdk.ToolResult {
 func noSuchRead(source string, reads []sources.Read, read string) stacksdk.ToolResult {
 	lines := make([]string, 0, len(reads))
 	for _, r := range reads {
-		line := r.Name
-		if about := stacksdk.CleanText(r.About, 120); about != "" {
-			line += " (" + about + ")"
-		}
-		lines = append(lines, line)
+		lines = append(lines, r.Name+inBrackets(r.About))
 	}
 	return refuse("%s has no read %q; its reads are: %s. Say which read the script is over: the one whose description holds the values the request needs.",
 		source, stacksdk.CleanText(read, 40), strings.Join(lines, "; "))

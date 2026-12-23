@@ -27,6 +27,14 @@ describe('PanelPieces', () => {
     expect(all[5]!.get('[data-test="chart-plot"]').attributes('aria-label')).toBe('Energy: 2 points, from 1 at mon to 3 at tue')
   })
 
+  it('says which rows a total left out, as text, and nothing beside a problem', () => {
+    const w = mount(PanelPieces, { props: { pieces: [
+      { kind: 'number', title: 'Size', number: 10, unit: 'GB', note: '1 of 5 rows has no number <b>and</b> is left out.' },
+      { kind: 'number', title: 'Other', problem: 'no row has a number', note: 'x' },
+    ] } })
+    expect(w.findAll('[data-test="piece-note"]').map((n) => n.text())).toEqual(['1 of 5 rows has no number <b>and</b> is left out.'])
+  })
+
   it('keeps a long table and a long list inside their own scrolling box, so the card does not grow with the rows', () => {
     const rows = Array.from({ length: 50 }, (_, i) => [`Film ${i}`, '2020'])
     const w = mount(PanelPieces, { props: { pieces: [
