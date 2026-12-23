@@ -112,7 +112,7 @@ func TestProcessToolCalls_ARepairedCallReachesTheToolRepaired(t *testing.T) {
 // A model that names a tool that does not exist is told which are near it.
 func TestValidateToolArgs_AnUnknownToolIsAnsweredWithTheNearestNames(t *testing.T) {
 	list := []proxy.Tool{{Function: proxy.FunctionSchema{Name: "mcp__nodeherder__query_device"}}, {Function: proxy.FunctionSchema{Name: "weather"}}}
-	_, err := validateToolArgs(proxy.ToolCall{Function: proxy.FunctionCall{Name: "query_device", Arguments: `{}`}}, list)
+	_, _, err := validateToolArgs(proxy.ToolCall{Function: proxy.FunctionCall{Name: "query_device", Arguments: `{}`}}, list)
 	if err == nil || !strings.Contains(err.Error(), "mcp__nodeherder__query_device") || strings.Contains(err.Error(), "weather") {
 		t.Errorf("%v", err)
 	}
@@ -129,7 +129,7 @@ func (e *recordingEngine) ExecuteTool(_ context.Context, call proxy.ToolCall) (a
 func TestValidateToolArgs_NoArgumentsNamesTheMissingOne(t *testing.T) {
 	list := []proxy.Tool{{Function: proxy.FunctionSchema{Name: "note", Parameters: map[string]any{
 		"required": []any{"text"}, "properties": map[string]any{"text": map[string]any{"type": "string"}}}}}}
-	_, err := validateToolArgs(proxy.ToolCall{Function: proxy.FunctionCall{Name: "note"}}, list)
+	_, _, err := validateToolArgs(proxy.ToolCall{Function: proxy.FunctionCall{Name: "note"}}, list)
 	if err == nil || !strings.Contains(err.Error(), "missing required parameter 'text'") {
 		t.Errorf("%v", err)
 	}

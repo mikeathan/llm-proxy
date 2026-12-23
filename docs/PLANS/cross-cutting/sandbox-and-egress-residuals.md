@@ -94,6 +94,7 @@ Depends on authentication Phase 2 for the real fix; until then reduce exposure.
    - (b) on Linux ABI ≥ 4, restrict `networkOn` shells to the egress proxy port (strong, but breaks tools that
      ignore `HTTP_PROXY`, e.g. `git` over ssh);
    - (c) per-run proxy scope with run tokens (the deferred 1e item) plus (b).
+   How another sandbox does (b) and (c), what breaks, and a hole in (b): [`sandbox-lessons-from-srt.md`](sandbox-lessons-from-srt.md), steps 2 and 3.
 3. Until (b)/(c): show in the Security page's `Effective` card that shell network is "all-or-nothing", which
    the copy already says — verify the copy still matches after the authentication work.
 

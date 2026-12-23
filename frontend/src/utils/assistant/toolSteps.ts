@@ -27,6 +27,7 @@ const TOOLS: Record<string, ToolDef> = {
   network_scan: { kind: 'network', verb: 'Scanned the network' },
   get_network_info: { kind: 'network', verb: 'Read network settings' },
   notify_user: { kind: 'notify', verb: 'Sent a notification', argKey: 'message' },
+  ask_owner: { kind: 'ask', verb: 'Asked you a question', argKey: 'question' },
   delegate_task: { kind: 'delegate', verb: 'Asked helpers' },
 }
 
@@ -50,6 +51,7 @@ export const TOOL_KIND_ICON: Record<ToolKind, string> = {
   network: 'radio',
   notify: 'bell',
   delegate: 'chat',
+  ask: 'chat',
   other: 'tool',
 }
 

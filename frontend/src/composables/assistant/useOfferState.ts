@@ -25,3 +25,6 @@ export function lastOf<T>(items: T[], max: number): T[] {
 
 export const isText = (v: unknown): v is string => typeof v === 'string'
 export const isRecord = (v: unknown): v is Record<string, unknown> => typeof v === 'object' && v !== null && !Array.isArray(v)
+
+/** The service's own note on a draft, from the card's data; it is kept beside the draft, so it is never saved with it. */
+export const noteOf = (data: unknown): string | undefined => (isRecord(data) && isText(data.note) && data.note.trim() ? data.note : undefined)

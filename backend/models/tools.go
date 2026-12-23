@@ -301,6 +301,8 @@ const (
 	// ToolDraftSetup checks a proposed automation against what an unattended run may do and returns it as a draft. It saves nothing: only the
 	// owner's own Save does (Feature Builder Tier A, A6).
 	ToolDraftSetup = "draft_setup"
+	// ToolAskOwner puts one question with a few choices to the owner and ends the turn; their next message is the answer (ADR-0176).
+	ToolAskOwner = "ask_owner"
 
 	// Delegation: hand questions to sub-agents that run on a cloud model and return a summary
 	ToolDelegate = "delegate_task"

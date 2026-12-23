@@ -38,8 +38,19 @@ export function isPiece(p: unknown): p is PanelPiece {
   return isRecord(p) && KINDS.includes(p.kind as PieceKind) && isText(p.title) && isText(p.tool)
     && (p.args === undefined || isRecord(p.args))
     && optText(p.path) && optText(p.unit) && optText(p.label) && optText(p.value) && optText(p.x) && optText(p.time)
+    && optText(p.sort) && (p.top === undefined || typeof p.top === 'number') && optText(p.total)
     && (p.good === undefined || (Array.isArray(p.good) && p.good.every(isText)))
     && (p.columns === undefined || (Array.isArray(p.columns) && p.columns.every((c) => isRecord(c) && isText(c.label) && isText(c.path))))
+}
+
+/** What a piece does with the rows it reads, in words: "largest play_count first, top 5" or "sum of size_gb"; empty when it shows them as they come. */
+export function rankWords(p: Pick<PanelPiece, 'sort' | 'top' | 'total' | 'value'>): string {
+  const down = p.sort?.startsWith('-')
+  return [
+    p.total ? (p.total === 'count' ? 'count of the rows' : `${p.total} of ${p.value || 'the rows'}`) : '',
+    p.sort ? `${down ? 'largest' : 'smallest'} ${down ? p.sort.slice(1) : p.sort} first` : '',
+    p.top ? `top ${p.top}` : '',
+  ].filter(Boolean).join(', ')
 }
 
 /** A panel as a stored or offered card carries it; anything that is not one is null, so a card never draws a shape it does not know. */

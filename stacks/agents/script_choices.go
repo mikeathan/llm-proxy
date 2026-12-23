@@ -34,7 +34,7 @@ const optionsTimeUp = "the time to try every option ran out before all of them a
 
 // tryCallOptions makes the calls each option after the first changes, once, and refuses the build when one cannot give the values the request needs: the
 // owner would otherwise find a device that does not exist by picking it, minutes later.
-func (s *Stack) tryCallOptions(ctx context.Context, t *toolsState, choices []panels.Choice, calls []scriptCall) *stacksdk.ToolResult {
+func (s *Stack) tryCallOptions(ctx context.Context, t *toolsState, set settings, choices []panels.Choice, calls []scriptCall) *stacksdk.ToolResult {
 	ctx, cancel := context.WithTimeout(ctx, resolveTimeout)
 	defer cancel()
 	for i, c := range choices {
@@ -42,7 +42,7 @@ func (s *Stack) tryCallOptions(ctx context.Context, t *toolsState, choices []pan
 		for n := 1; n < len(c.Options); n++ {
 			at := make([]int, len(choices))
 			at[i] = n
-			if _, refused := s.callsAnswers(ctx, t, pickedCalls(choices, changed, at)); refused != nil {
+			if _, refused := s.callsAnswers(ctx, t, set, pickedCalls(choices, changed, at)); refused != nil {
 				if ctx.Err() != nil {
 					res := refuse(optionsTimeUp)
 					return &res

@@ -145,13 +145,14 @@ export type ScriptBuildStage = 'waiting' | 'asking' | 'loading' | 'thinking' | '
 /** One MCP tool call of a script over calls (ADR-0156): its name is the key of its answer in the script's input; saving the script approves these arguments. */
 export interface ScriptCall {
   name: string
+  /** Empty for a read of a saved HTTP source, whose tool is the source's (ADR-0175). */
   server: string
   tool: string
   args?: Record<string, unknown>
-  fields: { label: string; path: string; unit?: string }[]
+  fields?: { label: string; path: string; unit?: string }[]
 }
 
-/** What a script reads: "mcp" a saved read of an MCP server, "mcp-calls" the MCP calls the assistant found; absent for an HTTP source. */
+/** What a script reads: "mcp" a saved read of an MCP server, "mcp-calls" the calls of MCP servers and sources the assistant found; absent for an HTTP source. */
 export type ScriptSourceKind = 'mcp' | 'mcp-calls'
 
 /** A script the owner saved, as the Panels page lists it. */
@@ -219,7 +220,7 @@ export interface ScriptDraftCard {
   read: string
   /** The saved script this build changes, when the owner started it from that script. */
   replaces?: string
-  /** The exact MCP calls of a build over calls: pressing Add approves them, with the passphrase. */
+  /** The exact calls of a build over calls: pressing Add approves them, with the passphrase. */
   calls?: ScriptCall[]
   /** The lists that change those calls; pressing Add approves every value in them too. */
   choices?: PanelChoice[]

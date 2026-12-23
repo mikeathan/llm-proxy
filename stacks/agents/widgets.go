@@ -394,8 +394,11 @@ func (s *Stack) checkReadings(ctx context.Context, t *toolsState, set settings, 
 		return &stacksdk.ToolResult{IsError: true, Corrective: corrective, Text: msg}
 	}
 	if fresh {
-		if msg := panelsOnlyRefusal(p, set); msg != "" {
+		if msg := settlePieces(p, t, set); msg != "" {
 			return fail(msg, false)
+		}
+		if msg := s.fillPieces(ctx, p.Pieces); msg != "" {
+			return fail(msg, true)
 		}
 	}
 	if msg := panelProblem(p, panelData(t, set), set.MCPServers); msg != "" {

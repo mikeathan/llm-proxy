@@ -384,6 +384,7 @@ func (a *Agent) processToolCalls(ctx context.Context, msg proxy.Message, history
 		return "", err
 	}
 
+	a.asked = nil
 	a.toolFailure.beginBatch()
 	defer a.toolFailure.endBatch()
 	a.beginResultCap(len(msg.ToolCalls))
@@ -456,9 +457,12 @@ func (a *Agent) runBatchCall(ctx context.Context, tc proxy.ToolCall, history *[]
 	a.deps.Logger.Debug("agent attempting tool execution", "name", tc.Function.Name, "args", tc.Function.Arguments)
 	a.deps.Logger.Info("executing tool", "name", tc.Function.Name)
 
-	tc, err := validateToolArgs(tc, toolsList)
+	tc, err := a.checkedCall(tc, toolsList)
 	if err != nil {
 		return a.rejectInvalidToolArgs(ctx, tc, err, history, mu)
+	}
+	if tc.Function.Name == models.ToolAskOwner {
+		return a.askOwner(ctx, tc, history, mu)
 	}
 
 	stopBatch, execErr := a.executeSingleToolStep(ctx, tc, history, mu)
@@ -503,7 +507,8 @@ func (a *Agent) rejectInvalidToolArgs(ctx context.Context, tc proxy.ToolCall, va
 }
 
 // appendSkippedToolResults answers each call in rest — the calls a batch
-// stopped before running — with prompts.ToolCallNotExecuted, so every tool_call
+// stopped before running — with prompts.ToolCallNotExecuted (or, after a
+// question to the owner, ToolCallNotExecutedAsked), so every tool_call
 // id of the assistant message has a result (strict OpenAI-style APIs reject a
 // request with an unanswered id). It bypasses appendToolResult on purpose: a
 // skipped call is not an outcome, so it must not reset the guardrail denial
@@ -515,7 +520,11 @@ func (a *Agent) appendSkippedToolResults(history *[]proxy.Message, rest []proxy.
 	}
 	// Marshalling a string constant cannot fail; it gives the same JSON string
 	// shape as every other string tool result.
-	raw, _ := json.Marshal(prompts.ToolCallNotExecuted)
+	reason := prompts.ToolCallNotExecuted
+	if a.asked != nil {
+		reason = prompts.ToolCallNotExecutedAsked
+	}
+	raw, _ := json.Marshal(reason)
 	for _, tc := range rest {
 		*history = append(*history, proxy.Message{Role: proxy.ToolRole, Content: string(raw), ToolCallID: tc.ID})
 	}
@@ -714,6 +723,7 @@ func (a *Agent) executePlan(ctx context.Context, history []proxy.Message, plan *
 	if listErr != nil {
 		return "", currentHistory, fmt.Errorf("list tools: %w", listErr)
 	}
+	toolsList = planTools(toolsList)
 
 	var mu sync.Mutex
 	for i, step := range plan.Steps {
@@ -749,7 +759,7 @@ func (a *Agent) executePlan(ctx context.Context, history []proxy.Message, plan *
 		// non-empty. Plan steps bypass the react loop, so the name-only check is
 		// not enough — a plan that guesses a parameter name (e.g. file_path vs
 		// path) must fail fast instead of executing a tool with an empty value.
-		tc, valErr := validateToolArgs(tc, toolsList)
+		tc, valErr := a.checkedCall(tc, toolsList)
 		if valErr != nil {
 			a.deps.Logger.Info("plan step validation failed", "step", i, "tool", step.ToolName, "error", valErr)
 			return "", currentHistory, fmt.Errorf("plan step %d: invalid tool call: %w", i, valErr)
@@ -861,56 +871,82 @@ func (a *Agent) guardrailCtxWithTimeout(ctx context.Context) (context.Context, c
 	return ctx, func() {}
 }
 
+// checkedCall is validateToolArgs with what it repaired logged: the fields and kinds, never a value.
+func (a *Agent) checkedCall(tc proxy.ToolCall, tools []proxy.Tool) (proxy.ToolCall, error) {
+	checked, repairs, err := validateToolArgs(tc, tools)
+	if len(repairs) > 0 {
+		a.deps.Logger.Info("tool arguments repaired", "name", tc.Function.Name, "repairs", strings.Join(repairs, "; "))
+	}
+	return checked, err
+}
+
 // validateToolArgs checks required parameters from the tool's JSON schema
 // against the actual call arguments.  Returns a descriptive error so the
 // model can self-correct in the next turn, and the call to run: its arguments
-// are repaired when they were JSON but for unescaped quotes.
-func validateToolArgs(tc proxy.ToolCall, tools []proxy.Tool) (proxy.ToolCall, error) {
+// are repaired when they were JSON but for unescaped quotes, and where the
+// schema leaves one reading of what was sent (ADR-0173). Every tool of every
+// kind passes here, before the guardrails, so they judge the call that runs.
+func validateToolArgs(tc proxy.ToolCall, tools []proxy.Tool) (checked proxy.ToolCall, repairs []string, err error) {
 	at := slices.IndexFunc(tools, func(t proxy.Tool) bool { return t.Function.Name == tc.Function.Name })
 	if at < 0 {
-		return tc, unknownToolError(tc.Function.Name, tools)
+		return tc, nil, unknownToolError(tc.Function.Name, tools)
 	}
 	params, ok := tools[at].Function.Parameters.(map[string]any)
 	if !ok {
-		return tc, nil
-	}
-	tc, args, err := parseToolArgs(tc)
-	if err != nil {
-		return tc, err
-	}
-	for _, field := range requiredFields(params) {
-		val, ok := args[field]
-		if !ok {
-			return tc, withExpectedShape(fmt.Errorf("missing required parameter '%s'", field), params)
-		}
-		if s, ok := val.(string); ok && strings.TrimSpace(s) == "" {
-			return tc, withExpectedShape(fmt.Errorf("parameter '%s' cannot be empty", field), params)
-		}
-	}
-	return tc, nil
-}
-
-// parseToolArgs reads a call's arguments as an object. No arguments at all is an empty object, so a call that lacks a required one is told which, not that
-// its text was cut off.
-func parseToolArgs(tc proxy.ToolCall) (proxy.ToolCall, map[string]any, error) {
-	if strings.TrimSpace(tc.Function.Arguments) == "" {
 		return tc, nil, nil
 	}
-	var args map[string]any
-	err := json.Unmarshal([]byte(tc.Function.Arguments), &args)
-	if err == nil {
-		return tc, args, nil
+	tc, args, repairs, err := parseToolArgs(tc, params)
+	if err != nil {
+		return tc, repairs, err
 	}
-	// Try to fix common JSON issues (unescaped quotes in string values)
-	// before rejecting.  The model often produces valid tool names but
-	// malformed JSON with unescaped quotes in content fields.
-	if sanitized := sanitizeToolArgs(tc.Function.Arguments, err); sanitized != "" {
-		if json.Unmarshal([]byte(sanitized), &args) == nil {
-			tc.Function.Arguments = sanitized
-			return tc, args, nil
+	if faults := requiredFaults(args, params); len(faults) > 0 {
+		return tc, repairs, withExpectedShape(errors.New(strings.Join(faults, "; ")), params)
+	}
+	return tc, repairs, nil
+}
+
+// requiredFaults names every required argument that is missing or empty: told one at a time, a model spends its tries on them one by one.
+func requiredFaults(args, params map[string]any) (faults []string) {
+	props, _ := models.SchemaProperties(params)
+	for _, field := range requiredFields(params) {
+		val, given := args[field]
+		if given && val == nil {
+			prop, _ := props[field].(map[string]any)
+			_, oneType := prop["type"].(string)
+			given = !oneType || prop["nullable"] == true // null is no value where the schema asks for one plain type
+		}
+		if !given {
+			faults = append(faults, fmt.Sprintf("missing required parameter '%s'", field))
+		} else if s, ok := val.(string); ok && strings.TrimSpace(s) == "" {
+			faults = append(faults, fmt.Sprintf("parameter '%s' cannot be empty", field))
 		}
 	}
-	return tc, nil, fmt.Errorf("failed to parse arguments as JSON: %w", err)
+	return faults
+}
+
+// parseToolArgs reads a call's arguments as an object, repaired against the tool's schema. No arguments at all is an empty object, so a call that lacks a
+// required one is told which, not that its text was cut off.
+func parseToolArgs(tc proxy.ToolCall, params map[string]any) (fixed proxy.ToolCall, args map[string]any, repairs []string, err error) {
+	if strings.TrimSpace(tc.Function.Arguments) == "" {
+		return tc, nil, nil, nil
+	}
+	err = json.Unmarshal([]byte(tc.Function.Arguments), &args)
+	if err != nil {
+		// Try to fix common JSON issues (unescaped quotes in string values)
+		// before rejecting.  The model often produces valid tool names but
+		// malformed JSON with unescaped quotes in content fields.
+		if sanitized := sanitizeToolArgs(tc.Function.Arguments, err); sanitized != "" {
+			tc.Function.Arguments = sanitized
+		}
+	}
+	if schema, schemaErr := json.Marshal(params); schemaErr == nil {
+		tc.Function.Arguments, repairs = proxy.RepairToolArgs(tc.Function.Arguments, schema)
+	}
+	args = nil // what was read before the repair must not show through
+	if json.Unmarshal([]byte(tc.Function.Arguments), &args) != nil {
+		return tc, nil, repairs, fmt.Errorf("failed to parse arguments as JSON: %w", err)
+	}
+	return tc, args, repairs, nil
 }
 
 // unknownToolError refuses a call of a tool this chat is not offered, with the offered names closest to it: models drop a server's prefix.

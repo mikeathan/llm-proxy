@@ -5,6 +5,7 @@ package panels
 
 import (
 	"bytes"
+	"cmp"
 	"context"
 	"encoding/base64"
 	"encoding/json"
@@ -97,6 +98,11 @@ type Piece struct {
 	Columns []Column        `json:"columns,omitempty"`
 	// Time is the path of the reading's own time in the answer, shown as "as of" beside the piece; empty when the answer has none.
 	Time string `json:"time,omitempty"`
+	// Sort orders the rows of a list by a path in each row, the largest first with a leading "-"; Top keeps that many of them; Total makes a number of the
+	// rows' Value (rank.go, ADR-0174).
+	Sort  string `json:"sort,omitempty"`
+	Top   int    `json:"top,omitempty"`
+	Total Total  `json:"total,omitempty"`
 }
 
 // Action is one button of a panel (ADR-0099): one MCP tool and the arguments it is always called with, fixed when the owner saved the panel.
@@ -173,6 +179,7 @@ func (p Panel) Normalize() Panel {
 		pc.Title = strings.Join(strings.Fields(pc.Title), " ")
 		pc.Tool = strings.TrimSpace(pc.Tool)
 		pc.Args = normalArgs(pc.Args)
+		pc.Sort = strings.TrimSpace(pc.Sort)
 		pieces[i] = pc
 	}
 	p.Pieces = pieces
@@ -190,6 +197,9 @@ func (p Panel) Normalize() Panel {
 	}
 	return p
 }
+
+// NoArgs says whether arguments say nothing.
+func NoArgs(args json.RawMessage) bool { return normalArgs(args) == nil }
 
 // normalArgs drops arguments that say nothing (empty, null or an empty object).
 func normalArgs(args json.RawMessage) json.RawMessage {
@@ -330,6 +340,9 @@ func (pc Piece) validate(offered func(string) bool) error {
 	if len(pc.Good) > maxGood {
 		return invalid("at most %d good values", maxGood)
 	}
+	if err := pc.validateRank(); err != nil {
+		return err
+	}
 	return pc.validatePaths()
 }
 
@@ -339,8 +352,8 @@ func (pc Piece) validatePaths() error {
 		return err
 	}
 	for _, raw := range paths {
-		if _, err := pick.Parse(raw); err != nil {
-			return fmt.Errorf("%w: %q: %s", ErrInvalid, cut(raw, 80), strings.TrimPrefix(err.Error(), pick.ErrInvalid.Error()+": "))
+		if err := validPath(raw); err != nil {
+			return err
 		}
 	}
 	return nil
@@ -348,7 +361,7 @@ func (pc Piece) validatePaths() error {
 
 // kindPaths is every path the piece's kind reads, after the kind's own checks.
 func (pc Piece) kindPaths() ([]string, error) {
-	paths := []string{pc.Path}
+	paths := append([]string{pc.Path}, pc.rankPaths()...)
 	if pc.Time != "" {
 		paths = append(paths, pc.Time)
 	}
@@ -431,6 +444,8 @@ type PieceView struct {
 	KeptAt time.Time `json:"kept_at,omitempty"`
 	// Kept is why a refresh did not replace this reading: the piece shows its last good reading (with its own time in At) and the reason.
 	Kept string `json:"kept,omitempty"`
+	// Note is what a reader must know of the reading itself: the rows a ranking or a total had no value for.
+	Note string `json:"note,omitempty"`
 }
 
 // View is a panel's data at one time.
@@ -565,7 +580,7 @@ func Check(ctx context.Context, p Panel, call Caller, now time.Time) []Failure {
 		if pv.Problem == "" {
 			continue
 		}
-		f := Failure{Piece: i + 1, Title: pv.Title, Problem: pv.Problem}
+		f := Failure{Piece: i + 1, Title: pv.Title, Problem: pv.Problem + whereRows(p.Pieces[i], answers[i].body)}
 		if answers[i].body != nil {
 			f.Excerpt = cut(display(answers[i].body), maxExcerptRunes)
 			if pv.gap {
@@ -593,17 +608,22 @@ func emptyParts(pc Piece, body any) string {
 	if (pc.Kind != KindTable && pc.Kind != KindList) || len(rows) == 0 {
 		return ""
 	}
+	if pc.Kind == KindList && pc.Label == "" && !slices.ContainsFunc(rows, plain) {
+		return "each row is a record, not one text: name the key that labels it in label" + rowKeys(rows)
+	}
 	var empty []string
+	how := ""
 	for _, c := range parts {
 		held := func(row any) bool { _, ok := get(c.Path, row); return ok }
 		if c.Path != "" && !slices.ContainsFunc(rows, held) {
 			empty = append(empty, fmt.Sprintf("%s (path %s)", cut(c.Label, MaxTitleLen), quotePath(c.Path)))
+			how = cmp.Or(how, howRanked(c.Label, rows))
 		}
 	}
 	if len(empty) == 0 {
 		return ""
 	}
-	return "no row has anything for " + strings.Join(empty, ", ") + rowKeys(rows)
+	return "no row has anything for " + strings.Join(empty, ", ") + rowKeys(rows) + how
 }
 
 // rowKeys names the keys the rows have, the tool's own words, so a wrong path is corrected and not guessed again.
@@ -672,6 +692,9 @@ func draw(pc Piece, a answer) PieceView {
 		v.Problem = "the answer at " + quotePath(pc.Path) + " is " + what + ", and a " + string(pc.Kind) + " shows one value: point the path at one value, or use a list or a table"
 		return v
 	}
+	if got, v.Note, v.Problem = ranked(pc, got); v.Problem != "" {
+		return v
+	}
 	drawKind(&v, pc, a, got)
 	return v
 }
@@ -711,6 +734,10 @@ func composite(kind Kind, got any) string {
 func drawKind(v *PieceView, pc Piece, a answer, got any) {
 	switch pc.Kind {
 	case KindNumber:
+		if pc.Total != "" {
+			drawTotal(v, got, pc, answerUnits(a.body))
+			return
+		}
 		drawNumber(v, got, numberUnit(pc, a.body))
 	case KindStatus:
 		drawStatus(v, got, pc.Good)

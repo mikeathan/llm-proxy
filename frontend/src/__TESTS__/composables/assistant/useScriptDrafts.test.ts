@@ -48,11 +48,16 @@ describe('useScriptDrafts', () => {
     await nextTick()
     expect(useScriptDrafts(ref('a'), storage).visible.value).toHaveLength(1)
   })
-  it('keeps the calls of a build over calls, and drops a call it cannot read', () => {
+  // Adding the script approves its calls, so a card that could not show one of them is not shown (ADR-0156).
+  it('keeps the calls of a build over calls, and shows no card with a call it cannot read', () => {
     const { offer, cards } = useScriptDrafts(ref('a'), memoryStorage())
     const call = { name: 'a', server: 's', tool: 't', fields: [{ label: 'L', path: 'p' }] }
-    offer('a', card(data({ build: 'b9', source_kind: 'mcp-calls', read: '', calls: [call, { name: 5 }] })))
+    const bare = { name: 'films', server: '', tool: 'source__jellyfin', args: { read: 'films' } }
+    offer('a', card(data({ build: 'b8', source_kind: 'mcp-calls', read: '', calls: [call, { name: 5 }] })))
+    offer('a', card(data({ build: 'b7', source_kind: 'mcp-calls', read: '' })))
+    expect(cards.value).toHaveLength(0)
+    offer('a', card(data({ build: 'b9', source_kind: 'mcp-calls', read: '', calls: [call, bare] })))
     expect(cards.value[0].source_kind).toBe('mcp-calls')
-    expect(cards.value[0].calls).toEqual([call])
+    expect(cards.value[0].calls).toEqual([call, bare])
   })
 })

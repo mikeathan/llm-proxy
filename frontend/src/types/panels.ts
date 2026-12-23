@@ -330,6 +330,12 @@ export interface PanelPiece {
   columns?: PanelColumn[]
   /** The path of the reading's own time in the answer. */
   time?: string
+  /** Orders the rows of a list by a path in each row, the largest first with a leading "-" (ADR-0174). */
+  sort?: string
+  /** How many of those rows are kept. */
+  top?: number
+  /** A number made of the rows' `value`: sum, avg, min, max or count. */
+  total?: string
 }
 
 /** One button of a panel (ADR-0099): one MCP tool and the arguments it always calls it with. It runs only when the owner presses it. */
@@ -432,6 +438,8 @@ export interface PieceView {
   /** The reading's own time, as the tool gave it. */
   at?: string
   problem?: string
+  /** What a reader must know of the reading itself: the rows a ranking or a total had no value for. */
+  note?: string
   /** Why the last refresh did not replace this reading: the piece shows its last good reading and this note. */
   kept?: string
   /** When the reading shown instead of a failed one was read, so the card can say how old it is. */
@@ -467,6 +475,8 @@ export interface PanelDraftCard {
   workspace_id: string
   panel: PanelDef
   replaces?: { id: string; title: string }
+  /** What the service says about the draft (its layout is not the one the assistant wrote). Shown on the card, never saved. */
+  note?: string
   added?: boolean
 }
 
@@ -601,6 +611,8 @@ export interface BoardDraftCard {
   conversationId: string
   workspace_id: string
   board: BoardDraft
+  /** What the service says about the draft (which panels are not laid out as the assistant wrote them). Shown on the card, never saved. */
+  note?: string
   added?: boolean
 }
 

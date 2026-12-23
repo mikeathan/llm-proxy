@@ -549,11 +549,12 @@ func wroteNothing(view View, failure Failure, detail string, try int) (View, Fai
 // notTheReply are the failures of a call that gave no reply at all, as opposed to one whose reply was of no use.
 var notTheReply = map[Failure]bool{FailureNoModel: true, FailureModel: true, FailureBroken: true, FailureRefused: true, FailureRateLimited: true}
 
-// keptIfLast says a script was set aside by a check that never fails a build (it skipped a declared value, or did not name its values).
+// keptIfLast says a script was set aside by a check that never fails a build (it skipped a declared value, did not name its values, or did not find one).
 func keptIfLast(err error) bool {
 	var unread *unreadError
 	var unnamed *unnamedError
-	return errors.As(err, &unread) || errors.As(err, &unnamed)
+	var missing *missingError
+	return errors.As(err, &unread) || errors.As(err, &unnamed) || errors.As(err, &missing)
 }
 
 // orKept is a failed try's outcome, unless a first script was set aside only by such a check: that one ran on the real data and printed an answer a
@@ -571,6 +572,7 @@ func secondTryPrompt(err error, request, hint, shape, code, problem string) (sys
 	var undrawable *undrawableError
 	var unread *unreadError
 	var unnamed *unnamedError
+	var missing *missingError
 	switch {
 	case errors.As(err, &unnamed):
 		return scriptsource.RenamePromptFor(request, hint, shape, code, problem)
@@ -578,6 +580,8 @@ func secondTryPrompt(err error, request, hint, shape, code, problem string) (sys
 		return scriptsource.RedrawPromptFor(request, hint, shape, code, problem)
 	case errors.As(err, &unread):
 		return scriptsource.RereadPromptFor(request, hint, shape, code, problem)
+	case errors.As(err, &missing):
+		return scriptsource.RelookPromptFor(request, hint, shape, code, problem)
 	}
 	return scriptsource.RepairPromptFor(request, hint, shape, code, problem)
 }
@@ -636,7 +640,7 @@ func (s *Service) writeScript(ctx context.Context, b *build, system, user string
 // dryRun runs the script on the real data. An empty answer from a first script counts as a failure to write it again; from the last it is kept (nothing
 // matched can be the true answer, and the panel step says so in its own words). A non-empty answer a panel cannot draw fails the try, the last one too.
 // A first script whose answer does not depend on declared fields (unread), or that prints different things as bare values (unnamedValues), is written
-// again too; the last one is kept, so neither check ever fails a build.
+// again too, and so is one that says it did not find a value (missingValues); the last one is kept, so none of these checks ever fails a build.
 func (s *Service) dryRun(ctx context.Context, def scriptsource.Def, input json.RawMessage, fields []Field, try int) (json.RawMessage, error) {
 	out, err := def.Apply(ctx, s.cfg.Runner, input)
 	if err != nil {
@@ -658,8 +662,14 @@ func (s *Service) dryRun(ctx context.Context, def scriptsource.Def, input json.R
 			return out, &unreadError{labels: labels} // the answer comes back with the error: it is the build if the second try fails
 		}
 	}
-	if try < maxTries && unnamedValues(input, out, fields) {
+	if try == maxTries {
+		return out, nil
+	}
+	if unnamedValues(input, out, fields) {
 		return out, &unnamedError{}
+	}
+	if n, names := missingValues(input, out, def.Code); n > 0 {
+		return out, &missingError{names: names}
 	}
 	return out, nil
 }
@@ -670,7 +680,7 @@ type undrawableError struct{ why string }
 func (e *undrawableError) Error() string { return "the script's answer cannot be drawn: " + e.why }
 
 // drawShape is what the builder is told to print instead, after an answer that could not be drawn.
-const drawShape = "Print one of: a list of records whose values are plain (text, number, true/false), a list of plain values, a number, a text, or one record whose values are plain or are records of plain values. Print a value you cannot find as the text \"not found\", never as null, and print nothing nested deeper."
+const drawShape = "Print one of: a list of records whose values are plain (text, number, true/false), a list of plain values, a number, a text, or one record whose values are plain or are records of plain values. Print a value you cannot find as the text \"" + scriptsource.NotFound + "\", never as null, and print nothing nested deeper."
 
 // nameShape is what the builder is told to print instead of a list of bare values.
 const nameShape = "Print one record with a key for each value, the key saying in words what the value is."
@@ -715,7 +725,10 @@ func problemOf(err error, code string) (forModel, forOwner string) {
 	var undrawable *undrawableError
 	var unread *unreadError
 	var unnamed *unnamedError
+	var missing *missingError
 	switch {
+	case errors.As(err, &missing):
+		return missing.problem()
 	case errors.As(err, &unnamed):
 		return "it printed several different things as a list of bare values, without saying what each one is. " + nameShape,
 			"The script printed its values without their names, so it was asked to name them."

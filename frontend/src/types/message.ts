@@ -16,6 +16,12 @@ export interface Turn {
   run?: TurnRun
 }
 
+// OwnerQuestion is the question a turn ended with (the ask_owner tool), read from its answer.
+export interface OwnerQuestion {
+  question: string
+  choices: string[]
+}
+
 // MessageBuilderOptions configures useMessageBuilder (chat vs automation,
 // finalize mode). See utils/message/messageBuilder.ts.
 export interface MessageBuilderOptions {

@@ -78,6 +78,7 @@ func (s *Stack) proposeMCPRead(ctx context.Context, t *toolsState, set settings,
 	if t.host.Script == nil || set.SourcesOff {
 		return refuse("%s", scriptsOff)
 	}
+	writableFields(d.Fields)
 	rd := mcpclient.SavedRead{Name: d.Name, Tool: d.Tool, Args: d.Args, About: d.About, Fields: d.Fields}
 	sv, refused := readTarget(set, d.Server, rd)
 	if refused != nil {
@@ -91,6 +92,7 @@ func (s *Stack) proposeMCPRead(ctx context.Context, t *toolsState, set settings,
 	if why != "" {
 		return refuse("the server refused the call: %s. Read the server's guide tool for the exact values, correct the args and draft again.", stacksdk.CleanText(why, 400))
 	}
+	settleFields(rd.Fields, got)
 	reading, refused := s.readingOfDraft(d, rd, got)
 	if refused != nil {
 		return *refused

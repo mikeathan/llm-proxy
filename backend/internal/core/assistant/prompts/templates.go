@@ -487,6 +487,9 @@ const ToolCallNotExecutedPrefix = "Not executed:"
 // reject a request with an unanswered id.
 const ToolCallNotExecuted = ToolCallNotExecutedPrefix + " an earlier tool call in the same step failed or was blocked, so this call was not run. Call it again if you still need its result."
 
+// ToolCallNotExecutedAsked is the same for a call that came after a question to the owner (ask_owner), which ends the turn.
+const ToolCallNotExecutedAsked = ToolCallNotExecutedPrefix + " the owner was asked a question in the same step. Call it again if you still need its result once they answer."
+
 // AutomationFinalizePrompt is injected as a user message during the deterministic
 // finalization turn (tools disabled) to force the model to deliver its final
 // report as plain text. It never carries real user/task text, so it is registered

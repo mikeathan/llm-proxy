@@ -111,7 +111,7 @@ func TestEveryToolHasOneCategory(t *testing.T) {
 	for _, tool := range []string{ToolTerminalExecute, ToolInternetSearch, ToolNotifyUser, ToolScheduleReminder, ToolListReminders,
 		ToolCancelReminder, ToolFileRead, ToolFileWrite, ToolFileAppend, ToolFileEditBlock, ToolDirectoryList, ToolNetworkFetch,
 		ToolNetworkScan, ToolNetworkInfo, ToolApplyGuardrails, ToolMemorySearch, ToolMemoryUpdate, ToolMemoryForget,
-		ToolSessionSearch, ToolAutomationJournal, ToolSystemError, ToolDelegate} {
+		ToolSessionSearch, ToolAutomationJournal, ToolSystemError, ToolAskOwner, ToolDelegate} {
 		if seen[tool] == "" {
 			t.Errorf("%s is in no category", tool)
 		}

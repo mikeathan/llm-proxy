@@ -35,13 +35,13 @@ export function scriptStanding(s: ScriptView): ScriptStanding {
 
 /** Why a script has nothing to read, by the kind of thing it reads. */
 export function goneWords(s: ScriptView): string {
-  if (s.source_kind === 'mcp-calls') return 'A server it calls is off or not set to Allow.'
+  if (s.source_kind === 'mcp-calls') return 'Something it reads is gone, off or not set to Allow.'
   return s.source_kind === 'mcp' ? 'Its server is off, not set to Allow, or its read is gone.' : 'Its source is gone or switched off.'
 }
 
 /** What a script reads, as its row says it. */
 export function scriptReads(s: ScriptView): string {
-  const kind = s.source_kind === 'mcp' ? ' (MCP)' : s.source_kind === 'mcp-calls' ? ' (MCP calls)' : ''
+  const kind = s.source_kind === 'mcp' ? ' (MCP)' : s.source_kind === 'mcp-calls' ? ' (calls)' : ''
   return `${[s.source, s.read].filter(Boolean).join(' · ')}${kind}`
 }
 

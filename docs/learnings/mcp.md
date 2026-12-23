@@ -224,3 +224,18 @@ _None recorded yet._
 - 2026-12-23 (same): **`propose_script_source` has the same fault**: its refusals in the journal are mostly a wrong JSON path the refusal itself corrects. Not changed yet (handoff `solid-assistant-builds-handoff-2026-12-23.md`).
 - 2026-12-23 (PR #525, CI): **a new argument on a drafting tool costs room in every 16k chat, even where the tool travels as a stub.** Three argument names broke `TestToolRoomEval` by 92 characters; it had passed with 3 to spare. Trimming the nested descriptions saved nothing, since a tight stub drops them. What it keeps is the first sentence of the description, cut at 100 characters: a short one that says the whole simple call ("Draft a dashboard panel: pass title and tool.") is both smaller and more useful.
 - 2026-12-23 (same): **trap: `go test` answers from its cache when only `stacks/agents/testdata/prompt-tools.json` changed.** `TestToolRoomEval` in `backend` reads that file, and it is outside the module, so an emptied file still "passed" (tried). After `UPDATE_GOLDEN=1`, run the backend's tests with `-count=1`.
+- 2026-12-23 (`TestScriptEval`, branch `panel-sort-top-total`; ADR-0174, ADR-0175, SPEC-008 2.51 to 2.54): **what made drafts work, measured.** Made-up data, one table for the design's steps:
+  | Model, case | Before | Rank and total in a panel | Ranking repairs | Paths, plain panel, "not found" |
+  |---|---|---|---|---|
+  | LFM2.5 24B, `top` | 0 of 4 | 6 of 10 | 5 of 6 | not measured |
+  | DeepSeek (cloud), `top`, `total`, `join`, `values`, `which one` | not taken | not taken | 5 of 5 each | 5 of 5 each |
+  | DeepSeek, `no data` | not taken | not taken | 1 of 5 by the count, 5 of 5 said so | 1 of 5 by the count, 5 of 5 said so |
+  | DeepSeek, real builds `join` / `values` | not taken | 5 of 5 / 4 of 5 (before the repairs) | not taken | 5 of 5 / 5 of 5 |
+
+  LFM2.5's other cases and all of Qwen3.6 are not measured. In the last column no draft was refused twice and no script printed "not found", so those two fixes are covered by tests only, not by a live run.
+- 2026-12-23 (same): **a small model told exactly what is wrong sends the same draft again.** Its refused drafts were the same text two and three times over. So a second refusal is no use to it: the plain part of its own draft is built and the card says so
+  (`stacks/agents/propose_plainer.go`). The optional detailed form is what invites the fault; the simple form beside it was right each time.
+- 2026-12-23 (same): **a right path in another notation was refused three times** (`/answer/items`, LFM2.5's sixth run). JSON Pointer, JSONPath and jq each name one place, so nothing is guessed in translating them (`stacks/agents/pick/foreign.go`).
+- 2026-12-23 (same): **"not found" in a built script was our own instruction** (`drawRule`, `backend/internal/core/scriptsource/prompt.go`), and the dry run took it as an answer. A text that we tell a model to print on failure has to be checked for as one.
+- 2026-12-23 (same): **traps of the eval.** Without a thinking budget (`PANEL_EVAL_THINKING=1365`) a local model is cut off mid-thought, which the service does not do. Count and read: `no data` counts a card with today's value as wrong though the answer
+  says that the change cannot be shown.

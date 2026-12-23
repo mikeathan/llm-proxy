@@ -67,13 +67,13 @@ func TestParseRejects(t *testing.T) {
 }
 
 func TestExcludedTools(t *testing.T) {
-	all := Profile{Reminders: true}
+	all := Profile{Reminders: true, MayAsk: true}
 	if got := all.ExcludedTools(); len(got) != 1 || got[0] != models.ToolDelegate {
 		t.Errorf("a profile that lists no categories hides only the delegate tool (it names no helpers), got %v", got)
 	}
 	p := Profile{Reminders: false, Tools: []string{models.CategoryFileSystem}}
 	hidden := strings.Join(p.ExcludedTools(), ",")
-	for _, tool := range []string{models.ToolTerminalExecute, models.ToolInternetSearch, models.ToolMemoryUpdate, models.ToolScheduleReminder} {
+	for _, tool := range []string{models.ToolTerminalExecute, models.ToolInternetSearch, models.ToolMemoryUpdate, models.ToolScheduleReminder, models.ToolAskOwner} {
 		if !strings.Contains(hidden, tool) {
 			t.Errorf("%s should be hidden, hidden = %s", tool, hidden)
 		}

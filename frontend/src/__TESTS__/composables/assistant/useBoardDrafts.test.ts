@@ -53,4 +53,17 @@ describe('useBoardDrafts', () => {
     await nextTick()
     expect(useBoardDrafts(ref('a'), storage).cards.value).toHaveLength(1)
   })
+
+  it('keeps the note beside the board, never in it, and a redraft without one clears it', async () => {
+    const storage = memoryStorage()
+    const { offer, cards } = useBoardDrafts(ref('a'), storage)
+    offer('a', card({ ...board(), note: 'A: made from the answer.' }))
+    expect(cards.value[0]!.note).toBe('A: made from the answer.')
+    expect(cards.value[0]!.board).not.toHaveProperty('note')
+    await nextTick()
+    expect(useBoardDrafts(ref('a'), storage).cards.value[0]!.note).toBe('A: made from the answer.')
+    offer('a', card(board('Home network', [['z']])))
+    expect(cards.value).toHaveLength(1)
+    expect(cards.value[0]!.note).toBeUndefined()
+  })
 })

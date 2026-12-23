@@ -42,6 +42,7 @@ const busy = computed(() => state.value === "adding" || state.value === "preview
     </template>
 
     <template v-else>
+      <p v-if="card.note" class="m-0 text-secondary break-words" data-test="panel-draft-note">{{ card.note }}</p>
       <p class="m-0 text-secondary">Once added, it makes these calls on its own while on screen. Nothing is saved until you add it; the assistant cannot add it for you.</p>
       <PieceCalls :pieces="card.panel.pieces" data-test="panel-draft-pieces" />
       <template v-if="card.panel.choices?.length">

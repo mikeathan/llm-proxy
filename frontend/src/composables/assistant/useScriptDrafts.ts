@@ -19,13 +19,15 @@ function parseOffered(data: unknown): Offered | null {
   if (data.choices !== undefined && !isChoices(data.choices)) return null
   const calls = parseCalls(data.calls)
   const kind = data.source_kind === 'mcp' || data.source_kind === 'mcp-calls' ? data.source_kind : undefined
+  // The same for its calls, all of them.
+  if (kind === 'mcp-calls' && (!calls.length || calls.length !== (data.calls as unknown[]).length)) return null
   return { build: data.build, ...(isText(data.title) && data.title ? { title: data.title } : {}), request: data.request, source: data.source, read: data.read, ...(kind ? { source_kind: kind } : {}), ...(calls.length ? { calls } : {}), ...(data.choices?.length ? { choices: data.choices } : {}) }
 }
 
 /** The calls of a build over calls, kept only when every part is text: a card never draws a call it cannot read. */
 function parseCalls(data: unknown): ScriptCall[] {
   if (!Array.isArray(data)) return []
-  return data.filter((c): c is ScriptCall => isRecord(c) && isText(c.name) && isText(c.server) && isText(c.tool) && Array.isArray(c.fields) && c.fields.every((f) => isRecord(f) && isText(f.label) && isText(f.path)))
+  return data.filter((c): c is ScriptCall => isRecord(c) && isText(c.name) && isText(c.server) && isText(c.tool) && (c.fields === undefined || (Array.isArray(c.fields) && c.fields.every((f) => isRecord(f) && isText(f.label) && isText(f.path)))))
 }
 
 function parseCards(data: unknown): ScriptDraftCard[] | null {

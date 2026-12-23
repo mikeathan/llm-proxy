@@ -563,6 +563,19 @@ describe('ScriptDraftCard', () => {
       expect(text).toContain('Garden temperature')
     })
 
+    // ADR-0175: a call names its tool and arguments only, and may read a saved source.
+    it('lists a call that names no values, and one of a source', async () => {
+      scripts.build.mockResolvedValue(ready)
+      scripts.list.mockResolvedValue({ enabled: true, scripts: [], max: 12 })
+      const bare = [{ name: 'disks', server: 'home', tool: 'list_disks' }, { name: 'films', server: '', tool: 'source__jellyfin', args: { read: 'films' } }]
+      const w = await mountCard(card({ source: 'home, jellyfin', read: '', source_kind: 'mcp-calls', calls: bare }))
+      const lines = w.get('[data-test="script-draft-calls"]').findAll('li').map((l) => l.text())
+      expect(lines[0]).toBe('disks: home.list_disks')
+      expect(lines[1]).toContain('films: source__jellyfin')
+      expect(lines[1]).toContain('read: films')
+      expect(lines.join()).not.toContain('→')
+    })
+
     it('shows every value its lists put in the calls', async () => {
       scripts.build.mockResolvedValue(ready)
       scripts.list.mockResolvedValue({ enabled: true, scripts: [], max: 12 })

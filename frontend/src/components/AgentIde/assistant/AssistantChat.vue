@@ -450,6 +450,12 @@ const handleRetry = (text: string, retryModel?: string) => {
   void launchRun(text, undefined, retryModel);
 };
 
+// A press on one of the assistant's own choices is the owner's answer. It goes straight to the assistant, so a choice such as a path that
+// starts with "/" is never read as a command. A draft in the box stays there.
+const handleChoice = (choice: string) => {
+  if (!loading.value) void launchRun(choice);
+};
+
 // Undo on "Remembered": the entries the turn created are deleted where they live (a delete of one already gone succeeds).
 const undoMemory = async (refs: MemoryRef[]) => {
   await Promise.all(refs.map((ref) => MemoryService.delete(ref.workspace, ref.id)));
@@ -619,6 +625,7 @@ const listEvents = {
         :retry-models="modelOptions"
         :undo-memory="undoMemory"
         @retry="handleRetry"
+        @choose="handleChoice"
         @open-capabilities="openCapabilities"
         @use-capability="useCapability"
         @toggle-inset="toggleInset"

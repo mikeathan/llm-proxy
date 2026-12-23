@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { ref } from 'vue'
+import { nextTick, ref } from 'vue'
 import { PANEL_DRAFT_KIND, usePanelDrafts } from '../../../composables/assistant/usePanelDrafts'
 import { memoryStorage } from '../../helpers/memoryStorage'
 import type { PanelDef, ToolCardPayload } from '../../../types/panels'
@@ -47,5 +47,21 @@ describe('usePanelDrafts', () => {
     offer('a', { kind: PANEL_DRAFT_KIND, workspace_id: 'ws', data: { ...panel('TV now'), replaces: 'tv', replaces_title: 'TV' } })
     expect(cards.value[0]!.replaces).toEqual({ id: 'tv', title: 'TV' })
     expect(cards.value[0]!.panel).not.toHaveProperty('replaces')
+  })
+
+  it('keeps the note beside the panel, never in it, and a redraft without one clears it', async () => {
+    const storage = memoryStorage()
+    const { offer, cards } = usePanelDrafts(ref('a'), storage)
+    offer('a', card({ ...panel(), note: 'Made from the answer.' }))
+    expect(cards.value[0]!.note).toBe('Made from the answer.')
+    expect(cards.value[0]!.panel).not.toHaveProperty('note')
+    await nextTick()
+    expect(usePanelDrafts(ref('a'), storage).cards.value[0]!.note).toBe('Made from the answer.')
+    offer('a', card(panel('TV power')))
+    expect(cards.value).toHaveLength(1)
+    expect(cards.value[0]!.note).toBeUndefined()
+    offer('a', card({ ...panel('Third'), note: { a: 1 } }))
+    expect(cards.value[0]!.note).toBeUndefined()
+    expect(cards.value[0]!.panel).not.toHaveProperty('note')
   })
 })

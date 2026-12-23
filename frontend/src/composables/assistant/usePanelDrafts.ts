@@ -1,6 +1,6 @@
 import { computed, type Ref } from 'vue'
 import { parsePanelDef } from '../../domain/panels'
-import { isRecord, isText, lastOf, useOfferState } from './useOfferState'
+import { isRecord, isText, lastOf, noteOf, useOfferState } from './useOfferState'
 import type { PanelDraftCard, PanelDef, ToolCardPayload } from '../../types/panels'
 
 /** The card kind the Agents stack's propose_panel tool sends; the chat draws no other kind. */
@@ -13,7 +13,7 @@ function parseCards(data: unknown): PanelDraftCard[] | null {
   if (!Array.isArray(data)) return null
   return data.filter((c): c is PanelDraftCard =>
     isRecord(c) && isText(c.key) && isText(c.conversationId) && isText(c.workspace_id) && parsePanelDef(c.panel) !== null
-    && (c.added === undefined || typeof c.added === 'boolean')
+    && (c.added === undefined || typeof c.added === 'boolean') && (c.note === undefined || isText(c.note))
     && (c.replaces === undefined || (isRecord(c.replaces) && isText(c.replaces.id) && isText(c.replaces.title))))
 }
 
@@ -25,7 +25,7 @@ function replacesOf(data: unknown): PanelDraftCard['replaces'] {
 
 /** The panel alone, without the draft's own fields, as it is saved. */
 function panelOnly(panel: PanelDef): PanelDef {
-  const { replaces: _r, replaces_title: _t, ...rest } = panel as PanelDef & { replaces?: unknown; replaces_title?: unknown }
+  const { replaces: _r, replaces_title: _t, note: _n, ...rest } = panel as PanelDef & { replaces?: unknown; replaces_title?: unknown; note?: unknown }
   return rest
 }
 
@@ -50,6 +50,7 @@ export function usePanelDrafts(currentConversationId: Readonly<Ref<string | null
     if (!parsed) return
     const panel = panelOnly(parsed)
     const replaces = replacesOf(payload.data)
+    const note = noteOf(payload.data)
     const base = `${conversationId}|${payload.workspace_id}|${panel.id}`
     const content = contentOf({ panel })
     const same = cards.value.filter((c) => c.key === base || c.key.startsWith(base + '#'))
@@ -60,10 +61,11 @@ export function usePanelDrafts(currentConversationId: Readonly<Ref<string | null
     if (open) {
       open.panel = panel
       open.replaces = replaces
+      open.note = note
       return
     }
     const key = same.length ? `${base}#${same.length + 1}` : base
-    cards.value = lastOf([...cards.value, { key, conversationId, workspace_id: payload.workspace_id, panel, ...(replaces ? { replaces } : {}) }], MAX_CARDS)
+    cards.value = lastOf([...cards.value, { key, conversationId, workspace_id: payload.workspace_id, panel, ...(replaces ? { replaces } : {}), ...(note ? { note } : {}) }], MAX_CARDS)
   }
 
   function dismiss(key: string): void {

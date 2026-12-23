@@ -33,7 +33,7 @@ func (s *PlanExecuteStrategy) Run(ctx context.Context, run *runSession) (string,
 	if err != nil || len(tools) == 0 {
 		return s.fallback.Run(ctx, run)
 	}
-	plan, err := run.generatePlan(ctx, tools, lastUserMsg)
+	plan, err := run.generatePlan(ctx, planTools(tools), lastUserMsg)
 	if err != nil {
 		a.deps.Logger.Warn("plan generation failed, falling back to react loop", "error", err)
 		return s.fallback.Run(ctx, run)

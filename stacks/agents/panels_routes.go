@@ -391,7 +391,7 @@ func (s *Stack) persistPanels(ctx context.Context, t *toolsState, list []panels.
 // proposePanelDescription tells the model what a panel is and how to write one. Its first sentence is all a stub keeps (ADR-0155), so it is short and says the simple call. The paths it may use are the closed grammar of pick.
 const proposePanelDescription = "Draft a dashboard panel: pass title and tool. " +
 	"The tool is read again at each refresh: weather (never look up the owner's place), machine (this computer's CPU, memory, disks), an HTTP source or an MCP tool. " +
-	"Best without pieces: they are built from the tool's answer. show keeps only some of its keys. args: an HTTP source takes {\"read\": one of its reads}. " +
+	"Best without pieces: they are built from the tool's answer; show, sort, top and total shape them, so a ranking or a sum needs no script. args: an HTTP source takes {\"read\": one of its reads}. " +
 	"Write pieces only for several tools or a special layout: each names its tool, and paths into the answer, never readings: keys joined by dots, [n] a position, [*] every item. " +
 	"number, status, text read path (a number over a list counts it); list, table, chart read a list at path and, in each item, label and value, columns, or x and value. " +
 	"The owner previews and adds the card; nothing is saved. To change a saved panel, pass its id in replaces. Up to 4 buttons (actions), each an MCP tool the owner presses."
@@ -402,10 +402,12 @@ const choicesProperty = `"choices":{"type":"array","description":"up to 2 lists 
 
 // simpleProperties are the arguments of the simple form (propose_simple.go), first because a small model fills in what it reads first.
 const simpleProperties = `"tool":{"type":"string","description":"the tool to build the panel from: weather, machine, an HTTP source tool or an MCP tool"},` +
-	`"args":{"type":"object","description":"the arguments it is always called with"},"show":{"type":"array","items":{"type":"string"},"description":"only these keys of its answer"}`
+	`"args":{"type":"object","description":"the arguments it is always called with"},"show":{"type":"array","items":{"type":"string"},"description":"only these keys of its answer"},` +
+	`"sort":{"type":"string","description":"key to order rows by: -key largest first, +key smallest"},"top":{"type":"integer","description":"rows to keep"},` +
+	`"total":{"type":"string","enum":["sum","avg","min","max","count"],"description":"one number over all rows, of the key in show"}`
 
 // proposePanelSchema is the tool's argument schema.
-const proposePanelSchema = `{"type":"object","required":["title"],"properties":{"title":{"type":"string","description":"at most 60 characters"},` + simpleProperties + `,"replaces":{"type":"string","description":"the id of the saved panel it replaces"},"every":{"type":"integer","description":"seconds between refreshes, 30 to 86400; default 60"},"pieces":{"type":"array","minItems":1,"maxItems":8,"items":{"type":"object","required":["kind","tool"],"properties":{"kind":{"type":"string","enum":["number","status","text","list","table","chart","image"]},"title":{"type":"string"},"tool":{"type":"string"},"args":{"type":"object"},"path":{"type":"string","description":"where the value (or, for list, table and chart, the list; for image, base64 picture text) is in the answer"},"unit":{"type":"string"},"good":{"type":"array","items":{"type":"string"},"description":"status: the values that mean OK"},"label":{"type":"string","description":"list: the path of each item's label"},"value":{"type":"string","description":"list and chart: the path of each item's value"},"x":{"type":"string","description":"chart: the path of each point's time or label"},"time":{"type":"string","description":"the path of the reading's own time"},"columns":{"type":"array","items":{"type":"object","required":["label","path"],"properties":{"label":{"type":"string"},"path":{"type":"string"},"unit":{"type":"string"}}}}}}},` + choicesProperty + `,"actions":{"type":"array","maxItems":4,"description":"buttons the owner may press","items":{"type":"object","required":["label","tool"],"properties":{"label":{"type":"string","description":"at most 30 characters, saying what the button does"},"tool":{"type":"string","description":"an MCP tool (any trust: the owner confirms each press)"},"args":{"type":"object","description":"the arguments it is always called with"},"inputs":{"type":"array","maxItems":2,"description":"arguments the owner types when pressing; never fill them in","items":{"type":"object","required":["name","label","kind"],"properties":{"name":{"type":"string","description":"an argument of the tool"},"label":{"type":"string"},"kind":{"type":"string","enum":["text","number"]}}}}}}}}}`
+const proposePanelSchema = `{"type":"object","required":["title"],"properties":{"title":{"type":"string","description":"at most 60 characters"},` + simpleProperties + `,"replaces":{"type":"string","description":"id of the saved panel it replaces"},"every":{"type":"integer","description":"seconds between refreshes, 30 or more; default 60"},"pieces":{"type":"array","minItems":1,"maxItems":8,"items":{"type":"object","required":["kind","tool"],"properties":{"kind":{"type":"string","enum":["number","status","text","list","table","chart","image"]},"title":{"type":"string"},"tool":{"type":"string"},"args":{"type":"object"},"path":{"type":"string","description":"where the value is, or for list, table and chart the list (image: base64 text)"},"unit":{"type":"string"},"good":{"type":"array","items":{"type":"string"},"description":"status: values that mean OK"},"label":{"type":"string","description":"list: path in each item"},"value":{"type":"string","description":"list, chart, total: path in each item"},"x":{"type":"string","description":"chart: path in each item, a time or label"},"time":{"type":"string","description":"path of the reading's own time"},"sort":{"type":"string"},"top":{"type":"integer"},"total":{"type":"string","description":"number: as above, of the list at path"},"columns":{"type":"array","items":{"type":"object","required":["label","path"],"properties":{"label":{"type":"string"},"path":{"type":"string"},"unit":{"type":"string"}}}}}}},` + choicesProperty + `,"actions":{"type":"array","maxItems":4,"description":"buttons the owner may press","items":{"type":"object","required":["label","tool"],"properties":{"label":{"type":"string","description":"what it does, at most 30 characters"},"tool":{"type":"string","description":"an MCP tool of any trust"},"args":{"type":"object"},"inputs":{"type":"array","maxItems":2,"description":"arguments the owner types; never fill them in","items":{"type":"object","required":["name","label","kind"],"properties":{"name":{"type":"string","description":"an argument of the tool"},"label":{"type":"string"},"kind":{"type":"string","enum":["text","number"]}}}}}}}}}`
 
 // proposePanelTool is the tool, its description naming the saved panels (bounded) so the model can replace one by its id.
 func proposePanelTool(saved []panels.Panel, kept []string) stacksdk.DynamicTool {
@@ -429,6 +431,8 @@ type panelDraft struct {
 	draftPanel
 	Replaces      string `json:"replaces,omitempty"`
 	ReplacesTitle string `json:"replaces_title,omitempty"`
+	// Note tells the owner, on the card, that the panel is not laid out as the assistant wrote it. It is ours, never the model's.
+	Note string `json:"note,omitempty"`
 }
 
 // proposePanel checks a draft, runs it once, and hands it to the chat as a card. A draft that fails a check, or has a piece that shows
@@ -449,35 +453,31 @@ func panelsOnlyRefusal(p panels.Panel, set settings) string {
 }
 
 func (s *Stack) proposePanel(ctx context.Context, t *toolsState, set settings, args json.RawMessage) stacksdk.ToolResult {
-	var d panelDraft
+	var written, d panelDraft
 	names := readable(panelData(t, set), set.MCPServers)
-	if err := stacksdk.DecodeArgs(args, &d); err != nil {
-		return refuse(argsRefused+"%s", err, "A piece holds paths into its tool's answer, never the readings themselves", simpleForm(names))
+	var notes string
+	var refused *stacksdk.ToolResult
+	if err := stacksdk.DecodeArgs(args, &written); err != nil {
+		res := refuse(argsRefused+"%s", err, "A piece holds paths into its tool's answer, never the readings themselves", simpleForm(names, set))
+		written, refused = withoutPieces(args), &res
 	}
-	d.Replaces = strings.TrimSpace(d.Replaces)
-	d.ID = ""
-	if d.Widget != "" {
-		return stacksdk.ToolResult{IsError: true, Text: useProposeWidget}
+	written.Note = "" // ours alone
+	if refused == nil {
+		d, notes, refused = s.checkPanel(ctx, t, set, names, written)
 	}
-	if at := slices.IndexFunc(set.Panels, func(p panels.Panel) bool { return p.ID == d.Replaces }); at >= 0 && strings.TrimSpace(d.Title) == "" {
-		d.Title = set.Panels[at].Title // a change that names no title keeps it
-	}
-	notes, problem := s.complete(ctx, &d.draftPanel, t, set)
-	if problem != "" {
-		return stacksdk.ToolResult{IsError: true, Text: problem + simpleForm(names)}
-	}
-	if msg := placeDraft(&d, set.Panels); msg != "" {
-		return stacksdk.ToolResult{IsError: true, Text: msg}
-	}
-	// A draft is a chat's, and its dry run hands an excerpt of a piece's answer back to the model: a source kept for panels only (ADR-0146) is
-	// refused before anything is read. Its panel is made on the Panels page (ADR-0147). This comes before panelProblem, whose list of readable
-	// tools leaves out a failing source and so would answer with a generic refusal the model cannot act on.
-	// complete makes that check, before it reads.
-	if msg := panelProblem(d.Panel, panelData(t, set), set.MCPServers); msg != "" {
-		return stacksdk.ToolResult{IsError: true, Text: msg + simpleForm(names)}
-	}
-	if msg, corrective := s.dryRun(ctx, d.Panel); msg != "" {
-		return stacksdk.ToolResult{IsError: true, Corrective: corrective, Text: msg + simpleForm(names)}
+	if refused != nil {
+		plain, ok := s.plainerDraft(t, set, names, written.draftPanel)
+		if !ok {
+			return *refused
+		}
+		tool := plain.Tool
+		written.draftPanel = plain
+		var again *stacksdk.ToolResult
+		if d, notes, again = s.checkPanel(ctx, t, set, names, written); again != nil {
+			return *refused
+		}
+		d.Note = plainNote(tool, notes)
+		notes = tellPlain(d.Note)
 	}
 	data, err := json.Marshal(d)
 	if err != nil {
@@ -490,8 +490,39 @@ func (s *Stack) proposePanel(ctx context.Context, t *toolsState, set settings, a
 	if d.Replaces != "" {
 		text += fmt.Sprintf(" Its card replaces the saved panel %q.", d.ReplacesTitle)
 	}
-	text += notes
-	return stacksdk.ToolResult{Text: text, Card: stacksdk.ToolCard{Kind: PanelCardKind, Data: data}}
+	return stacksdk.ToolResult{Text: text + notes, Card: stacksdk.ToolCard{Kind: PanelCardKind, Data: data}}
+}
+
+// checkPanel makes a draft ready for its card: completed, given its id, checked and run once. notes are for the model; refused says why it is not ready.
+func (s *Stack) checkPanel(ctx context.Context, t *toolsState, set settings, names map[string]bool, d panelDraft) (ready panelDraft, notes string, refused *stacksdk.ToolResult) {
+	fail := func(text string, corrective bool) (panelDraft, string, *stacksdk.ToolResult) {
+		return panelDraft{}, "", &stacksdk.ToolResult{IsError: true, Corrective: corrective, Text: text}
+	}
+	d.Replaces = strings.TrimSpace(d.Replaces)
+	d.ID = ""
+	if d.Widget != "" {
+		return fail(useProposeWidget, false)
+	}
+	if at := slices.IndexFunc(set.Panels, func(p panels.Panel) bool { return p.ID == d.Replaces }); at >= 0 && strings.TrimSpace(d.Title) == "" {
+		d.Title = set.Panels[at].Title // a change that names no title keeps it
+	}
+	if notes, refused = s.completeSeen(ctx, &d.draftPanel, t, set, names); refused != nil {
+		return panelDraft{}, "", refused
+	}
+	if msg := placeDraft(&d, set.Panels); msg != "" {
+		return fail(msg, false)
+	}
+	// A draft is a chat's, and its dry run hands an excerpt of a piece's answer back to the model: a source kept for panels only (ADR-0146) is
+	// refused before anything is read. Its panel is made on the Panels page (ADR-0147). This comes before panelProblem, whose list of readable
+	// tools leaves out a failing source and so would answer with a generic refusal the model cannot act on.
+	// complete makes that check, before it reads.
+	if msg := panelProblem(d.Panel, panelData(t, set), set.MCPServers); msg != "" {
+		return fail(msg+simpleForm(names, set), false)
+	}
+	if msg, corrective := s.dryRun(ctx, d.Panel); msg != "" {
+		return fail(msg+simpleForm(names, set), corrective)
+	}
+	return d, notes, nil
 }
 
 // useProposeWidget refuses a drafted panel that names a widget's code: only a finished build makes one.

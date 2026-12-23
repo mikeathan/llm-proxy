@@ -305,6 +305,10 @@ type statusPiece struct {
 	Args  json.RawMessage  `json:"args,omitempty"`
 	Path  string           `json:"path,omitempty"`
 	Time  string           `json:"time,omitempty"`
+	Sort  string           `json:"sort,omitempty"`
+	Top   int              `json:"top,omitempty"`
+	Total panels.Total     `json:"total,omitempty"`
+	Value string           `json:"value,omitempty"` // what a total adds up, or a list or chart shows
 	Shows panels.PieceView `json:"shows"`
 }
 
@@ -347,7 +351,7 @@ func (s *Stack) panelDetail(ctx context.Context, t *toolsState, set settings, id
 		pieces := make([]statusPiece, 0, len(p.Pieces))
 		hidden := panelsOnly(set)
 		for i, pc := range p.Pieces {
-			piece := statusPiece{Kind: pc.Kind, Title: pc.Title, Tool: pc.Tool, Args: pc.Args, Path: pc.Path, Time: pc.Time}
+			piece := statusPiece{Kind: pc.Kind, Title: pc.Title, Tool: pc.Tool, Args: pc.Args, Path: pc.Path, Time: pc.Time, Sort: pc.Sort, Top: pc.Top, Total: pc.Total, Value: pc.Value}
 			// A source kept for panels only (ADR-0146) never reaches a model: its piece is named, its value is not.
 			if hidden[pc.Tool] {
 				piece.Shows = panels.PieceView{Kind: pc.Kind, Title: pc.Title, Problem: panelsOnlyShown}

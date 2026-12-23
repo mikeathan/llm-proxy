@@ -20,6 +20,21 @@ describe('PanelDraftCard', () => {
     service.change.mockImplementation(async (p: unknown) => p)
   })
 
+  it('shows the note as text until the panel is added, and does not save it', async () => {
+    const w = mount(PanelDraftCard, { props: { card: card({ note: 'Made from <b>the answer</b>.' }) }, global: { stubs: { Icon: true } } })
+    expect(w.get('[data-test="panel-draft-note"]').text()).toBe('Made from <b>the answer</b>.')
+    expect(w.find('[data-test="panel-draft-note"] b').exists()).toBe(false)
+    await w.get('[data-test="panel-draft-add"]').trigger('click')
+    await flushPromises()
+    expect(service.add.mock.calls[0]![0]).not.toHaveProperty('note')
+    expect(w.find('[data-test="panel-draft-note"]').exists()).toBe(false)
+  })
+
+  it('has no note line when the panel is as it was drafted', () => {
+    const w = mount(PanelDraftCard, { props: { card: card() }, global: { stubs: { Icon: true } } })
+    expect(w.find('[data-test="panel-draft-note"]').exists()).toBe(false)
+  })
+
   it('adds a new panel to Home', async () => {
     const w = mount(PanelDraftCard, { props: { card: card() }, global: { stubs: { Icon: true } } })
     expect(w.get('[data-test="panel-draft-add"]').text()).toBe('Add to Home')

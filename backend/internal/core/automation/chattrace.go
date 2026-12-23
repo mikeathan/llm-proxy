@@ -98,7 +98,7 @@ func (tr *ChatTrace) addAssistant(m models.Message, pending map[string]models.To
 
 func (tr *ChatTrace) addResult(tc models.ToolCall, content string) {
 	name := tc.Function.Name
-	if name == "" {
+	if name == "" || name == models.ToolAskOwner { // a question to the owner is no step of the job, and an automation has nobody to ask
 		return
 	}
 	if toolResultFailed(content) {
