@@ -69,7 +69,8 @@ webhook path are not affected.
   `POST /admin/api/widgets/allow` `{id, widget}` takes the passphrase and stores nothing: the owner lets that widget have its readings in a browser that failed the check.
   `POST /admin/api/widgets/change` `{build, change | error: {name, line}, readings}` starts a new build from a draft that is not saved, and answers its id.
   `GET /admin/api/panels/data?id=…&pick=1,0` reads a panel with an option of each of its lists, by place; a value is never taken (ADR-0162).
-  `GET /admin/api/widgets/drafts` lists the widgets that are built, or being built, and not added: `{drafts: [{build, title, request, state, at, …}], max}`, without their code; `DELETE /admin/api/widgets/drafts?id=…` discards one with every version of it (204; ADR-0163).
+  `POST /admin/api/widgets/retry` `{build}` builds a widget that failed once more from what its draft kept, and answers the new build's id (ADR-0167).
+  `GET /admin/api/widgets/drafts` lists the widgets that are built, being built or that failed (`state`), and not added: `{drafts: [{build, title, request, state, at, …}], max}`, without their code; `DELETE /admin/api/widgets/drafts?id=…` discards one with every version of it (204; ADR-0163).
   `POST /admin/api/scripts/change` `{id, change}` starts a build that changes a saved script from its own code and answers its card; the script stays as it is until that build is saved over it.
   `DELETE /admin/api/agents/changes?kind=panel|script|source&name=…` deletes a removed item for good (204; 409 while it is saved again).
   `GET /admin/api/scripts/build?id=…` answers `expires_in_seconds` for a finished build that is kept for a while only.

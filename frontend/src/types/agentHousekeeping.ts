@@ -140,7 +140,7 @@ export interface ScriptBuildView {
   preview?: PieceView[]
 }
 
-export type ScriptBuildStage = 'waiting' | 'asking' | 'loading' | 'thinking' | 'writing' | 'testing' | 'fixing'
+export type ScriptBuildStage = 'waiting' | 'asking' | 'loading' | 'thinking' | 'writing' | 'testing' | 'fixing' | 'again'
 
 /** One MCP tool call of a script over calls (ADR-0156): its name is the key of its answer in the script's input; saving the script approves these arguments. */
 export interface ScriptCall {

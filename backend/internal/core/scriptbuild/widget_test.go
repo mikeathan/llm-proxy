@@ -157,7 +157,7 @@ func TestWidget_OneThatIgnoresItsReadingsIsAskedAgain(t *testing.T) {
 func TestWidget_AChangeThatDoesNotFitTheWindowSaysSo(t *testing.T) {
 	var needs int
 	ask := func(ctx context.Context, _, _ string) (string, error) {
-		needs = AnswerBytes(ctx)
+		needs = CallFrom(ctx).AnswerBytes
 		return "", ErrTooLong
 	}
 	s, id := startWidget(t, ask, Request{Text: "make it red", Previous: goodWidget})

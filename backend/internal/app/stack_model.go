@@ -1,6 +1,7 @@
 package app
 
 import (
+	"cmp"
 	"context"
 	"errors"
 	"sync"
@@ -62,7 +63,12 @@ func (s *AppServices) stackModelAsk(ctx context.Context, turn *backgroundTurn, s
 			}
 		}
 	}
-	return s.oneShotAsk(ctx, system, user, oneShotLimits{timeout: stackport.ModelTimeout, json: stackport.WantsJSONAnswer(ctx)})
+	ans, err := s.oneShotAsk(ctx, system, user, oneShotLimits{timeout: stackport.ModelTimeout, json: stackport.WantsJSONAnswer(ctx)})
+	var failed *modelCallError
+	if errors.As(err, &failed) {
+		err = failed.cause // the port reads the cause alone: the call's own deadline is not the port's
+	}
+	return ans, err
 }
 
 // oneShotLimits are what a one-shot call may take: the time of the call itself (after a cold model has loaded), the most it may write when the model's own
@@ -75,8 +81,25 @@ type oneShotLimits struct {
 	json        bool
 	// model is the model to ask, "" for the one the owner chose for the assistant.
 	model string
+	// temperature is how freely it may write, 0 for the stacks' own (stackModelTemperature).
+	temperature float64
+	// watch, when set, is shown the answer as it grows and may end it (chat.Completer.Watch).
+	watch func(answer string) error
 	// progress, when set, is told when a local model is being loaded and then how much of the answer has been written (counts only).
 	progress scriptbuild.Progress
+}
+
+// modelCallError is a failed one-shot call: the port's cause, which is all its text says, and beside it the call's own error for a caller that needs more.
+type modelCallError struct{ cause, err error }
+
+func (e *modelCallError) Error() string   { return e.cause.Error() }
+func (e *modelCallError) Unwrap() []error { return []error{e.cause, e.err} }
+
+func modelCallFailed(model string, err error) error {
+	if errors.Is(err, chat.ErrStopped) {
+		return err // the caller's own watcher ended it, and says why itself
+	}
+	return &modelCallError{cause: stackModelCause(model, err), err: err}
 }
 
 // oneShotAsk is the one-shot completion behind the stack's Model port and the script builder: the owner's chosen model, waited for while a local one loads,
@@ -115,12 +138,13 @@ func (s *AppServices) oneShotAsk(ctx context.Context, system, user string, lim o
 	}
 	allowance, err := s.stackModelAllowance(model, len(system)+len(user), lim)
 	if err != nil {
-		return failed, stackModelCause(model, err)
+		return failed, modelCallFailed(model, err)
 	}
 	// The model has loaded: only the call itself is held to its time, so a slow start cannot eat it.
 	callCtx, cancel := context.WithTimeout(ctx, lim.timeout)
 	defer cancel()
-	completer := chat.Completer{Client: client, Model: model, MaxTokens: allowance, Temperature: stackModelTemperature, RejectCutOff: true, Stream: true, JSON: lim.json}
+	completer := chat.Completer{Client: client, Model: model, MaxTokens: allowance, Temperature: cmp.Or(lim.temperature, stackModelTemperature), RejectCutOff: true, Stream: true,
+		JSON: lim.json, Watch: lim.watch}
 	if lim.progress != nil {
 		completer.Progress = func(reasoning, answer int) {
 			lim.progress(scriptbuild.Update{Reasoning: reasoning, Answer: answer})
@@ -128,7 +152,7 @@ func (s *AppServices) oneShotAsk(ctx context.Context, system, user string, lim o
 	}
 	text, err := completer.Complete(callCtx, system, user)
 	if err != nil {
-		return failed, stackModelCause(model, err)
+		return failed, modelCallFailed(model, err)
 	}
 	failed.Text = text
 	return failed, nil
@@ -171,10 +195,10 @@ func stackModelCause(model string, err error) error {
 		cause = stackport.ErrModelRateLimited
 	}
 	fields := []any{"model", model, "cause", cause.Error()}
-	var timed *chat.TimedOutError
-	if errors.As(err, &timed) {
-		// What a call that ran out of time had written: a model still thinking, still writing JSON, or silent are different faults.
-		fields = append(fields, "content_chars", timed.ContentChars, "reasoning_chars", timed.ReasoningChars)
+	var unfinished *chat.UnfinishedError
+	if errors.As(err, &unfinished) {
+		// What a call that did not finish had written, in counts only: a model still thinking, still writing JSON, or silent are different faults.
+		fields = append(fields, "content_chars", len(unfinished.Answer), "reasoning_chars", unfinished.ReasoningChars)
 	}
 	logging.Warn("stack model call failed", fields...)
 	return cause
@@ -212,20 +236,46 @@ func (s *AppServices) scriptBuildModel(ctx context.Context) string {
 	return model
 }
 
-// scriptBuildAsk is one question to the script builder's model (scriptBuildModel) for a script: no tools, memory or history, outside the run lane, a long call time and a
-// token budget above the model's own cap. A cut-off reply is refused, so half a script is never kept.
+// scriptBuildAsk is one question to the script builder's model (scriptBuildModel) for a script or a widget: no tools, memory or history, outside the run lane, a
+// long call time and a token budget above the model's own cap. A reply that did not finish comes back as scriptbuild.Unfinished with what was written.
 func (s *AppServices) scriptBuildAsk(ctx context.Context, system, user string) (string, error) {
-	model := s.scriptBuildModel(ctx)
+	model, call := s.scriptBuildModel(ctx), scriptbuild.CallFrom(ctx)
 	logging.Info("script build asks the model", "model", model, "chat_model", models.GetModelOverride(ctx))
 	ans, err := s.oneShotAsk(ctx, system, user, oneShotLimits{model: model, timeout: scriptbuild.BuildTimeout, minOutput: scriptBuildOutput, progress: scriptbuild.ProgressFrom(ctx),
-		answerBytes: scriptbuild.AnswerBytes(ctx)})
-	switch {
-	case errors.Is(err, stackport.ErrNoModel):
-		return "", scriptbuild.ErrNoModel
-	case errors.Is(err, stackport.ErrModelNoRoom), errors.Is(err, stackport.ErrModelCutOff), errors.Is(err, stackport.ErrModelOutOfRoom):
-		return "", scriptbuild.ErrTooLong
+		answerBytes: call.AnswerBytes, temperature: call.Temperature, watch: call.Watch})
+	if err != nil {
+		return "", scriptBuildError(err)
 	}
-	return ans.Text, err
+	return ans.Text, nil
+}
+
+// buildErrors is what a cause of the model call is to a build, the first match winning: a broken connection is a cut-off answer to the port too.
+var buildErrors = []struct{ cause, is error }{
+	{stackport.ErrNoModel, scriptbuild.ErrNoModel},
+	{stackport.ErrModelNoRoom, scriptbuild.ErrTooLong},
+	{chat.ErrBrokenOff, scriptbuild.ErrBroken},
+	{chat.ErrCutOff, scriptbuild.ErrCutOff},
+	{chat.ErrOutOfRoom, scriptbuild.ErrThought},
+	{stackport.ErrModelSlow, scriptbuild.ErrSlow},
+	{stackport.ErrModelRefused, scriptbuild.ErrRefused},
+	{stackport.ErrModelRateLimited, scriptbuild.ErrRateLimited},
+}
+
+// scriptBuildError puts a failed call in the builder's words, with the unfinished text when there is some. A reply the builder's own watcher ended keeps the
+// watcher's reason.
+func scriptBuildError(err error) error {
+	why := err
+	for _, known := range buildErrors {
+		if errors.Is(err, known.cause) {
+			why = known.is
+			break
+		}
+	}
+	var unfinished *chat.UnfinishedError
+	if errors.As(err, &unfinished) {
+		return &scriptbuild.Unfinished{Why: why, Answer: unfinished.Answer, Thinking: unfinished.ReasoningChars}
+	}
+	return why
 }
 
 // scriptBuildAdmit holds the model's run lane for a build. A build is minutes of generation on a model that serves one thing at a time, so it is background

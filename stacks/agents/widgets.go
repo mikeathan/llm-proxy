@@ -7,6 +7,7 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"html"
 	"maps"
 	"net/http"
 	"net/url"
@@ -14,6 +15,7 @@ import (
 	"slices"
 	"strings"
 	"sync"
+	"unicode/utf8"
 
 	"llm-proxy-stacks/agents/panels"
 	"llm-proxy-stacks/sdk"
@@ -240,6 +242,8 @@ type widgetDraft struct {
 	Every    int             `json:"every"`
 }
 
+const requestTooLong = "nothing was built: the request is %d characters and may be at most %d. Say it shorter: what it does and how it looks, not how to program it"
+
 // proposeWidget starts a build for the model's request and hands the chat a card to follow it. Nothing is saved.
 func (s *Stack) proposeWidget(ctx context.Context, t *toolsState, set settings, args json.RawMessage) stacksdk.ToolResult {
 	var d widgetDraft
@@ -248,6 +252,11 @@ func (s *Stack) proposeWidget(ctx context.Context, t *toolsState, set settings, 
 	}
 	if t.host.Script == nil {
 		return refuse("widgets cannot be built on this computer")
+	}
+	// A small model writes "&amp;" for "&": the owner reads both on the card.
+	d.Title, d.Request = html.UnescapeString(d.Title), strings.TrimSpace(html.UnescapeString(d.Request))
+	if n := utf8.RuneCountInString(d.Request); n > stacksdk.MaxScriptRequestRunes {
+		return refuse(requestTooLong, n, stacksdk.MaxScriptRequestRunes)
 	}
 	card := widgetCard{Title: cutRunes(stacksdk.CleanText(d.Title, stacksdk.MaxScriptRequestRunes), panels.MaxTitleLen), Request: stacksdk.CleanText(d.Request, stacksdk.MaxScriptRequestRunes)}
 	req := stacksdk.ScriptBuildRequest{Kind: stacksdk.BuildWidget, Request: d.Request}
@@ -342,10 +351,16 @@ func (s *Stack) aimReadings(ctx context.Context, t *toolsState, set settings, d 
 	return nil
 }
 
+// readingsOptional ends every refusal of readings a model named: one gave a terminal command for a widget that needed no value at all.
+const readingsOptional = `. A widget that needs no live value of the owner's is built with "readings":[]`
+
 // checkReadings holds the card's readings to a panel's rules and puts them in their stored form; fresh says the model named them now.
 func (s *Stack) checkReadings(ctx context.Context, t *toolsState, set settings, fresh bool, card *widgetCard) *stacksdk.ToolResult {
 	p := panels.Panel{Title: card.Title, Every: card.Every, Pieces: card.Readings, Widget: widgetID("")}.Normalize()
 	fail := func(msg string, corrective bool) *stacksdk.ToolResult {
+		if fresh {
+			msg = strings.TrimSuffix(msg, ".") + readingsOptional
+		}
 		return &stacksdk.ToolResult{IsError: true, Corrective: corrective, Text: msg}
 	}
 	if fresh {
@@ -392,6 +407,8 @@ func (s *Stack) handleWidgets(ctx context.Context, req stacksdk.Request) (stacks
 		fn = s.widgetAllow
 	case http.MethodPost + " " + RouteWidgetChange:
 		fn = s.widgetChange
+	case http.MethodPost + " " + RouteWidgetRetry:
+		fn = s.widgetRetry
 	case http.MethodGet + " " + RouteWidgetDrafts:
 		fn = s.draftsList
 	case http.MethodDelete + " " + RouteWidgetDrafts:

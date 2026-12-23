@@ -3,6 +3,7 @@ package chat
 import (
 	"context"
 	"errors"
+	"fmt"
 	"strings"
 
 	"llm-proxy/internal/core/assistant/reasoning"
@@ -17,19 +18,26 @@ var (
 	ErrOutOfRoom = errors.New("the model used its whole allowance thinking and wrote no answer")
 	// ErrCutOff is an answer that stopped on the token limit part-way: its text is not whole, so it is not returned.
 	ErrCutOff = errors.New("the answer was cut off at the model's limit")
+	// ErrBrokenOff is a streamed answer whose connection closed before the model said it was done. It is an ErrCutOff too: its text is not whole.
+	ErrBrokenOff = fmt.Errorf("%w: the connection closed", ErrCutOff)
+	// ErrStopped is an answer its watcher ended; the watcher's own error is wrapped with it. The model did nothing wrong that a log must report.
+	ErrStopped = errors.New("the answer was ended by its reader")
 )
 
-// TimedOutError is a streamed call that ran out of time (or was cancelled) with part of an answer written. It unwraps to the caller's own error, so
-// the cause is still the deadline; it adds how many characters the model had written as answer and as thinking, which tells a slow model from one
-// that never stops and a runaway of thinking from a runaway of JSON. The text itself is not kept.
-type TimedOutError struct {
+// UnfinishedError is an answer that did not end by itself: it ran out of time or tokens, was cancelled, lost its connection or was ended by its watcher.
+// It unwraps to why. Answer is what had been written, for a caller that can use a part of it that is whole, and never for a log; ReasoningChars counts
+// the thinking, which tells a runaway of thinking from a runaway of the answer.
+type UnfinishedError struct {
 	Err            error
-	ContentChars   int
+	Answer         string
 	ReasoningChars int
 }
 
-func (e *TimedOutError) Error() string { return e.Err.Error() }
-func (e *TimedOutError) Unwrap() error { return e.Err }
+func (e *UnfinishedError) Error() string { return e.Err.Error() }
+func (e *UnfinishedError) Unwrap() error { return e.Err }
+
+// watchStep is how much a watched answer grows between two looks at it: a look reads the whole answer, so not every chunk is worth one.
+const watchStep = 1024
 
 // Completer asks a model one non-streaming, tool-free question: the memory review, the timeline summary and the next steps after a
 // chat. MaxTokens and Temperature are the caller's.
@@ -42,7 +50,7 @@ type Completer struct {
 	RejectCutOff bool
 	// Stream asks for the answer as a stream and joins it. A cloud gateway sends no response headers until a non-streamed answer is whole, and its
 	// header timeout (45 s) cuts off a reasoning model that thinks longer; a stream sends them at once. A stream that ends with no finish reason was
-	// broken off, so it is ErrCutOff whatever RejectCutOff says: its text is not whole.
+	// broken off, so it is ErrBrokenOff whatever RejectCutOff says: its text is not whole.
 	Stream bool
 	// JSON asks a local server to constrain the answer to JSON (response_format json_object): a caller that parses the answer gets one or none, and a
 	// small model that would write an explanation first, or think for minutes, answers in seconds. Not sent to a cloud model.
@@ -50,6 +58,9 @@ type Completer struct {
 	// Progress, when set on a streamed call, is told after each chunk how many characters have been written as thinking and as answer (counts only, never
 	// the text), so a caller can show that a slow model is working.
 	Progress func(reasoning, answer int)
+	// Watch, when set on a streamed call, is shown the answer so far each time it has grown by about a kilobyte. An error it returns stops the model and
+	// ends the call with an UnfinishedError that wraps it: a model that never stops is caught by what it writes, not by the clock.
+	Watch func(answer string) error
 }
 
 // Complete returns the model's answer. An empty answer is an error: a thinking model can spend the whole allowance reasoning.
@@ -69,59 +80,88 @@ func (c Completer) Complete(ctx context.Context, system, user string) (string, e
 			req.ResponseFormat = &proxy.ResponseFormat{Type: "json_object"}
 		}
 	}
-	content, finish, err := c.ask(ctx, req)
+	got, err := c.ask(ctx, req)
 	if err != nil {
 		return "", err
 	}
-	if c.Stream && finish == "" {
-		return "", ErrCutOff
-	}
-	if strings.TrimSpace(content) == "" {
-		if finish == "length" {
-			return "", ErrOutOfRoom
-		}
+	empty := strings.TrimSpace(got.content) == ""
+	switch {
+	case c.Stream && got.finish == "":
+		return "", got.unfinished(ErrBrokenOff)
+	case empty && got.finish == finishLength:
+		return "", got.unfinished(ErrOutOfRoom)
+	case empty:
 		return "", errNoAnswer
+	case c.RejectCutOff && got.finish == finishLength:
+		return "", got.unfinished(ErrCutOff)
 	}
-	if c.RejectCutOff && finish == "length" {
-		return "", ErrCutOff
-	}
-	return content, nil
+	return got.content, nil
 }
 
-// ask sends the question, whole or streamed, and returns the answer's text and its finish reason ("" when a stream ended without one).
-func (c Completer) ask(ctx context.Context, req proxy.ChatRequest) (content, finish string, err error) {
+// finishLength is the finish reason of an answer that stopped on the token limit.
+const finishLength = "length"
+
+// reply is what came back: the answer's text, its finish reason ("" when a stream ended without one) and how much was thought.
+type reply struct {
+	content, finish string
+	reasoning       int
+}
+
+func (r reply) unfinished(why error) error {
+	return &UnfinishedError{Err: why, Answer: r.content, ReasoningChars: r.reasoning}
+}
+
+// ask sends the question, whole or streamed.
+func (c Completer) ask(ctx context.Context, req proxy.ChatRequest) (reply, error) {
 	if c.Stream {
-		ch, err := c.Client.Stream(ctx, req)
-		if err != nil {
-			return "", "", err
-		}
-		var b strings.Builder
-		reasoning := 0
-		for chunk := range ch {
-			if len(chunk.Choices) == 0 {
-				continue
-			}
-			b.WriteString(chunk.Choices[0].Delta.Content)
-			reasoning += len(chunk.Choices[0].Delta.ExtractReasoning())
-			if c.Progress != nil {
-				c.Progress(reasoning, b.Len())
-			}
-			if f := chunk.Choices[0].FinishReason; f != "" {
-				finish = f
-			}
-		}
-		// A stream cut off by the caller's deadline or cancel closes quietly with part of the text; the caller's own error is the cause.
-		if err := ctx.Err(); err != nil {
-			return "", "", &TimedOutError{Err: err, ContentChars: b.Len(), ReasoningChars: reasoning}
-		}
-		return b.String(), finish, nil
+		return c.stream(ctx, req)
 	}
 	resp, err := c.Client.Chat(ctx, req)
 	if err != nil {
-		return "", "", err
+		return reply{}, err
 	}
 	if len(resp.Choices) == 0 {
-		return "", "", errNoChoices
+		return reply{}, errNoChoices
 	}
-	return resp.Choices[0].Message.Content, resp.Choices[0].FinishReason, nil
+	return reply{content: resp.Choices[0].Message.Content, finish: resp.Choices[0].FinishReason}, nil
+}
+
+// stream joins a streamed answer, and stops the model when the watcher has seen enough.
+func (c Completer) stream(ctx context.Context, req proxy.ChatRequest) (reply, error) {
+	callCtx, stop := context.WithCancel(ctx)
+	defer stop() // ends the client's stream, which selects on the context, when this returns before the model is done
+	ch, err := c.Client.Stream(callCtx, req)
+	if err != nil {
+		return reply{}, err
+	}
+	var b strings.Builder
+	var got reply
+	watched := 0
+	for chunk := range ch {
+		if len(chunk.Choices) == 0 {
+			continue
+		}
+		b.WriteString(chunk.Choices[0].Delta.Content)
+		got.reasoning += len(chunk.Choices[0].Delta.ExtractReasoning())
+		if c.Progress != nil {
+			c.Progress(got.reasoning, b.Len())
+		}
+		if f := chunk.Choices[0].FinishReason; f != "" {
+			got.finish = f
+		}
+		if c.Watch == nil || got.finish != "" || b.Len()-watched < watchStep {
+			continue
+		}
+		watched = b.Len()
+		if why := c.Watch(b.String()); why != nil {
+			got.content = b.String()
+			return reply{}, got.unfinished(fmt.Errorf("%w: %w", ErrStopped, why))
+		}
+	}
+	got.content = b.String()
+	// A stream cut off by the caller's deadline or cancel closes quietly with part of the text; the caller's own error is the cause.
+	if err := ctx.Err(); err != nil && got.finish == "" {
+		return reply{}, got.unfinished(err)
+	}
+	return got, nil
 }
