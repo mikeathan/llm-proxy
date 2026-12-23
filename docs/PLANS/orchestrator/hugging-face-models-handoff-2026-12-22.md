@@ -1,7 +1,7 @@
 ---
 status: partial
 date: 2026-12-22
-last_reviewed: 2026-12-22
+last_reviewed: 2026-12-23
 related_specs: [SPEC-003, SPEC-005]
 related_plans: []
 evidence: Branch feat/find-models-hugging-face; the decision and what was tried are in ADR-0164 and ADR-0165, and in docs/learnings/orchestrator.md and platform.md (2026-12-22 entries).

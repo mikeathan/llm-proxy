@@ -117,3 +117,8 @@ eval, audit or merged phase teaches something (newest last within each section).
 - 2026-12-22 (build time): lint, type check and bundling one after another took 35 s on the dev machine (6.7, 15.4, 12.9) and 24 s with the checks
   beside the bundler; commit 8463386a says 16 s, which is the bundler alone.
 - 2026-12-23 (master key, ADR-0166): `systemd-creds encrypt` ties a key to TPM PCR 7 unless told otherwise, so a firmware or Secure Boot update can make it unreadable; `--tpm2-pcrs=` (empty) ties it to the chip alone. `setup.sh` opens what it encrypted before it uses it. An installed older program ignores `LLM_MASTER_KEY_FILE` and would seem to work until `master.key` is deleted; it is checked for that name first.
+- 2026-12-23 (guarded client, branch review): `NetworkTools.open` turned every transport error into plain text, so a **redirect** the guard refused was no
+  longer `ErrGuardRefused`: a model download whose server (`hf.co`) was blocked was tried for two minutes and then called a lost connection. `fetchError`
+  (`internal/core/tools/network.go`) keeps the text and still answers for a refusal.
+- 2026-12-23 (installer, branch review): a `[y/N]` question was answered **yes** by Enter in the plain interface, and the widgets started on Yes, "delete
+  everything" included; the default held only for unattended runs. `ui_confirm` now keeps it everywhere, and closed input is never a yes.

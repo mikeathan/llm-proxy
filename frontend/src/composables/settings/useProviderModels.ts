@@ -277,16 +277,6 @@ export function useProviderModels(
     }
   }
 
-  const alreadyConfiguredFilenames = computed(() => {
-    if (props.provider !== 'local') return new Set<string>()
-    return new Set(
-      props.models
-        .filter((m) => m.provider === 'local')
-        .map((m) => m.filename)
-        .filter(Boolean) as string[],
-    )
-  })
-
   onMounted(() => {
     if (props.provider === 'local') {
       emit('refresh')
@@ -294,7 +284,6 @@ export function useProviderModels(
   })
 
   function addDiscoveredModel(m: AvailableModel) {
-    if (alreadyConfiguredFilenames.value.has(m.filename)) return
     isAddingNew.value = true
     // Two sizes of one model carry the same name inside, so the second gets a name of its own.
     const name = uniqueModelName(m.metadata?.name || m.name, 'local', props.models)
@@ -372,7 +361,6 @@ export function useProviderModels(
     agentDefaults,
     loopStrategyOptions,
     filteredProviderModels,
-    alreadyConfiguredFilenames,
     listError,
     saveError,
     isSaving,

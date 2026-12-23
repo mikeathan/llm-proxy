@@ -268,13 +268,27 @@ func (n *NetworkTools) open(ctx context.Context, get guardedGet) (*http.Response
 	if err != nil {
 		err = withoutAddress(err)
 		n.logger.Error("Network fetch failed", "url", logURL, "error", strings.ReplaceAll(err.Error(), targetURL, logURL))
-		return nil, fmt.Errorf("failed to fetch content from '%s': %s", logURL, strings.ReplaceAll(err.Error(), targetURL, logURL))
+		return nil, fetchError{msg: fmt.Sprintf("failed to fetch content from '%s': %s", logURL, strings.ReplaceAll(err.Error(), targetURL, logURL)), cause: err}
 	}
 	if !get.accepts(resp.StatusCode) {
 		resp.Body.Close()
 		return nil, &StatusError{Code: resp.StatusCode, Status: resp.Status}
 	}
 	return resp, nil
+}
+
+// fetchError is a request that failed on its way. It has no Unwrap, so the cause's own words stay out of reach, and answers errors.Is
+// only for a refusal by the owner's network settings, which a redirect or the dial can meet after the first check has passed.
+type fetchError struct {
+	msg   string
+	cause error
+}
+
+func (e fetchError) Error() string { return e.msg }
+
+func (e fetchError) Is(target error) bool {
+	refusal := target == ErrGuardRefused || target == ErrLANBlocked || target == ErrInternetBlocked
+	return refusal && errors.Is(e.cause, target)
 }
 
 // withoutAddress is why a request failed, without the address net/http puts in front: after a redirect that is one the caller never named,

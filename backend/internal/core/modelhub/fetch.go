@@ -313,7 +313,9 @@ func (f *fetcher) reasonFor(err error) string {
 		return "The model folder could not be written to."
 	case errors.Is(err, errSource):
 		return "The file was offered from an address that is not Hugging Face's, so it was not used."
-	case errors.Is(err, ErrBlocked), errors.As(err, &status) && status.Code < http.StatusInternalServerError:
+	case errors.Is(err, ErrBlocked):
+		return "The network guardrails do not allow this computer to reach Hugging Face (huggingface.co) or its download servers (hf.co). Allow both under Settings, Guardrails, then resume."
+	case errors.As(err, &status) && status.Code < http.StatusInternalServerError:
 		return f.catalog.plainError(err).Error() + "."
 	}
 	return "The connection was lost several times. What has arrived is kept: resume when the connection is back."

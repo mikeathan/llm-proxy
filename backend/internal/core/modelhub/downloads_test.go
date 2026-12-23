@@ -374,6 +374,53 @@ func TestDownloads_Failures(t *testing.T) {
 	})
 }
 
+// The hub's own address may be allowed and its download servers not; the owner is told which, and where to change it.
+func TestFetcher_ABlockedDownloadServerIsNamed(t *testing.T) {
+	blocked := fmt.Errorf("%w: access to domain 'hf.co' is blocked", ErrBlocked)
+	if worthRetrying(blocked) {
+		t.Error("a refusal by the owner's own settings is tried again")
+	}
+	got := newFetcher(NewCatalog(nil)).reasonFor(blocked)
+	if !strings.Contains(got, "hf.co") || !strings.Contains(got, "Settings, Guardrails") || strings.Contains(got, "access to domain") {
+		t.Errorf("reason = %q", got)
+	}
+}
+
+// A page can start a download while a factory reset waits for the running one to end; it must not go on without being on the list.
+func TestDownloads_ClearLeavesNothingRunning(t *testing.T) {
+	r := newRig(t, map[string][]byte{"a.gguf": body, "b.gguf": append([]byte("b"), body...)})
+	arrived := make(chan struct{}, 9)
+	r.hub.serve = cutAfter(100, arrived)
+	r.start(t, "a.gguf")
+	<-arrived
+	// The first wait of Clear ends when the run does, and the run saves the list first: start another one at that moment.
+	r.Downloads.store = &hookStore{Store: r.store, onWrite: sync.OnceFunc(func() {
+		r.Downloads.list = append(r.Downloads.list, &download{ModelDownload: models.ModelDownload{
+			ID: "late", Repo: "own/repo", Revision: testCommit, Dir: r.dir, State: models.ModelDownloadQueued,
+			Files: []models.ModelDownloadFile{{Path: "b.gguf", SizeBytes: int64(len(body)) + 1, SHA256: strings.Repeat("0", 64)}},
+		}})
+	})}
+	if err := r.Clear(); err != nil {
+		t.Fatal(err)
+	}
+	r.Downloads.mu.Lock()
+	defer r.Downloads.mu.Unlock()
+	if r.Downloads.active != nil || len(r.Downloads.list) != 0 {
+		t.Errorf("after Clear: running %+v, list of %d", r.Downloads.active, len(r.Downloads.list))
+	}
+}
+
+// hookStore calls onWrite, under the manager's lock, at each save.
+type hookStore struct {
+	Store
+	onWrite func()
+}
+
+func (s *hookStore) Write(l []models.ModelDownload) error {
+	s.onWrite()
+	return s.Store.Write(l)
+}
+
 func TestDownloads_RemoveAnUnfinishedOneLeavesNoTrace(t *testing.T) {
 	r := newRig(t, map[string][]byte{"m.gguf": body, "n.gguf": body[:50]})
 	arrived := make(chan struct{}, 2)

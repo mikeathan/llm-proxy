@@ -604,6 +604,35 @@ func TestNetworkTools_OpenFrom(t *testing.T) {
 	}
 }
 
+// A redirect the guard turns away is a refusal, not a lost connection: a download would otherwise try it again and again.
+func TestNetworkTools_ARefusedRedirectSaysSo(t *testing.T) {
+	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) {
+		w.Header().Set("Location", "http://5.6.7.8/signed?key=once")
+		w.WriteHeader(http.StatusFound)
+	}))
+	defer srv.Close()
+	pu, err := url.Parse(srv.URL)
+	if err != nil {
+		t.Fatal(err)
+	}
+	cfg := models.NetworkGuardrailsConfig{Enabled: true, AllowInternetAccess: true, BlockedDomains: []string{"5.6.7.8"}}
+	n := NewNetworkTools(func(context.Context) models.NetworkGuardrailsConfig { return cfg }, logging.NewNopLogger())
+	n.SetProxy(pu)
+
+	_, err = n.OpenFrom(context.Background(), "http://1.2.3.4/model", 0, nil)
+	if !errors.Is(err, ErrGuardRefused) {
+		t.Errorf("a refused redirect = %v, want ErrGuardRefused", err)
+	}
+	if err != nil && strings.Contains(err.Error(), "once") {
+		t.Errorf("the signed address is in the error: %v", err)
+	}
+
+	srv.Close()
+	if _, err := n.Open(context.Background(), "http://1.2.3.4/model"); err == nil || errors.Is(err, ErrGuardRefused) {
+		t.Errorf("a failed connection = %v, want an error that is no refusal", err)
+	}
+}
+
 // net/http keeps the header for a subdomain of the first host, and for the same host over plain http; neither may have it.
 func TestNetworkTools_ACredentialStaysAtTheExactHost(t *testing.T) {
 	n := NewNetworkTools(func(context.Context) models.NetworkGuardrailsConfig { return models.NetworkGuardrailsConfig{} }, logging.NewNopLogger())

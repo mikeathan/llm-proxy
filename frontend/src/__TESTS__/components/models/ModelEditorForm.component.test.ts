@@ -22,6 +22,7 @@ vi.mock('../../../composables/ui/useConfirm', () => ({ useConfirm: () => ({ conf
 
 import { DEFAULT_CONFIG } from '../../../composables/models/useConfig'
 import ModelEditorForm from '../../../components/models/ModelEditorForm.vue'
+import { filesNotAdded } from '../../../domain/models'
 
 const KEYS: APIKeyItem[] = [{ id: 'k1', name: 'Personal', key: 'sk-...1111' }]
 const CLOUD: Model[] = [
@@ -45,12 +46,11 @@ const Host = defineComponent({
   emits: ['refresh'],
   setup(props, { emit }) {
     const open = ref<ModelEditorOpen | null>(null)
-    const added = () => new Set(props.models.map((m) => m.filename))
     return () =>
       h('div', [
         h('button', { type: 'button', onClick: () => (open.value = { kind: 'add', provider: props.provider }) }, 'New model'),
         ...props.models.map((m) => h('button', { type: 'button', onClick: () => (open.value = { kind: 'edit', model: m }) }, `Edit ${m.name}`)),
-        ...props.availableModels.filter((f) => !added().has(f.filename)).map((f) => h('button', { type: 'button', onClick: () => (open.value = { kind: 'file', file: f }) }, `Add ${f.metadata?.name || f.name}`)),
+        ...filesNotAdded(props.availableModels, props.models).map((f) => h('button', { type: 'button', onClick: () => (open.value = { kind: 'file', file: f }) }, `Add ${f.metadata?.name || f.name}`)),
         open.value
           ? h(ModelEditorForm, {
               key: JSON.stringify(open.value),
@@ -201,6 +201,12 @@ describe('ModelEditorForm', () => {
       await w.get('form').trigger('submit')
       await flushPromises()
       expect(models.addModel).toHaveBeenCalledWith(expect.objectContaining({ filename: 'qwen3.gguf', path: '/models/qwen/qwen3.gguf' }))
+    })
+
+    it('opens on a file whose name a model in another folder has too', async () => {
+      const { w, button } = mountCard({ provider: 'local', apiKeys: [], availableModels: IN_SUBFOLDER, models: [{ ...LOCAL[0], name: 'other', filename: 'qwen3.gguf', resolved_path: '/elsewhere/qwen3.gguf' }] })
+      await button(/^Add Qwen 3$/)!.trigger('click')
+      expect((fieldByLabel(w, /filename/i).element as HTMLInputElement).value).toBe('qwen3.gguf')
     })
 
     it('does not send the path once the file name was changed by hand', async () => {

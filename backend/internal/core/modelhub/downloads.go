@@ -175,19 +175,22 @@ func (m *Downloads) Close() {
 
 // Clear forgets the list of downloads (a factory reset). The files in the model folder are the owner's and stay.
 func (m *Downloads) Clear() error {
-	m.mu.Lock()
-	for _, d := range m.list {
-		if d.State == models.ModelDownloadQueued {
-			d.State = models.ModelDownloadStopped // so that the end of the running one starts nothing
+	for {
+		m.mu.Lock()
+		for _, d := range m.list {
+			if d.State == models.ModelDownloadQueued {
+				d.State = models.ModelDownloadStopped // so that the end of the running one starts nothing
+			}
 		}
+		if m.active == nil {
+			defer m.mu.Unlock()
+			m.list = nil
+			return m.store.Delete()
+		}
+		wait := m.haltLocked(m.active)
+		m.mu.Unlock()
+		wait() // another page may start one meanwhile, so look again
 	}
-	wait := m.haltLocked(m.active)
-	m.mu.Unlock()
-	wait()
-	m.mu.Lock()
-	defer m.mu.Unlock()
-	m.list = nil
-	return m.store.Delete()
 }
 
 // haltLocked ends a running download, if there is one. The caller releases the lock and then calls wait, which returns once the download
