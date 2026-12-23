@@ -246,7 +246,7 @@ const requestTooLong = "nothing was built: the request is %d characters and may 
 
 // widgetUnderWay answers a model that asks again for the widget it has just started. It is no failure: there is nothing it could do about one.
 const widgetUnderWay = "This widget is already being built, from your earlier call, and the owner has its card. Nothing more is needed from you: do not call this again. " +
-	"Tell the owner that it is being built, and end your answer."
+	"It is not ready yet. Tell the owner only that it is being built, never that it has been built, and end your answer."
 
 // beingBuilt says whether the widget a card asks for is the one being built now. Only the request and what it replaces are compared: a model that was refused
 // changes the numbers beside them and asks again.

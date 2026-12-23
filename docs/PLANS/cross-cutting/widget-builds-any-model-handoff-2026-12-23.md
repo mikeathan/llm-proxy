@@ -9,7 +9,7 @@ evidence: Merged as d4fd1858 (#520) and live as v0.208.78; the decision is ADR-0
 
 # Widget builds with any model: handoff
 
-**Status: partial.** Merged to `main` as `d4fd1858` (#520) and live (v0.208.78). The first follow-up fixes are merged as `cdc39d5a` (#521) and live (v0.208.79). A second round (below) is on branch `widget-empty-memory`, not merged and not deployed.
+**Status: partial.** Merged to `main` as `d4fd1858` (#520) and live (v0.208.78). The first follow-up fixes are merged as `cdc39d5a` (#521) and live (v0.208.79). The second round is merged as `af0e150b` (#522) and live (v0.208.80). The third round (below) is in the working tree of `main`: not committed, not deployed.
 
 ## Built
 ADR-0167: one attempt policy for scripts and widgets, kept failures with *Try again*, own reasons, builds queued again after a chat.
@@ -32,7 +32,7 @@ ADR-0167: one attempt policy for scripts and widgets, kept failures with *Try ag
 - It also sends a new widget back once when a control its request names is missing (ADR-0167, point 8). On the two widgets above it finds Qwen's missing text box.
 - The browser eval fills the fields before it presses the buttons, and fails on a dialog the frame kept shut. It now fails LFM's widget and passes Qwen's.
 
-## Second round (2026-12-23, branch `widget-empty-memory`)
+## Second round (2026-12-23, #522)
 From the first LFM2.5 24B run on v0.208.79 (`conv_20261223111946`): an error as the widget opened, its last box cut through, a counter nobody asked for, and a chat that asked for the same widget four times.
 - The check finds a read of the empty memory (`widgetsource/memory.go`, SPEC-008 2.47), and the prompt shows the safe line.
 - The frame shows what an SVG draws past its edge.
@@ -49,8 +49,24 @@ LFM2.5 24B with these rules, one run each, all ready on the first try and with n
 
 So the faults that can be checked are gone and the model's own logic and layout are still uneven. One run each does not show whether the arrow sentence helps.
 
+## Third round (2026-12-23): how a widget looks
+From the LFM2.5 24B run on v0.208.80 (`conv_20261223115156`): captions cut off, tiny, over the boxes and dark on the accent colour. ADR-0167 point 9, SPEC-008 2.48.
+- The frame has a `flow` class (steps with arrows, stacked on a phone), and the prompt shows a line to copy.
+- `widgetsource/drawing.go` sends back SVG text that is wider than its drawing.
+- The frame measures a draft and names `cut`, `overlap`, `tiny`, `faint`; the card says so and offers *Fix how it looks* (`look` in `POST /admin/api/widgets/change`).
+
+LFM2.5 24B, old and new builder, each widget measured at 700 and 340 px in a copy of the frame page:
+
+| Builder | Builds | With a layout fault |
+|---|---|---|
+| old | 3 `captions`, 2 `diagram` | 5 of 5 |
+| new | 2 `captions` | 0 of 2 |
+
+An earlier wording of the new prompt gave one more LFM build (no named fault, but doubled arrows, since fixed) and one of Qwen3.6 35B A3B (no fault; it left out the arrows). The comparison was cut short to save
+the owner's time: `diagram` and `token` with the new builder, Qwen with the final wording and any cloud model were **not run**. *Fix how it looks* was not tried with a real model.
+
 ## Left
-1. Owner: merge and deploy the second round, then build a widget from a chat. The repeat of `propose_widget` is covered by a unit test only.
+1. Owner: approve the commit and deploy, then build a widget from a chat and press *Fix how it looks* on one that needs it.
 2. When the graphics card is free (the hourly newsroom job keeps a model loaded: the idle time is 2 hours), run the eval for each model, about 5 minutes each:
    `WIDGET_EVAL_URL=http://127.0.0.1:<port> WIDGET_EVAL_OUT=<folder> go test ./internal/app -run TestWidgetEval -v -timeout 60m` in `backend/`, then
    `WIDGET_EVAL_DIR=<folder> npx playwright test widgets --grep eval:` in `frontend/`. `WIDGET_EVAL_ONLY=token` runs one case.

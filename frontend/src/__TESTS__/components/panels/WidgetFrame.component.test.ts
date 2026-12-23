@@ -56,6 +56,21 @@ describe('WidgetFrame', () => {
     expect(w.emitted('memory')).toEqual([['{"a":2}']])
   })
 
+  it('has the look measured only where it was asked for', async () => {
+    const { post, win } = standIn()
+    await say(win, { type: 'widget-ready' })
+    expect(post.mock.calls[0][0]).not.toHaveProperty('look')
+    const before = w.emitted('looks')?.length
+    await say(win, { type: 'widget-look', faults: ['cut'] })
+    expect(w.emitted('looks')).toHaveLength(before!)
+    await w.setProps({ look: true, code: '<p>two</p>' })
+    const again = standIn()
+    await say(again.win, { type: 'widget-ready' })
+    expect(again.post.mock.calls[0][0]).toMatchObject({ look: true })
+    await say(again.win, { type: 'widget-look', faults: ['cut'] })
+    expect(w.emitted('looks')!.slice(-1)).toEqual([[['cut']]])
+  })
+
   it('listens to its own frame only', async () => {
     const { post } = standIn()
     await say(window, { type: 'widget-ready' })

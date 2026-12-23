@@ -177,6 +177,26 @@ describe('WidgetDraftCard', () => {
     expect(w.emitted('changed')).toBeUndefined()
   })
 
+  it('says what is wrong with how it looks and has that fixed, but an error first', async () => {
+    scripts.build.mockResolvedValue(ready)
+    widgets.change.mockResolvedValue({ build: 'b2' })
+    const w = await mountCard()
+    const frame = w.getComponent({ name: 'WidgetFrame' })
+    expect(frame.attributes()).toHaveProperty('look')
+    frame.vm.$emit('looks', ['cut', 'tiny'])
+    await flushPromises()
+    expect(w.get('[data-test="widget-draft-looks"]').text()).toBe('Some text is cut off at the side and too small to read.')
+    frame.vm.$emit('fault', { name: 'TypeError', line: 3 })
+    await flushPromises()
+    expect(w.find('[data-test="widget-draft-fix-look"]').exists()).toBe(false)
+    frame.vm.$emit('fault', null)
+    await flushPromises()
+    await w.get('[data-test="widget-draft-fix-look"]').trigger('click')
+    await flushPromises()
+    expect(widgets.change).toHaveBeenLastCalledWith({ build: 'b1', look: ['cut', 'tiny'] })
+    expect(w.emitted('changed')).toEqual([['b2', 'fix how it looks']])
+  })
+
   it('says why a build failed and how far it got, and tries it again as the build the server started', async () => {
     scripts.build.mockResolvedValue({ id: 'b1', state: 'failed', failure: 'unfinished', sentence: 'The model never finished.', detail: 'It had written about 25202 characters.', request: 'x', elapsed_seconds: 5 })
     const w = await mountCard()

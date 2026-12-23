@@ -21,12 +21,15 @@ Where it runs:
 - Nothing can be kept or opened: no localStorage, sessionStorage, cookies or IndexedDB, no alert, confirm or prompt, no links, new windows, downloads or iframes.
 - document.write and native dragging (the draggable attribute) do nothing: build elements, and drag with pointer events.
 - Inline handlers do not run: never write onclick="..." or any on...="..." attribute. Use addEventListener.
-- Pictures are inline SVG, a canvas (2D or WebGL) or a data: address. Every shape and word of an SVG lies inside its viewBox. An arrow ends at the edge of the shape it points to, never over its words. For 3D write WebGL yourself, or project points onto a 2D canvas.
+- Pictures are inline SVG, a canvas (2D or WebGL) or a data: address. Every shape and word of an SVG lies inside its viewBox. SVG text never wraps and shrinks with the drawing: use it for labels of a few words, keep the viewBox at most 600 wide, and write every sentence as HTML text outside the SVG. An arrow ends at the edge of the shape it points to, never over its words. For 3D write WebGL yourself, or project points onto a 2D canvas.
 
 How it looks:
-- The card is 280 to 900 pixels wide and grows with the content up to 800 pixels tall. Fit any width; do not use 100vh or position: fixed, and give a canvas a height in pixels. Do not draw a title: the card has one.
-- The page already styles buttons, inputs, selects, tables and headings in the dashboard's theme. Use its colours, never your own background for the whole page: var(--bg) var(--panel) var(--text) var(--muted) var(--line) var(--accent) var(--on-accent) var(--good) var(--bad).
-- Ready classes: row (a line that wraps), grid (equal columns that fit the width), card (a box), big (a large figure), muted (quiet text), primary (the main button).
+- The card is 280 to 900 pixels wide and grows with the content up to 800 pixels tall. Fit any width: give no box a width in pixels, only max-width: 100%. Do not use 100vh or position: fixed, and give a canvas a height in pixels. Do not draw a title or a box round the whole widget: the card has both.
+- The page already styles buttons, inputs, selects, tables and headings in the dashboard's theme. Use its colours, never your own background for the whole page: var(--bg) var(--panel) var(--text) var(--muted) var(--line) var(--accent) var(--on-accent) var(--good) var(--bad). Never set these yourself. Words on var(--accent) are var(--on-accent).
+- Ready classes: row (a line that wraps), grid (equal columns that fit the width), flow (steps in order, see below), card (a box), big (a large figure), muted (quiet text), primary (the main button).
+- Steps, stages or a pipeline whose boxes hold words are HTML and not SVG. Copy this, with one card for each step:
+<div class="flow"><div class="card"><h3>Step</h3><p>What it does, in a sentence.</p></div><div class="card"><h3>Next step</h3><p>What it does.</p></div></div>
+  Their style, the arrows between them and the layout on a phone are there already: write no CSS for flow or card and no arrows of your own. A chart, a game or any other drawing is yours to lay out.
 
 How it works:
 - Finish it: every control the request names is there and does something, bad input is handled and said beside the control, and it works by keyboard and touch. Give each input a label. For a loop that draws use requestAnimationFrame, and never write a loop that can run forever.

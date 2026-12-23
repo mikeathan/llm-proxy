@@ -25,7 +25,7 @@ import { WidgetsService } from "../../../services/agents/widgetsService"
 import { HttpError } from "../../../services/httpClient"
 import { errorMessage } from "../../../utils/errors"
 import type { PieceView } from "../../../types/panels"
-import type { WidgetDraftCard, WidgetFault } from "../../../types/widgets"
+import type { WidgetDraftCard, WidgetFault, WidgetLookFault } from "../../../types/widgets"
 
 // A widget the assistant asked the core to build (ADR-0159). The card follows the build, then runs the widget as Home would, so the owner tries the real
 // thing before adding it. The assistant never sees the code and cannot press Add; Add names the build, and the server takes the code from it.
@@ -48,6 +48,7 @@ const saving = ref(false)
 const saveProblem = ref("")
 const showCode = ref(false)
 const fault = ref<WidgetFault | null>(null)
+const looks = ref<WidgetLookFault[]>([])
 const problem = computed(() => saveProblem.value || readProblem.value)
 
 const label = computed(() => {
@@ -144,8 +145,8 @@ async function add() {
     </template>
     <template v-else-if="state === 'ready' && build?.code">
       <p v-if="calls.length && sample" class="m-0 text-[length:var(--text-small)] text-state-running" role="status" data-test="widget-draft-sample">{{ WIDGET_SAMPLE }}</p>
-      <div class="rounded-[var(--radius-md)] bg-surface-raised p-3" data-test="widget-draft-preview"><WidgetFrame :code="build.code" :title="card.title" :readings="readings" :sample="sample" @fault="fault = $event" /></div>
-      <WidgetDraftChange :build="card.build" :readings="calls" :fault="fault" :disabled="saving" @started="(build, change) => emit('changed', build, change)" />
+      <div class="rounded-[var(--radius-md)] bg-surface-raised p-3" data-test="widget-draft-preview"><WidgetFrame :code="build.code" :title="card.title" :readings="readings" :sample="sample" look @fault="fault = $event" @looks="looks = $event" /></div>
+      <WidgetDraftChange :build="card.build" :readings="calls" :fault="fault" :looks="looks" :disabled="saving" @started="(build, change) => emit('changed', build, change)" />
       <p class="m-0 text-[length:var(--text-small)] text-muted">{{ calls.length ? WIDGET_NOTE_READS : WIDGET_NOTE }}</p>
       <template v-if="calls.length">
         <div class="flex flex-wrap gap-2">

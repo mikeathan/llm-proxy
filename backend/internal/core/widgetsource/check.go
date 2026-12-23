@@ -63,6 +63,7 @@ func (a Ask) Check(code string) Doubt {
 		}
 	}
 	doubt(readsEmptyMemory, emptyMemory(live))
+	doubt(textPastDrawing, cutText(live))
 	if len(a.Readings) > 0 && !strings.Contains(live, "readings") {
 		words, quoted = append(words, ignoresReadings), append(quoted, ignoresReadings)
 	}

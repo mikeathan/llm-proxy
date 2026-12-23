@@ -1,3 +1,5 @@
+import type { WidgetLookFault } from '../types/widgets'
+
 /** How tall a widget's frame may be: the height comes from code the owner did not write, so it is held between these. */
 export const WIDGET_MIN_HEIGHT = 40
 export const WIDGET_MAX_HEIGHT = 800
@@ -24,6 +26,14 @@ export const WIDGET_CHANGE_HINT = 'The model writes the whole widget again, whic
 export const WIDGET_CHANGE_BUILD = 'Build it again'
 export const WIDGET_FIX = 'Fix it'
 export const WIDGET_FIXING = 'fix the problem it reported'
+/** The faults of a widget's look, in the order they are told; the server takes these names and no others (stacks/agents, lookFaults). */
+export const WIDGET_LOOK_FAULTS: readonly WidgetLookFault[] = ['cut', 'overlap', 'tiny', 'faint']
+const LOOK_WORDS: Record<WidgetLookFault, string> = {
+  cut: 'cut off at the side', overlap: 'drawn over other parts', tiny: 'too small to read', faint: 'hard to tell from the background',
+}
+export const widgetLooks = (faults: readonly WidgetLookFault[]) => `Some text is ${faults.map((f) => LOOK_WORDS[f]).join(', ').replace(/, ([^,]*)$/, ' and $1')}.`
+export const WIDGET_FIX_LOOK = 'Fix how it looks'
+export const WIDGET_FIXING_LOOK = 'fix how it looks'
 export const WIDGET_BACK = 'Go back to the one before'
 export const WIDGET_CHANGE_FAILED = 'The change was not started.'
 export const widgetChanged = (what: string) => `Change: ${what}`

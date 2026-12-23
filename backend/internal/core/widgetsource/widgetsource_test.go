@@ -81,7 +81,7 @@ func TestSystemPrompt_NamesOnlyWhatTheFrameDefines(t *testing.T) {
 			t.Errorf("the frame does not define %s", v[1])
 		}
 	}
-	for _, class := range []string{"row", "grid", "card", "big", "muted", "primary"} {
+	for _, class := range []string{"row", "grid", "flow", "card", "big", "muted", "primary"} {
 		if !strings.Contains(SystemPrompt, class+" (") || !regexp.MustCompile(`\.`+class+`\b`).Match(css) {
 			t.Errorf("class %q is not both promised and defined", class)
 		}
