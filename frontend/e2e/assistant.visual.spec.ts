@@ -121,7 +121,7 @@ test('the + menu holds the list of what it can do, commands and memory review', 
   await lookAt(page, info, 'assistant-phone-more')
 })
 
-test('the conversation uses the width of a desktop, centred over a message box as wide, and prose keeps a readable line', async ({ page }, info) => {
+test('the conversation uses the width of a desktop, centred over a narrower message box that is as wide as a new chat\'s', async ({ page }, info) => {
   test.skip(info.project.name !== 'desktop', 'desktop layout')
   await open(page)
   const pane = (await scroller(page).boundingBox())!
@@ -132,7 +132,15 @@ test('the conversation uses the width of a desktop, centred over a message box a
   expect(Math.abs(answer.x + answer.width / 2 - (pane.x + pane.width / 2))).toBeLessThan(12)
   const composer = (await page.locator('[data-test="composer-actions"]').boundingBox())!
   expect(Math.abs(composer.x + composer.width / 2 - (answer.x + answer.width / 2))).toBeLessThan(12)
+  // The owner's second report (2026-12-23): a box as wide as the conversation is too wide to write in. It is 46 rem at most.
+  expect(Math.round(composer.width)).toBeLessThanOrEqual(736)
+  expect(composer.width).toBeLessThan(answer.width)
   await lookAt(page, info, 'assistant-desktop')
+  // The first message does not change the size of the box.
+  await page.goto('workspaces/workspace-1/assistant')
+  await expect(page.getByText('What would you like to do?')).toBeVisible()
+  const home = (await page.locator('[data-test="composer-actions"]').boundingBox())!
+  expect(Math.abs(home.width - composer.width)).toBeLessThan(2)
 })
 
 const CHATS = Array.from({ length: 30 }, (_, i) => ({ id: i ? `c${i}` : 'conv_weather', snippet: `Chat number ${i}`, updated_at: '2026-11-26T15:40:00Z', source: 'manual' }))

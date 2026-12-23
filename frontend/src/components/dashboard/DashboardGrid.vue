@@ -4,7 +4,7 @@ import DashboardCardFrame from "./DashboardCardFrame.vue"
 import DashboardTabs from "./DashboardTabs.vue"
 import OverflowMenu from "../common/buttons/OverflowMenu.vue"
 import EmptyState from "../common/feedback/EmptyState.vue"
-import { cardWidthWord, EMPTY_BOARD_BODY, EMPTY_BOARD_TITLE, EMPTY_TAB, EMPTY_TAB_EDIT, GRID_WIDTH, HOME_BOARD_ID, MAX_BOARD_NAME, MAX_SECTIONS, NARROW_TRACKS, PHONE_BOARD_BELOW_PX, SPACING_GAP, TAB_NAME_LABEL, TAB_OPTIONS_LABEL, WIDE_BOARD_FROM_PX } from "../../constants/dashboard"
+import { cardWidthWord, EMPTY_BOARD_BODY, EMPTY_BOARD_TITLE, EMPTY_TAB, EMPTY_TAB_EDIT, GRID_WIDTH, HOME_BOARD_ID, MAX_BOARD_NAME, NARROW_TRACKS, PHONE_BOARD_BELOW_PX, SPACING_GAP, TAB_NAME_LABEL, TAB_OPTIONS_LABEL, WIDE_BOARD_FROM_PX } from "../../constants/dashboard"
 import { dropSpot, keySpot, layoutCards, moveSection, moveToSection, placeCard, pxToRows, removeSection, renameSection, scaleCard, sectionName, sectionsOf, setNarrow, settleBoard, sizeCard } from "../../domain/dashboardGrid"
 import { useCardDrag } from "../../composables/dashboard/useCardDrag"
 import type { OverflowMenuItem } from "../../types/ui"
@@ -275,12 +275,14 @@ function tabAction(id: string, action: string) {
 }
 const indexOf = (id: string) => tabs.value.findIndex((t) => t.id === id)
 const otherTabs = (section: string) => tabList.value.filter((t) => t.id !== section)
+// The edit bar's Add tab: the new tab opens with its name ready to type.
 async function addTab() {
   emit("add-tab")
   await nextTick()
   const names = root.value?.querySelectorAll<HTMLInputElement>('[data-test="tab-name"]')
   names?.[names.length - 1]?.focus()
 }
+defineExpose({ addTab })
 </script>
 
 <template>
@@ -291,8 +293,8 @@ async function addTab() {
   >
     <p class="sr-only" role="status" aria-live="polite" data-test="move-announcement">{{ announcement }}</p>
     <DashboardTabs
-      v-if="several || arrange" class="print:hidden" :board="board.name" :tabs="tabList" :active="tab" :editing="arrange" :at-limit="tabs.length >= MAX_SECTIONS" :over="moving?.overTab ?? null"
-      @open="emit('open-tab', $event)" @add="addTab"
+      v-if="several" class="print:hidden" :board="board.name" :tabs="tabList" :active="tab" :over="moving?.overTab ?? null"
+      @open="emit('open-tab', $event)"
     />
     <section v-for="t in shown" :key="t.id" class="flex min-w-0 flex-col gap-2" :data-section="t.id" :aria-label="several ? t.name : undefined">
       <div v-if="arrange && several" class="flex items-center gap-1" data-test="tab-controls">

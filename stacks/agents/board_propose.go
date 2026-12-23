@@ -4,6 +4,7 @@ import (
 	"context"
 	"encoding/json"
 	"fmt"
+	"slices"
 	"strings"
 	"sync"
 	"time"
@@ -29,9 +30,9 @@ const (
 	boardTimeout = 90 * time.Second
 )
 
-const proposeBoardDescription = "Draft a dashboard board of several panels at once: sections (rows), each holding 1 to 3 panels side by side, at most " +
-	"6 panels in all. Each panel is written as propose_panel writes one (same pieces, same checks, no buttons): call each tool first to see its " +
-	"answer. Every panel is run once; one that shows nothing comes back to fix. The owner adds the board; nothing is saved. " +
+const proposeBoardDescription = "Draft a board: sections of panels, each a title and a tool. " +
+	"A section is a row of 1 to 3 panels, at most 6 in all. The tool is weather, machine, an HTTP source or an MCP tool, and the pieces are built from its answer; " +
+	"or it has pieces as propose_panel takes them, no buttons. The owner adds the board; nothing is saved. " +
 	"For one panel use propose_panel."
 
 // boardSchema is the tool's argument schema. A panel is propose_panel's own title, refresh and pieces, taken from its schema so the two cannot
@@ -44,8 +45,8 @@ var boardSchema = sync.OnceValue(func() json.RawMessage {
 		panic("propose_panel's schema is not JSON: " + err.Error())
 	}
 	item, err := json.Marshal(map[string]any{
-		"type": "object", "required": []string{"title", "pieces"},
-		"properties": map[string]json.RawMessage{"title": panel.Properties["title"], "every": panel.Properties["every"], "pieces": panel.Properties["pieces"]},
+		"type": "object", "required": []string{"title"},
+		"properties": map[string]json.RawMessage{"title": panel.Properties["title"], "tool": panel.Properties["tool"], "args": panel.Properties["args"], "show": panel.Properties["show"], "every": panel.Properties["every"], "pieces": panel.Properties["pieces"]},
 	})
 	if err != nil {
 		panic(err)
@@ -83,8 +84,8 @@ type boardDraft struct {
 }
 
 type boardSection struct {
-	Title  string         `json:"title,omitempty"`
-	Panels []panels.Panel `json:"panels"`
+	Title  string       `json:"title,omitempty"`
+	Panels []draftPanel `json:"panels"`
 }
 
 // boardShape is the refusal of a board whose shape is out of bounds, or "".
@@ -121,21 +122,25 @@ const boardDryRuns = 3
 // model can correct it; it names the panel by its number in the board, counting across sections, and a board whose panels fail their dry run lists
 // every one of them, as a single panel's draft lists every piece.
 func (s *Stack) proposeBoard(ctx context.Context, t *toolsState, set settings, args json.RawMessage) stacksdk.ToolResult {
-	refuse := func(text string) stacksdk.ToolResult { return stacksdk.ToolResult{IsError: true, Text: text} }
+	help := simpleForm(readable(panelData(t, set), set.MCPServers))
+	refuse := func(text string) stacksdk.ToolResult { return stacksdk.ToolResult{IsError: true, Text: text + help} }
 	var d boardDraft
 	if err := stacksdk.DecodeArgs(args, &d); err != nil {
 		return refuse(fmt.Sprintf(argsRefused, err, "A board is a title and a list of sections, each with a list of panels"))
 	}
 	d.Title = strings.TrimSpace(d.Title)
-	if msg := boardShape(d); msg != "" {
-		return refuse(msg)
+	for i := range d.Sections { // a panel with nothing in it is no panel
+		d.Sections[i].Panels = slices.DeleteFunc(d.Sections[i].Panels, func(p draftPanel) bool { return p.Title == "" && p.Tool == "" && len(p.Pieces) == 0 && p.Widget == "" })
 	}
-	flat, msg := s.boardPanels(&d, t, set)
-	if msg != "" {
+	if msg := boardShape(d); msg != "" {
 		return refuse(msg)
 	}
 	ctx, cancel := context.WithTimeout(ctx, boardTimeout)
 	defer cancel()
+	flat, notes, msg := s.boardPanels(ctx, &d, t, set)
+	if msg != "" {
+		return refuse(msg)
+	}
 	if msg := s.boardDryRuns(ctx, flat); msg != "" {
 		return refuse(msg)
 	}
@@ -144,54 +149,49 @@ func (s *Stack) proposeBoard(ctx context.Context, t *toolsState, set settings, a
 		return refuse("the draft could not be written")
 	}
 	return stacksdk.ToolResult{
-		Text: fmt.Sprintf("The board %q with %d panels in %d sections is checked and every piece showed a value. It is not saved.", d.Title, len(flat), len(d.Sections)),
+		Text: fmt.Sprintf("The board %q with %d panels in %d sections is checked and every piece showed a value. It is not saved.%s", d.Title, len(flat), len(d.Sections), notes),
 		Card: stacksdk.ToolCard{Kind: BoardCardKind, Data: card},
 	}
 }
 
 // boardPanels normalises each panel in place, gives it a free id (against the saved panels and the others of the board) and makes the checks that
 // read nothing. It returns the panels in reading order, or a refusal.
-func (s *Stack) boardPanels(d *boardDraft, t *toolsState, set settings) ([]panels.Panel, string) {
+func (s *Stack) boardPanels(ctx context.Context, d *boardDraft, t *toolsState, set settings) (flat []panels.Panel, notes, msg string) {
 	taken := append([]panels.Panel(nil), set.Panels...)
 	data := panelData(t, set)
-	var flat []panels.Panel
 	for i := range d.Sections {
 		d.Sections[i].Title = strings.TrimSpace(d.Sections[i].Title)
 		for j := range d.Sections[i].Panels {
 			n := len(flat) + 1
 			p := d.Sections[i].Panels[j]
 			if len(p.Actions) > 0 {
-				return nil, fmt.Sprintf("Panel %d: a board's panels have no buttons; draft that panel alone with propose_panel", n)
+				return nil, "", fmt.Sprintf("Panel %d: a board's panels have no buttons; draft that panel alone with propose_panel", n)
 			}
 			if len(p.Choices) > 0 {
-				return nil, fmt.Sprintf("Panel %d: a board's panels have no choices; draft that panel alone with propose_panel", n)
+				return nil, "", fmt.Sprintf("Panel %d: a board's panels have no choices; draft that panel alone with propose_panel", n)
 			}
 			if p.Widget != "" {
-				return nil, fmt.Sprintf("Panel %d: %s", n, useProposeWidget)
+				return nil, "", fmt.Sprintf("Panel %d: %s", n, useProposeWidget)
 			}
 			p.ID = ""
-			p = p.Normalize()
-			p.ID = freeID(p.ID, taken)
-			if msg := boardPanelProblem(p, set, data); msg != "" {
-				return nil, fmt.Sprintf("Panel %d %q: %s", n, p.Title, msg)
+			note, msg := s.complete(ctx, &p, t, set)
+			if msg == "" {
+				p.ID = freeID(p.ID, taken)
+				msg = panelProblem(p.Panel, data, set.MCPServers)
 			}
-			taken = append(taken, p)
+			if msg != "" {
+				return nil, "", fmt.Sprintf("Panel %d %q: %s", n, p.Title, msg)
+			}
+			notes += note
+			taken = append(taken, p.Panel)
 			d.Sections[i].Panels[j] = p
-			flat = append(flat, p)
+			flat = append(flat, p.Panel)
 		}
 	}
 	if len(set.Panels)+len(flat) > panels.MaxPanels {
-		return nil, fmt.Sprintf("%d panels are saved and a board adds %d, but at most %d panels can be saved; the owner removes some first", len(set.Panels), len(flat), panels.MaxPanels)
+		return nil, "", fmt.Sprintf("%d panels are saved and a board adds %d, but at most %d panels can be saved; the owner removes some first", len(set.Panels), len(flat), panels.MaxPanels)
 	}
-	return flat, ""
-}
-
-// boardPanelProblem is the check propose_panel makes of one panel before it runs it, as a refusal or "".
-func boardPanelProblem(p panels.Panel, set settings, data []stacksdk.DynamicTool) string {
-	if msg := panelsOnlyRefusal(p, set); msg != "" {
-		return msg
-	}
-	return panelProblem(p, data, set.MCPServers)
+	return flat, notes, ""
 }
 
 // boardDryRuns runs every panel once, a few at a time, and words each failure; "" when every piece of every panel showed a value.

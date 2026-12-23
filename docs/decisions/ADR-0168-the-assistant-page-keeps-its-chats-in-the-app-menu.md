@@ -33,6 +33,7 @@ chat also clears the one that is open.
 
 **Amended 2026-12-23, after the owner used it (SPEC-003 2.152).** (3) The host's load is back on this page: in the header strip on a wide screen, in the chat's own bar on a phone; it opens the same panel as elsewhere.
 (5) The conversation takes up to 80rem (a new chat's box stays at 46rem), because a 46rem column left half of a wide screen empty and squeezed tables; prose keeps a line of 62rem at most, tables and code use it all.
+*Amended again the same day (SPEC-003 2.153):* that width is the conversation's only. The message box stays at 46rem in every chat, centred under it: at 80rem the owner found it too wide to write in.
 *Delete all chats* is a button beside the search, not an item of a menu; it still asks first.
 
 ## How it is built

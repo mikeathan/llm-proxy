@@ -222,7 +222,7 @@ defineExpose({
 
 <style scoped>
 .message-container { @apply relative flex-1 overflow-y-auto p-3 sm:p-4 md:p-6 flex flex-col gap-5; }
-/* The chat reads as one centred column, shared with the cards and the message box (--chat-gutter, set by AssistantChat); the scroll bar stays at the page's
+/* The chat reads as one centred column, shared with the cards (--chat-gutter, set by AssistantChat; the message box is narrower, in the same middle); the scroll bar stays at the page's
    edge (owner, 2026-12-23, ADR-0168; it replaces the full width of 2026-11-26). An automation run keeps the full width. */
 .message-container--chat { padding-inline: var(--chat-gutter, 1rem); scrollbar-gutter: stable both-edges; }
 .turn-group { @apply flex w-full flex-col gap-6; }

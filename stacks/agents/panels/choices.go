@@ -206,7 +206,7 @@ func (p Panel) validateChoices() error {
 		}
 	}
 	for i, pc := range p.Pieces {
-		if err := validArgs(largestPick(p.Choices, pc.Args)); err != nil {
+		if err := ValidArgs(largestPick(p.Choices, pc.Args)); err != nil {
 			return invalid("the arguments of piece %d are larger than %d bytes with one of its options", i+1, maxArgsBytes)
 		}
 	}

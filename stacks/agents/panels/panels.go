@@ -226,10 +226,15 @@ func (p Panel) validatePieces(offered func(tool string) bool) error {
 	if len(p.Pieces) == 0 || len(p.Pieces) > MaxPieces {
 		return invalid("a panel has 1 to %d pieces", MaxPieces)
 	}
+	// Every piece is checked before any is refused: told one fault at a time, a model spends its tries on them one by one (conv_20261223150830).
+	var faults []string
 	for i, pc := range p.Pieces {
 		if err := pc.validate(offered); err != nil {
-			return fmt.Errorf("%w (piece %d)", err, i+1)
+			faults = append(faults, fmt.Sprintf("%s (piece %d)", strings.TrimPrefix(err.Error(), ErrInvalid.Error()+": "), i+1))
 		}
+	}
+	if len(faults) > 0 {
+		return invalid("%s", strings.Join(faults, "; "))
 	}
 	return nil
 }
@@ -274,7 +279,7 @@ func (p Panel) validateActions() error {
 		if a.Tool == "" {
 			return invalid("button %d needs a tool", i+1)
 		}
-		if err := validArgs(a.Args); err != nil {
+		if err := ValidArgs(a.Args); err != nil {
 			return fmt.Errorf("%w (button %d)", err, i+1)
 		}
 		if err := a.validateInputs(); err != nil {
@@ -295,8 +300,8 @@ func (p Panel) CheckActionTools(actable func(tool string) bool) error {
 	return nil
 }
 
-// validArgs checks fixed arguments: a JSON object of bounded size, or none.
-func validArgs(args json.RawMessage) error {
+// ValidArgs checks fixed arguments: a JSON object of bounded size, or none.
+func ValidArgs(args json.RawMessage) error {
 	if len(args) > maxArgsBytes {
 		return invalid("the arguments are larger than %d bytes", maxArgsBytes)
 	}
@@ -314,9 +319,9 @@ func (pc Piece) validate(offered func(string) bool) error {
 		return invalid("a piece needs a title of 1 to %d characters", MaxTitleLen)
 	}
 	if pc.Tool == "" || !offered(pc.Tool) {
-		return invalid("%q is not a tool a panel can read; it must be a tool of an MCP server or an HTTP source that is offered now", cut(pc.Tool, 80))
+		return invalid("%q is not a tool a panel can read; it must be a tool of an MCP server, an HTTP source or a read of the core that is offered now", cut(pc.Tool, 80))
 	}
-	if err := validArgs(pc.Args); err != nil {
+	if err := ValidArgs(pc.Args); err != nil {
 		return err
 	}
 	if utf8.RuneCountInString(pc.Unit) > 16 {

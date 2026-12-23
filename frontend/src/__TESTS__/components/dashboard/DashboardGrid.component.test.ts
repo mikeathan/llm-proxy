@@ -58,7 +58,7 @@ describe('DashboardGrid reading', () => {
     expect(w.find('[data-test="section-title"]').exists()).toBe(false) // the strip names it already
     await w.get('[data-test="card-tab-all"]').trigger('click')
     expect(ids()).toEqual(['a', 'b', 'c'])
-    for (const t of ['tab-controls', 'add-tab', 'card-controls', 'card-corner', 'landing']) expect(w.find(`[data-test="${t}"]`).exists()).toBe(false)
+    for (const t of ['tab-controls', 'card-controls', 'card-corner', 'landing']) expect(w.find(`[data-test="${t}"]`).exists()).toBe(false)
   })
 
   it('shows no strip on a board without tabs', () => {
@@ -210,7 +210,7 @@ describe('DashboardGrid dragging', () => {
 describe('DashboardGrid tabs while editing', () => {
   it('adds a tab, names it, orders it and removes it with its cards kept', async () => {
     const { w, board, tab, settle } = harness()
-    await w.get('[data-test="add-tab"]').trigger('click')
+    await w.findComponent(DashboardGrid).vm.addTab() // the edit bar's Add tab
     await settle()
     expect(tab.value).toBe('section-3')
     expect(w.get('[data-test="empty-tab"]').text()).toContain('Press Add card')

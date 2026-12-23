@@ -224,7 +224,7 @@ test('on a phone a finger drags a card by its grip, scrolls the page near the ed
 test('a tab is added, named, given a card and removed; its cards go to the tab before it', async ({ page }, info) => {
   const saves = await open(page)
   await page.locator('[data-test="arrange"]').click()
-  await page.locator('[data-test="add-tab"]').click()
+  await page.locator('[data-test="dashboard-toolbar"] [data-test="add-tab"]').click()
   await expect.poll(() => saves.length).toBe(1)
   const added = last(saves).sections![2]!.id
   await expect(page.locator('[data-test="empty-tab"]')).toBeVisible()

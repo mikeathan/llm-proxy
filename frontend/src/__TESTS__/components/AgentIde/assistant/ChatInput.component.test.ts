@@ -155,8 +155,8 @@ describe('ChatInput', () => {
       expect(w.get('button[aria-label="Send"]').classes()).toContain('composer-round')
     })
 
-    it('uses the short placeholders', async () => {
-      const w = mountInput('', true)
+    it.each([true, false])('uses the short placeholders (compact: %s)', async (compact) => {
+      const w = mountInput('', compact)
       expect(w.get('textarea').attributes('placeholder')).toBe('Ask anything')
       await w.setProps({ loading: true })
       expect(w.get('textarea').attributes('placeholder')).toBe('Queue a message')
@@ -219,7 +219,7 @@ describe('ChatInput toolbar', () => {
     const w = mount(ChatInput, { props: { loading: true, inputMessage: 'next question', canReview: false }, global: { stubs: { Icon: true, teleport: true } } })
     const box = w.get('textarea')
     expect(box.attributes('disabled')).toBeUndefined()
-    expect(box.attributes('placeholder')).toMatch(/goes next/i)
+    expect(box.attributes('placeholder')).toBe('Queue a message')
     await box.setValue('next question, edited')
     const updates = w.emitted('update:inputMessage')!
     expect(updates[updates.length - 1]).toEqual(['next question, edited'])

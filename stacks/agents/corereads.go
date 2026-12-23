@@ -5,6 +5,7 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"maps"
 	"slices"
 	"strings"
 
@@ -60,6 +61,29 @@ func coreReadTools(t *toolsState) []stacksdk.DynamicTool {
 // its refresh all use this one list.
 func panelData(t *toolsState, set settings) []stacksdk.DynamicTool {
 	return append(append(dataTools(t, set), scriptTools(set)...), coreReadTools(t)...)
+}
+
+// weatherPieces is how the weather is shown when a draft names only the tool: now, today, and the next hours as a chart and a table. A value the service leaves
+// out takes its piece with it (panels.Compose).
+func weatherPieces(args json.RawMessage) []panels.Piece {
+	const now, today = "hours[0].", "days[0]."
+	number := func(title, path, unit string) panels.Piece {
+		return panels.Piece{Kind: panels.KindNumber, Title: title, Path: path, Unit: unit}
+	}
+	out := []panels.Piece{
+		{Kind: panels.KindText, Title: "Conditions", Path: now + "condition"},
+		number("Temperature now", now+"temperature", "°C"), number("Rain chance now", now+"rain_chance", "%"),
+		number("Today high", today+"high", "°C"), number("Today low", today+"low", "°C"),
+		{Kind: panels.KindChart, Title: "Next hours: temperature", Path: "hours", X: "time", Value: "temperature", Unit: "°C"},
+		{Kind: panels.KindTable, Title: "Next hours", Path: "hours", Columns: []panels.Column{
+			{Label: "Time", Path: "time"}, {Label: "Conditions", Path: "condition"}, {Label: "Temperature", Path: "temperature", Unit: "°C"},
+			{Label: "Rain chance", Path: "rain_chance", Unit: "%"}, {Label: "Wind", Path: "wind_kmh", Unit: "km/h"},
+		}},
+	}
+	for i := range out {
+		out[i].Tool, out[i].Args = coreWeatherTool, args
+	}
+	return out
 }
 
 // weatherDay and weatherHour are the answer's items; a value the service did not give is left out, never zero.
@@ -201,29 +225,41 @@ func weatherAnswerOf(view stacksdk.WeatherView) weatherAnswer {
 // maxNamesShown bounds the readable names a refusal lists.
 const maxNamesShown = 12
 
+// readableNames is names in the order a refusal lists them, at most maxNamesShown. The core's reads come first: a long list is cut at its end, and the weather
+// was the name that fell off it.
+func readableNames(names []string) []string {
+	list := slices.Clone(names)
+	slices.SortFunc(list, func(a, b string) int {
+		switch core := isCoreRead(a); {
+		case core == isCoreRead(b):
+			return strings.Compare(a, b)
+		case core:
+			return -1
+		}
+		return 1
+	})
+	return list[:min(len(list), maxNamesShown)]
+}
+
 // notReadable is the refusal of a piece whose tool a panel cannot read, worded so the model picks a tool that can be read instead of improvising: it
 // lists what is offered, and says the owner's place is never to be looked up (a refusal once sent a model to an IP-address service for it).
 func notReadable(tool string, names map[string]bool) string {
-	list := make([]string, 0, len(names))
-	for n := range names {
-		list = append(list, n)
-	}
-	slices.Sort(list)
-	if len(list) > maxNamesShown {
-		list = list[:maxNamesShown]
-	}
+	list := readableNames(slices.Collect(maps.Keys(names)))
 	have := "nothing is connected for a panel to read yet"
 	if len(list) > 0 {
 		have = "a panel can read: " + strings.Join(list, ", ")
 	}
-	return fmt.Sprintf("%q is not something a panel can read; %s. A panel reads only a tool of an MCP server set to Allow, an HTTP source, or the weather tool (the owner's saved place: never look up the owner's place)", stacksdk.CleanText(tool, 80), have)
+	if tool == "" {
+		return "a piece names no tool. A piece holds no readings of its own: it names the tool that is read again at each refresh; " + have
+	}
+	return fmt.Sprintf("%q is not something a panel can read; %s. A panel reads only a tool of an MCP server set to Allow, an HTTP source, this computer's use (machine) or the weather tool (the owner's saved place: never look up the owner's place)", stacksdk.CleanText(tool, 80), have)
 }
 
-// unknownPieceTool is the refusal of the first piece that names a tool nothing offers (a tool that is offered but asks first gets its own words), or "".
+// unknownPieceTool is the refusal of the first piece that names a tool nothing offers or no tool at all (one that is offered but asks first gets its own words), or "".
 func unknownPieceTool(p panels.Panel, data []stacksdk.DynamicTool, names map[string]bool) string {
 	for _, pc := range p.Pieces {
 		offered := slices.ContainsFunc(data, func(d stacksdk.DynamicTool) bool { return d.Name == pc.Tool })
-		if pc.Tool != "" && !offered {
+		if !offered {
 			return notReadable(pc.Tool, names)
 		}
 	}
