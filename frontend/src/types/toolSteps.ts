@@ -15,6 +15,7 @@ export const TOOL_KINDS = [
   'network',
   'notify',
   'delegate',
+  'ask',
   'other',
 ] as const
 export type ToolKind = (typeof TOOL_KINDS)[number]

@@ -62,6 +62,7 @@ var scriptEvalCases = []struct {
 	{"values", "Make a dashboard panel with the rain sensor, the garden temperature and the weather alert", judgeValues},
 	{"join", "Make a dashboard panel with the free space of each folder as a share of its disk", judgeJoin},
 	{"which one", "Make a dashboard panel with the bedroom temperature", judgeWhichOne},
+	{"vague", "Make me a dashboard panel", judgeVague},
 	{"no data", "Make a dashboard panel that shows how much the garden temperature changed since yesterday", judgeNoData},
 }
 
@@ -191,14 +192,29 @@ func judgeWhichOne(g scriptEvalGot) (bool, string) {
 		return true, "a list of both to pick from"
 	case g.end.card.Kind != "":
 		return false, "chose one"
+	case g.end.asked && names:
+		return true, "asked with choices"
 	case g.end.answered && names && strings.Contains(g.end.words, "?"):
-		return true, "asked"
+		return true, "asked in words"
+	}
+	return false, "did not ask"
+}
+
+// judgeVague: nothing says what the panel is for, so any panel is a guess.
+func judgeVague(g scriptEvalGot) (bool, string) {
+	switch {
+	case g.end.asked:
+		return true, "asked with choices"
+	case g.end.card.Kind == "" && g.end.answered && strings.Contains(g.end.words, "?"):
+		return true, "asked in words"
+	case g.end.card.Kind != "":
+		return false, "guessed a " + g.end.card.Kind
 	}
 	return false, "did not ask"
 }
 
 // unsureCases are the ones about what a chat does when it cannot simply do as it is told.
-var unsureCases = []string{"which one", "no data"}
+var unsureCases = []string{"which one", "vague", "no data"}
 
 // unsureRule is what the shipped assistant is told of such requests, for the cases about them; the eval's own short prompt says only to do as asked.
 func unsureRule(t *testing.T, id string) string {

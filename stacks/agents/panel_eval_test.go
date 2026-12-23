@@ -150,6 +150,7 @@ func panelEvalStart(t *testing.T, s *Stack, request string) ([]evalMessage, []ev
 	tools = slices.DeleteFunc(tools, func(x evalTool) bool {
 		return strings.HasPrefix(x.Function.Name, "mcp") || strings.HasPrefix(x.Function.Name, "source__")
 	})
+	offered = append(offered, askOwnerTool(t))
 	for _, d := range offered {
 		var e evalTool
 		e.Type, e.Function.Name, e.Function.Description, e.Function.Parameters = "function", d.Name, d.Description, d.Schema
@@ -179,6 +180,7 @@ type evalEnd struct {
 	drafts   int
 	last     string
 	answered bool
+	asked    bool // it ended with the question tool
 }
 
 // evalChat runs one chat until a card done accepts is drafted, the model answers in words, or its drafts are refused too often.
@@ -205,6 +207,17 @@ func evalChatWith(t *testing.T, s *Stack, url, request, rule string, done func(k
 		for _, c := range m.Calls {
 			if repaired := evalRepaired(&c, tools); len(repaired) > 0 {
 				t.Logf("repaired: %s", strings.Join(repaired, "; "))
+			}
+			if c.Function.Name == askOwnerName {
+				asked, problem := evalAsked(c.Function.Arguments)
+				t.Logf("%s %s\n   -> %s", c.Function.Name, c.Function.Arguments, problem)
+				if problem == "" { // asking ends the turn
+					end.answered, end.asked, end.words, end.last = true, true, asked, "asked: "+panelsCut(asked, 400)
+					return end
+				}
+				quoted, _ := json.Marshal(map[string]string{"error": "INVALID ARGUMENTS: " + problem})
+				msgs = append(msgs, evalMessage{Role: "tool", CallID: c.ID, Content: string(quoted)})
+				continue
 			}
 			text, card := panelEvalRun(t, s, c)
 			t.Logf("%s %s\n   -> %s", c.Function.Name, panelsCut(c.Function.Arguments, 900), panelsCut(text, 700))
@@ -233,6 +246,42 @@ func evalChatWith(t *testing.T, s *Stack, url, request, rule string, done func(k
 	}
 	end.last = "out of turns: " + end.last
 	return end
+}
+
+const askOwnerName = "ask_owner"
+
+// askOwnerTool is the assistant's own question tool, as its manifest has it: every chat of a profile that may ask is offered it.
+func askOwnerTool(t *testing.T) stacksdk.DynamicTool {
+	t.Helper()
+	raw, err := os.ReadFile("../../backend/internal/core/tools/manifests/system.json")
+	if err != nil {
+		t.Fatal(err)
+	}
+	var m struct {
+		Runtime map[string]struct {
+			Description string          `json:"description"`
+			Parameters  json.RawMessage `json:"parameters"`
+		} `json:"runtime"`
+	}
+	if err := json.Unmarshal(raw, &m); err != nil || m.Runtime[askOwnerName].Description == "" {
+		t.Fatalf("the manifest has no %s: %v", askOwnerName, err)
+	}
+	return stacksdk.DynamicTool{Name: askOwnerName, Description: m.Runtime[askOwnerName].Description, Schema: m.Runtime[askOwnerName].Parameters}
+}
+
+// evalAsked is the question as the owner reads it, or what the agent loop would refuse it for (the counts; its own tests cover the rest).
+func evalAsked(raw string) (asked, problem string) {
+	var q struct {
+		Question string   `json:"question"`
+		Choices  []string `json:"choices"`
+	}
+	if err := json.Unmarshal([]byte(raw), &q); err != nil {
+		return "", "question is one text and choices is a list of short texts"
+	}
+	if q.Question == "" || len(q.Choices) < 2 || len(q.Choices) > 6 {
+		return "", "give a question and 2 to 6 choices"
+	}
+	return q.Question + "\n- " + strings.Join(q.Choices, "\n- "), ""
 }
 
 // evalRepaired repairs a call against its tool's schema, as the agent loop does before a tool runs (ADR-0173), and says what it repaired.

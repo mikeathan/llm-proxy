@@ -384,6 +384,7 @@ func (a *Agent) processToolCalls(ctx context.Context, msg proxy.Message, history
 		return "", err
 	}
 
+	a.asked = nil
 	a.toolFailure.beginBatch()
 	defer a.toolFailure.endBatch()
 	a.beginResultCap(len(msg.ToolCalls))
@@ -460,6 +461,9 @@ func (a *Agent) runBatchCall(ctx context.Context, tc proxy.ToolCall, history *[]
 	if err != nil {
 		return a.rejectInvalidToolArgs(ctx, tc, err, history, mu)
 	}
+	if tc.Function.Name == models.ToolAskOwner {
+		return a.askOwner(ctx, tc, history, mu)
+	}
 
 	stopBatch, execErr := a.executeSingleToolStep(ctx, tc, history, mu)
 	a.deps.Logger.Info("tool execution completed", "name", tc.Function.Name, "error", execErr)
@@ -503,7 +507,8 @@ func (a *Agent) rejectInvalidToolArgs(ctx context.Context, tc proxy.ToolCall, va
 }
 
 // appendSkippedToolResults answers each call in rest — the calls a batch
-// stopped before running — with prompts.ToolCallNotExecuted, so every tool_call
+// stopped before running — with prompts.ToolCallNotExecuted (or, after a
+// question to the owner, ToolCallNotExecutedAsked), so every tool_call
 // id of the assistant message has a result (strict OpenAI-style APIs reject a
 // request with an unanswered id). It bypasses appendToolResult on purpose: a
 // skipped call is not an outcome, so it must not reset the guardrail denial
@@ -515,7 +520,11 @@ func (a *Agent) appendSkippedToolResults(history *[]proxy.Message, rest []proxy.
 	}
 	// Marshalling a string constant cannot fail; it gives the same JSON string
 	// shape as every other string tool result.
-	raw, _ := json.Marshal(prompts.ToolCallNotExecuted)
+	reason := prompts.ToolCallNotExecuted
+	if a.asked != nil {
+		reason = prompts.ToolCallNotExecutedAsked
+	}
+	raw, _ := json.Marshal(reason)
 	for _, tc := range rest {
 		*history = append(*history, proxy.Message{Role: proxy.ToolRole, Content: string(raw), ToolCallID: tc.ID})
 	}
@@ -714,6 +723,7 @@ func (a *Agent) executePlan(ctx context.Context, history []proxy.Message, plan *
 	if listErr != nil {
 		return "", currentHistory, fmt.Errorf("list tools: %w", listErr)
 	}
+	toolsList = planTools(toolsList)
 
 	var mu sync.Mutex
 	for i, step := range plan.Steps {

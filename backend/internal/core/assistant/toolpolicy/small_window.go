@@ -51,7 +51,8 @@ func AtSmallestFullWindow(windowTokens int) bool {
 // first request back over that limit (2026-12-03, TestFirstChatRequest_FitsAnEightKWindow).
 // weather is dropped for the same reason (a description and an hours argument no everyday-core job needs).
 // disk_usage is dropped for the same reason (2026-12-18): reading the disks is not an everyday-core job for an 8192-token chat.
-var droppedOnSmallWindow = []string{models.ToolDraftSetup, models.ToolTopProcesses, models.ToolWeather, models.ToolDiskUsage}
+// ask_owner is dropped for the same reason: such a chat asks in its answer, as the profile's UNSURE rule says (2026-12-23).
+var droppedOnSmallWindow = []string{models.ToolAskOwner, models.ToolDraftSetup, models.ToolTopProcesses, models.ToolWeather, models.ToolDiskUsage}
 
 // KeptOnSmallWindow reports whether a small-window run keeps the named tool.
 func KeptOnSmallWindow(name string) bool {

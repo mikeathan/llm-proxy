@@ -181,7 +181,7 @@ func (p Profile) validateTools() error {
 
 // ExcludedTools names the built-in tools this profile hides: every category it does not list (none when it lists
 // none), the always-on categories excepted, the reminder tools whenever Reminders is off, the memory write tools
-// unless the profile lets the model save, and the delegate tool unless it names helpers.
+// unless the profile lets the model save, the delegate tool unless it names helpers, and the question tool unless it may ask.
 func (p Profile) ExcludedTools() []string {
 	var hidden []string
 	if len(p.Delegates) == 0 {
@@ -196,6 +196,9 @@ func (p Profile) ExcludedTools() []string {
 	}
 	if !p.Reminders {
 		hidden = append(hidden, models.ToolsInCategory(models.CategoryReminders)...)
+	}
+	if !p.MayAsk {
+		hidden = append(hidden, models.ToolAskOwner)
 	}
 	if !p.MemorySave.OffersWriteTools() {
 		hidden = append(hidden, models.ToolMemoryUpdate, models.ToolMemoryForget)

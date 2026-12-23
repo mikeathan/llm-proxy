@@ -1,7 +1,7 @@
 ---
 id: SPEC-001
 title: Agent Loop
-version: "1.30"
+version: "1.31"
 status: stable
 last_updated: 2026-12-23
 constitution_references: [II.4, II.5, II.6, II.7, II.8, II.10]
@@ -13,6 +13,7 @@ supersedes:
 
 ## Changelog
 
+- **1.31 (2026-12-23)** — ADR-0176: **`ask_owner` ends the turn with a question.** One question and 2 to 6 choices (`owner_question.go`); offered in a chat whose profile may ask, never in an unattended run, a plan or on an 8,192-token window. The question and its choices are the run's final message, the calls after it in the batch are answered as not executed, no next steps are offered, and the owner's next message is the reply. A call that cannot be shown is refused as invalid arguments and the model asks again.
 - **1.30 (2026-12-23)** — ADR-0173: **a call that can mean one thing is repaired before anything reads it.** `validateToolArgs` reads every tool's arguments against its own schema (`stacksdk.RepairArgs`, additive): a value sent as text, one item for a list, a list of one for its item, a number where text is wanted, an allowed value in another case, null for an optional value. Two readings, or an argument that names a path, a command, an address or a tool, stay as sent. The guardrails and the tool get the repaired call; the log names the fields (`tool arguments repaired`), never a value. Every missing or empty required argument is named at once.
 - **1.29 (2026-12-23)** — ADR-0170: **the failure limit falls on the tool that fails.** In a chat three failures in a row stop that tool until another one succeeds; six in a row across tools end the run's tools; automations are unchanged. A call's arguments are repaired before the tool runs, not only for the check (a call with unescaped quotes passed the check and then failed in the tool). A call with no arguments is told which one is missing, not that its text was too long. A tool name that is not offered is answered with the closest ones that are. A failed command's output ends with how it failed. A call that was skipped because an earlier one of its turn failed, made again, is not a duplicate. A failed read of an outside tool leaves the step's other reads running (ADR-0171).
 - **1.28 (2026-12-22)** — ADR-0157 amendment: a run may carry the job `widget` (`/widget`): `propose_widget` travels whole and `propose_panel` follows it. A capability picked from the menu keeps naming its tool when the message goes out through a slash command.

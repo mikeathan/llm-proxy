@@ -69,9 +69,13 @@ func (a *Agent) noteFacts(ctx context.Context, call proxy.ToolCall, result any, 
 }
 
 // StepsRun is what this run left for the owner's next steps, with the tools the chat was offered. It is empty unless a capability tool
-// ran in an attended web chat, so a caller asks the model nothing otherwise. services looks up the owner's MCP servers and HTTP sources; it
+// ran in an attended web chat, and when the turn ended in a question to the owner, whose answer is the next step; so a caller asks the model
+// nothing otherwise. services looks up the owner's MCP servers and HTTP sources; it
 // is asked only when a tool that ran is none of the core's capability tools (ADR-0100), and may be nil.
 func (a *Agent) StepsRun(ctx context.Context, services nextsteps.ServiceLookup) nextsteps.Run {
+	if a.asked != nil {
+		return nextsteps.Run{}
+	}
 	r := a.steps.snapshot()
 	if services != nil && r.MayUseServices() {
 		r.Services = services(ctx)

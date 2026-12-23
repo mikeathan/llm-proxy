@@ -12,6 +12,17 @@
         }
       }
     },
+    "ask_owner": {
+      "description": "Ask the owner one question with 2 to 6 choices when the request has several readings and the wrong one would waste their time. It ends your turn; their next message is the answer. Not for what you can find out yourself.",
+      "parameters": {
+        "type": "object",
+        "properties": {
+          "question": { "type": "string", "description": "One short question." },
+          "choices": { "type": "array", "items": { "type": "string" }, "description": "Real options, a few words each." }
+        },
+        "required": ["question", "choices"]
+      }
+    },
     "draft_setup": {
       "description": "Draft something to run on a schedule for the owner to review. It checks that the tools can run unattended and that the schedule is valid. It saves nothing and you cannot save it: say plainly that nothing exists until the owner creates it. Only cron, interval and manual schedules exist: for 'when X happens' pick a schedule and put their wording in when.",
       "parameters": {

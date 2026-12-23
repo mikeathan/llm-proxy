@@ -109,6 +109,8 @@ var toolCatalog = []ToolSpec{
 	// weather reads the owner's chosen forecast service through the weather core, whose own guarded client asks (CONSTITUTION I.2). It has no Reach
 	// or Gate: those name the model-chosen destinations a run's network scope governs, and this tool's one destination is the owner's Settings choice.
 	{Name: ToolWeather, Category: CategorySystem, Effect: EffectReadOnly},
+	// ask_owner shows the owner a question: it reads, changes and reaches nothing.
+	{Name: ToolAskOwner, Category: CategorySystem, Effect: EffectReadOnly},
 	{Name: ToolDelegate, Category: CategoryDelegation},
 }
 

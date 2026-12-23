@@ -135,6 +135,7 @@ Architecture Decision Records: **why** the system is the way it is. One short fi
 | [ADR-0161](ADR-0161-a-widget-with-no-readings-may-keep-a-little-text-in-the-owners-browser.md) | A widget with no readings may keep a little text in the owner's browser | proposed | 2026-12-22 |
 | [ADR-0162](ADR-0162-a-panel-may-offer-lists-to-pick-from-and-every-value-in-them-is-approved-when-it-is-saved.md) | A panel may offer lists to pick from, and every value in them is approved when it is saved | proposed | 2026-12-22 |
 | [ADR-0167](ADR-0167-a-build-is-held-to-what-the-model-writes-not-to-one-models-pace.md) | A build is held to what the model writes, not to one model's pace and habits | accepted | 2026-12-23 |
+| [ADR-0176](ADR-0176-the-assistant-asks-the-owner-with-choices-and-that-ends-the-turn.md) | The assistant asks the owner with choices, and asking ends the turn | accepted | 2026-12-23 | agent-loop, mcp |
 | [ADR-0175](ADR-0175-a-script-names-its-tools-and-a-draft-over-an-answer-nobody-read-shows-it-first.md) | A script names its tools and never paths, and a draft over an answer nobody read shows it first | accepted | 2026-12-23 | mcp, agent-loop |
 | [ADR-0174](ADR-0174-a-panel-ranks-and-totals-its-rows-itself.md) | A panel ranks and totals its rows itself, and says what it left out | accepted | 2026-12-23 | mcp, agent-loop |
 | [ADR-0173](ADR-0173-a-tool-call-is-repaired-against-its-schema-where-it-can-mean-one-thing.md) | A tool call is repaired against its schema where it can mean one thing | accepted | 2026-12-23 | agent-loop, mcp, guardrails |

@@ -46,6 +46,7 @@ const isAutomation = computed(() => props.mode === 'automation')
 
 const emit = defineEmits<{
   retry: [text: string, model?: string]
+  choose: [choice: string]
   openCapabilities: []
   useCapability: [text: string, tool?: string]
   toggleInset: [idx: number]
@@ -194,6 +195,7 @@ defineExpose({
         :retry-models="retryModels"
         :undo-memory="undoMemory"
         @retry="(model?: string) => emit('retry', turn.userMessage, model)"
+        @choose="emit('choose', $event)"
       />
     </section>
 

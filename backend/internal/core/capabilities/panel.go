@@ -221,6 +221,7 @@ var notOnPanel = map[string]string{
 	models.ToolSystemError:        "the assistant reporting a fault, never something to ask for",
 	models.ToolCapabilities:       "this panel is its view for the owner",
 	models.ToolDraftSetup:         "the Build area's automation line",
+	models.ToolAskOwner:           "the assistant asking you something, never something to ask for",
 	models.ToolDelegate:           "a helper agent the assistant hands work to, set by an agent profile",
 	models.ToolMemoryUpdate:       "the assistant saving what it learned; Recall and Forget are the owner's side",
 }

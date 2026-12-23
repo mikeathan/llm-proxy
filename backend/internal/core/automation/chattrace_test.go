@@ -162,3 +162,15 @@ func TestDraftDefaultsNameIsShortAndValid(t *testing.T) {
 		t.Fatalf("name = %q", d.Name)
 	}
 }
+
+// A question to the owner is no step of the job: an automation has nobody to answer it, and may not hold the tool.
+func TestExtractChatTraceLeavesOutAQuestionToTheOwner(t *testing.T) {
+	tr := ExtractChatTrace([]models.Message{
+		call("1", models.ToolAskOwner, `{"question":"Which one?","choices":["a","b"]}`), result("1", "Asked."),
+		call("2", models.ToolFileRead, `{}`), result("2", prompts.ToolCallNotExecutedAsked),
+		call("3", models.ToolFileRead, `{}`), result("3", "text"),
+	}, nil)
+	if len(tr.Calls) != 1 || len(tr.UsedTools) != 1 || tr.UsedTools[0] != models.ToolFileRead {
+		t.Errorf("trace = %+v", tr)
+	}
+}

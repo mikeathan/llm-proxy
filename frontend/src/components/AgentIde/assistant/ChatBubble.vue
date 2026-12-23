@@ -6,12 +6,14 @@ import RunWarnings from '../../common/display/RunWarnings.vue'
 import type { Turn } from '../../../types/message'
 import Icon from '../../icons/Icon.vue'
 import ToolCallSegment from './ToolCallSegment.vue'
+import OwnerQuestion from './OwnerQuestion.vue'
 import { useElapsedTimer } from '../../../composables/useElapsedTimer'
 import { useAutoScroll } from '../../../composables/ui/useAutoScroll'
 import { useChatDeviceLabels } from '../../../composables/assistant/useChatDeviceLabels'
 import { activityLabel, helpersLabel, summarizeSteps, tokenUsageLabel } from '../../../constants/labels'
 import { formatElapsedSeconds } from '../../../utils/format/time'
 import { describeToolStep, toolDisplayName } from '../../../utils/assistant/toolSteps'
+import { ownerQuestionOf } from '../../../utils/assistant/ownerQuestion'
 import { describeRunFailure } from '../../../utils/assistant/runFailure'
 import { toModels } from '../../../router/routes'
 import BaseButton from '../../common/buttons/BaseButton.vue'
@@ -52,6 +54,7 @@ const emit = defineEmits<{
   toggleInset: [idx: number]
   toggleSegment: [turnIdx: number, segIdx: number]
   retry: [model?: string]
+  choose: [choice: string]
 }>()
 
 // Only the last turn of a running conversation is live; every earlier turn is
@@ -90,6 +93,10 @@ const showWaitingPlaceholder = computed(() =>
   live.value &&
   turnPhase.value === 'thinking' &&
   !insetHasContent.value)
+
+// A turn that ended with a question: its buttons are there only while it is the last thing said.
+const question = computed(() => (live.value ? null : ownerQuestionOf(props.turn)))
+const questionOpen = computed(() => props.isLastTurn && !props.loading && !props.readOnly)
 
 const resultVisible = computed(() =>
   turnPhase.value === 'generating' || isFinishedPhase(turnPhase.value))
@@ -333,7 +340,8 @@ watch(
       </div>
     </div>
 
-    <div v-if="resultVisible && turn.finalAnswer" class="turn-answer">
+    <OwnerQuestion v-if="question" :ask="question" :open="questionOpen" @choose="emit('choose', $event)" />
+    <div v-else-if="resultVisible && turn.finalAnswer" class="turn-answer">
       <MarkdownViewer :content="turn.finalAnswer" variant="document" :labels="deviceLabels" canvas />
     </div>
 

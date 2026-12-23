@@ -282,3 +282,31 @@ describe('ChatBubble run record', () => {
     expect(reloaded({ turn: turn({ finalAnswer: 'A', run: { model: 'gpt-x' } }) }).find('[data-test="run-warnings"]').exists()).toBe(false)
   })
 })
+
+describe('ChatBubble question from the assistant', () => {
+  const ended = turn({
+    finalAnswer: 'Which <b>sensor</b>?\n\n- Garden\n- Greenhouse',
+    segments: [{ kind: 'tool_call', name: 'ask_owner', args: '{}', status: 'success' }],
+  })
+  const mountAsked = (props: Record<string, unknown> = {}) => mountBubble({ turn: ended, loading: false, thinking: false, phase: 'done', ...props })
+
+  it('draws the question with a button per choice in place of the answer, as text', async () => {
+    const wrapper = mountAsked()
+    expect(wrapper.find('.turn-answer').exists()).toBe(false)
+    expect(wrapper.get('[data-test="owner-question"] p').text()).toBe('Which <b>sensor</b>?')
+    const choices = wrapper.findAll('[data-test="owner-choice"]')
+    expect(choices.map((c) => c.text())).toEqual(['Garden', 'Greenhouse'])
+    await choices[1]!.trigger('click')
+    expect(wrapper.emitted('choose')).toEqual([['Greenhouse']])
+  })
+
+  it.each([
+    ['the conversation moved on', { isLastTurn: false }],
+    ['another run is going', { isLastTurn: false, loading: true }],
+    ['nobody can answer here', { readOnly: true }],
+  ])('keeps only the question when %s', (_name, props) => {
+    const wrapper = mountAsked(props)
+    expect(wrapper.get('[data-test="owner-question"]').text()).toBe('Which <b>sensor</b>?')
+    expect(wrapper.find('[data-test="owner-choice"]').exists()).toBe(false)
+  })
+})

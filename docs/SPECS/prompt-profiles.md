@@ -1,9 +1,9 @@
 ---
 id: SPEC-012
 title: Prompt Profiles
-version: "1.14"
+version: "1.15"
 status: draft
-last_updated: 2026-12-11
+last_updated: 2026-12-23
 constitution_references: [II.13, II.3]
 related_specs: [SPEC-001, SPEC-004, SPEC-007, SPEC-011]
 supersedes:
@@ -12,6 +12,8 @@ supersedes:
 # SPEC: Prompt Profiles
 
 ## Changelog
+
+- **1.15 (2026-12-23)** — `may_ask` has a meaning in code (ADR-0176): only a profile with it is offered the `ask_owner` tool, although the `system` category is never hidden.
 
 - **1.14 (2026-12-11)** — a chat's system message no longer carries the conversation id or context version: it is the layered prompt, the timezone and the final-answer rule, the same text in every conversation of one workspace, profile and zone (vertex: 42 new chats reused 0 of 348,944 prompt tokens because the id sat in the middle of the prompt; pitfall 92).
 
@@ -96,7 +98,7 @@ A profile is a markdown file: YAML front matter, then the instructions (the beha
 |---|---|
 | `name`, `summary` | Shown in pickers. `name` is required. |
 | `answer_first` | A plain text first turn is a complete answer: no prior tool result is needed (`checkTaskCompletion`), the no-tool output cap (`enforceRelaxedCap`) does not apply, and the "call a tool" nudges are replaced by ones that allow an answer. |
-| `may_ask` | The turn may end with one clarifying question. Unattended profiles leave it false. (Behaviour comes from the instructions; the flag is for pickers and tooling.) |
+| `may_ask` | The turn may end with one clarifying question. Unattended profiles leave it false. A chat of a profile with it is offered the `ask_owner` tool (a question with choices, SPEC-001 1.31); without it the tool is hidden. Asking in words comes from the instructions. |
 | `max_steps` | Replaces the model's step budget when greater than 0 (0–200). |
 | `tools` | Tool categories exposed (`models.ToolCategories`); empty exposes all. The `system`, `security` and `automation` categories are never hidden. |
 | `memory` | `on`/`off`: the profile's default for hot memory; absent inherits the global default. |

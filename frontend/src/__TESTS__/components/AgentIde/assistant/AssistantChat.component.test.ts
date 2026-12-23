@@ -340,6 +340,21 @@ describe('AssistantChat', () => {
     expect(a.sendMessage).toHaveBeenLastCalledWith('ws', 'list my files', { model: '', profile: '' })
   })
 
+  it('sends a pressed choice as the next message, never as a command, and leaves a draft in the box', async () => {
+    const { w } = mountChat()
+    await flushPromises()
+    await w.get('textarea').setValue('my draft')
+    w.findComponent(ChatMessages).vm.$emit('choose', '/srv/data')
+    await flushPromises()
+    expect(commandService.run).not.toHaveBeenCalled()
+    expect(a.sendMessage).toHaveBeenCalledWith('ws', '/srv/data', expect.anything())
+    expect((w.get('textarea').element as HTMLTextAreaElement).value).toBe('my draft')
+    a.loading.value = true
+    w.findComponent(ChatMessages).vm.$emit('choose', '/srv/data')
+    expect(a.sendMessage).toHaveBeenCalledTimes(1)
+    a.loading.value = false
+  })
+
   it('drops the card when its retry button fills the composer, so it cannot be pressed twice', async () => {
     service_preview_default()
     a.setupCards.value = [{ kind: 'scan_range', target: '10.0.0.0/24', workspace_id: 'ws', key: 'k1', conversationId: 'c' }]

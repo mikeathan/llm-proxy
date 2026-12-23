@@ -314,6 +314,9 @@ type Agent struct {
 	cachedToolReference string // cached BuildNativeToolReference output
 	toolsHash           uint64 // fingerprint of tool set used to build cache
 
+	// asked is the question the last batch put to the owner (ask_owner); the turn ends with it. Nil when it asked none.
+	asked *ownerQuestion
+
 	// toolFailure is the per-run state of the terminal tool-failure policy
 	// (tool-error-classification). Grouped as one cohesive value rather than
 	// loose fields; reset at the start of each Execute.
@@ -713,7 +716,7 @@ func NewAgent(client proxy.Client, provider ToolProvider, engine Engine, opts Ag
 	a := &Agent{
 		deps: AgentRuntimeDeps{
 			Client:       client,
-			Provider:     toolpolicy.ResolveForScope(withDelegateTool(provider, opts.SubRunner, opts.Profile.Delegates), gr, opts.WorkspaceID, opts.RunNetworkScope, opts.AllowedTools, opts.excludedTools()),
+			Provider:     toolpolicy.ResolveForScope(withAskOwnerTool(withDelegateTool(provider, opts.SubRunner, opts.Profile.Delegates), opts.Channel), gr, opts.WorkspaceID, opts.RunNetworkScope, opts.AllowedTools, opts.excludedTools()),
 			Engine:       engine,
 			Guardrails:   gr,
 			Logger:       opts.Logger,

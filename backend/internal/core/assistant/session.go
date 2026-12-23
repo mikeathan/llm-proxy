@@ -902,8 +902,11 @@ func (s *runSession) handleToolTurn(turnMsg proxy.Message, toolsList []proxy.Too
 		return true, reply, completeErr
 	}
 
-	// Tool results emitted; completion is detected on the next text turn.
 	s.agent.notify(EventMessage, turnMsg)
+	if q := s.agent.asked; q != nil {
+		return s.endWithQuestion(*q)
+	}
+	// Tool results emitted; completion is detected on the next text turn.
 	return false, "", nil
 }
 
