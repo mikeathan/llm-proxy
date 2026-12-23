@@ -580,7 +580,7 @@ func Check(ctx context.Context, p Panel, call Caller, now time.Time) []Failure {
 		if pv.Problem == "" {
 			continue
 		}
-		f := Failure{Piece: i + 1, Title: pv.Title, Problem: pv.Problem}
+		f := Failure{Piece: i + 1, Title: pv.Title, Problem: pv.Problem + whereRows(p.Pieces[i], answers[i].body)}
 		if answers[i].body != nil {
 			f.Excerpt = cut(display(answers[i].body), maxExcerptRunes)
 			if pv.gap {
@@ -607,6 +607,9 @@ func emptyParts(pc Piece, body any) string {
 	rows, _ := items(got)
 	if (pc.Kind != KindTable && pc.Kind != KindList) || len(rows) == 0 {
 		return ""
+	}
+	if pc.Kind == KindList && pc.Label == "" && !slices.ContainsFunc(rows, plain) {
+		return "each row is a record, not one text: name the key that labels it in label" + rowKeys(rows)
 	}
 	var empty []string
 	how := ""

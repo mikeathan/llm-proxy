@@ -36,6 +36,27 @@ evidence: Owner, 2026-12-23 - "how can we make it solid ... even if we have to r
 5. **The owner sees the result beside the request** before adding it, since no check sees wrong logic.
 6. **A release gate with real models.** `TestPanelEval` grows to scripts and widgets, on each model in use. Refused calls keep their arguments, so a new shape is seen the first time.
 
+7. **Ask the owner with choices** (proposed 2026-12-23, not built; the owner asked whether asking should be the normal path). See the next section.
+
+## Asking the owner
+**What the others do** (their code, read 2026-12-23):
+- **OpenCode** (`packages/core/src/tool/plugin/question.ts`): a `question` tool with a list of questions, each with a header, options and `multiple`. The run waits on a form; "type your own answer" is added by the client. The answer comes back as
+  the tool's result. A dismissed question ends the step and is not shown to the model as an answer.
+- **Hermes Agent** (`tools/clarify_tool.py`): a `clarify` tool, at most 5 questions with 4 choices each, also blocking. Blank choices are refused, and an answer is `answered`, `skipped` or `unanswered`, so no answer is never read as a yes.
+  It is refused where nobody is there to answer.
+- **Neither finds doubt in code.** The model decides to ask. The only steering is prompt text, given to some models by name: Hermes tells them to act when there is an obvious reading, to look up what a tool can find, and to ask only when the
+  answer changes which tool is called (`agent/prompt_builder.py`); OpenCode says "when the request is vague, use the question tool" in one model's prompt (`trinity.txt`).
+
+**What we have:** the `UNSURE` rule (ask one clear question, in words), and since ADR-0175 a stop in code when a tool answers with "which one?". `may_ask` of a profile is only shown in the settings; no code reads it.
+
+**Proposal:** a tool `ask_owner` with one `question` and 2 to 6 `choices`, whose card (`ToolResult.Card`, as the drafts have) shows the choices as buttons beside the message box.
+- It **ends the turn** and does not wait: a waiting run would hold the model's lane. A press sends the choice as the owner's next message, and typing any other answer needs nothing new.
+- Offered only where the profile has `may_ask`, so never in an automation. This gives the flag its meaning.
+- Questions and choices are the model's text: drawn as text, bounded, blank or double ones refused.
+- It costs prompt room in every chat: free it first (`TestToolRoomEval`).
+- **Accept:** `which one` and a new case of a vague request ask in at least 9 of 10 on each model, and the clear cases (`top`, `join`, the panels) never ask.
+- **First:** the owner sees the mock (`feature-builder-hardening.md` asked for one before this is built).
+
 ## Order
 1. Baseline: the eval for scripts on LFM2.5 and Qwen3.6. 2. Design 1. 3. Design 2 (ADR). 4. Design 3 (ADR). 5. Design 4 on one layout, measured against free code before more are made. Design 6 grows with each.
 

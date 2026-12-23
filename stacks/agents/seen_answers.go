@@ -140,7 +140,9 @@ func (s *Stack) unseenInDrafts(ctx context.Context, t *toolsState, names map[str
 	ctx, cancel := context.WithTimeout(ctx, resolveTimeout)
 	defer cancel()
 	var list []answered
+	set := s.settingsNow(ctx)
 	for _, d := range drafts {
+		settleTool(d, names, set)
 		for _, pc := range toolPieces(d) {
 			c := answered{tool: strings.TrimSpace(pc.Tool), args: pc.Args}
 			if !pc.Whole() || !names[c.tool] || !c.canMislead() || t.seen.has(c.tool, c.args, s.now()) {

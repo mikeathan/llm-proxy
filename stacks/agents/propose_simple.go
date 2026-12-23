@@ -1,6 +1,7 @@
 package agents
 
 import (
+	"cmp"
 	"context"
 	"encoding/json"
 	"fmt"
@@ -58,7 +59,7 @@ func readsNamed(tool string, set settings) string {
 // makes; a title or a table's columns that were left out are filled in. It reads a tool only when a panel may. notes says what of show was left out; msg is a
 // refusal, or "". After it the draft has only what a saved panel has.
 func (s *Stack) complete(ctx context.Context, d *draftPanel, t *toolsState, set settings) (notes, msg string) {
-	d.Tool = strings.TrimSpace(d.Tool)
+	settleTool(d, readable(panelData(t, set), set.MCPServers), set)
 	show := d.Show
 	rank := panels.Piece{Sort: strings.TrimSpace(d.Sort), Top: d.Top, Total: d.Total}
 	d.Pieces = toolPieces(d)
@@ -94,6 +95,30 @@ func settlePieces(p panels.Panel, t *toolsState, set settings) string {
 	return readMissing(p.Pieces, set)
 }
 
+// settleTool writes the panel's own tool as the chat names it, and its pieces' too. When that is no tool a panel can read and the pieces all name one that is, the
+// panel's arguments were written for that one.
+func settleTool(d *draftPanel, names map[string]bool, set settings) {
+	written := strings.TrimSpace(d.Tool)
+	own := []panels.Piece{{Tool: written, Args: d.Args}}
+	nameSources(own, set)
+	d.Tool, d.Args = own[0].Tool, own[0].Args
+	d.Pieces = slices.Clone(d.Pieces)
+	var theirs []string
+	for i := range d.Pieces {
+		pc := &d.Pieces[i]
+		if pc.Tool = strings.TrimSpace(pc.Tool); pc.Tool == written {
+			pc.Tool = d.Tool
+		}
+		nameSources(d.Pieces[i:i+1], set)
+		if pc.Tool != "" && !slices.Contains(theirs, pc.Tool) {
+			theirs = append(theirs, pc.Tool)
+		}
+	}
+	if written != "" && !names[d.Tool] && len(theirs) == 1 && names[theirs[0]] {
+		d.Tool = theirs[0]
+	}
+}
+
 // toolPieces is the draft's pieces with the panel's own tool put where a piece names none, and its arguments where a piece of that tool gives none: one piece for the whole answer when there are no pieces.
 func toolPieces(d *draftPanel) []panels.Piece {
 	pieces := slices.Clone(d.Pieces)
@@ -115,28 +140,42 @@ func toolPieces(d *draftPanel) []panels.Piece {
 }
 
 // placeRank puts the panel's own sort, top and total in the pieces they are for: the ones built from an answer, and for sort and top every drafted piece that
-// shows rows and has none of its own. A draft with no such piece is refused, so that what was asked for is never dropped without a word.
-func placeRank(pieces []panels.Piece, rank panels.Piece) string {
-	placed := true
-	if rank.Total != "" {
-		placed = give(pieces, panels.Piece.Whole, func(pc *panels.Piece) {
-			if pc.Total == "" {
-				pc.Total = rank.Total
-			}
-		})
-	}
+// shows rows and has none of its own. What fits no piece is refused, so that what was asked for is never dropped without a word.
+func placeRank(pieces []panels.Piece, rank panels.Piece) (placed []panels.Piece, msg string) {
 	if rank.Sort != "" || rank.Top != 0 {
 		rows := func(pc panels.Piece) bool { return pc.Whole() || pc.ShowsRows() }
-		placed = give(pieces, rows, func(pc *panels.Piece) {
+		if !give(pieces, rows, func(pc *panels.Piece) {
 			if pc.Sort == "" && pc.Top == 0 {
 				pc.Sort, pc.Top = rank.Sort, rank.Top
 			}
-		}) && placed
+		}) {
+			return nil, noRows
+		}
 	}
-	if !placed {
-		return "sort, top and total are for rows, and no piece here shows any: leave pieces out, or put them in the piece they are for"
+	if rank.Total == "" || give(pieces, panels.Piece.Whole, func(pc *panels.Piece) { pc.Total = cmp.Or(pc.Total, rank.Total) }) {
+		return pieces, ""
 	}
-	return ""
+	return placeTotal(pieces, rank.Total)
+}
+
+// noRows refuses a sort, a top or a total in a draft of pieces that show no list.
+const noRows = "sort, top and total are for rows, and no piece here shows any: leave pieces out, or put them in the piece they are for"
+
+// placeTotal gives a draft of pieces the total asked for beside them. It is a number piece of its own: how many rows is settled by the one list there is, and a
+// sum has to name its value.
+func placeTotal(pieces []panels.Piece, total panels.Total) (placed []panels.Piece, msg string) {
+	if slices.ContainsFunc(pieces, func(pc panels.Piece) bool { return pc.Total == total }) {
+		return pieces, ""
+	}
+	at := slices.IndexFunc(pieces, panels.Piece.ShowsRows)
+	if at < 0 {
+		return nil, noRows
+	}
+	one := !slices.ContainsFunc(pieces[at+1:], panels.Piece.ShowsRows)
+	if total == panels.TotalCount && one {
+		return append(pieces, panels.CountOf(pieces[at])), ""
+	}
+	return nil, fmt.Sprintf(`total is a number of its own: leave it out, or add a piece for it, {"kind":"number","path":%q,"value":"key","total":%q}`, pieces[at].Path, total)
 }
 
 // give changes every piece that fits, and says whether one did.
@@ -184,9 +223,11 @@ func (s *Stack) expand(ctx context.Context, d *draftPanel, show []string, rank p
 	defer cancel()
 	caller := onceCaller{call: stackCaller{s: s}, had: map[string]onceAnswer{}}
 	notes = shapePieces(ctx, caller, d.Pieces)
-	if msg := placeRank(d.Pieces, rank); msg != "" {
+	pieces, msg := placeRank(d.Pieces, rank)
+	if msg != "" {
 		return "", msg
 	}
+	d.Pieces = pieces
 	groups := make([][]panels.Piece, 0, len(d.Pieces))
 	done := map[string]bool{}
 	var faults []string
@@ -231,7 +272,16 @@ func (s *Stack) expand(ctx context.Context, d *draftPanel, show []string, rank p
 		notes += fmt.Sprintf(" Only %d of %d pieces fit; the rest needs a panel of its own.", len(out), all)
 	}
 	d.Pieces = out
-	return notes, ""
+	return notes + unranked(out), ""
+}
+
+// unranked tells the model of a top that nothing sorts: the owner's card says it too, but only the model can still put it right.
+func unranked(pieces []panels.Piece) string {
+	at := slices.IndexFunc(pieces, func(pc panels.Piece) bool { return pc.Top > 0 && pc.Sort == "" })
+	if at < 0 {
+		return ""
+	}
+	return fmt.Sprintf(" %q has the first %d rows in the order they came, which is no ranking: for one add \"sort\":\"-key\" and propose again.", pieces[at].Title, pieces[at].Top)
 }
 
 // shapePieces settles, in place, where each drafted piece reads and whether its kind can show what is there: a sort is only for pieces that show rows.
@@ -239,7 +289,7 @@ func shapePieces(ctx context.Context, caller panels.Caller, pieces []panels.Piec
 	for i, pc := range pieces {
 		if !pc.Whole() {
 			filled, note := panels.FillKind(ctx, caller, panels.FillPath(ctx, caller, pc))
-			pieces[i], notes = filled, notes+note
+			pieces[i], notes = panels.FillParts(ctx, caller, filled), notes+note
 		}
 	}
 	return notes

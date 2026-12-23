@@ -221,7 +221,7 @@ func TestProposePanel_ARankingItCannotMakeIsRefusedWithTheNamesThereAre(t *testi
 		`{"title":"x","tool":"source__jellyfin","args":{"read":"films"},"total":"sum"}`:                                                                             "numbers at: play_count, year",
 		`{"title":"x","tool":"mcp__home__list_disks","sort":"-weight"}`:                                                                                             `no list of its answer has "weight"`,
 		`{"title":"x","tool":"source__jellyfin","args":{"read":"films"},"total":"median"}`:                                                                          "sum, avg, min, max, count",
-		`{"title":"x","total":"sum","pieces":[{"kind":"table","tool":"source__jellyfin","args":{"read":"films"},"path":"answer.items"}]}`:                           "no piece here shows any",
+		`{"title":"x","total":"sum","pieces":[{"kind":"table","tool":"source__jellyfin","args":{"read":"films"},"path":"answer.items"}]}`:                           "total is a number of its own",
 		`{"title":"x","pieces":[{"kind":"table","tool":"source__jellyfin","args":{"read":"films"},"path":"answer.items","sort":"-plays"}]}`:                         "the rows have the keys name, play_count, year",
 		`{"title":"x","pieces":[{"kind":"chart","title":"Plays","tool":"source__jellyfin","args":{"read":"films"},"path":"answer.items","x":"name","columns":[]}]}`: `name it in "value", not in columns; its rows have numbers at play_count, year`,
 		`{"title":"x","tool":"source__jellyfin","args":{"read":"films"},"sort":"+year","top":51}`:                                                                   "top must be 1 to 50",

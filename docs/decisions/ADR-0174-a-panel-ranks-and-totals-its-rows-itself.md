@@ -30,6 +30,10 @@ right. The owner asked for builds that work on small local models, and for a rep
   list; a rank column that none of the rows seen has is left out of a sorted table; a piece of the same tool without arguments takes the panel's. The second and third are told to the model. A column missing under
   any other name is still refused, and an empty list settles nothing.
 - The same settling holds for a panel, a board's panels and a widget's readings (`settlePieces`).
+- Amended 2026-12-23, from rankings a small model lost: a piece that shows rows and points at an object with one list in it means that list; the path of one row ("items[0].name") is the row's key in a column, a label or a value
+  (`FillParts`); a list of records without a label is a table, and one that cannot be is refused, since a record drawn as its own JSON is no reading; a panel tool nobody has gives its arguments to the one tool its pieces all name
+  (`settleTool`); `total: count` beside pieces with one list is a number piece of that list. A sum beside pieces is refused with the piece that would make it, and a path to no list with the lists there are. A `top` without a `sort` is
+  told to the model as no ranking. The bare word "source" stays refused as a tool, also when one source has the read: it is not a name.
 
 ## Consequences
 - `propose_script_source` says that ranking and totals need no script. A join, a change over time and grouping still do.
@@ -44,4 +48,4 @@ right. The owner asked for builds that work on small local models, and for a rep
 - **Take a missing value as zero.** It puts an unknown film at the bottom as if nobody had watched it.
 
 ## Links
-- SPEC-008 2.51; ADR-0172; ADR-0173; plan `docs/PLANS/cross-cutting/solid-assistant-builds.md`; learnings `mcp.md` 2026-12-23.
+- SPEC-008 2.51, 2.53; ADR-0172; ADR-0173; plan `docs/PLANS/cross-cutting/solid-assistant-builds.md`; learnings `mcp.md` 2026-12-23.

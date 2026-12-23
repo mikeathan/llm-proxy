@@ -1,9 +1,11 @@
 package panels
 
 import (
+	"cmp"
 	"context"
 	"fmt"
 	"maps"
+	"regexp"
 	"slices"
 	"strings"
 )
@@ -11,19 +13,111 @@ import (
 // Filling in what a drafted piece leaves out or writes short, from its tool's answer and only where the answer settles it (ADR-0172, ADR-0174).
 
 // FillPath is the piece with its path written in full, where the answer keeps its data in an envelope the draft left out: "items" for "answer.items". Only
-// objects are looked into, never the items of a list, and only a path that ends so in one place is taken.
+// objects are looked into, never the items of a list, and only a path that ends so in one place is taken. A piece that shows rows and points at an object with
+// one list in it means that list.
 func FillPath(ctx context.Context, call Caller, pc Piece) Piece {
 	if pc.Path == "" || validPath(pc.Path) != nil {
 		return pc
 	}
 	body := ask(ctx, call, pc).body
-	if _, ok := get(pc.Path, body); ok {
-		return pc
-	}
-	if found := endingIn(body, rootPath, pc.Path, 0); len(found) == 1 {
+	got, ok := get(pc.Path, body)
+	if found := endingIn(body, rootPath, pc.Path, 0); !ok && len(found) == 1 {
 		pc.Path = found[0]
+		got, ok = get(pc.Path, body)
+	}
+	if lists := listsIn(got, pc.Path, 0); ok && pc.needsRows() && len(lists) == 1 {
+		if _, reads := get(lists[0], body); reads {
+			pc.Path = lists[0]
+		}
 	}
 	return pc
+}
+
+// needsRows says a piece can only be drawn from a list.
+func (pc Piece) needsRows() bool { return pc.ShowsRows() || pc.Total != "" }
+
+// listsIn is the path of every list inside the objects of v, which is at at. The items of a list are not looked into.
+func listsIn(v any, at string, depth int) []string {
+	m, isObject := v.(map[string]any)
+	if !isObject || depth >= composeDepth {
+		return nil
+	}
+	var out []string
+	for _, k := range slices.Sorted(maps.Keys(m)) {
+		if _, isList := items(m[k]); isList {
+			out = append(out, join(at, k))
+			continue
+		}
+		out = append(out, listsIn(m[k], join(at, k), depth+1)...)
+	}
+	return out
+}
+
+// maxListsNamed bounds the lists of an answer a refusal names.
+const maxListsNamed = 4
+
+// whereRows names the lists there are to a piece that needs one and points at something else, or is "".
+func whereRows(pc Piece, body any) string {
+	if got, _ := get(pc.Path, body); !pc.needsRows() || got == nil && pc.Path == "" {
+		return ""
+	} else if _, isList := items(got); isList {
+		return ""
+	}
+	lists := slices.DeleteFunc(listsIn(body, rootPath, 0), func(p string) bool { _, reads := get(p, body); return !reads })
+	if len(lists) == 0 {
+		return ""
+	}
+	for i := range lists {
+		lists[i] = quotePath(lists[i])
+	}
+	return "; the answer has a list at " + strings.Join(lists[:min(len(lists), maxListsNamed)], ", ")
+}
+
+// FillParts is the piece with the paths into its rows as a row has them: "items[0].name", "answer.items.name" and "1.name" are the name of each of the items. Only
+// a path no row holds is changed, and only to a key that the rows have.
+func FillParts(ctx context.Context, call Caller, pc Piece) Piece {
+	rows := Rows(ctx, call, pc)
+	if len(rows) == 0 || !pc.ShowsRows() {
+		return pc
+	}
+	for _, path := range []*string{&pc.Label, &pc.Value, &pc.X} {
+		*path = rowPart(rows, *path, pc.Path)
+	}
+	pc.Columns = slices.Clone(pc.Columns)
+	for i := range pc.Columns {
+		pc.Columns[i].Path = rowPart(rows, pc.Columns[i].Path, pc.Path)
+	}
+	return pc
+}
+
+func rowPart(rows []any, want, list string) string {
+	if key, ok := rowKey(rows, want, list); ok {
+		return key
+	}
+	if key, ok := rowKey(rows, insideRow(want, list), list); ok {
+		return key
+	}
+	return want
+}
+
+// rowIndex is the place of one row at the start of a path: "[0].", "[*]." or "1.".
+var rowIndex = regexp.MustCompile(`^(?:\[(?:\d+|\*)\]|\d+)\.`)
+
+// insideRow is a path without the list it goes through and the place of the row in it, or "" when it does not begin with those.
+func insideRow(path, list string) string {
+	for _, own := range []string{list, lastPathKey(list), ""} {
+		rest, begins := strings.CutPrefix(path, own)
+		if at := rowIndex.FindString(rest); begins && at != "" {
+			return rest[len(at):]
+		}
+	}
+	return ""
+}
+
+// CountOf is the number piece that counts the rows of a piece that shows a list.
+func CountOf(pc Piece) Piece {
+	name, _ := TitleOf(lastPathKey(pc.Path))
+	return Piece{Kind: KindNumber, Title: cut(totalTitles[TotalCount]+" "+inSentence(cmp.Or(name, "rows")), MaxTitleLen), Tool: pc.Tool, Args: pc.Args, Path: pc.Path, Total: TotalCount}
 }
 
 // endingIn is every path that is path inside an object of v.
@@ -119,8 +213,12 @@ func FillRank(ctx context.Context, call Caller, pc Piece) Piece {
 	return pc
 }
 
-// FillKind gives a text or a status whose path reads a list the kind that can show one: a table of records, a list of plain values. note tells the model.
+// FillKind gives a text or a status whose path reads a list the kind that can show one: a table of records, a list of plain values. A list of records with no
+// label is a table too: it would draw each record as its own JSON. note tells the model.
 func FillKind(ctx context.Context, call Caller, pc Piece) (filled Piece, note string) {
+	if pc.Kind == KindList && pc.Label == "" {
+		return listAsTable(ctx, call, pc)
+	}
 	if pc.Kind != KindText && pc.Kind != KindStatus || pc.Path == "" {
 		return pc, ""
 	}
@@ -136,6 +234,18 @@ func FillKind(ctx context.Context, call Caller, pc Piece) (filled Piece, note st
 		return pc, ""
 	}
 	return filled, fmt.Sprintf(" %q is a list in the answer, so it is shown as a %s.", cut(pc.Title, MaxTitleLen), filled.Kind)
+}
+
+func listAsTable(ctx context.Context, call Caller, pc Piece) (filled Piece, note string) {
+	columns := RowColumns(Rows(ctx, call, pc))
+	if len(columns) == 0 {
+		return pc, ""
+	}
+	if len(pc.Columns) == 0 {
+		pc.Columns = columns
+	}
+	pc.Kind, pc.Value = KindTable, ""
+	return pc, fmt.Sprintf(" The rows of %q are records, so it is shown as a table.", cut(pc.Title, MaxTitleLen))
 }
 
 // FillEnd settles which end of the order a top keeps. A drafted sort with a top must say it: "sort by play_count, top 5" was written for the five most played
