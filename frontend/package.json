@@ -15,11 +15,11 @@
   },
   "dependencies": {
     "@tailwindcss/typography": "^0.5.19",
-    "cronstrue": "^3.70.0",
+    "cronstrue": "^3.71.0",
     "marked": "^18.4.2",
     "mermaid": "^11.17.2",
     "three": "^0.187.0",
-    "vue": "^3.5.44",
+    "vue": "^3.5.48",
     "vue-router": "^4.6.4"
   },
   "devDependencies": {
