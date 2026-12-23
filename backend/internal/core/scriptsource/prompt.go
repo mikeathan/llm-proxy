@@ -70,6 +70,20 @@ func RereadPromptFor(request, hint, shape, code, problem string) (system, user s
 	return SystemPrompt, b.String()
 }
 
+// relookIntro opens the user text of a second try after a script that ran and said itself that it did not find a value.
+const relookIntro = "Your previous script ran on the real data, but it did not find every value the request needs."
+
+// RelookPromptFor is RepairPromptFor for a script that printed NotFound for a value: the problem names it as the script itself wrote it, never a value of
+// the data, and leaves the builder free to say the same again when the data has no such value.
+func RelookPromptFor(request, hint, shape, code, problem string) (system, user string) {
+	_, first := BuildPromptFor(request, hint, shape)
+	var b strings.Builder
+	b.WriteString(first)
+	fmt.Fprintf(&b, "\n%s\n\nThe script:\n```python\n%s\n```\n\nWhat went wrong: %s\n\n", relookIntro, strings.TrimRight(code, "\n"), problem)
+	b.WriteString("Write the whole script again, in one fenced code block, and nothing after it.")
+	return SystemPrompt, b.String()
+}
+
 // renameIntro opens the user text of a second try after a script that ran but printed different things as bare values.
 const renameIntro = "Your previous script ran on the real data, but nobody can tell what the values it printed are."
 
@@ -124,9 +138,12 @@ func CleanHint(h string) string {
 // builder it was taken as something to print, and a list of stacks came back with a file size and a date span nobody asked for. The system text is unchanged.
 const unitRule = "Print a size as a plain number of bytes in a key whose name ends in _bytes, and a duration as a plain number of seconds in a key whose name ends in _seconds. Never format either as text (no \"MB\", no rounding): the panel shows the unit."
 
+// NotFound is what a script prints for a value it cannot find.
+const NotFound = "not found"
+
 // drawRule is in every try: the answer is drawn by a panel, which shows a list of records, a list of plain values, a number, a text, or a record of plain
 // values (one level of records inside it is fine). A script that printed one record per thing asked for, with null where it found nothing, drew nothing.
-const drawRule = "The answer is shown by a panel: print a list of records, a list of plain values, a number, a text, or one record whose values are plain (text, number, true/false). Print a value you cannot find as the text \"not found\", never as null. " +
+const drawRule = "The answer is shown by a panel: print a list of records, a list of plain values, a number, a text, or one record whose values are plain (text, number, true/false). Print a value you cannot find as the text \"" + NotFound + "\", never as null. " +
 	"An answer that holds several different things is one record, never a list of bare values: each value is under a key that says in words what it is (lower case, words joined by _), because the panel heads the value with that key."
 
 // onlyAsked is in every try: the answer holds what the request names and nothing the builder thought of.

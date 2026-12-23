@@ -50,6 +50,8 @@ type toolsState struct {
 	held heldBuilds
 	// seen is which calls of a server's tools a chat was given the answer of.
 	seen seenAnswers
+	// lost is which calls a panel's layout was refused over: the second time it is built from the answer (propose_plainer.go).
+	lost seenAnswers
 }
 
 // startMCP builds the pool over the host's ports under ctx and connects the servers the owner listed, unless the module is off. A host without the

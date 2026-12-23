@@ -204,6 +204,7 @@ func (s *Stack) callsAnswers(ctx context.Context, t *toolsState, set settings, c
 				stacksdk.CleanText(c.Name, 40), stacksdk.CleanText(why, 400), argsShown(c.Args))
 			return nil, &res
 		}
+		settleFields(c.Fields, got)
 		if refused := dryCall(c, got, s); refused != nil {
 			return nil, refused
 		}
@@ -227,6 +228,24 @@ func argsShown(args json.RawMessage) string {
 		return "{}"
 	}
 	return stacksdk.CleanText(string(args), 200)
+}
+
+// settleFields writes, in place, each path of another notation as ours where the answer reads it so (pick.Settle).
+func settleFields(fields []mcpclient.ReadField, answer json.RawMessage) {
+	var body any
+	if json.Unmarshal(answer, &body) != nil {
+		return // refused as no JSON by whoever reads the answer
+	}
+	for i := range fields {
+		fields[i].Path = pick.Settle(fields[i].Path, body)
+	}
+}
+
+// writableFields is settleFields for what can be seen before there is an answer: a path that is none of ours at all.
+func writableFields(fields []mcpclient.ReadField) {
+	for i := range fields {
+		fields[i].Path = pick.Writable(fields[i].Path)
+	}
 }
 
 // dryCall refuses an answer that cannot give what the call's fields name, with what the answer itself shows so the model can correct the path: where the

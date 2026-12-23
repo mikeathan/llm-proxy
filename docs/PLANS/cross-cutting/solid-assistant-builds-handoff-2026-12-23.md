@@ -15,15 +15,14 @@ evidence: Owner, 2026-12-23 - "create pr and a handover to do the work. models t
 
 ## State
 - PR #525 (panels and boards by tool name) is merged and deployed. Branch `panel-sort-top-total`, from `main`, **not pushed, no pull request**: step 4 (ADR-0173), step 1 (`TestScriptEval`), step 2 (ADR-0174), step 3 (ADR-0175), then the
-  ranking repairs (ADR-0174 amended). Each is a commit of its own, in that order, and later ones build on earlier ones.
-- Run on it: `go test ./...` in `backend` (one automation test failed once under load and passes alone: learnings `automation.md`) and in `stacks/agents` with `-race`, complexity, harness, gitleaks; `npm test`, `npm run build` and the browser suite
-  at step 3 (nothing in `frontend` changed after it).
-- DeepSeek, 5 runs a case, on the last commit: top, total, join, values, which one 5 of 5; no data 1 of 5 said no at once, the other 4 drew today's value and said that the change cannot be shown. Real script builds (step 3): join, share, a status,
-  no such, which one 5 of 5, values 4 of 5.
-- LFM2.5, `top`: 0 of 4 before step 2, 6 of 10 after it, the first 3 of 3 with the ranking repairs. **Its other cases and all of Qwen3.6 are not measured yet.**
+  ranking repairs, then paths in other notations, the plain panel after a second refusal and the "not found" check (ADR-0174 and ADR-0156 amended, SPEC-008 2.54). Each is a commit of its own, in that order, and later ones build on earlier ones.
+- Run on the last one: `go test ./...` in `backend`, `-race` in `stacks/agents` and on the script builder, complexity, harness, `npm test`, `npm run build`, the browser suite. All pass.
+- DeepSeek, 5 runs a case, on the last commit: top, total, join, values, which one 5 of 5; no data 1 of 5 by the count, and all 5 said that the change cannot be shown. Real script builds: join and values 5 of 5.
+- LFM2.5, `top`: 0 of 4 before step 2, 6 of 10 after it, 5 of 6 with the ranking repairs; the sixth failed on a path that is read now. **Its other cases and all of Qwen3.6 are not measured, and the plain panel and the "not found" check have not met a
+  live model that needs them.**
 
 ## Left, in order
-1. The eval of steps 2 and 3 on LFM2.5 and Qwen3.6 (`TestScriptEval`, `TestPanelEval`, and `TestScriptBuildEval` in `backend/internal/app`), with `PANEL_EVAL_THINKING=1365`: without a thinking budget the local models are cut off, which
+1. **When the owner says so** (3 to 4 hours, not scheduled): the eval of steps 2 and 3 on LFM2.5 and Qwen3.6 (`TestScriptEval`, `TestPanelEval`, and `TestScriptBuildEval` in `backend/internal/app`), with `PANEL_EVAL_THINKING=1365`: without a thinking budget the local models are cut off, which
   the service does not do. Write the table into `docs/learnings/mcp.md`; read the refused drafts, not only the counts.
 2. Owner: push and open the pull request or requests; deploy.
 3. Owner: the question card (design, "Asking the owner"): yes or no to the mock. Then build it test first.
@@ -54,6 +53,7 @@ The script and widget evals also go to a cloud model, so they use made-up data o
 - **Accept:** clearly better than free code on LFM2.5 and no worse on the others. If not, stop and write it down as a dead end.
 
 ## Also open
+- See the note on a real card in the app: a layout refused twice, then the line under the title. Component tests cover it; no screenshot was taken.
 - A chat can draft a new board with sections as tabs, but cannot add a panel to an existing tab. Owner to decide.
 - `readOnlyHint: true` on nodeherder's reading tools, in its own repository (ADR-0171).
 

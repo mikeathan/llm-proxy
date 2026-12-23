@@ -47,6 +47,16 @@ describe('BoardDraftCard', () => {
     expect(w.get('[data-test="board-draft-add"]').text()).toBe('Add board')
   })
 
+  it('shows the note as text until the board is added', async () => {
+    const w = await mountCard(card({ note: 'A: made from <b>the answer</b>.' }))
+    expect(w.get('[data-test="board-draft-note"]').text()).toBe('A: made from <b>the answer</b>.')
+    expect(w.find('[data-test="board-draft-note"] b').exists()).toBe(false)
+    await w.get('[data-test="board-draft-add"]').trigger('click')
+    await flushPromises()
+    expect(w.find('[data-test="board-draft-note"]').exists()).toBe(false)
+    expect((await mountCard()).find('[data-test="board-draft-note"]').exists()).toBe(false)
+  })
+
   it('adds the board, then offers to open it and tells the chat', async () => {
     const w = await mountCard()
     await w.get('[data-test="board-draft-add"]').trigger('click')

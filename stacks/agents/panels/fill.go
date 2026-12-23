@@ -8,6 +8,8 @@ import (
 	"regexp"
 	"slices"
 	"strings"
+
+	"llm-proxy-stacks/agents/pick"
 )
 
 // Filling in what a drafted piece leaves out or writes short, from its tool's answer and only where the answer settles it (ADR-0172, ADR-0174).
@@ -16,10 +18,17 @@ import (
 // objects are looked into, never the items of a list, and only a path that ends so in one place is taken. A piece that shows rows and points at an object with
 // one list in it means that list.
 func FillPath(ctx context.Context, call Caller, pc Piece) Piece {
+	pc.Path = pick.Writable(pc.Path)
 	if pc.Path == "" || validPath(pc.Path) != nil {
 		return pc
 	}
 	body := ask(ctx, call, pc).body
+	if pc.Path = pick.Settle(pc.Path, body); pc.Path == "" {
+		return pc
+	}
+	if ours, ok := pick.Foreign(pc.Path); ok && len(endingIn(body, rootPath, ours, 0)) == 1 {
+		pc.Path = ours // "/items" for answer.items: another notation and no envelope
+	}
 	got, ok := get(pc.Path, body)
 	if found := endingIn(body, rootPath, pc.Path, 0); !ok && len(found) == 1 {
 		pc.Path = found[0]
@@ -97,7 +106,41 @@ func rowPart(rows []any, want, list string) string {
 	if key, ok := rowKey(rows, insideRow(want, list), list); ok {
 		return key
 	}
+	if ours, ok := pick.Foreign(want); ok {
+		return rowPart(rows, ours, list)
+	}
 	return want
+}
+
+// Wanted is the names of the values a drafted piece asks for: what a panel built from the whole answer has to hold to be what was drafted. ranked says that it
+// asks for a rank too, which is an order and no value. A value inside another is named by its whole path: "artist.name" is not the name of the film.
+func (pc Piece) Wanted() (names []string, ranked bool) {
+	add := func(label, path string) {
+		name := path
+		if ours, ok := pick.Foreign(path); ok {
+			name = ours
+		}
+		if inside := insideRow(name, pc.Path); inside != "" {
+			name = inside
+		}
+		switch {
+		case slices.Contains(rankNames, squash(label)) || slices.Contains(rankNames, squash(name)):
+			ranked = true
+		case name != "":
+			names = append(names, name)
+		}
+	}
+	for _, c := range pc.Columns {
+		add(c.Label, c.Path)
+	}
+	if pc.ShowsRows() {
+		add("", pc.X)
+		add("", pc.Label)
+		add("", pc.Value)
+		return names, ranked
+	}
+	add("", pc.Path)
+	return names, ranked
 }
 
 // rowIndex is the place of one row at the start of a path: "[0].", "[*]." or "1.".

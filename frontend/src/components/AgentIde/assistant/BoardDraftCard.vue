@@ -45,6 +45,7 @@ const panelWord = (n: number) => (n === 1 ? "1 panel" : `${n} panels`)
     </template>
 
     <template v-else>
+      <p v-if="card.note" class="m-0 text-secondary break-words" data-test="board-draft-note">{{ card.note }}</p>
       <p class="m-0 text-secondary">Adds {{ panelWord(count) }} and a board. Nothing is saved until you add it; the assistant cannot add it for you.</p>
       <p v-if="message" class="m-0 text-state-error" role="alert" data-test="board-draft-error">{{ message }}</p>
       <div class="flex flex-wrap gap-2">

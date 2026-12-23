@@ -1,6 +1,6 @@
 import { computed, type Ref } from 'vue'
 import { parsePanelDef } from '../../domain/panels'
-import { isRecord, isText, lastOf, useOfferState } from './useOfferState'
+import { isRecord, isText, lastOf, noteOf, useOfferState } from './useOfferState'
 import type { BoardDraft, BoardDraftCard, ToolCardPayload } from '../../types/panels'
 
 /** The card kind the Agents stack's propose_board tool sends; the chat draws no other kind here. */
@@ -25,7 +25,8 @@ function parseBoard(data: unknown): BoardDraft | null {
 function parseCards(data: unknown): BoardDraftCard[] | null {
   if (!Array.isArray(data)) return null
   return data.filter((c): c is BoardDraftCard =>
-    isRecord(c) && isText(c.key) && isText(c.conversationId) && isText(c.workspace_id) && parseBoard(c.board) !== null && (c.added === undefined || typeof c.added === 'boolean'))
+    isRecord(c) && isText(c.key) && isText(c.conversationId) && isText(c.workspace_id) && parseBoard(c.board) !== null
+    && (c.added === undefined || typeof c.added === 'boolean') && (c.note === undefined || isText(c.note)))
 }
 
 const parseKeys = (data: unknown): string[] | null => (Array.isArray(data) ? data.filter(isText) : null)
@@ -44,6 +45,7 @@ export function useBoardDrafts(currentConversationId: Readonly<Ref<string | null
     if (payload.kind !== BOARD_DRAFT_KIND) return
     const board = parseBoard(payload.data)
     if (!board) return
+    const note = noteOf(payload.data)
     const base = `${conversationId}|${payload.workspace_id}|${board.title}`
     const content = contentOf({ board })
     const same = cards.value.filter((c) => c.key === base || c.key.startsWith(base + '#'))
@@ -52,10 +54,11 @@ export function useBoardDrafts(currentConversationId: Readonly<Ref<string | null
     const open = same.find((c) => !c.added)
     if (open) {
       open.board = board
+      open.note = note
       return
     }
     const key = same.length ? `${base}#${same.length + 1}` : base
-    cards.value = lastOf([...cards.value, { key, conversationId, workspace_id: payload.workspace_id, board }], MAX_CARDS)
+    cards.value = lastOf([...cards.value, { key, conversationId, workspace_id: payload.workspace_id, board, ...(note ? { note } : {}) }], MAX_CARDS)
   }
 
   function dismiss(key: string): void {

@@ -46,6 +46,9 @@ Source kind `mcp-calls`. Restoring a removed script with calls is refused on the
   in the output, which rejects scripts that map booleans to words, round, or convert units.
 - Amended 2026-12-22 (proposed): the calls may take lists of approved values, held and saved with them: ADR-0162.
 - Amended 2026-12-23 (accepted): a call is a tool and its arguments, with no fields to declare, and the chat must have seen its answer: ADR-0175.
+- Amended 2026-12-23 (accepted), **a script that says it found nothing is asked once more** (`scriptbuild/missing.go`). Builders are told to print "not found" for a value they cannot find, so a script that looked in the wrong place passed the dry run. An answer
+  of exactly those words now spends the build's one re-ask. The problem names a key only when it stands in the script's own code, never a text of the data, and says that "not found" may be printed again. In a list, only a key that no row has a value for
+  counts; data that itself holds those words is not judged. A second "not found" is kept, so this check never fails a build either.
 
 ## Alternatives considered
 - **Keep saved reads as the only path** — the owner's flow is discovery.

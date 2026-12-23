@@ -34,6 +34,13 @@ right. The owner asked for builds that work on small local models, and for a rep
   (`FillParts`); a list of records without a label is a table, and one that cannot be is refused, since a record drawn as its own JSON is no reading; a panel tool nobody has gives its arguments to the one tool its pieces all name
   (`settleTool`); `total: count` beside pieces with one list is a number piece of that list. A sum beside pieces is refused with the piece that would make it, and a path to no list with the lists there are. A `top` without a `sort` is
   told to the model as no ranking. The bare word "source" stays refused as a tool, also when one source has the read: it is not a name.
+- Amended 2026-12-23, **a path in another notation is read** (`pick/foreign.go`): JSON Pointer (`/answer/items`), JSONPath (`$.answer.items`) and jq (`.answer.items[]`) each say one place, so they are written as ours. Only where the path as given reads
+  nothing, since a key may hold those signs; a search or a filter (`..`, `?(`, `|`) is not translated. It holds for panels, boards, a script call's fields and saved MCP reads, not for a drafted HTTP source, which is never read when it is drafted.
+- Amended 2026-12-23, **a layout refused twice is dropped, and the panel is built from the tool's answer** (`propose_plainer.go`). The first refusal says what to correct. A small model sends the same fault again, though its draft also holds the simple form:
+  the tool, its arguments, what to sort by. The second refused draft over the same call within an hour is built from that form, asking for the values that the layout named. The card says so in a `note`, with what the answer did not have, and the model is told to
+  say it too. The note is ours: one that a model writes is discarded, and it is not saved with the panel.
+  Still refused: a call that may be answered with a question (ADR-0175), pieces of another tool or with other arguments, buttons, choices, a widget, a rank that nothing orders. Which call was lost is remembered as in ADR-0175, for no chat in
+  particular: at worst a panel is built plainly at the first fault, and its card says so.
 
 ## Consequences
 - `propose_script_source` says that ranking and totals need no script. A join, a change over time and grouping still do.
@@ -45,7 +52,8 @@ right. The owner asked for builds that work on small local models, and for a rep
 - **Better scripts.** The logged requests needed none, and no check sees a wrong sum.
 - **An expression language in a path** (`sum(items.size)`). One more grammar for a small model to get wrong.
 - **Read a number out of a text** ("12 films"). Right until it is "12 of 40".
+- **Guess the path from its last word in any case**, or build the plain panel at the first fault. The model often corrects itself, and then has the layout the owner asked for.
 - **Take a missing value as zero.** It puts an unknown film at the bottom as if nobody had watched it.
 
 ## Links
-- SPEC-008 2.51, 2.53; ADR-0172; ADR-0173; plan `docs/PLANS/cross-cutting/solid-assistant-builds.md`; learnings `mcp.md` 2026-12-23.
+- SPEC-008 2.51, 2.53, 2.54; ADR-0172; ADR-0173; plan `docs/PLANS/cross-cutting/solid-assistant-builds.md`; learnings `mcp.md` 2026-12-23.

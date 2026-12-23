@@ -475,6 +475,8 @@ export interface PanelDraftCard {
   workspace_id: string
   panel: PanelDef
   replaces?: { id: string; title: string }
+  /** What the service says about the draft (its layout is not the one the assistant wrote). Shown on the card, never saved. */
+  note?: string
   added?: boolean
 }
 
@@ -609,6 +611,8 @@ export interface BoardDraftCard {
   conversationId: string
   workspace_id: string
   board: BoardDraft
+  /** What the service says about the draft (which panels are not laid out as the assistant wrote them). Shown on the card, never saved. */
+  note?: string
   added?: boolean
 }
 

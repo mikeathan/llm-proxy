@@ -36,6 +36,7 @@ func settleCalls(calls []scriptCall, t *toolsState, set settings) []scriptCall {
 	taken := map[string]bool{}
 	for i, c := range out {
 		c.Server, c.Tool = strings.TrimSpace(c.Server), strings.TrimSpace(c.Tool)
+		writableFields(c.Fields)
 		c = settleCall(c, t, set)
 		if c.Name = slug(c.Name); c.Name != "" {
 			taken[c.Name] = true

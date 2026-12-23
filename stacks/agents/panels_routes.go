@@ -431,6 +431,8 @@ type panelDraft struct {
 	draftPanel
 	Replaces      string `json:"replaces,omitempty"`
 	ReplacesTitle string `json:"replaces_title,omitempty"`
+	// Note tells the owner, on the card, that the panel is not laid out as the assistant wrote it. It is ours, never the model's.
+	Note string `json:"note,omitempty"`
 }
 
 // proposePanel checks a draft, runs it once, and hands it to the chat as a card. A draft that fails a check, or has a piece that shows
@@ -451,35 +453,31 @@ func panelsOnlyRefusal(p panels.Panel, set settings) string {
 }
 
 func (s *Stack) proposePanel(ctx context.Context, t *toolsState, set settings, args json.RawMessage) stacksdk.ToolResult {
-	var d panelDraft
+	var written, d panelDraft
 	names := readable(panelData(t, set), set.MCPServers)
-	if err := stacksdk.DecodeArgs(args, &d); err != nil {
-		return refuse(argsRefused+"%s", err, "A piece holds paths into its tool's answer, never the readings themselves", simpleForm(names, set))
+	var notes string
+	var refused *stacksdk.ToolResult
+	if err := stacksdk.DecodeArgs(args, &written); err != nil {
+		res := refuse(argsRefused+"%s", err, "A piece holds paths into its tool's answer, never the readings themselves", simpleForm(names, set))
+		written, refused = withoutPieces(args), &res
 	}
-	d.Replaces = strings.TrimSpace(d.Replaces)
-	d.ID = ""
-	if d.Widget != "" {
-		return stacksdk.ToolResult{IsError: true, Text: useProposeWidget}
+	written.Note = "" // ours alone
+	if refused == nil {
+		d, notes, refused = s.checkPanel(ctx, t, set, names, written)
 	}
-	if at := slices.IndexFunc(set.Panels, func(p panels.Panel) bool { return p.ID == d.Replaces }); at >= 0 && strings.TrimSpace(d.Title) == "" {
-		d.Title = set.Panels[at].Title // a change that names no title keeps it
-	}
-	notes, refused := s.completeSeen(ctx, &d.draftPanel, t, set, names)
 	if refused != nil {
-		return *refused
-	}
-	if msg := placeDraft(&d, set.Panels); msg != "" {
-		return stacksdk.ToolResult{IsError: true, Text: msg}
-	}
-	// A draft is a chat's, and its dry run hands an excerpt of a piece's answer back to the model: a source kept for panels only (ADR-0146) is
-	// refused before anything is read. Its panel is made on the Panels page (ADR-0147). This comes before panelProblem, whose list of readable
-	// tools leaves out a failing source and so would answer with a generic refusal the model cannot act on.
-	// complete makes that check, before it reads.
-	if msg := panelProblem(d.Panel, panelData(t, set), set.MCPServers); msg != "" {
-		return stacksdk.ToolResult{IsError: true, Text: msg + simpleForm(names, set)}
-	}
-	if msg, corrective := s.dryRun(ctx, d.Panel); msg != "" {
-		return stacksdk.ToolResult{IsError: true, Corrective: corrective, Text: msg + simpleForm(names, set)}
+		plain, ok := s.plainerDraft(t, set, names, written.draftPanel)
+		if !ok {
+			return *refused
+		}
+		tool := plain.Tool
+		written.draftPanel = plain
+		var again *stacksdk.ToolResult
+		if d, notes, again = s.checkPanel(ctx, t, set, names, written); again != nil {
+			return *refused
+		}
+		d.Note = plainNote(tool, notes)
+		notes = tellPlain(d.Note)
 	}
 	data, err := json.Marshal(d)
 	if err != nil {
@@ -492,8 +490,39 @@ func (s *Stack) proposePanel(ctx context.Context, t *toolsState, set settings, a
 	if d.Replaces != "" {
 		text += fmt.Sprintf(" Its card replaces the saved panel %q.", d.ReplacesTitle)
 	}
-	text += notes
-	return stacksdk.ToolResult{Text: text, Card: stacksdk.ToolCard{Kind: PanelCardKind, Data: data}}
+	return stacksdk.ToolResult{Text: text + notes, Card: stacksdk.ToolCard{Kind: PanelCardKind, Data: data}}
+}
+
+// checkPanel makes a draft ready for its card: completed, given its id, checked and run once. notes are for the model; refused says why it is not ready.
+func (s *Stack) checkPanel(ctx context.Context, t *toolsState, set settings, names map[string]bool, d panelDraft) (ready panelDraft, notes string, refused *stacksdk.ToolResult) {
+	fail := func(text string, corrective bool) (panelDraft, string, *stacksdk.ToolResult) {
+		return panelDraft{}, "", &stacksdk.ToolResult{IsError: true, Corrective: corrective, Text: text}
+	}
+	d.Replaces = strings.TrimSpace(d.Replaces)
+	d.ID = ""
+	if d.Widget != "" {
+		return fail(useProposeWidget, false)
+	}
+	if at := slices.IndexFunc(set.Panels, func(p panels.Panel) bool { return p.ID == d.Replaces }); at >= 0 && strings.TrimSpace(d.Title) == "" {
+		d.Title = set.Panels[at].Title // a change that names no title keeps it
+	}
+	if notes, refused = s.completeSeen(ctx, &d.draftPanel, t, set, names); refused != nil {
+		return panelDraft{}, "", refused
+	}
+	if msg := placeDraft(&d, set.Panels); msg != "" {
+		return fail(msg, false)
+	}
+	// A draft is a chat's, and its dry run hands an excerpt of a piece's answer back to the model: a source kept for panels only (ADR-0146) is
+	// refused before anything is read. Its panel is made on the Panels page (ADR-0147). This comes before panelProblem, whose list of readable
+	// tools leaves out a failing source and so would answer with a generic refusal the model cannot act on.
+	// complete makes that check, before it reads.
+	if msg := panelProblem(d.Panel, panelData(t, set), set.MCPServers); msg != "" {
+		return fail(msg+simpleForm(names, set), false)
+	}
+	if msg, corrective := s.dryRun(ctx, d.Panel); msg != "" {
+		return fail(msg+simpleForm(names, set), corrective)
+	}
+	return d, notes, nil
 }
 
 // useProposeWidget refuses a drafted panel that names a widget's code: only a finished build makes one.

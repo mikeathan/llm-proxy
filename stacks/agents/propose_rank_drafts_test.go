@@ -36,7 +36,6 @@ func TestProposePanel_LostRankingsAreRead(t *testing.T) {
 
 // What stays open is refused with the words that settle it, never with ones that are not true.
 func TestProposePanel_AnOpenRankingIsRefusedInTrueWords(t *testing.T) {
-	s := rankStack(t)
 	const head = `{"title":"Top","tool":"source__jellyfin","args":{"read":"films"},"sort":"-play_count","top":5,`
 	for name, c := range map[string]struct{ args, want string }{
 		"a sum of which value":   {head + `"total":"sum","pieces":[{"kind":"table","title":"Ranked","path":"answer.items",` + filmColumns + `}]}`, `total is a number of its own`},
@@ -44,6 +43,7 @@ func TestProposePanel_AnOpenRankingIsRefusedInTrueWords(t *testing.T) {
 		"a column of other rows": {head + `"pieces":[{"kind":"table","title":"Ranked","path":"answer.items","columns":[{"label":"Artist","path":"artist.name"}]}]}`, "no row has anything for Artist"},
 		"arguments of two tools": {`{"title":"Top","tool":"nothing","args":{"read":"films"},"pieces":[{"kind":"table","tool":"source__jellyfin","path":"items",` + filmColumns + `},{"kind":"table","tool":"mcp__home__list_disks","path":"disks"}]}`, "needs its read in args"},
 	} {
+		s := rankStack(t) // of its own: a layout lost twice is built from the answer
 		res, err := s.CallDynamic(t.Context(), ProposePanelTool, json.RawMessage(c.args))
 		if err != nil || !res.IsError || !strings.Contains(res.Text, c.want) {
 			t.Errorf("%s: %v %s", name, err, res.Text)
