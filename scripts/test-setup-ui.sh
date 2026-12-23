@@ -26,6 +26,24 @@ ui_textbox /dev/null Logs
 dialog() { [[ "$*" == *"--backtitle ◖◗ llm-proxy / HOST SETUP"* ]]; }
 UI_BACKEND=dialog
 ui_confirm Continue
+# A question that says [y/N] is answered no by Enter, by closed input and by the button a widget starts on; one that does not is
+# answered yes by Enter, and by nothing at all only when somebody is there.
+UI_BACKEND=ansi
+says() { if ui_confirm "$1" <<< "$2" 2>/dev/null; then echo yes; else echo no; fi; }
+[[ "$(says 'Delete? [y/N]' '')" == no ]] || { echo 'FAIL: Enter must not accept a [y/N] question'; exit 1; }
+[[ "$(says 'Delete? [y/N]' 'y')$(says 'Delete? [y/N]' 'Yes')$(says 'Delete? [y/N]' 'x')" == yesyesno ]] || { echo 'FAIL: answers to a [y/N] question'; exit 1; }
+[[ "$(says 'Start?' '')$(says 'Start?' 'n')$(says 'Start?' 'y')" == yesnoyes ]] || { echo 'FAIL: answers to an ordinary question'; exit 1; }
+if ui_confirm 'Start?' < /dev/null 2>/dev/null; then echo 'FAIL: closed input must not count as yes'; exit 1; fi
+asked=""; whiptail() { asked="$*"; }; dialog() { asked="$*"; }
+for UI_BACKEND in whiptail dialog; do
+  ui_confirm 'Delete? [y/N]'
+  [[ "$asked" == *"--defaultno"* ]] || { echo "FAIL: $UI_BACKEND starts on Yes for a [y/N] question"; exit 1; }
+  ui_confirm 'Start?'
+  [[ "$asked" != *"--defaultno"* && "$asked" == *" 8 65"* ]] || { echo "FAIL: $UI_BACKEND ordinary question ($asked)"; exit 1; }
+  # A long question gets a box that shows all of it.
+  ui_confirm "$(printf 'line\n%.0s' {1..14}; echo 'Continue? [y/N]')"
+  [[ "$asked" == *" 21 65"* ]] || { echo "FAIL: $UI_BACKEND cuts a long question off ($asked)"; exit 1; }
+done
 # --- unattended mode ---------------------------------------------------------
 # --unattended implies non-interactive and requires an explicit subcommand.
 out="$(bash -c 'source ./setup.sh --install --unattended && printf "%s/%s/%s" "$UNATTENDED" "$INTERACTIVE" "$MODE"')"

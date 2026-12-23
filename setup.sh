@@ -289,17 +289,31 @@ ui_input() { # $1 prompt, $2 default
   esac
 }
 
+# The rows a question's box needs to show all of it, as far as the terminal has them.
+confirm_rows() { # $1 = text
+  local rows have
+  rows=$(( $(printf '%s\n' "$1" | fold -s -w 61 | wc -l) + 6 ))
+  have="$(tput lines 2>/dev/null || echo 24)"
+  (( rows <= have - 2 )) || rows=$((have - 2))
+  (( rows >= 8 )) || rows=8
+  printf '%d' "$rows"
+}
+
 ui_confirm() {
   local default_no=0
   [[ "$1" == *"[y/N]"* ]] && default_no=1
   if [[ $INTERACTIVE == 0 ]]; then
     [[ $default_no == 0 ]]
   elif [[ $UI_BACKEND == ansi ]]; then
-    local ans; read -r -p "  $1 " ans; [[ ! "$ans" =~ ^[Nn] ]]
+    local ans
+    read -r -p "  $1 " ans || return 1 # nobody is there to say yes
+    if [[ $default_no == 1 ]]; then [[ "$ans" =~ ^[Yy] ]]; else [[ ! "$ans" =~ ^[Nn] ]]; fi
   else
+    local -a start=()
+    [[ $default_no == 0 ]] || start=(--defaultno)
     case "$UI_BACKEND" in
-      whiptail) whiptail --backtitle "$UI_IDENTITY" --title "llm-proxy" --yesno "$1" 8 65 3>&1 1>&2 2>&3 ;;
-      dialog)   dialog --backtitle "$UI_IDENTITY" --clear --title "llm-proxy" --yesno "$1" 8 65 3>&1 1>&2 2>&3 ;;
+      whiptail) whiptail --backtitle "$UI_IDENTITY" --title "llm-proxy" ${start[@]+"${start[@]}"} --yesno "$1" "$(confirm_rows "$1")" 65 3>&1 1>&2 2>&3 ;;
+      dialog)   dialog --backtitle "$UI_IDENTITY" --clear --title "llm-proxy" ${start[@]+"${start[@]}"} --yesno "$1" "$(confirm_rows "$1")" 65 3>&1 1>&2 2>&3 ;;
     esac
   fi
 }
@@ -1602,7 +1616,9 @@ purge_flow() {
   • legacy config:  ~/.config/${BIN_NAME} (if present)
 
 This is IRREVERSIBLE. Workspaces are agent files — if any work
-product lives there, it is gone forever.\n\nContinue only if you are certain."
+product lives there, it is gone forever.
+
+Continue only if you are certain."
 
   # Hard gate 1: explicit warning acceptance.
   if ! ui_confirm "$warning Continue? [y/N]"; then
