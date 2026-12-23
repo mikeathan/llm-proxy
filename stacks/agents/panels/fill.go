@@ -42,6 +42,28 @@ func FillPath(ctx context.Context, call Caller, pc Piece) Piece {
 	return pc
 }
 
+// OneValue is pc as the piece of the one plain value at its path, or whole when the answer has none there: a small model also writes the name of the tool or a
+// list of topics where a path belongs, and the whole answer is then what it asked for.
+func OneValue(ctx context.Context, call Caller, pc, whole Piece) Piece {
+	pc = FillPath(ctx, call, pc)
+	body := ask(ctx, call, pc).body
+	got, ok := get(pc.Path, body)
+	if !ok || got == nil || pc.Path == "" || !plain(got) {
+		return whole
+	}
+	name, unit := TitleOf(pc.Path)
+	pc.Kind, pc.Title = KindText, cmp.Or(pc.Title, name)
+	if _, isNumber := got.(float64); isNumber {
+		pc.Kind, pc.Unit = KindNumber, cmp.Or(pc.Unit, unit)
+	}
+	if pc.Time = pick.Settle(pc.Time, body); pc.Time != "" {
+		if _, reads := get(pc.Time, body); !reads {
+			pc.Time = ""
+		}
+	}
+	return pc
+}
+
 // needsRows says a piece can only be drawn from a list.
 func (pc Piece) needsRows() bool { return pc.ShowsRows() || pc.Total != "" }
 

@@ -4,6 +4,7 @@ import (
 	"context"
 	"encoding/json"
 	"fmt"
+	"slices"
 	"strings"
 
 	"llm-proxy-stacks/agents/panels"
@@ -15,8 +16,11 @@ import (
 
 // plainerDraft is a refused draft without its layout, asking for the values the layout named. ok is false the first time, so that the model may correct it, and
 // wherever the simple form does not say all of it: pieces of another tool or with other arguments, buttons, lists to pick from. It is also false for a call that
-// may be answered with a question, which would be drawn as if it were the reading.
+// may be answered with a question, which would be drawn as if it were the reading, and for a draft that has no layout to lose: it would only be tried again.
 func (s *Stack) plainerDraft(t *toolsState, set settings, names map[string]bool, written draftPanel) (plain draftPanel, ok bool) {
+	if len(written.Pieces) == 0 && !written.unread {
+		return draftPanel{}, false
+	}
 	settleTool(&written, names, set)
 	call := answered{tool: written.Tool, args: written.Args}
 	if !names[written.Tool] || call.canMislead() || written.Widget != "" || len(written.Actions) > 0 || len(written.Choices) > 0 {
@@ -33,12 +37,12 @@ func (s *Stack) plainerDraft(t *toolsState, set settings, names map[string]bool,
 	if len(wanted) > 0 {
 		written.Show = wanted
 	}
-	written.Pieces = nil
+	written.Pieces, written.Path, written.unread = nil, nil, false
 	return written, true
 }
 
-// simplePart is the values that the pieces of a draft ask for, and takes their order where the draft has none of its own. ok is false when a piece reads something
-// else than the draft's own call, or wants a rank that nothing orders.
+// simplePart is the values that the pieces of a draft ask for, and gives the draft the order or the total they have. ok is false when a piece reads something
+// else than the draft's own call, wants a rank that nothing orders, or when one order and one total cannot say what all the pieces show.
 func simplePart(d *draftPanel) (wanted []string, ok bool) {
 	ranked := false
 	for _, pc := range d.Pieces {
@@ -48,11 +52,52 @@ func simplePart(d *draftPanel) (wanted []string, ok bool) {
 		}
 		names, rank := pc.Wanted()
 		wanted, ranked = append(wanted, names...), ranked || rank
-		if d.Sort == "" && d.Top == 0 {
-			d.Sort, d.Top = pc.Sort, pc.Top
+	}
+	if slices.ContainsFunc(d.Pieces, func(pc panels.Piece) bool { return pc.Total != "" }) {
+		return wanted, takeTotal(d)
+	}
+	return wanted, takeOrder(d) && (!ranked || d.Sort != "")
+}
+
+// takeTotal gives a draft the total of its one piece. A total beside other pieces, of the first rows only, or of a value it does not name is more than the
+// simple form says.
+func takeTotal(d *draftPanel) bool {
+	pc := d.Pieces[0]
+	ordered := pc.Sort != "" || pc.Top != 0 || d.Sort != "" || d.Top != 0
+	named := pc.Total == panels.TotalCount || pc.Value != ""
+	if len(d.Pieces) > 1 || ordered || !named || d.Total != "" && d.Total != pc.Total {
+		return false
+	}
+	d.Total = pc.Total
+	return true
+}
+
+// takeOrder gives a draft the order its pieces show their rows in: a piece's own, or else the draft's. It is false when they are not all the same, and when a
+// total of the draft's own would stand in the place of its rows.
+func takeOrder(d *draftPanel) bool {
+	type order struct {
+		sort string
+		top  int
+	}
+	own := order{strings.TrimSpace(d.Sort), d.Top}
+	var orders []order
+	for _, pc := range d.Pieces {
+		at := order{strings.TrimSpace(pc.Sort), pc.Top}
+		if at == (order{}) {
+			if !pc.Whole() && !pc.ShowsRows() {
+				continue
+			}
+			at = own
+		}
+		if orders = append(orders, at); at != orders[0] {
+			return false
 		}
 	}
-	return wanted, !ranked || d.Sort != ""
+	if len(orders) > 0 {
+		d.Sort, d.Top = orders[0].sort, orders[0].top
+		return d.Total == "" || d.Sort != "" || d.Top != 0
+	}
+	return true
 }
 
 // maxPlainNote bounds the note on a card, in characters.
@@ -74,11 +119,13 @@ func withoutPieces(args json.RawMessage) (d panelDraft) {
 	if json.Unmarshal(args, &all) != nil {
 		return panelDraft{}
 	}
+	_, had := all["pieces"]
 	delete(all, "pieces")
 	rest, err := json.Marshal(all)
 	if err != nil || stacksdk.DecodeArgs(rest, &d) != nil {
 		return panelDraft{}
 	}
+	d.unread = had
 	return d
 }
 

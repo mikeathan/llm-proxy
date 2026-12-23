@@ -1,9 +1,18 @@
 package agents
 
 import (
+	"bytes"
 	"encoding/json"
+	"io"
+	"net/http"
+	"net/http/httptest"
+	"slices"
 	"strings"
+	"sync/atomic"
 	"testing"
+
+	"llm-proxy-stacks/agents/panels"
+	"llm-proxy-stacks/sdk"
 )
 
 func proposed(t *testing.T, s *Stack, tool, args string) (text, card string, failed bool) {
@@ -74,6 +83,12 @@ func TestProposePanel_WhatTheSimplePartCannotSayStaysRefused(t *testing.T) {
 		"a sort no row has":                           `{"title":"x","tool":"source__jellyfin","args":{"read":"films"},"sort":"-stars","top":5,"pieces":[{"kind":"table","title":"t","path":"data"}]}`,
 		"pieces of two tools":                         `{"title":"x","tool":"source__jellyfin","args":{"read":"films"},"pieces":[{"kind":"table","title":"t","path":"data"},{"kind":"table","title":"u","tool":"mcp__home__list_disks","path":"nowhere"}]}`,
 		"a rank that nothing orders":                  `{"title":"x","tool":"source__jellyfin","args":{"read":"films"},"pieces":[{"kind":"table","title":"t","path":"items","columns":[{"label":"Rank","path":"rank"},{"label":"Film","path":"name"}]}]}`,
+		"two orders":                                  `{"title":"x","tool":"source__jellyfin","args":{"read":"films"},"pieces":[{"kind":"table","title":"Most","path":"data","sort":"-play_count","top":5},{"kind":"table","title":"Newest","path":"data","sort":"-year","top":3}]}`,
+		"rows in order beside all of them":            `{"title":"x","tool":"source__jellyfin","args":{"read":"films"},"pieces":[{"kind":"table","title":"Most","path":"data","sort":"-play_count","top":5},{"kind":"table","title":"All","path":"data"}]}`,
+		"a total beside a table":                      `{"title":"x","tool":"source__jellyfin","args":{"read":"libraries"},"pieces":[{"kind":"table","title":"t","path":"data","sort":"-size_gb","top":2},{"kind":"number","title":"Size","path":"data","value":"size_gb","total":"sum"}]}`,
+		"the panel's count beside a table":            `{"title":"x","tool":"source__jellyfin","args":{"read":"films"},"total":"count","pieces":[{"kind":"table","title":"t","path":"data","columns":[{"label":"Film","path":"nope"}]}]}`,
+		"a total of the first rows":                   `{"title":"x","tool":"source__jellyfin","args":{"read":"films"},"pieces":[{"kind":"number","title":"t","path":"data","value":"play_count","total":"sum","sort":"-play_count","top":3}]}`,
+		"a total of a value it does not name":         `{"title":"x","tool":"source__jellyfin","args":{"read":"libraries"},"pieces":[{"kind":"number","title":"t","path":"data","total":"sum"}]}`,
 		"other arguments in a piece":                  `{"title":"x","tool":"source__jellyfin","args":{"read":"films"},"pieces":[{"kind":"table","title":"t","path":"data","args":{"read":"libraries"}}]}`,
 	} {
 		s := rankStack(t)
@@ -128,6 +143,59 @@ func TestPropose_AModelCannotWriteTheNote(t *testing.T) {
 	} {
 		if text, card, _ := proposed(t, s, tool, args); card == "" || strings.Contains(card, "trust me") {
 			t.Errorf("%s %s", text, card)
+		}
+	}
+}
+
+// A total and an order of the piece's own are part of what was drafted: the plain panel has them, and is not a table of all the rows.
+func TestProposePanel_ThePlainerPanelKeepsATotalAndThePiecesOwnOrder(t *testing.T) {
+	for args, want := range map[string]string{
+		`{"title":"x","tool":"source__jellyfin","args":{"read":"libraries"},"pieces":[{"kind":"number","title":"t","path":"data","value":"size_gb","total":"sum"}]}`:                     `"value":"size_gb","total":"sum"`,
+		`{"title":"x","tool":"source__jellyfin","args":{"read":"films"},"pieces":[{"kind":"number","title":"t","path":"data","total":"count"}]}`:                                         `"path":"answer.items","total":"count"`,
+		`{"title":"x","tool":"source__jellyfin","args":{"read":"films"},"sort":"-play_count","top":5,"pieces":[{"kind":"table","title":"Newest","path":"data","sort":"-year","top":3}]}`: `"sort":"-year","top":3`,
+	} {
+		s := rankStack(t)
+		proposed(t, s, ProposePanelTool, args)
+		text, card, failed := proposed(t, s, ProposePanelTool, args)
+		var p panels.Panel
+		if failed || json.Unmarshal([]byte(card), &p) != nil || len(p.Pieces) != 1 || !strings.Contains(card, want) {
+			t.Errorf("%s\n%s\n%s", args, text, card)
+		}
+	}
+}
+
+// A panel with no layout has none to lose: its refusal stands, and its tool is not asked again and again.
+func TestPropose_ASimpleDraftRefusedTwiceIsNotTriedAgain(t *testing.T) {
+	s := rankStack(t)
+	var calls atomic.Int32
+	home := startHomeServer(t).Config.Handler
+	counted := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		body, _ := io.ReadAll(r.Body)
+		if strings.Contains(string(body), `"tools/call"`) {
+			calls.Add(1)
+		}
+		r.Body = io.NopCloser(bytes.NewReader(body))
+		home.ServeHTTP(w, r)
+	}))
+	t.Cleanup(counted.Close)
+	if status, out := call(t, s, http.MethodPost, RouteMCPServers, `{"name":"shed","url":"`+counted.URL+`/mcp","trust":"allow"}`); status != http.StatusCreated {
+		t.Fatalf("%d %v", status, out)
+	}
+	waitFor(t, "the shed server to be ready", func() bool {
+		return slices.ContainsFunc(s.toolsNow().pool.Tools(), func(tl stacksdk.DynamicTool) bool { return tl.Name == "mcp__shed__list_disks" })
+	})
+	const simple = `{"title":"x","tool":"mcp__shed__list_disks","sort":"-stars"}`
+	for tool, args := range map[string]string{ProposePanelTool: simple, ProposeBoardTool: `{"title":"x","sections":[{"title":"s","panels":[` + simple + `]}]}`} {
+		var each []int32
+		for range 3 {
+			before := calls.Load()
+			if text, _, failed := proposed(t, s, tool, args); !failed || !strings.Contains(text, "stars") {
+				t.Fatalf("%s: %s", tool, text)
+			}
+			each = append(each, calls.Load()-before)
+		}
+		if !slices.Equal(each, []int32{1, 1, 1}) {
+			t.Errorf("%s called its tool %v times", tool, each)
 		}
 	}
 }
