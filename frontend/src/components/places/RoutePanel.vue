@@ -15,11 +15,11 @@ import {
 } from "../../constants/places"
 import type { Directions, GeoPoint, PlacesPin, PositionProblem, RouteEnd, RouteEndId, TravelBy } from "../../types/places"
 
-// The way to a place, in the space its details had. Everything about a route is in here and on the map while it is open, and nothing of it anywhere else. The
-// names of streets were written by others, so they are only ever set as text.
+// The way to a place, in the space its details had. Everything about a route is in here and on the map while it is open, and nothing of it anywhere else.
+// Folded, under a phone's map, it says how long and how far, and the rest waits. The names of streets were written by others, so they are only ever set as text.
 const props = defineProps<{
   from: RouteEnd | null; to: RouteEnd | null; by: TravelBy; editing: RouteEndId | null; route: Directions | null; busy: boolean; error: string
-  problem: PositionProblem | null; locating: boolean; start?: PlacesPin; saved: PlacesPin[]; near: GeoPoint | null
+  problem: PositionProblem | null; locating: boolean; folded?: boolean; start?: PlacesPin; saved: PlacesPin[]; near: GeoPoint | null
 }>()
 const emit = defineEmits<{
   close: []; edit: [which: RouteEndId | null]; pick: [which: RouteEndId, end: RouteEnd]; locate: [which: RouteEndId]; swap: []; travel: [by: TravelBy]; retry: []; show: [at: GeoPoint]
@@ -40,8 +40,8 @@ const why = computed(() => (props.problem ? POSITION_PROBLEMS[props.problem] : n
       <BaseButton size="sm" variant="ghost" icon="chevron-left" data-test="route-close" @click="emit('close')">{{ ROUTE_BACK }}</BaseButton>
     </div>
     <div class="flex flex-col gap-3 p-3">
-      <h3 ref="title" tabindex="-1" class="m-0 text-[17px] font-semibold leading-6 text-primary focus:outline-none">{{ ROUTE_TITLE }}</h3>
-      <div class="flex items-center gap-1.5">
+      <h3 ref="title" tabindex="-1" :class="{ 'sr-only': folded }" class="m-0 text-[17px] font-semibold leading-6 text-primary focus:outline-none">{{ ROUTE_TITLE }}</h3>
+      <div v-show="!folded" class="flex items-center gap-1.5">
         <div class="flex min-w-0 flex-1 flex-col gap-1.5">
           <RouteEndField
             v-for="e in ENDS" :key="e.id" :label="e.label" :end="props[e.id]" :other="e.id === 'from' ? to : from" :editing="editing === e.id" :start="start" :saved="saved" :near="near" :locating="locating"
@@ -68,7 +68,7 @@ const why = computed(() => (props.problem ? POSITION_PROBLEMS[props.problem] : n
           <p class="m-0 text-[length:var(--text-small)] text-muted">{{ ROUTE_TIME_NOTE[by] }}</p>
           <p v-for="n in route.notes ?? []" :key="n" class="m-0 text-[length:var(--text-small)] text-secondary">{{ n }}</p>
         </div>
-        <div v-if="route.steps.length">
+        <div v-if="route.steps.length" v-show="!folded">
           <BaseButton size="sm" variant="secondary" :icon="steps ? 'chevron-up' : 'chevron-down'" :aria-expanded="steps" data-test="route-steps-toggle" @click="steps = !steps">
             {{ steps ? ROUTE_STEPS_HIDE : ROUTE_STEPS_SHOW(route.steps.length) }}
           </BaseButton>
@@ -81,7 +81,7 @@ const why = computed(() => (props.problem ? POSITION_PROBLEMS[props.problem] : n
           </ol>
         </div>
       </template>
-      <footer class="border-t border-hairline pt-2.5 text-[11px] text-muted">
+      <footer v-show="!folded" class="border-t border-hairline pt-2.5 text-[11px] text-muted">
         {{ ROUTE_SENT }}
         <a :href="MAP_FIX.href" target="_blank" rel="noopener noreferrer" :class="LINK">{{ MAP_FIX.label }}</a>
       </footer>

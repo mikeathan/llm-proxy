@@ -144,6 +144,7 @@ Architecture Decision Records: **why** the system is the way it is. One short fi
 | [ADR-0182](ADR-0182-themes-may-blend-two-colours-and-retired-presets-stay-valid.md) | Themes may blend two colours behind the page, and a retired preset stays valid | proposed | 2026-12-24 | admin-ui |
 | [ADR-0183](ADR-0183-a-stack-may-ask-whether-a-page-changed-through-the-fetch-port.md) | A stack may ask whether a page changed, through the Fetch port | proposed | 2026-12-24 | autonomy |
 | [ADR-0184](ADR-0184-a-watch-judges-an-item-once-and-delivers-it-from-the-feed.md) | A watch judges an item once, delivers it from the feed, and may end by itself | proposed | 2026-12-24 | autonomy |
+| [ADR-0185](ADR-0185-a-theme-is-a-place-and-its-values-are-worked-out.md) | A theme is a place or a material, and its values are worked out from a few colours | proposed | 2026-12-24 | admin-ui |
 | [ADR-0175](ADR-0175-a-script-names-its-tools-and-a-draft-over-an-answer-nobody-read-shows-it-first.md) | A script names its tools and never paths, and a draft over an answer nobody read shows it first | accepted | 2026-12-23 | mcp, agent-loop |
 | [ADR-0174](ADR-0174-a-panel-ranks-and-totals-its-rows-itself.md) | A panel ranks and totals its rows itself, and says what it left out | accepted | 2026-12-23 | mcp, agent-loop |
 | [ADR-0173](ADR-0173-a-tool-call-is-repaired-against-its-schema-where-it-can-mean-one-thing.md) | A tool call is repaired against its schema where it can mean one thing | accepted | 2026-12-23 | agent-loop, mcp, guardrails |

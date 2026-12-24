@@ -10,6 +10,7 @@ import AskPanel from './components/layout/AskPanel.vue'
 import { useModels } from './composables/models/useModels'
 import { useModelBanner } from './composables/models/useModelBanner'
 import { useResponsiveLayout } from './composables/ui/useResponsiveLayout'
+import { usePhoneFill } from './composables/ui/usePhoneFill'
 import Toast from './components/ui/Toast.vue'
 import ConfirmDialog from './components/ui/ConfirmDialog.vue'
 import AppBanner from './components/ui/AppBanner.vue'
@@ -52,7 +53,9 @@ const { isMobile, breakpoint } = useResponsiveLayout()
 // destinations, the chats and the workspace, so both the top strip and the tab bar step aside.
 // A phone is below `sm`, as the chat itself counts it (AssistantChat's compact bar); a tablet keeps the top strip.
 const assistantPhone = computed(() => breakpoint.value === 'base' && route.name === ROUTE_NAMES.workspaceAssistant)
-const showTabs = computed(() => isMobile.value && !assistantPhone.value)
+// Around me's map has a phone's whole screen under the top strip: the same menu opens from a button in the strip (usePhoneFill).
+const { filled } = usePhoneFill()
+const showTabs = computed(() => isMobile.value && !assistantPhone.value && !filled.value)
 
 // Keep-alive is opt-in by route meta (plan D19): once a `keepAlive` route has
 // resolved its lazy component, that component's name joins the include list.
@@ -75,7 +78,7 @@ watch(
 // phone on a slow link sees the page coming rather than one word.
 const PAGE_LOADING = 'Loading the page'
 const BOTTOM_BAR_CLEARANCE = 'pb-[calc(3.5rem+env(safe-area-inset-bottom)+1rem)]'
-const contentClass = computed(() => [
+const contentClass = computed(() => filled.value ? 'flex min-h-0 w-full flex-1 flex-col overflow-y-auto pb-[env(safe-area-inset-bottom)] [counter-reset:section]' : [
   // Every page uses the full width beside the menu; a view that needs a narrower column for a form caps it itself.
   'w-full px-4 py-4 md:px-6 [counter-reset:section]',
   isMobile.value ? BOTTOM_BAR_CLEARANCE : '',
@@ -101,12 +104,13 @@ useReloadOnSignIn(loadStartupData)
 
 <template>
   <RouterView v-if="route.meta.bare" />
-  <div v-else class="flex min-h-screen overflow-x-clip font-sans text-secondary">
+  <div v-else :class="['flex overflow-x-clip font-sans text-secondary', filled ? 'h-[100svh]' : 'min-h-screen']">
     <SkipLink target="content" />
     <AppSidebar v-if="!isMobile" :badges="navBadges" />
 
     <div class="flex min-w-0 flex-1 flex-col">
-      <AdminHeader v-if="!assistantPhone" :mobile="isMobile">
+      <AdminHeader v-if="!assistantPhone" :mobile="isMobile" :filled="filled">
+        <template #menu><BottomTabs compact :badges="navBadges" /></template>
         <template #actions>
           <AskField :mobile="isMobile" />
           <NotificationBell
@@ -122,7 +126,7 @@ useReloadOnSignIn(loadStartupData)
         <LoadingState v-if="!state" :label="PAGE_LOADING" data-test="page-loading" />
 
         <template v-else>
-          <AppBanner class="mb-4" />
+          <AppBanner :class="filled ? 'flex-none' : 'mb-4'" />
           <RouterView v-slot="{ Component }">
             <LoadingState v-if="!Component" :label="PAGE_LOADING" data-test="page-loading" />
             <Transition v-else name="route" mode="out-in">

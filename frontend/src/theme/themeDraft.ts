@@ -98,3 +98,11 @@ export function previewOverrides(input: ThemeInput): ThemeTokens {
   const second = validateCustomTheme({ id: 'preview', label: 'Preview', base: input.base, overrides })
   return second.ok ? second.theme.overrides : {}
 }
+
+/** An error without the code name of its token, for a place that says the name in words. */
+export const withoutToken = (message: string): string => message.replace(TOKEN_ERROR, '').replace(/^[:\s]+/, '')
+
+/** Token values as inline custom properties, for a sample that wears a theme the page does not. */
+export function tokenStyle(tokens: ThemeTokens): Record<string, string> {
+  return Object.fromEntries(Object.entries(tokens).map(([name, value]) => [`--${name}`, value]))
+}

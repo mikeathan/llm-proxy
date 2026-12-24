@@ -37,6 +37,8 @@ interface MapEvents {
 interface MapOptions {
   cooperative?: boolean
   look?: () => MapLook
+  /** How many pixels of the map's top something else floats over. */
+  cover?: () => number
 }
 
 /** How far a point is outside the map's inner part, in pixels; 0 inside it. */
@@ -60,6 +62,7 @@ export function usePlacesMap(host: Ref<HTMLElement | null>, scene: () => MapScen
   const depth = usePictureDepth()
   const theme = useTheme()
   const look = options.look ?? (() => FLAT)
+  const cover = options.cover ?? (() => 0)
 
   let lib: typeof import('../../utils/places/maplibre') | null = null
   let map: MapView | null = null
@@ -71,6 +74,12 @@ export function usePlacesMap(host: Ref<HTMLElement | null>, scene: () => MapScen
   let zoomBefore: number | null = null
   /** Where the map stood when a route was opened, to go back to, and the search that was drawn then. */
   let beforeTrip: { camera: CameraOptions; centre: GeoPoint | null } | null = null
+
+  /** Now, or when the map has come to rest: moving it, or giving it other edges, would end a movement that has begun halfway. */
+  function atRest(run: () => void): void {
+    if (map?.isMoving()) map.once('moveend', () => atRest(run))
+    else run()
+  }
 
   /** Where the map stood before it moved to keep a place in sight; forgotten once it is moved by hand. */
   let beforeNudge: LngLat | null = null
@@ -135,11 +144,15 @@ export function usePlacesMap(host: Ref<HTMLElement | null>, scene: () => MapScen
     if (map && chosen && !map.getBounds().contains(chosen.getLngLat())) map.easeTo({ center: chosen.getLngLat() })
   }
 
+  /** The middle of the map is the middle of what is seen of it. */
+  const coverTop = (): void => { map?.setPadding({ top: cover() }) }
+
   /** A panel that opens under the map takes height from it: what the panel is about stays in sight, and the map goes back when it is closed. */
   function keepInSight(): void {
     if (!map) return
     const { selected, focus, pin, trip } = scene()
     if (trip && underway(trip)) return fitTrip(trip)
+    if (map.isMoving()) return atRest(keepInSight)
     const at = (selected ? places.get(selected)?.getLngLat() : undefined) ?? focus ?? pin
     if (!at) {
       if (beforeNudge) map.easeTo({ center: beforeNudge })
@@ -148,7 +161,7 @@ export function usePlacesMap(host: Ref<HTMLElement | null>, scene: () => MapScen
     }
     const { x, y } = map.project(at)
     const { clientWidth, clientHeight } = map.getContainer()
-    const by: [number, number] = [pastEdge(x, INNER.left, clientWidth - INNER.right), pastEdge(y, Math.min(INNER.top, clientHeight / 2), clientHeight - INNER.bottom)]
+    const by: [number, number] = [pastEdge(x, INNER.left, clientWidth - INNER.right), pastEdge(y, Math.min(cover() + INNER.top, clientHeight / 2), clientHeight - INNER.bottom)]
     if (!by[0] && !by[1]) return
     beforeNudge ??= map.getCenter()
     map.panBy(by)
@@ -247,6 +260,7 @@ export function usePlacesMap(host: Ref<HTMLElement | null>, scene: () => MapScen
       const at = e.lngLat.wrap()
       on.drop({ lat: at.lat, lon: at.lng })
     })
+    coverTop()
     fit(false)
     tilt(false)
     drawPlaces()
@@ -269,6 +283,8 @@ export function usePlacesMap(host: Ref<HTMLElement | null>, scene: () => MapScen
     map = null
   })
 
+  // First of all watchers: the way back from a route begins in the same moment.
+  watch(cover, () => atRest(coverTop))
   watch(() => scene().places, drawPlaces)
   watch([() => scene().saved, () => scene().pin, () => scene().centre, () => scene().focus], drawOthers)
   watch(() => scene().focus, goToFocus)

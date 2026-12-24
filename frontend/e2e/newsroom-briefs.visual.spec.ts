@@ -279,7 +279,7 @@ test('the model use block opens into the week and today by model, and stays insi
 })
 
 // The edition page in every theme and in print: nothing scrolls sideways, the masthead counts outlets, a source problem shows its fix, and printing hides the buttons.
-const PRESETS = ['retro-dark', 'retro-dark-soft', 'retro-dark-lifted', 'retro-midnight', 'retro-forest', 'retro-plum', 'retro-paper', 'retro-paper-cool', 'retro-sand', 'slate', 'aurora', 'dusk', 'ember', 'abyss', 'porcelain', 'sage', 'dawn', 'lagoon']
+const PRESETS = ['retro-dark', 'retro-dark-soft', 'retro-dark-lifted', 'retro-midnight', 'retro-forest', 'retro-plum', 'retro-paper', 'retro-paper-cool', 'retro-sand', 'slate', 'aurora', 'dusk', 'ember', 'abyss', 'porcelain', 'sage', 'dawn', 'lagoon', 'blueprint', 'phosphor', 'hothouse', 'claret', 'fig', 'neon', 'riso', 'butter', 'pool']
 const PROBLEM_ISSUE = {
   ...EDITION_ANSWERS['/briefs/issues'][0]!, outlets_read: 38,
   sections: EDITION_ANSWERS['/briefs/issues'][0]!.sections.map((sec, i) => (i === 0 ? { ...sec, problems: ['News: Greece: internal: the server did not answer with HTTP 200'] } : sec)),
@@ -481,4 +481,47 @@ test('Following on a phone: the topic placeholder fits, and a watch holds Delete
   await row.click()
   await expect(page.locator('[data-test="watch-delete"]')).toBeVisible()
   await expectNoSidewaysScroll(page)
+})
+
+const LIGHT = ['retro-paper', 'retro-paper-cool', 'retro-sand', 'porcelain', 'sage', 'dawn', 'lagoon', 'riso', 'butter', 'pool']
+// The drawing takes its colours from the theme in use: no two families of theme share a night, what is drawn on it is seen, and a chosen accent counts too.
+test('the sky is painted in the colours of every theme', async ({ page }, testInfo) => {
+  test.skip(testInfo.project.name !== 'desktop', 'colours do not depend on the width')
+  await mockAdminApi(page, { answers: { ...EDITION_ANSWERS, '/briefs/issues': [FULL_ISSUE], '/briefs/issues/5': FULL_ISSUE } })
+  await page.goto(READER)
+  await expect(page.locator('[data-test="weather-sky"]')).toBeVisible()
+  const themes = [...PRESETS.map((id) => ({ name: id, id, dark: !LIGHT.includes(id), brand: '' })), { name: 'a green accent', id: 'retro-dark-soft', dark: true, brand: '90 200 120' }]
+  const seen = await page.evaluate((list) => {
+    const root = document.documentElement
+    const sky = document.querySelector('[data-test="weather-sky"]')!
+    const brush = document.createElement('canvas').getContext('2d', { willReadFrequently: true })!
+    const probe = document.createElement('i')
+    sky.append(probe)
+    const light = (colour: string): number => {
+      probe.style.color = colour
+      brush.fillStyle = getComputedStyle(probe).color
+      brush.fillRect(0, 0, 1, 1)
+      const [r, g, b] = [...brush.getImageData(0, 0, 1, 1).data].map((c) => (c / 255 <= 0.03928 ? c / 255 / 12.92 : ((c / 255 + 0.055) / 1.055) ** 2.4))
+      return 0.2126 * r! + 0.7152 * g! + 0.0722 * b!
+    }
+    const contrast = (a: string, b: string): number => {
+      const [x, y] = [light(a), light(b)]
+      return (Math.max(x, y) + 0.05) / (Math.min(x, y) + 0.05)
+    }
+    return list.map(({ name, id, dark, brand }) => {
+      root.dataset.theme = id
+      root.classList.toggle('dark', dark)
+      if (brand) root.style.setProperty('--accent-brand', brand)
+      probe.style.color = 'var(--night)'
+      const night = getComputedStyle(probe).color
+      return { name, night, moon: contrast('var(--pale)', 'var(--night)'), rainAtNight: contrast('var(--wet)', 'var(--night)'), rainByDay: contrast('var(--wet)', 'var(--day)'), dayAndNight: contrast('var(--day)', 'var(--night)') }
+    })
+  }, themes)
+  for (const s of seen) {
+    expect(s.moon, `${s.name}: the moon on the night`).toBeGreaterThan(7)
+    expect(s.rainAtNight, `${s.name}: rain at night`).toBeGreaterThan(2)
+    expect(s.rainByDay, `${s.name}: rain by day`).toBeGreaterThan(2)
+    expect(s.dayAndNight, `${s.name}: day against night`).toBeGreaterThan(1.3)
+  }
+  expect(new Set(seen.map((s) => s.night)).size).toBe(seen.length)
 })

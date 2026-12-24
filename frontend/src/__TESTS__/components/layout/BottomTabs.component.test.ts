@@ -57,6 +57,18 @@ describe('BottomTabs', () => {
     expect(more(wrapper).find('[data-test="nav-dot"]').exists()).toBe(false)
   })
 
+  it('is one Menu button for a page that needs the whole screen, and its sheet lists every destination', async () => {
+    const { wrapper } = await mountAt('/dashboard', { compact: true })
+    expect(tabs(wrapper)).toHaveLength(0)
+    expect(more(wrapper).attributes('aria-label')).toBe('Menu')
+    await more(wrapper).trigger('click')
+    const sheet = wrapper.get('[role="dialog"]')
+    expect(sheet.attributes('aria-label')).toBe('Menu')
+    const names = sheet.findAll('a').map((a) => a.attributes('aria-label'))
+    for (const name of ['Dashboard', 'Assistant', 'Workspace', 'Automations', 'Settings']) expect(names).toContain(name)
+    expect(new Set(names).size).toBe(names.length)
+  })
+
   it('marks the current tab', async () => {
     const { wrapper } = await mountAt('/workspaces/demo/assistant')
     expect(tabs(wrapper).filter((a) => a.attributes('aria-current') === 'page').map((a) => a.attributes('aria-label'))).toEqual(['Assistant'])

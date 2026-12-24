@@ -30,6 +30,15 @@ describe('presets (from styles/tokens.css)', () => {
       'sage',
       'dawn',
       'lagoon',
+      'blueprint',
+      'phosphor',
+      'hothouse',
+      'claret',
+      'fig',
+      'neon',
+      'riso',
+      'butter',
+      'pool',
     ])
   })
 

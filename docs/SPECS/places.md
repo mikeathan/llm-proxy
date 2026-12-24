@@ -1,7 +1,7 @@
 ---
 id: SPEC-017
 title: Places
-version: "1.6"
+version: "1.7"
 status: stable
 last_updated: 2026-12-24
 constitution_references: [I.1, II.15, IV.6]
@@ -13,6 +13,7 @@ supersedes:
 
 ## Changelog
 
+- **1.7 (2026-12-24)** — On a phone the map has the whole screen under the top strip: the bottom tabs become a *Menu* button, the field and the categories float over the map, the tools and what was found are one line, and a place or a route opens low (2.4).
 - **1.6 (2026-12-24)** — On a phone the map takes the space: what was found is one line that opens the list, and a press on the empty map clears an open place or list (2.4).
 - **1.5 (2026-12-24)** — A phone shows the map after one field and one row of categories. Streets are quieter, found places are dots in the accent colour, and the middle of the search is a blue dot.
 - **1.4 (2026-12-24)** — *Directions* on a dropped pin too, and one button on the board for a way between any two addresses (2.3c).
@@ -60,9 +61,10 @@ From there the owner saves it, looks around it, asks the assistant or presses *D
 ### 2.4 The map
 Vector tiles of this service's own address, drawn in the theme's colours, with the searched circle marked and the rest shaded. The makers' credit is always visible. The list beside it holds the same places and works without the map; on a tablet the map stays in sight above the list.
 
-On a phone only one field (a town or landmark, with *Use my location* as a button beside it) and one row of categories stand above the map, which takes the page's whole width. Words for anything else are searched from *More*. Directions, filters, saved places and the distance are one quiet row under the map (`PlacesTools.vue`), and one button on the map opens its views.
-Under that row one line says how much was found; a press opens the list and another closes it. The map, the row and the line fit the screen together, and the row and the line stand above the bottom tabs before the page is scrolled.
-A place, a pin, a route or the list opens under the map, which becomes smaller and keeps what was chosen in sight; the panel scrolls by itself. While a place or the list is open, a press on the empty map closes it and drops no pin; the map gets its space and its position back. *Back* leads to the list when the place was chosen with the list open, else to the map.
+On a phone the board has the whole screen under the top strip, and the page does not scroll. The strip holds *Menu* (every destination of the app, in place of the bottom tabs), the choice of dashboard board and *Edit*; editing brings the usual page and the tabs back until *Done*. Every other page keeps its tabs.
+One field (a town or landmark, with *Use my location* beside it) and one row of categories float over the map; words for anything else are searched from *More*. The map's own buttons, its middle and what it fits stay below what floats. Under the map one line says how much was found and opens the list; beside it are Directions, filters, saved places and the distance, as pictures with names for a screen reader (`PlacesTools.vue`). *Map on this computer* and *Pin the middle of the map* stand at the top of the list.
+A place, a pin, a route or the list opens under the map, which becomes smaller, keeps what was chosen in sight and goes back to where it stood. While one is open the line and the categories step aside, and over a route the field too. A place opens low, with its name, whether it is open and what can be done, and a route with its time and distance; *Show more* gives them more of the screen, with the photo, the ends of the route and its steps. While a place or the list is open, a press on the empty map closes it and drops no pin. *Back* leads to the list when the place was chosen with the list open, else to the map.
+At 390 by 844 at least 68 % of the screen is map that can be moved at rest, 48 % beside a place and 52 % beside a route (`places.visual.spec.ts` measures it).
 A search that failed, found nothing or has nowhere to start is shown without a press, and where the map cannot be drawn the list is open.
 The views are City, Transit (rail lines, stations and stops), Terrain (shaded hills and peaks) and Satellite; 3D adds the shape of the ground, buildings and turning, moves close enough to see them, and goes back when it is switched off. The choice is kept in the browser. There is **no live traffic**: every source of it needs an account and a key.
 A deeper satellite picture than the area has is the one above it, stretched, and the map says *No closer pictures here*. The Satellite view has a link that opens the same spot in Google Maps, in a new tab; nothing is asked of Google until it is pressed. A map that was moved by hand offers *Search this area*.

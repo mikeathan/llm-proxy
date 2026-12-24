@@ -9,8 +9,9 @@ import type { GeoPoint, MapLook, MapScene, MapSight } from "../../types/places"
 
 // The map: the streets in the theme's own colours, the circle that was searched (everything outside it is shaded), and a dot for each place found. The list
 // beside it holds the same places, so a map that cannot be drawn takes nothing away. `cooperative` leaves one-finger scrolling to the page, for a chat.
+// `cover` is how many pixels of its top something else floats over: its own buttons and what it is centred on stay below them.
 // With `look` it also has the bar of views, and with `offer` the button that searches what is in sight.
-const props = defineProps<{ scene: MapScene; cooperative?: boolean; look?: MapLook; offer?: boolean }>()
+const props = defineProps<{ scene: MapScene; cooperative?: boolean; look?: MapLook; offer?: boolean; cover?: number }>()
 const emit = defineEmits<{ select: [key: string]; drop: [at: GeoPoint]; saved: [id: number]; sight: [sight: MapSight]; search: []; "update:look": [look: MapLook] }>()
 
 const FLAT: MapLook = { view: "city", threeD: false }
@@ -21,16 +22,16 @@ const onTheWay = computed(() => !!props.scene.trip?.line.length)
 const host = ref<HTMLElement | null>(null)
 const { status, trouble, spot, coarse, middle, goTo } = usePlacesMap(host, () => props.scene, {
   select: (key) => emit("select", key), drop: (at) => emit("drop", at), saved: (id) => emit("saved", id), sight: (sight) => emit("sight", sight),
-}, { cooperative: props.cooperative, look: () => seen.value })
+}, { cooperative: props.cooperative, look: () => seen.value, cover: () => props.cover ?? 0 })
 defineExpose({ middle, goTo, status })
 </script>
 
 <template>
-  <div class="places-map relative min-h-0 overflow-hidden bg-surface-raised" :data-status="status" :data-trip="onTheWay || undefined" data-test="places-map">
+  <div class="places-map relative min-h-0 overflow-hidden bg-surface-raised" :style="{ '--map-cover': `${cover ?? 0}px` }" :data-status="status" :data-trip="onTheWay || undefined" data-test="places-map">
     <!-- MapLibre makes its own element position: relative, so the size comes from a box around it. -->
     <div class="absolute inset-0"><div ref="host" class="h-full w-full" role="region" :aria-label="MAP_LABEL" /></div>
-    <MapViews v-if="look && status === 'ready'" class="absolute left-2 top-2 z-[5]" :look="look" @update:look="emit('update:look', $event)" />
-    <div v-if="offer && status === 'ready'" class="pointer-events-none absolute inset-x-0 top-12 z-[5] flex justify-center">
+    <MapViews v-if="look && status === 'ready'" class="absolute left-2 top-[calc(var(--map-cover)+0.5rem)] z-[5]" :look="look" @update:look="emit('update:look', $event)" />
+    <div v-if="offer && status === 'ready'" class="pointer-events-none absolute inset-x-0 top-[calc(var(--map-cover)+3rem)] z-[5] flex justify-center">
       <BaseButton size="sm" icon="search" class-name="pointer-events-auto" data-test="search-area" @click="emit('search')">{{ MAP_SEARCH_AREA }}</BaseButton>
     </div>
     <div class="pointer-events-none absolute inset-x-3 bottom-8 flex flex-col items-start gap-1.5 text-[length:var(--text-small)] text-secondary max-sm:bottom-11">
@@ -51,6 +52,7 @@ defineExpose({ middle, goTo, status })
 <!-- Not scoped: MapLibre and the marks are elements made outside this template. Every rule starts at .places-map. -->
 <style lang="postcss">
 .places-map .maplibregl-map { font: inherit; }
+.places-map .maplibregl-ctrl-top-right { top: var(--map-cover); }
 .places-map .maplibregl-ctrl-group { @apply overflow-hidden rounded-[var(--radius-md)] border border-hairline bg-canvas; box-shadow: none !important; }
 .places-map .maplibregl-ctrl-group button { @apply h-8 w-8 max-sm:h-11 max-sm:w-11; }
 .places-map .maplibregl-ctrl-group button + button { @apply border-t border-hairline; }

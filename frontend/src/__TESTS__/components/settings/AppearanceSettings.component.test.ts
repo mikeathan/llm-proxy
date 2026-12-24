@@ -25,14 +25,22 @@ import AppearanceSettings from '../../../components/settings/AppearanceSettings.
 const SEA = { id: 'sea', label: 'Sea', base: 'retro-dark', overrides: { 'accent-brand': '#ffa07a' } }
 const LOW_CONTRAST = { id: 'murky', label: 'Murky', base: 'retro-dark', overrides: { 'text-muted': '#1a1a1a' } }
 
-function setup() {
-  controller = createThemeController({ storage: memoryStorage(), root: document.createElement('html'), matchMedia: undefined })
+function setup(storage = memoryStorage()) {
+  controller = createThemeController({ storage, root: document.createElement('html'), matchMedia: undefined })
   controller.start()
   const onDirty = vi.fn()
   const w = mount(AppearanceSettings, { attrs: { onDirtyChange: onDirty }, global: { stubs: { Icon: true } } })
   const button = (name: RegExp) =>
     w.findAll('button').find((b) => name.test(b.text()) || name.test(b.attributes('aria-label') ?? ''))
-  return { w, onDirty, button }
+  const tab = (name: string) => w.findAll('[role="radiogroup"] [role="radio"]').find((b) => b.text() === name)!.trigger('click')
+  /** A menu is drawn where its button is; its items are pressed there. */
+  const act = async (theme: string, action: string) => {
+    await tab('Yours')
+    await w.get(`button[aria-label="Actions for ${theme}"]`).trigger('click')
+    await w.findAll('[data-menu-item] button').find((b) => b.text() === action)!.trigger('click')
+    await flushPromises()
+  }
+  return { w, onDirty, button, tab, act }
 }
 
 async function importFile(w: ReturnType<typeof setup>['w'], text: string, name = 'theme.json') {
@@ -48,27 +56,53 @@ describe('AppearanceSettings', () => {
     confirm.mockResolvedValue(true)
   })
 
-  it('applies a preset as soon as it is picked', async () => {
-    const { w } = setup()
-    const radio = (id: string) => w.get(`input[type="radio"][name="theme"][value="${id}"]`)
-    const offered = w.findAll('input[type="radio"][name="theme"]').map((r) => r.attributes('value'))
-    expect(offered.sort()).toEqual(PRESET_IDS.filter((id) => !RETIRED_PRESET_IDS.includes(id)).sort())
-    await radio('retro-paper').setValue(true)
+  const offered = (w: ReturnType<typeof setup>['w']) => w.findAll('input[type="radio"][name="theme"]').map((r) => r.attributes('value'))
+
+  it('applies a theme as soon as it is picked, and shows it large', async () => {
+    const { w, tab } = setup()
+    await w.get('input[name="theme"][value="blueprint"]').setValue(true)
+    expect(controller.current.value.themeId).toBe('blueprint')
+    expect(w.get('[data-test="theme-sample"]').attributes('data-theme')).toBe('blueprint')
+    await tab('Light')
+    await w.get('input[name="theme"][value="retro-paper"]').setValue(true)
     expect(controller.current.value.themeId).toBe('retro-paper')
-    await radio('retro-midnight').setValue(true)
-    expect(controller.current.value.themeId).toBe('retro-midnight')
   })
 
-  it('groups the themes, and lists a retired one only while it is in use', async () => {
-    const { w } = setup()
-    const inGroup = (id: string) => w.get(`[data-test="theme-group-${id}"]`).findAll('input').map((r) => r.attributes('value'))
-    expect(inGroup('blended')).toContain('aurora')
-    expect(inGroup('dark')).toContain('slate')
-    expect(inGroup('light')).toContain('porcelain')
-    expect(inGroup('dark')).not.toContain('retro-plum')
+  it('offers every theme that is not retired, by kind, and a retired one only while it is in use', async () => {
+    const { w, tab } = setup()
+    const seen: (string | undefined)[] = []
+    for (const kind of ['Dark', 'Light', 'Blended']) {
+      await tab(kind)
+      expect(offered(w)).toContain({ Dark: 'slate', Light: 'porcelain', Blended: 'aurora' }[kind])
+      seen.push(...offered(w))
+    }
+    expect(seen.sort()).toEqual(PRESET_IDS.filter((id) => !RETIRED_PRESET_IDS.includes(id)).sort())
+    await tab('Dark')
+    expect(offered(w)).not.toContain('retro-plum')
     controller.selectPreset('retro-plum')
     await flushPromises()
-    expect(inGroup('dark')).toContain('retro-plum')
+    expect(offered(w)).toContain('retro-plum')
+  })
+
+  it('opens on the kind of the theme in use', async () => {
+    const storage = memoryStorage()
+    const first = createThemeController({ storage, root: document.createElement('html'), matchMedia: undefined })
+    first.selectPreset('neon')
+    await flushPromises()
+    const { w } = setup(storage)
+    expect(offered(w)).toContain('neon')
+  })
+
+  it('surprises with a theme that is not the one in use, and shows its kind', async () => {
+    const { w, button } = setup()
+    for (let i = 0; i < 12; i++) {
+      const before = controller.current.value.themeId
+      await button(/^surprise me$/i)!.trigger('click')
+      const now = controller.current.value.themeId
+      expect(now).not.toBe(before)
+      expect(RETIRED_PRESET_IDS).not.toContain(now)
+      expect(offered(w)).toContain(now)
+    }
   })
 
   describe('accent', () => {
@@ -103,8 +137,8 @@ describe('AppearanceSettings', () => {
       controller.saveCustomTheme(SEA)
       controller.selectCustom('sea')
       await flushPromises()
-      expect(w.get('fieldset[disabled]').text()).toContain('Accent')
-      expect(w.text()).toMatch(/custom theme .* sets its own colours/i)
+      expect(w.find('input[name="accent"]').exists()).toBe(false)
+      expect(w.text()).toMatch(/your own theme sets its own accent/i)
     })
   })
 
@@ -118,37 +152,47 @@ describe('AppearanceSettings', () => {
     expect(controller.selection.value).toBeNull()
   })
 
-  it('says there is no custom theme yet', () => {
-    expect(setup().w.text()).toContain('No custom themes')
+  it('says there is no theme of your own yet', async () => {
+    const { w, tab } = setup()
+    await tab('Yours')
+    expect(w.text()).toContain('No themes of your own yet')
   })
 
-  it('duplicates a preset into the editor and saves it as a custom theme', async () => {
+  it('copies the theme in use into the editor, saves it and lists it under Yours', async () => {
     const { w, button } = setup()
-    await button(/^duplicate retro dark · soft$/i)!.trigger('click')
+    await button(/^copy this theme$/i)!.trigger('click')
     expect(w.text()).toContain('New theme')
-    await fieldByLabel(w, /^--accent-brand$/).setValue('#ffa07a')
+    await fieldByLabel(w, /^Accent$/).setValue('#ffa07a')
     await button(/^save theme$/i)!.trigger('click')
     expect(controller.customThemes.value.map((t) => t.label)).toEqual(['Retro dark · soft copy'])
     expect(w.text()).not.toContain('New theme')
-    expect(w.get('table').text()).toContain('Retro dark · soft copy')
+    expect(offered(w)).toEqual(['retro-dark-soft-copy'])
   })
 
-  it('uses, exports and deletes a custom theme', async () => {
-    const { button } = setup()
+  it('copies a theme of your own with its colours', async () => {
+    const { w, act } = setup()
     controller.saveCustomTheme(SEA)
     await flushPromises()
-    await button(/^use sea$/i)!.trigger('click')
-    expect(controller.selection.value).toEqual({ kind: 'custom', id: 'sea' })
+    await act('Sea', 'Duplicate')
+    expect((fieldByLabel(w, /^Accent$/).element as HTMLInputElement).value).toBe('#ffa07a')
+    expect((fieldByLabel(w, /^name$/i).element as HTMLInputElement).value).toBe('Sea copy')
+  })
 
-    await button(/^export sea$/i)!.trigger('click')
+  it('uses, exports and deletes a theme of your own', async () => {
+    const { w, tab, act } = setup()
+    controller.saveCustomTheme(SEA)
+    await tab('Yours')
+    await w.get('input[name="theme"][value="sea"]').setValue(true)
+    expect(controller.selection.value).toEqual({ kind: 'custom', id: 'sea' })
+    expect(w.get('[data-test="theme-sample"]').attributes('style')).toContain('--accent-brand: 255 160 122')
+
+    await act('Sea', 'Export')
     expect(download).toHaveBeenCalledWith('sea.theme.json', expect.stringContaining('"accent-brand": "#ffa07a"'), 'application/json')
 
     confirm.mockResolvedValueOnce(false)
-    await button(/^delete sea$/i)!.trigger('click')
-    await flushPromises()
+    await act('Sea', 'Delete')
     expect(controller.customThemes.value).toHaveLength(1)
-    await button(/^delete sea$/i)!.trigger('click')
-    await flushPromises()
+    await act('Sea', 'Delete')
     expect(controller.customThemes.value).toHaveLength(0)
     expect(controller.selection.value).toEqual({ kind: 'preset', id: 'retro-dark' })
   })
@@ -190,10 +234,10 @@ describe('AppearanceSettings', () => {
   })
 
   it('reports an open editor with edits to the page guard', async () => {
-    const { w, button, onDirty } = setup()
+    const { w, button, onDirty, act } = setup()
     controller.saveCustomTheme(SEA)
     await flushPromises()
-    await button(/^edit sea$/i)!.trigger('click')
+    await act('Sea', 'Edit')
     await fieldByLabel(w, /^name$/i).setValue('Sea two')
     expect(onDirty).toHaveBeenLastCalledWith(true)
     await button(/^cancel$/i)!.trigger('click')
