@@ -21,8 +21,8 @@ const emit = defineEmits<{ (e: "update:modelValue", value: string): void }>()
 
 // 28 px high, with a layer 8 px above and below that makes the tap area 44 px (see `variant="compact"` above).
 const COMPACT_SEGMENT = "relative h-7 rounded-[var(--radius-sm)] px-2 text-[length:var(--text-small)] transition-colors duration-fast before:absolute before:inset-x-0 before:-inset-y-2 before:content-[''] focus-visible:outline-none focus-visible:ring-2"
-// 36 px on a phone inside a row with 4 px above and below, which the tap area takes in.
-const PILL = "relative h-8 rounded-full border px-3 text-[length:var(--text-small)] font-medium transition-colors duration-fast max-sm:h-9 max-sm:before:absolute max-sm:before:inset-x-0 max-sm:before:-inset-y-1 max-sm:before:content-[''] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-inset"
+// 36 px on a phone inside a row with 4 px above and below, which the tap area takes in (5 px, as it is measured from inside the 1 px border).
+const PILL = "relative h-8 rounded-full border px-3 text-[length:var(--text-small)] font-medium transition-colors duration-fast max-sm:h-9 max-sm:before:absolute max-sm:before:inset-x-0 max-sm:before:-inset-y-[5px] max-sm:before:content-[''] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-inset"
 const row = ref<HTMLElement | null>(null)
 const { moreBefore, moreAfter } = useScrollEdges(row)
 const buttons = ref<HTMLButtonElement[]>([])

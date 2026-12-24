@@ -16,7 +16,7 @@ const toast = vi.hoisted(() => ({ success: vi.fn(), error: vi.fn(), undoable: vi
 vi.mock('../../../composables/useToast', () => ({ useToast: () => toast }))
 // The map needs WebGL, which this browser has not; what the board gives it and takes from it is what is tested here.
 vi.mock('../../../components/places/PlacesMap.vue', () => ({ default: defineComponent({
-  name: 'PlacesMap', props: ['scene', 'look', 'offer'], emits: ['select', 'drop', 'saved', 'sight', 'search', 'update:look'],
+  name: 'PlacesMap', props: ['scene', 'look', 'offer', 'cover'], emits: ['select', 'drop', 'saved', 'sight', 'search', 'update:look'],
   setup(_p, { expose }) { expose({ middle: () => ({ lat: 9, lon: 9 }), goTo, status: mapStatus }); return () => h('div') },
 }) }))
 
@@ -36,6 +36,12 @@ describe('PlacesBoard', () => {
     api.state.mockResolvedValue(state())
     api.find.mockResolvedValue(result())
     api.details.mockResolvedValue({ id: 'n2', name: 'Park', type: 'park', lat: 1, lon: 1 })
+  })
+
+  it('covers nothing of the map on a wide screen', async () => {
+    const w = await board()
+    expect(map(w).props('cover')).toBe(0)
+    expect(w.find('[data-test="places-tall"]').exists()).toBe(false)
   })
 
   it('lists the same places the map draws, their names as text', async () => {
@@ -433,7 +439,8 @@ describe('PlacesBoard', () => {
     it('leaves the space to the map, with what was found on one line that opens the list', async () => {
       const w = await board()
       const bar = w.get('[data-test="places-results"]')
-      expect(bar.text()).toBe('Interesting: 2 found within 1.5 km')
+      expect(bar.get('[role="status"]').text()).toBe('Interesting: 2 found within 1.5 km')
+      expect(bar.get('[aria-hidden="true"]').text()).toBe('2 found')
       expect(bar.attributes('aria-expanded')).toBe('false')
       expect(w.findAll('[data-test="places-found"]')).toHaveLength(1)
       expect(hidden(w)).toBe(true)
@@ -473,9 +480,54 @@ describe('PlacesBoard', () => {
       expect(hidden(w)).toBe(true)
     })
 
-    it('still pins the middle of the map while a place is open', async () => {
+    it('opens a place low and lets it grow, and starts low again for the next', async () => {
+      const w = await board()
+      const side = w.get('[data-test="places-side"]')
+      const grow = () => w.get('[data-test="places-tall"]')
+      expect(w.find('[data-test="places-tall"]').exists()).toBe(false)
+      await choose(w)
+      expect(side.classes()).toContain('places-side--folded')
+      expect(grow().attributes()).toMatchObject({ 'aria-expanded': 'false', 'aria-label': 'Show more', 'aria-controls': 'places-side' })
+      await grow().trigger('click')
+      expect(side.classes()).toContain('places-side--tall')
+      expect(grow().attributes('aria-label')).toBe('Show less')
+      map(w).vm.$emit('select', 'n1#0')
+      await flushPromises()
+      expect(side.classes()).toContain('places-side--folded')
+    })
+
+    it('says how long a route takes first, and shows its ends when it grows or they are being chosen', async () => {
+      api.directions.mockResolvedValue({ by: 'walk', meters: 1200, seconds: 900, line: [[1, 1], [1, 1.001]], steps: [] })
       const w = await board()
       await choose(w)
+      await w.get('[data-test="place-directions"]').trigger('click')
+      await flushPromises()
+      const ends = () => w.get('[data-test="route-from"]').element.closest('[style*="display: none"]')
+      expect(w.get('[data-test="route-found"]').text()).toContain('15 min')
+      expect(ends()).not.toBeNull()
+      await w.get('[data-test="places-tall"]').trigger('click')
+      expect(ends()).toBeNull()
+      await w.get('[data-test="route-from"] button').trigger('click')
+      expect(w.find('[data-test="places-tall"]').exists()).toBe(false)
+      expect(ends()).toBeNull()
+    })
+
+    it('tells the map how much of it is covered: the field and the categories, the field alone, or nothing', async () => {
+      api.directions.mockResolvedValue({ by: 'walk', meters: 1200, seconds: 900, line: [[1, 1], [1, 1.001]], steps: [] })
+      const w = await board()
+      const cover = () => Number(map(w).props('cover'))
+      const resting = cover()
+      await choose(w)
+      expect(cover()).toBeGreaterThan(0)
+      expect(cover()).toBeLessThan(resting)
+      await w.get('[data-test="place-directions"]').trigger('click')
+      await flushPromises()
+      expect(cover()).toBe(0)
+    })
+
+    it('still pins the middle of the map while the list is open', async () => {
+      const w = await board()
+      await w.get('[data-test="places-results"]').trigger('click')
       await w.get('[data-test="pin-middle"]').trigger('click')
       expect(map(w).props('scene').pin).toEqual({ lat: 9, lon: 9 })
     })

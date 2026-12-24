@@ -33,6 +33,15 @@ const LABELS: Record<PresetId, string> = {
   sage: 'Sage',
   dawn: 'Dawn',
   lagoon: 'Lagoon',
+  blueprint: 'Blueprint',
+  phosphor: 'Phosphor',
+  hothouse: 'Hothouse',
+  claret: 'Claret',
+  fig: 'Fig',
+  neon: 'Neon',
+  riso: 'Riso',
+  butter: 'Butter',
+  pool: 'Pool',
 }
 
 const sheet = parseTokenSheet(tokensCss)

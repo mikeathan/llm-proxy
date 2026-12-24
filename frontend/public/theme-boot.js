@@ -36,6 +36,15 @@
     sage: 'light',
     dawn: 'light',
     lagoon: 'light',
+    blueprint: 'dark',
+    phosphor: 'dark',
+    hothouse: 'dark',
+    claret: 'dark',
+    fig: 'dark',
+    neon: 'dark',
+    riso: 'light',
+    butter: 'light',
+    pool: 'light',
   }
   var TOKEN_NAME = /^[a-z][a-z0-9-]{0,39}$/
   var TOKEN_VALUE = /^(?:\d{1,3} \d{1,3} \d{1,3}|\d{1,4}(?:\.\d{1,2})?(?:px|ms))$/

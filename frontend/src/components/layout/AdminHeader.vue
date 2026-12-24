@@ -7,6 +7,7 @@ import BrandMark from "./BrandMark.vue"
 import WorkspaceSwitcher from "./WorkspaceSwitcher.vue"
 import { PRODUCT_NAME } from "../../config/brand"
 import { homeLocation } from "../../utils/navigation"
+import { usePhoneFill } from "../../composables/ui/usePhoneFill"
 import { useHeaderSections } from "../../composables/ui/useHeaderSections"
 import { ROUTE_NAMES } from "../../types/routes"
 
@@ -18,7 +19,11 @@ import { ROUTE_NAMES } from "../../types/routes"
 
 const props = defineProps<{
   mobile: boolean
+  /** A page has the phone's whole screen (usePhoneFill): the strip holds the menu and the page's own place instead of the brand and the workspace. */
+  filled?: boolean
 }>()
+const { place } = usePhoneFill()
+const setPlace = (el: unknown) => { place.value = el as HTMLElement | null }
 
 const home = computed(() => homeLocation())
 
@@ -46,7 +51,11 @@ onUnmounted(() => {
 
 <template>
   <header class="sticky top-0 z-40 flex h-12 print:hidden flex-none items-center gap-2 wash-page px-3 sm:gap-3 lg:px-6">
-    <template v-if="mobile">
+    <template v-if="filled">
+      <slot name="menu" />
+      <div :ref="setPlace" class="flex min-w-0 flex-1 items-center" />
+    </template>
+    <template v-else-if="mobile">
       <RouterLink
         :to="home"
         :aria-label="`${PRODUCT_NAME} home`"
@@ -58,14 +67,14 @@ onUnmounted(() => {
       <span class="text-decorative" aria-hidden="true">/</span>
     </template>
 
-    <WorkspaceSwitcher v-if="!quiet" :mobile="mobile" />
+    <WorkspaceSwitcher v-if="!quiet && !filled" :mobile="mobile" />
     <!-- On a phone the bottom bar already says where you are and the title was squeezed to "A…": it stays for
          screen readers, and the spacer keeps the stats on the right. -->
     <nav aria-label="Breadcrumb" :class="mobile || sectionsOccupied ? 'sr-only' : 'min-w-0 flex-1 truncate font-mono text-[length:var(--text-small)]'">
       <span aria-current="page" class="text-primary">{{ title }}</span>
     </nav>
     <div v-if="!mobile" ref="sectionsPlace" :class="sectionsOccupied ? 'min-w-0 flex-1' : 'hidden'" />
-    <span v-if="mobile" class="flex-1" aria-hidden="true" />
+    <span v-if="mobile && !filled" class="flex-1" aria-hidden="true" />
 
     <!-- Next to a workspace's links there is no room for every figure below 1600 px: the panel still has them all. -->
     <HostStats :compact="sectionsOccupied" />

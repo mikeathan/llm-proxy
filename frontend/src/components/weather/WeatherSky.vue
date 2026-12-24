@@ -63,17 +63,24 @@ const CLOUD = "M-46 18h88a15 15 0 0 0 2-30 22 22 0 0 0-42-8 17 17 0 0 0-48 12 13
 </template>
 
 <style scoped>
-/* The sky's own light, mixed from the theme's tokens so every theme keeps its tint: a night stays dark and a day light in both schemes. */
+/* Every colour is mixed from what a theme makes its own: its page, its panels, its text and its brand (so a chosen accent and a custom theme count too).
+   `accent-info`, `scrim` and `state-running` are nearly the same in every theme and once made one navy sky for all of them. A night stays dark and a day light
+   in both schemes. `.dark` is on <html>; inside `:global()` Vue would drop the rest of the selector. */
 .weather-sky {
-  --night: color-mix(in srgb, rgb(var(--accent-info)) 24%, rgb(var(--scrim)));
-  --edge: color-mix(in srgb, rgb(var(--accent-brand)) 38%, rgb(var(--surface-raised)));
-  --day: color-mix(in srgb, rgb(var(--accent-info)) 20%, rgb(var(--surface-raised)));
-  --cloud: color-mix(in srgb, rgb(var(--text-primary)) 10%, rgb(var(--surface-raised)));
-  --pale: color-mix(in srgb, rgb(var(--state-running)) 25%, rgb(var(--text-on-accent)));
+  --night: color-mix(in srgb, rgb(var(--accent-brand)) 14%, rgb(var(--text-primary)));
+  --edge: color-mix(in srgb, rgb(var(--accent-blend)) 42%, rgb(var(--surface-raised)));
+  --day: color-mix(in srgb, rgb(var(--accent-brand)) 10%, rgb(var(--surface-raised)));
+  --cloud: color-mix(in srgb, rgb(var(--text-primary)) 6%, rgb(var(--surface-raised)));
+  --pale: color-mix(in srgb, rgb(var(--accent-brand)) 12%, rgb(var(--canvas)));
+  --wet: color-mix(in srgb, rgb(var(--accent-brand)) 40%, rgb(var(--border-control)));
 }
-:global(.dark) .weather-sky {
-  --pale: color-mix(in srgb, rgb(var(--state-running)) 25%, rgb(var(--text-primary)));
-  --cloud: color-mix(in srgb, rgb(var(--text-primary)) 26%, rgb(var(--surface-raised)));
+.dark .weather-sky {
+  --night: color-mix(in srgb, rgb(var(--accent-brand)) 3%, color-mix(in srgb, rgb(var(--canvas)) 55%, rgb(var(--scrim))));
+  --edge: color-mix(in srgb, rgb(var(--accent-blend)) 38%, rgb(var(--surface-raised)));
+  --day: color-mix(in srgb, rgb(var(--accent-brand)) 7%, rgb(var(--surface-active)));
+  --cloud: color-mix(in srgb, rgb(var(--text-primary)) 22%, rgb(var(--surface-raised)));
+  --pale: color-mix(in srgb, rgb(var(--accent-brand)) 14%, rgb(var(--text-primary)));
+  --wet: color-mix(in srgb, rgb(var(--accent-brand)) 35%, rgb(var(--text-secondary)));
 }
 .night { stop-color: var(--night); }
 .edge { stop-color: var(--edge); }
@@ -86,8 +93,8 @@ const CLOUD = "M-46 18h88a15 15 0 0 0 2-30 22 22 0 0 0-42-8 17 17 0 0 0-48 12 13
 .sun circle { fill: rgb(var(--accent-brand) / .25); }
 .cloud { fill: var(--cloud); stroke: rgb(var(--text-secondary)); stroke-width: 1.6; vector-effect: non-scaling-stroke; }
 .cloud.heavy { fill: color-mix(in srgb, rgb(var(--text-primary)) 32%, rgb(var(--surface-raised))); }
-.drop { stroke: color-mix(in srgb, rgb(var(--accent-info)) 65%, var(--pale)); } /* seen on the dark sky and on the light one */
-.bolt { stroke: rgb(var(--state-running)); stroke-width: 2; }
+.drop { stroke: var(--wet); } /* seen on the dark sky and on the light one */
+.bolt { stroke: rgb(var(--accent-brand)); stroke-width: 2; }
 .flake { stroke: rgb(var(--text-secondary)); stroke-width: .6; }
 .fog { stroke: rgb(var(--text-secondary)); opacity: .6; }
 .hill { fill: rgb(var(--surface-active)); }
@@ -96,7 +103,7 @@ const CLOUD = "M-46 18h88a15 15 0 0 0 2-30 22 22 0 0 0-42-8 17 17 0 0 0-48 12 13
 .lit { fill: rgb(var(--accent-brand)); stroke: none; }
 .line { stroke: rgb(var(--accent-brand)); }
 .dot { fill: rgb(var(--accent-brand)); }
-.bar { fill: rgb(var(--accent-info) / .3); }
+.bar { fill: rgb(var(--accent-brand) / .26); }
 text { text-anchor: middle; font-family: var(--font-mono); font-size: 12px; }
 .temp { fill: rgb(var(--text-primary)); font-weight: 600; }
 .hour { fill: rgb(var(--text-muted)); }

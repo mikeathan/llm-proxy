@@ -22,6 +22,15 @@ const SCHEMES = {
   sage: 'light',
   dawn: 'light',
   lagoon: 'light',
+  blueprint: 'dark',
+  phosphor: 'dark',
+  hothouse: 'dark',
+  claret: 'dark',
+  fig: 'dark',
+  neon: 'dark',
+  riso: 'light',
+  butter: 'light',
+  pool: 'light',
 } as const
 
 // The themes that came later are only checked here, not kept as pictures: a full page of each is a megabyte, and their colours are proven by the
