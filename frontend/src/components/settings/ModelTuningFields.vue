@@ -151,7 +151,7 @@ const guardrailBehavior = selectField("guardrail_timeout_behavior");
       </div>
     </section>
 
-    <Disclosure v-model:open="moreOpen" title="Tool format, time limits and safety timeouts" :summary="foldedSummary">
+    <Disclosure v-model:open="moreOpen" title="Tool format, time limits and safety timeouts" :summary="foldedSummary" quiet framed>
       <div class="tuning-grid">
         <FormField label="Tool call format" hint="How tool calls are written in the request. Auto: native for cloud, XML text for local GGUF models.">
           <template #default="{ id, describedBy }">

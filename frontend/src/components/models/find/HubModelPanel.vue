@@ -91,7 +91,7 @@ watch(() => props.id, () => { helpersOpen.value = othersOpen.value = false; });
           <ul class="m-0 list-none divide-y divide-hairline/60 rounded-[var(--radius-md)] bg-surface-raised p-0" data-test="first-choices">
             <HubChoiceRow v-for="c in first" :key="c.id" v-bind="rowOf(c)" @add="emit('add', $event)" @download="emit('download', $event)" />
           </ul>
-          <Disclosure v-if="others.length" v-model:open="othersOpen" title="Other sizes" :summary="`${others.length} · from ${formatBytes(others[0]!.size_bytes)} to ${formatBytes(others[others.length - 1]!.size_bytes)}`" quiet>
+          <Disclosure v-if="others.length" v-model:open="othersOpen" title="Other sizes" :summary="`${others.length} · from ${formatBytes(others[0]!.size_bytes)} to ${formatBytes(others[others.length - 1]!.size_bytes)}`" quiet framed>
             <ul class="m-0 list-none divide-y divide-hairline/60 p-0">
               <HubChoiceRow v-for="c in others" :key="c.id" v-bind="rowOf(c)" @add="emit('add', $event)" @download="emit('download', $event)" />
             </ul>
@@ -100,7 +100,7 @@ watch(() => props.id, () => { helpersOpen.value = othersOpen.value = false; });
         </section>
         <Callout v-else tone="info" title="No model file to download">This repository holds no complete GGUF model.</Callout>
 
-        <Disclosure v-if="helpers.length" v-model:open="helpersOpen" title="Extra parts" :summary="`${helpers.length} · for reading pictures or faster answers`" quiet>
+        <Disclosure v-if="helpers.length" v-model:open="helpersOpen" title="Extra parts" :summary="`${helpers.length} · for reading pictures or faster answers`" quiet framed>
           <p class="m-0 text-[length:var(--text-small)] text-muted">Not models by themselves. A model uses one only when its arguments name the file, such as --mmproj for pictures.</p>
           <ul class="m-0 list-none divide-y divide-hairline/60 p-0">
             <HubChoiceRow v-for="c in helpers" :key="c.id" v-bind="rowOf(c)" :memory="undefined" @download="emit('download', $event)" />

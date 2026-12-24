@@ -130,7 +130,7 @@ function typeText(value: string) {
       The arguments cannot be checked, because llama-server did not list the ones it takes: {{ engine.error }}
     </p>
 
-    <Disclosure v-model:open="textOpen" title="As text" summary="Paste or edit all of them at once" quiet>
+    <Disclosure v-model:open="textOpen" title="Edit as text" summary="Paste or change them all at once" quiet framed>
       <FormField label="All arguments" hint="As you would type them after llama-server. Put quotes around a value with spaces.">
         <template #default="{ id, describedBy }">
           <textarea :id="id" :value="text" :aria-describedby="describedBy" rows="6" class="form-control font-mono" placeholder="--ctx-size 8192" spellcheck="false" autocomplete="off" @input="typeText(($event.target as HTMLTextAreaElement).value)"></textarea>
