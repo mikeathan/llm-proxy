@@ -13,7 +13,20 @@ const SCHEMES = {
   'retro-paper': 'light',
   'retro-paper-cool': 'light',
   'retro-sand': 'light',
+  slate: 'dark',
+  aurora: 'dark',
+  dusk: 'dark',
+  ember: 'dark',
+  abyss: 'dark',
+  porcelain: 'light',
+  sage: 'light',
+  dawn: 'light',
+  lagoon: 'light',
 } as const
+
+// The themes that came later are only checked here, not kept as pictures: a full page of each is a megabyte, and their colours are proven by the
+// contrast gate. What a blended one does to a page is pictured in settings-appearance.
+const PICTURED = Object.keys(SCHEMES).filter((id) => id.startsWith('retro-'))
 
 async function storeTheme(page: Page, id: keyof typeof SCHEMES) {
   await page.addInitScript(
@@ -36,7 +49,7 @@ for (const id of Object.keys(SCHEMES) as (keyof typeof SCHEMES)[]) {
     await expect(page.getByRole('heading', { name: 'Tokens', exact: true })).toBeVisible()
     await page.evaluate(() => document.fonts.ready)
     await expect(page.getByText('all pass')).toBeVisible()
-    await expect(page).toHaveScreenshot(`design-${id}.png`, { fullPage: true })
+    if (PICTURED.includes(id)) await expect(page).toHaveScreenshot(`design-${id}.png`, { fullPage: true })
   })
 }
 

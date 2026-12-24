@@ -9,7 +9,7 @@ import { contrastRatio, parseColour } from './colour'
 const BODY_TEXT_MIN = 4.5
 const NON_TEXT_MIN = 3
 
-const SURFACES: readonly TokenName[] = ['canvas', 'surface', 'surface-raised', 'surface-hover']
+const SURFACES: readonly TokenName[] = ['canvas', 'surface', 'surface-raised', 'surface-hover', 'surface-local', 'surface-cloud', 'wash-1', 'wash-2']
 const TEXT_TIERS: readonly TokenName[] = ['text-primary', 'text-secondary', 'text-muted', 'text-faint']
 const STATE_TEXT: readonly TokenName[] = [
   'accent-brand',
@@ -20,7 +20,9 @@ const STATE_TEXT: readonly TokenName[] = [
   'accent-info-text',
 ]
 /** Solid fills that carry text-on-accent labels (primary / danger buttons). */
-const ACCENT_FILLS: readonly TokenName[] = ['accent-brand', 'accent-info', 'state-success', 'state-running', 'state-error']
+const ACCENT_FILLS: readonly TokenName[] = ['accent-brand', 'accent-blend', 'accent-info', 'state-success', 'state-running', 'state-error']
+/** Never text: the second colour of a blend and the parts of a bar. */
+const GRAPHICS: readonly TokenName[] = ['accent-blend', 'data-1', 'data-2', 'data-3', 'data-4', 'data-5', 'data-6', 'data-7', 'data-8']
 
 function buildPairs(): ContrastPair[] {
   const pairs: ContrastPair[] = []
@@ -29,6 +31,7 @@ function buildPairs(): ContrastPair[] {
     for (const fg of STATE_TEXT) pairs.push({ fg, bg, min: BODY_TEXT_MIN, role: 'state text' })
     pairs.push({ fg: 'border-control', bg, min: NON_TEXT_MIN, role: 'control boundary' })
     pairs.push({ fg: 'focus-ring', bg, min: NON_TEXT_MIN, role: 'focus indicator' })
+    for (const fg of GRAPHICS) pairs.push({ fg, bg, min: NON_TEXT_MIN, role: 'blend / chart part' })
     pairs.push({ fg: 'accent-info', bg, min: NON_TEXT_MIN, role: 'fill / large text' })
   }
   pairs.push({ fg: 'text-inverse', bg: 'text-primary', min: BODY_TEXT_MIN, role: 'primary button' })

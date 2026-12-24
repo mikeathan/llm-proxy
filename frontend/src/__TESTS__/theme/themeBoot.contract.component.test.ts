@@ -48,7 +48,7 @@ describe('theme-boot.js ≡ applyTheme', () => {
 
   it('stored preset with a chosen accent', () => {
     const withAccent: AppliedTheme = { ...preset('retro-paper'), overrides: accentOverrides(PRESETS['retro-paper'].tokens, [96, 178, 240]) }
-    expect(Object.keys(withAccent.overrides)).toEqual(['accent-brand', 'focus-ring'])
+    expect(Object.keys(withAccent.overrides)).toEqual(['accent-brand', 'accent-blend', 'focus-ring'])
     expect(runBoot(record(withAccent))).toEqual(runApply(withAccent))
   })
 

@@ -11,8 +11,9 @@ import type {
   ThemeTokens,
 } from '../../types/theme'
 import { applyTheme } from '../../theme/apply'
-import { accentChannels, accentOverrides } from '../../theme/accent'
+import { accentBlend, accentChannels, accentOverrides } from '../../theme/accent'
 import { channelsToHex, parseColour } from '../../theme/colour'
+import { completeOverrides } from '../../theme/complete'
 import { DEFAULT_PRESET_ID, isPresetId, PRESETS } from '../../theme/presets'
 import { ACCENT_IDS, PRESET_IDS } from '../../types/theme'
 import { TOKEN_REGISTRY, isTokenName } from '../../theme/tokenRegistry'
@@ -95,12 +96,12 @@ export function createThemeController(env: ThemeEnvironment) {
     const sel = selection.value
     const custom = sel?.kind === 'custom' ? customThemes.value.find((t) => t.id === sel.id) : undefined
     if (custom) {
-      return { themeId: custom.id, presetId: custom.base, scheme: PRESETS[custom.base].scheme, overrides: custom.overrides }
+      return { themeId: custom.id, presetId: custom.base, scheme: PRESETS[custom.base].scheme, overrides: completeOverrides(custom.base, custom.overrides) }
     }
     const presetId = sel?.kind === 'preset' ? sel.id : systemPrefersLight.value ? SYSTEM_LIGHT_PRESET : DEFAULT_PRESET_ID
     // A preset takes the chosen accent, adjusted to read on that preset; a custom theme keeps its own colours.
     const rgb = accent.value ? accentChannels(accent.value) : null
-    const overrides = rgb ? accentOverrides(PRESETS[presetId].tokens, rgb) : {}
+    const overrides = rgb && accent.value ? accentOverrides(PRESETS[presetId].tokens, rgb, accentBlend(accent.value)) : {}
     return { themeId: presetId, presetId, scheme: PRESETS[presetId].scheme, overrides }
   })
 

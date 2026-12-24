@@ -12,6 +12,18 @@ body {
   @apply bg-canvas text-secondary font-sans;
 }
 
+/* The page's wash: two corner colours fading into the canvas. In a plain theme both are the canvas itself, so nothing shows. This is the only
+   place that writes a page gradient (ADR-0182). It sits on its own fixed layer behind the page, so scrolling does not repaint it. */
+body::before {
+  content: "";
+  @apply wash pointer-events-none fixed inset-0 -z-10 print:hidden;
+}
+/* What a mark in the brand colour is drawn with: a plain theme's two accents are one colour. */
+:root {
+  --brand-line: linear-gradient(90deg, rgb(var(--accent-brand)), rgb(var(--accent-blend)));
+  --brand-line-down: linear-gradient(180deg, rgb(var(--accent-brand)), rgb(var(--accent-blend)));
+}
+
 /* The page scrollbar's room is always kept. On a tall screen the dashboard's height sits near the window's: the scrollbar appearing narrows
    the cards, their text re-wraps and shortens the page, the scrollbar goes, and the cycle repeats (a constant flicker). A stable gutter
    takes the width out of the loop. */
@@ -70,6 +82,18 @@ html {
   }
   .sub-tab[aria-current="page"] {
     @apply bg-surface-active font-medium text-primary;
+  }
+
+  .wash {
+    background-color: rgb(var(--canvas));
+    background-image:
+      radial-gradient(75% 65% at 0% 0%, rgb(var(--wash-1)), rgb(var(--wash-1) / 0)),
+      radial-gradient(70% 75% at 100% 100%, rgb(var(--wash-2)), rgb(var(--wash-2) / 0));
+  }
+  /* A bar the page scrolls under: the same wash, lined up with the window. */
+  .wash-page {
+    @apply wash;
+    background-attachment: fixed;
   }
 
   .offset-brand {

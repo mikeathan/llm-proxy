@@ -1,5 +1,6 @@
 import type { CustomTheme, ThemeTokens, ThemeValidationResult, TokenKind } from '../types/theme'
 import { formatChannels, parseColour } from './colour'
+import { completeOverrides } from './complete'
 import { evaluateContrast } from './contrastPairs'
 import { isPresetId, PRESETS } from './presets'
 import { isTokenName, TOKEN_REGISTRY } from './tokenRegistry'
@@ -79,6 +80,6 @@ export function validateCustomTheme(input: unknown): ThemeValidationResult {
   if (errors.length || !isPresetId(base)) return { ok: false, errors }
 
   const theme: CustomTheme = { id: id as string, label: (label as string).trim(), base, overrides }
-  const contrastFailures = evaluateContrast({ ...PRESETS[base].tokens, ...overrides }).filter((r) => !r.pass)
+  const contrastFailures = evaluateContrast({ ...PRESETS[base].tokens, ...completeOverrides(base, overrides) }).filter((r) => !r.pass)
   return { ok: true, theme, contrastFailures }
 }

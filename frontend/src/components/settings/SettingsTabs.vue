@@ -46,6 +46,7 @@ const firstSection = (group: SettingsTabGroup) => group.sections[0] as SettingsT
 }
 .settings-tab[aria-current="page"] {
   @apply border-accent-brand font-medium text-primary;
+  border-image: var(--brand-line) 1;
 }
 .settings-chip {
   @apply inline-flex h-8 flex-none items-center rounded-[var(--radius-md)] px-3 text-[length:var(--text-small)] text-muted no-underline hover:bg-surface-hover hover:text-primary focus-visible:outline-none focus-visible:ring-2;

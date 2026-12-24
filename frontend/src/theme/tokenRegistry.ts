@@ -4,6 +4,8 @@ import type { TokenName, TokenSpec } from '../types/theme'
 // validator, the Tailwind map and the theme editor all derive from it; the
 // Record type makes the compiler reject a TokenName without a spec.
 const colour: TokenSpec = { kind: 'colour', scope: 'theme', editable: true }
+// Set per theme, but not a choice of the editor: eight hues that must stay apart from each other.
+const dataColour: TokenSpec = { kind: 'colour', scope: 'theme', editable: false }
 const length: TokenSpec = { kind: 'length', scope: 'global', editable: true }
 const typeLength: TokenSpec = { kind: 'length', scope: 'global', editable: false }
 const duration: TokenSpec = { kind: 'duration', scope: 'global', editable: true }
@@ -17,6 +19,10 @@ export const TOKEN_REGISTRY: Readonly<Record<TokenName, TokenSpec>> = {
   'surface-raised': colour,
   'surface-hover': colour,
   'surface-active': colour,
+  'surface-local': colour,
+  'surface-cloud': colour,
+  'wash-1': colour,
+  'wash-2': colour,
   'border-hairline': colour,
   'border-strong': colour,
   'border-control': colour,
@@ -28,6 +34,7 @@ export const TOKEN_REGISTRY: Readonly<Record<TokenName, TokenSpec>> = {
   'text-inverse': colour,
   'text-on-accent': colour,
   'accent-brand': colour,
+  'accent-blend': colour,
   'accent-info': colour,
   'accent-info-text': colour,
   'state-success': colour,
@@ -38,6 +45,14 @@ export const TOKEN_REGISTRY: Readonly<Record<TokenName, TokenSpec>> = {
   'focus-ring': colour,
   'bar-track': colour,
   scrim: colour,
+  'data-1': dataColour,
+  'data-2': dataColour,
+  'data-3': dataColour,
+  'data-4': dataColour,
+  'data-5': dataColour,
+  'data-6': dataColour,
+  'data-7': dataColour,
+  'data-8': dataColour,
   'font-sans': font,
   'font-mono': font,
   'text-micro': typeLength,

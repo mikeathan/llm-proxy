@@ -20,6 +20,15 @@ describe('presets (from styles/tokens.css)', () => {
       'retro-paper',
       'retro-paper-cool',
       'retro-sand',
+      'slate',
+      'aurora',
+      'dusk',
+      'ember',
+      'abyss',
+      'porcelain',
+      'sage',
+      'dawn',
+      'lagoon',
     ])
   })
 

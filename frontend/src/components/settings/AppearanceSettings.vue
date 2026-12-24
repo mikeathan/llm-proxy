@@ -1,6 +1,6 @@
 <script setup lang="ts">
 import { computed, ref, watch } from "vue"
-import type { CustomTheme, PresetId, ThemeDraft, ThemeInput } from "../../types/theme"
+import type { CustomTheme, PresetId, ThemeDefinition, ThemeDraft, ThemeGroup, ThemeInput } from "../../types/theme"
 import type { DataTableColumn, StatusState } from "../../types/ui"
 import { useTheme } from "../../composables/ui/useTheme"
 import { useConfirm } from "../../composables/ui/useConfirm"
@@ -8,12 +8,14 @@ import { useToast } from "../../composables/useToast"
 import { ACCENTS, accentChannels } from "../../theme/accent"
 import { channelsToHex } from "../../theme/colour"
 import { PRESETS } from "../../theme/presets"
-import { ACCENT_IDS } from "../../types/theme"
+import { ACCENT_IDS, RETIRED_PRESET_IDS, THEME_GROUPS } from "../../types/theme"
 import type { AccentId } from "../../types/theme"
 import { validateCustomTheme } from "../../theme/validate"
 import { draftFromPreset, draftFromTheme } from "../../theme/themeDraft"
 import { downloadText } from "../../utils/download"
+import Icon from "../icons/Icon.vue"
 import Panel from "../common/layout/Panel.vue"
+import MicroLabel from "../common/display/MicroLabel.vue"
 import DataTable from "../common/display/DataTable.vue"
 import StatusTag from "../common/display/StatusTag.vue"
 import BaseButton from "../common/buttons/BaseButton.vue"
@@ -45,6 +47,13 @@ const followsSystem = computed({
   set: (follow: boolean) => (follow ? theme.followSystem() : theme.selectPreset(theme.current.value.presetId)),
 })
 const selectedPreset = computed(() => (theme.selection.value?.kind === "preset" ? theme.selection.value.id : null))
+const GROUP_LABELS: Record<ThemeGroup, string> = { dark: "Dark", light: "Light", blended: "Blended colours" }
+// A retired preset is listed only while it is the one in use, so what is chosen can always be seen.
+const themeGroups = computed(() => {
+  const offered = theme.presets.filter((p) => !RETIRED_PRESET_IDS.includes(p.id) || p.id === selectedPreset.value)
+  return THEME_GROUPS.map((id) => ({ id, presets: offered.filter((p) => p.group === id) }))
+})
+const sampleBlend = ({ tokens }: ThemeDefinition, angle: string) => `linear-gradient(${angle}, rgb(${tokens["accent-brand"]}), rgb(${tokens["accent-blend"]}))`
 const activeCustom = computed(() =>
   theme.selection.value?.kind === "custom" ? theme.customThemes.value.find((t) => t.id === theme.selection.value?.id) : undefined,
 )
@@ -63,7 +72,12 @@ const customAccentHex = computed(() => {
   const choice = theme.accent.value
   return choice?.kind === "custom" ? choice.hex : FALLBACK_CUSTOM_ACCENT
 })
-const swatchColour = (id: AccentId) => `rgb(${ACCENTS[id].rgb.join(" ")})`
+// No custom colour yet: the wheel says any can be picked.
+const ANY_COLOUR = `conic-gradient(${[...ACCENT_IDS.slice(0, 8), ACCENT_IDS[0]].map((id) => `rgb(${ACCENTS[id].rgb.join(" ")})`).join(", ")})`
+const swatchFill = (id: AccentId) => {
+  const { rgb, blend = rgb } = ACCENTS[id]
+  return `linear-gradient(135deg, rgb(${rgb.join(" ")}), rgb(${blend.join(" ")}))`
+}
 const pickAccent = (id: AccentId | typeof DEFAULT_ACCENT) => theme.setAccent(id === DEFAULT_ACCENT ? null : { kind: "named", id })
 const pickCustomAccent = (event: Event) => theme.setAccent({ kind: "custom", hex: (event.target as HTMLInputElement).value })
 const customSwatch = computed(() => {
@@ -193,35 +207,46 @@ async function importFile(file: File) {
 <template>
   <div class="flex flex-col gap-4">
     <Panel title="Theme">
-      <fieldset class="m-0 grid grid-cols-[repeat(auto-fit,minmax(min(100%,200px),1fr))] gap-3 border-0 p-0">
+      <fieldset class="m-0 flex min-w-0 flex-col gap-4 border-0 p-0">
         <legend class="sr-only">Theme</legend>
-        <label v-for="preset in theme.presets" :key="preset.id" class="relative block cursor-pointer">
-          <input
-            type="radio"
-            name="theme"
-            class="peer sr-only"
-            :value="preset.id"
-            :checked="selectedPreset === preset.id"
-            @change="theme.selectPreset(preset.id)"
-          />
-          <span
-            class="flex h-full flex-col gap-2 rounded-[var(--radius-md)] border border-control bg-canvas p-2.5 peer-checked:border-accent-brand peer-checked:shadow-[inset_0_0_0_1px_rgb(var(--accent-brand))] peer-focus-visible:outline peer-focus-visible:outline-2 peer-focus-visible:outline-offset-2 peer-focus-visible:outline-focus-ring"
-          >
-            <!-- Each card renders in its own preset block, whatever the page theme is. -->
-            <span aria-hidden="true" :data-theme="preset.id" class="flex h-16 gap-1.5 border border-hairline bg-canvas p-1.5">
-              <span class="w-3 bg-surface"></span>
-              <span class="flex flex-1 flex-col gap-1 border border-hairline bg-surface p-1.5">
-                <i class="h-1 w-3/4 bg-text-primary"></i>
-                <i class="h-1 w-1/2 bg-text-muted"></i>
-                <span class="mt-auto flex gap-1">
-                  <i class="h-1.5 w-1.5 bg-accent-brand"></i><i class="h-1.5 w-1.5 bg-state-success"></i><i class="h-1.5 w-1.5 bg-state-running"></i><i class="h-1.5 w-1.5 bg-accent-info"></i>
+        <div v-for="group in themeGroups" :key="group.id" class="flex min-w-0 flex-col gap-2" :data-test="`theme-group-${group.id}`">
+          <MicroLabel>{{ GROUP_LABELS[group.id] }}</MicroLabel>
+          <div class="grid grid-cols-[repeat(auto-fill,minmax(min(100%,150px),1fr))] gap-3 max-sm:grid-cols-2">
+            <label v-for="preset in group.presets" :key="preset.id" class="relative block cursor-pointer">
+              <input
+                type="radio"
+                name="theme"
+                class="peer sr-only"
+                :value="preset.id"
+                :checked="selectedPreset === preset.id"
+                @change="theme.selectPreset(preset.id)"
+              />
+              <!-- Each card renders in its own preset block, whatever the page theme is. -->
+              <span
+                aria-hidden="true"
+                :data-theme="preset.id"
+                class="theme-sample wash flex h-24 gap-2 overflow-hidden rounded-[var(--radius-md)] border border-strong p-2.5"
+              >
+                <span class="flex w-1.5 flex-none flex-col gap-1">
+                  <i class="h-4 w-full rounded-full" :style="{ backgroundImage: sampleBlend(preset, '180deg') }"></i>
+                  <i class="h-1.5 w-full rounded-full bg-surface-active"></i>
+                  <i class="h-1.5 w-full rounded-full bg-surface-active"></i>
+                </span>
+                <span class="flex min-w-0 flex-1 flex-col gap-1.5 rounded-[var(--radius-sm)] bg-surface-raised p-2">
+                  <i class="h-1.5 w-3/4 rounded-full bg-text-primary"></i>
+                  <i class="h-1 w-1/2 rounded-full bg-text-muted"></i>
+                  <span class="mt-auto flex items-center gap-1">
+                    <i class="mr-auto h-3 w-8 rounded-[var(--radius-sm)]" :style="{ backgroundImage: sampleBlend(preset, '90deg') }"></i>
+                    <i class="h-1.5 w-1.5 rounded-full bg-state-success"></i><i class="h-1.5 w-1.5 rounded-full bg-state-running"></i><i class="h-1.5 w-1.5 rounded-full bg-accent-info"></i>
+                  </span>
                 </span>
               </span>
-            </span>
-            <span class="text-[length:var(--text-small)] font-medium text-primary">{{ preset.label }}</span>
-            <span class="font-mono text-[length:var(--text-micro)] text-muted">{{ preset.id }} · {{ preset.scheme }}</span>
-          </span>
-        </label>
+              <span class="mt-1.5 flex items-center gap-1.5 text-[length:var(--text-small)] text-secondary peer-checked:font-medium peer-checked:text-primary">
+                {{ preset.label }}<Icon v-if="selectedPreset === preset.id" name="check" size="xs" class-name="flex-none text-accent-brand" />
+              </span>
+            </label>
+          </div>
+        </div>
       </fieldset>
       <div class="mt-4 flex flex-col gap-2">
         <BaseToggle v-model="followsSystem" label="Follow the system light/dark setting until I choose a theme" />
@@ -241,21 +266,18 @@ async function importFile(file: File) {
         <label v-for="id in ACCENT_IDS" :key="id" class="relative block cursor-pointer">
           <input type="radio" name="accent" class="peer sr-only" :value="id" :checked="selectedAccent === id" @change="pickAccent(id)" />
           <span class="accent-chip">
-            <span aria-hidden="true" class="h-4 w-4 flex-none rounded-full" :style="{ backgroundColor: swatchColour(id) }"></span>
+            <span aria-hidden="true" class="h-4 w-4 flex-none rounded-full" :style="{ backgroundImage: swatchFill(id) }"></span>
             {{ ACCENTS[id].label }}
           </span>
         </label>
         <label class="accent-chip cursor-pointer" :class="selectedAccent === 'custom' ? 'border-accent-brand' : ''">
-          <span aria-hidden="true" class="h-4 w-4 flex-none rounded-full border border-hairline" :style="{ backgroundColor: customSwatch ?? 'transparent' }"></span>
+          <span aria-hidden="true" class="h-4 w-4 flex-none rounded-full border border-hairline" :style="{ background: customSwatch ?? ANY_COLOUR }"></span>
           Custom…
           <input type="color" aria-label="Custom accent colour" :value="customAccentHex" class="sr-only" @input="pickCustomAccent" />
         </label>
       </fieldset>
       <p v-if="activeCustom" class="m-0 mt-3 text-[length:var(--text-small)] text-muted">
         The custom theme <span class="font-mono text-primary">{{ activeCustom.label }}</span> sets its own colours; pick a built-in theme to change the accent.
-      </p>
-      <p v-else class="m-0 mt-3 text-[length:var(--text-small)] text-muted">
-        Colours the logo, current-page marker, focus and main button edge. Run status keeps its own colours.
       </p>
     </Panel>
 
@@ -313,6 +335,8 @@ async function importFile(file: File) {
 </template>
 
 <style scoped>
+input:checked + .theme-sample { @apply outline outline-2 outline-offset-2 outline-accent-brand; }
+input:focus-visible + .theme-sample { @apply outline outline-2 outline-offset-4 outline-focus-ring; }
 /* A choice that looks like the theme cards: a tonal chip, ringed in the brand colour when picked (no shadow). */
 .accent-chip { @apply inline-flex min-h-10 items-center gap-2 rounded-[var(--radius-md)] border-2 border-transparent bg-surface-active px-3 font-mono text-[length:var(--text-small)] text-primary; }
 input:checked + .accent-chip { @apply border-accent-brand; }

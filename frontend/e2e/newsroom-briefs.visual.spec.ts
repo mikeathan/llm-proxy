@@ -247,7 +247,7 @@ test('the model use block opens into the week and today by model, and stays insi
 })
 
 // The edition page in every theme and in print: nothing scrolls sideways, the masthead counts outlets, a source problem shows its fix, and printing hides the buttons.
-const PRESETS = ['retro-dark', 'retro-dark-soft', 'retro-dark-lifted', 'retro-midnight', 'retro-forest', 'retro-plum', 'retro-paper', 'retro-paper-cool', 'retro-sand']
+const PRESETS = ['retro-dark', 'retro-dark-soft', 'retro-dark-lifted', 'retro-midnight', 'retro-forest', 'retro-plum', 'retro-paper', 'retro-paper-cool', 'retro-sand', 'slate', 'aurora', 'dusk', 'ember', 'abyss', 'porcelain', 'sage', 'dawn', 'lagoon']
 const PROBLEM_ISSUE = {
   ...EDITION_ANSWERS['/briefs/issues'][0]!, outlets_read: 38,
   sections: EDITION_ANSWERS['/briefs/issues'][0]!.sections.map((sec, i) => (i === 0 ? { ...sec, problems: ['News: Greece: internal: the server did not answer with HTTP 200'] } : sec)),

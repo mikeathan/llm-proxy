@@ -5,6 +5,7 @@ import { PRESETS } from "../../theme/presets"
 import { formatContrastRatio } from "../../utils/format/units"
 import { TOKEN_REGISTRY } from "../../theme/tokenRegistry"
 import { channelsToHex, parseColour } from "../../theme/colour"
+import { completeOverrides } from "../../theme/complete"
 import { validateCustomTheme } from "../../theme/validate"
 import { EDITABLE_TOKENS, draftToInput, previewOverrides, tokenErrors, uniqueThemeId } from "../../theme/themeDraft"
 import Panel from "../common/layout/Panel.vue"
@@ -77,7 +78,7 @@ const canSave = computed(
 )
 
 const previewStyle = computed(() =>
-  Object.fromEntries(Object.entries(previewOverrides(input.value)).map(([name, value]) => [`--${name}`, value])),
+  Object.fromEntries(Object.entries(completeOverrides(draft.value.base, previewOverrides(input.value))).map(([name, value]) => [`--${name}`, value])),
 )
 
 /** The swatch colour of a row: the typed value when it parses, else the base's. */
@@ -161,7 +162,7 @@ function save() {
           data-test="theme-preview"
           :data-theme="draft.base"
           :style="previewStyle"
-          class="flex flex-col gap-3 border border-hairline bg-canvas p-3 text-primary lg:sticky lg:top-4"
+          class="flex flex-col gap-3 border border-hairline wash p-3 text-primary lg:sticky lg:top-4"
           aria-label="Theme preview"
           role="img"
         >

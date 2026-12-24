@@ -29,7 +29,7 @@ const accessibleName = computed(() => {
     :class="[
       'flex h-8 flex-none items-center gap-2.5 rounded-[var(--radius-md)] px-2.5 text-[length:var(--text-body)] max-sm:h-11 transition-colors duration-fast ease-standard focus-visible:outline-none focus-visible:ring-2',
       nested && !collapsed ? 'ml-3' : '',
-      item.current ? 'bg-surface-active text-primary shadow-[inset_2px_0_0_rgb(var(--accent-brand))]' : 'text-muted hover:bg-surface-hover hover:text-primary',
+      item.current ? 'bg-surface-active text-primary bg-[image:var(--brand-line-down)] bg-[length:2px_100%] bg-no-repeat' : 'text-muted hover:bg-surface-hover hover:text-primary',
     ]"
   >
     <span class="relative flex-none">
