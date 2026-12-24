@@ -1,7 +1,7 @@
 ---
 id: SPEC-005
 title: Orchestrator / Budget
-version: "1.18"
+version: "1.19"
 status: stable
 last_updated: 2026-12-24
 constitution_references: [VI]
@@ -13,6 +13,11 @@ supersedes:
 
 ## Changelog
 
+- **1.19 (2026-12-24)** — **A quick tune covers more in its 10 minutes** (ADR-0179). A measurement asks two questions, of 512 and 4096 tokens instead of 512, 2048 and 8192, and 256 tokens are written to each, so a load and its questions take
+  about 70 s. Each question ends on an ordinary request in the model's own chat template (`/apply-template`), with the temperature the app sends or the server's, so drafting is measured on an ordinary answer. One setting at a time,
+  the widest first: the split between card and processor (also when the arguments put all layers on a card that is then full, under 256 MB free), drafting left out, or `draft-mtp` where the model file has layers for it
+  (`<arch>.nextn_predict_layers`), threads (the real cores, or three quarters of them; not when the whole model is on a card with room), a larger micro batch, the number of drafted tokens (1 to 6), a smaller micro batch. A tune that runs out of
+  time goes on at the next *Tune now*. A kind of drafting other than `draft-*` is left alone. A measurement holds the version of its questions (`questions`); those of an older version do not count and are dropped at the next start.
 - **1.18 (2026-12-24)** — **The owner chooses how much of the graphics card a tune leaves free** (ADR-0179). `POST /admin/api/models/tune` also takes `keep_free_mb` (1024 when absent, 0 is no limit) and `again` (drop what was
   measured of this model and measure all of it once more). Arguments that leave less than that, by more than 256 MB, are measured and shown but never suggested and never the best for a goal. When the saved arguments leave less,
   the tune tries them with the GPU layers left to llama-server and `--fit-target` at the wish, and takes that **even when it is slower**; `faster` is then below 0. The same is tried when saved arguments that set the layers do not start at all.

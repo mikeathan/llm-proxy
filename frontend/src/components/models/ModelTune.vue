@@ -9,7 +9,7 @@ import Disclosure from "../common/layout/Disclosure.vue"
 import ModelTuneGoals from "./ModelTuneGoals.vue"
 import ModelTuneResults from "./ModelTuneResults.vue"
 import { useModelTune } from "../../composables/models/useModelTune"
-import { argsDifference, busiest, cardFreeText, changeText, isOutdatedTune, limitText, sameArgs, spentText, timeText, tuneChoices } from "../../domain/modelTune"
+import { argsDifference, busiest, cardFreeText, changeText, isOutdatedTune, limitText, sameArgs, speedNowText, speedThenText, spentText, timeText, tuneChoices } from "../../domain/modelTune"
 import { formatMegabytes, formatPercent, formatTokenCount } from "../../utils/format/units"
 import {
   TUNE_AGAIN, TUNE_AGAIN_NOTE, TUNE_AS_NOW, TUNE_BACK, TUNE_BACK_HINT, TUNE_BUSY_NOTE, TUNE_BUSY_TITLE, TUNE_FASTER_TITLE, TUNE_FREER_TITLE, TUNE_INTRO, TUNE_KEEP_FREE, TUNE_KEEP_FREE_LABEL, TUNE_KEEP_FREE_NONE, TUNE_KEEP_FREE_NOTE, TUNE_KINDS, TUNE_KIND_LABEL, TUNE_KIND_NOTES, TUNE_LIMITS, TUNE_LIMIT_LABEL, TUNE_LIMIT_NOTE, TUNE_LOADING, TUNE_NEVER, TUNE_NOTHING_BETTER, TUNE_SAVE, TUNE_SAVE_NEXT, TUNE_START, TUNE_STATE_LABELS,
@@ -55,6 +55,8 @@ const outcome = computed(() => {
   if (gain < 0) return { title: TUNE_FREER_TITLE, text: `The settings the model has now leave less free than you asked for. With these, the same questions take ${timeText(gain)}.` }
   return { title: TUNE_WORKING_TITLE, text: "The model runs with these. It did not with the settings it has now." }
 })
+const speedNow = computed(() => (view.value ? speedNowText(view.value) : ""))
+const speedThen = computed(() => (view.value ? speedThenText(view.value) : ""))
 const cardFree = computed(() => (view.value ? cardFreeText(view.value) : ""))
 const summary = computed(() => {
   if (loadError.value) return TUNE_UNREAD
@@ -80,6 +82,7 @@ const goBack = () => { if (tune.value) use({ args: tune.value.base_args ?? [], d
 
         <div v-if="tune" class="flex flex-col gap-1 text-[length:var(--text-small)]" role="status" data-test="tune-state">
           <span class="flex flex-wrap items-center gap-2"><StatusTag :state="TUNE_STATE_TAGS[tune.state]" :label="TUNE_STATE_LABELS[tune.state]" /><span class="text-muted">{{ spentText(tune) }}</span><span v-if="tune.state === 'running' && tune.step" class="text-secondary" data-test="tune-step">{{ TUNE_STEP_WORDS[tune.step] }}: <span class="break-words">{{ trying }}</span></span></span>
+          <span v-if="speedNow" class="font-medium text-primary" data-test="tune-speed">{{ speedNow }}</span>
           <span v-if="tune.reason" class="break-words text-secondary">{{ tune.reason }}</span>
           <span v-if="tune.context_room" class="text-muted">The computer's memory and its graphics card together had room for a context of up to {{ formatTokenCount(tune.context_room) }} tokens, by an estimate. It was not tried, and nothing was changed.</span>
         </div>
@@ -90,6 +93,7 @@ const goBack = () => { if (tune.value) use({ args: tune.value.base_args ?? [], d
           <Callout v-else-if="preset && !foundInUse" tone="info" :title="outcome.title" data-test="tune-preset">
             <div class="flex flex-col items-start gap-2">
               <span>{{ outcome.text }}</span>
+              <span v-if="speedThen">{{ speedThen }}</span>
               <span v-if="cardFree">{{ cardFree }}</span>
               <ul class="m-0 list-none p-0"><li v-for="c in preset.changes ?? []" :key="c.setting">{{ changeText(c) }}</li></ul>
               <span class="text-muted">{{ TUNE_UNTESTED }}</span>

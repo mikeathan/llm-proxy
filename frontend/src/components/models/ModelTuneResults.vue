@@ -7,7 +7,7 @@ import ModelQualityChart from "./ModelQualityChart.vue"
 import ModelSpeedChart from "./ModelSpeedChart.vue"
 import { isOutdatedTune, speedLines, tuneChoices, tuneRows } from "../../domain/modelTune"
 import { formatMegabytes, formatTokenRate } from "../../utils/format/units"
-import { TUNE_AS_NOW, TUNE_BY_ANSWERS, TUNE_BY_ARGS, TUNE_BY_LENGTH, TUNE_CARD_FREE, TUNE_MEMORY, TUNE_OUTDATED, TUNE_OUTDATED_HINT, TUNE_READS, TUNE_WRITES } from "../../constants/modelTune"
+import { TUNE_AS_NOW, TUNE_BY_ANSWERS, TUNE_BY_ARGS, TUNE_BY_LENGTH, TUNE_BY_LENGTH_HINT, TUNE_CARD_FREE, TUNE_MEMORY, TUNE_OUTDATED, TUNE_OUTDATED_HINT, TUNE_READS, TUNE_WRITES } from "../../constants/modelTune"
 import type { DataTableColumn } from "../../types/ui"
 import type { ModelTuneView, TuneRow } from "../../types/modelTune"
 
@@ -63,6 +63,7 @@ const barInk = (r: TuneRow) => (r.outdated ? "text-muted opacity-50" : "text-acc
     </section>
     <section v-if="reading.lengths.length > 1" class="flex flex-col gap-2" :aria-label="TUNE_BY_LENGTH">
       <MicroLabel>{{ TUNE_BY_LENGTH }}</MicroLabel>
+      <p class="m-0 text-[length:var(--text-small)] text-muted">{{ TUNE_BY_LENGTH_HINT }}</p>
       <div class="grid grid-cols-[repeat(auto-fit,minmax(min(100%,240px),1fr))] gap-5">
         <ModelSpeedChart :title="TUNE_READS" :lengths="reading.lengths" :lines="reading.lines" />
         <ModelSpeedChart :title="TUNE_WRITES" :lengths="writing.lengths" :lines="writing.lines" />

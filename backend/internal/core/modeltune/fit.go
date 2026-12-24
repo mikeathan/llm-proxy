@@ -24,8 +24,9 @@ const (
 	lengthSlack = 64
 )
 
-// chatLengths are the questions of a measurement: a first message, a chat, and a long one.
-var chatLengths = []int{512, 2048, 8192}
+// chatLengths are the questions of a measurement: a first message and a long chat. They are short enough for a quick tune to load the model
+// about eight times, and the longer one is more than the largest micro batch.
+var chatLengths = []int{512, 4096}
 
 // Files reads model files.
 type Files interface {
@@ -124,7 +125,7 @@ func lengthsFor(contextLength int, args []string) []int {
 		}
 	}
 	if len(out) == 0 {
-		out = []int{max(1, each/2)}
+		out = []int{max(1, each/2-lengthSlack)}
 	}
 	return out
 }

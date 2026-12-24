@@ -14,6 +14,7 @@ import (
 	"sync"
 	"time"
 
+	"github.com/shirou/gopsutil/v3/cpu"
 	"llm-proxy/internal/core/llm"
 	"llm-proxy/internal/core/llm/metadata"
 	"llm-proxy/internal/core/llm/providers"
@@ -57,6 +58,7 @@ func (s *AppServices) wireModelTune() {
 		Room:     func() (int64, error) { return roomForModel(s.AppCtx.FreshMetricsSnapshot()) },
 		CardFree: func() (int, bool) { return cardFree(s.AppCtx.MetricsSnapshot()) },
 		Busy:     func() float64 { return s.AppCtx.HostMetrics().LoadPct },
+		Cores:    realCores,
 		Take:     slot.take,
 		Free: func(ctx context.Context, since time.Time) error {
 			return trialError(runtime.FreeForTrial(ctx, since))
@@ -87,6 +89,15 @@ func trialError(err error) error {
 		return modeltune.ErrGaveWay
 	}
 	return err
+}
+
+// realCores counts the cores and not their hardware threads; 0 when the system does not say.
+func realCores() int {
+	n, err := cpu.Counts(false)
+	if err != nil {
+		return 0
+	}
+	return n
 }
 
 func localModel(list []models.ModelConfig, name string) (models.ModelConfig, bool) {

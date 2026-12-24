@@ -129,7 +129,7 @@ func (c comparison) tally(args []string) (sum tally, failed bool) {
 
 // answerArgs leaves out what only decides how fast the answers come, so the tasks are not done again for a larger batch.
 func answerArgs(args []string) []string {
-	for _, flags := range [][]string{layerFlags, fitFlags, fitTargetFlags, batchFlags, microBatchFlags} {
+	for _, flags := range [][]string{layerFlags, fitFlags, fitTargetFlags, batchFlags, microBatchFlags, threadFlags, batchThreadFlags, specTypeFlags, draftModelFlags, draftSizeFlags} {
 		args = withArg(args, flags, "")
 	}
 	return args

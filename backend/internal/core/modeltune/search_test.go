@@ -195,3 +195,98 @@ func TestSearchGoesOnFromWhatIsKnown(t *testing.T) {
 		}
 	}
 }
+
+// What a quick tune also tries, each with speeds that make it the answer.
+func TestSearchTriesWhatIsWorthALoad(t *testing.T) {
+	const mtp = "--spec-type draft-mtp --model-draft mtp.gguf"
+	when := func(yes bool, s float64) float64 {
+		if yes {
+			return s
+		}
+		return 100
+	}
+	drafts := func(args []string) bool { return slices.Contains(args, "--spec-type") }
+	full := func([]string) int { return 12 }
+	roomy := func([]string) int { return 6000 }
+	for _, c := range []struct {
+		name    string
+		tune    models.ModelTune
+		args    string
+		card    func([]string) int
+		seconds func([]string, int) float64
+		want    string
+		tries   string // a set of arguments that has to be measured, when not ""
+		never   string // a flag no other arguments than the baseline may hold, when not ""
+	}{
+		{"a card that is full to the brim: llama-server divides the model", models.ModelTune{Layers: 40}, "-ngl 99", full,
+			func(a []string, _ int) float64 { return when(!slices.Contains(a, "-ngl"), 60) }, "", "", ""},
+		{"a fit that was switched off is needed for that", models.ModelTune{Layers: 40}, "-ngl 99 --fit off", full,
+			func(a []string, _ int) float64 { return when(argValue(a, fitFlags) == "on", 60) }, "--fit on", "", ""},
+		{"a card with room keeps its layers", models.ModelTune{Layers: 40, Cores: 8}, "-ngl 99", roomy,
+			func(a []string, _ int) float64 { return when(!slices.Contains(a, "-ngl"), 60) }, "nothing", "", "--threads"},
+		{"drafting that does not pay is left out", models.ModelTune{}, mtp, nil,
+			func(a []string, _ int) float64 { return when(!drafts(a), 70) }, "", "", ""},
+		{"longer drafts help", models.ModelTune{}, mtp + " --spec-draft-n-max 2", nil,
+			func(a []string, _ int) float64 {
+				return when(drafts(a), 100/float64(number(a, 3, "--spec-draft-n-max")))
+			},
+			mtp + " --spec-draft-n-max 6", "", ""},
+		{"shorter drafts help", models.ModelTune{}, mtp, nil,
+			func(a []string, _ int) float64 {
+				return when(drafts(a), 30*float64(number(a, 3, "--spec-draft-n-max")))
+			},
+			mtp + " --spec-draft-n-max 1", "", ""},
+		{"a file with layers for drafting gets them used", models.ModelTune{DraftLayers: 1}, "--jinja", nil,
+			func(a []string, _ int) float64 { return when(drafts(a), 60) }, "--jinja --spec-type draft-mtp", "", ""},
+		{"a kind of drafting the owner chose stays", models.ModelTune{DraftLayers: 1}, "--spec-type ngram-mod", nil,
+			func(a []string, _ int) float64 { return when(argValue(a, specTypeFlags) != "ngram-mod", 60) }, "nothing", "", "draft-mtp"},
+		{"fewer threads than cores help", models.ModelTune{Cores: 8}, "-t 8 -tb 8", nil,
+			func(a []string, _ int) float64 { return when(number(a, 8, "-t") == 6, 80) }, "-t 6 -tb 6", "", ""},
+		{"threads that are not the cores", models.ModelTune{Cores: 8}, "-t 16", nil,
+			func(a []string, _ int) float64 { return when(number(a, 8, "-t") == 8, 80) }, "-t 8", "", ""},
+		{"no threads set", models.ModelTune{Cores: 8}, "--jinja", nil,
+			func([]string, int) float64 { return 100 }, "nothing", "--jinja --threads 6", ""},
+	} {
+		c.tune.BaseArgs = strings.Fields(c.args)
+		m := &machine{tune: c.tune, card: c.card, seconds: c.seconds}
+		loads, preset := m.run(t)
+		got := "nothing"
+		if preset != nil {
+			got = strings.Join(preset.Args, " ")
+		}
+		if got != c.want {
+			t.Errorf("%s: suggests %q, want %q, after %q", c.name, got, c.want, loads)
+		}
+		if c.tries != "" && !slices.Contains(loads, c.tries) {
+			t.Errorf("%s: never measured %q in %q", c.name, c.tries, loads)
+		}
+		if c.never != "" && slices.ContainsFunc(loads, func(l string) bool { return l != c.args && strings.Contains(l, c.never) }) {
+			t.Errorf("%s: measured %s in %q", c.name, c.never, loads)
+		}
+	}
+}
+
+// Ten minutes hold about eight loads: what matters most has to be among them, and all of it may not take many more.
+func TestSearchTriesTheWidestFirst(t *testing.T) {
+	args := strings.Fields("-ngl 99 -ub 512 -t 8 -tb 8 --spec-type draft-mtp --spec-draft-n-max 2 --model-draft mtp.gguf")
+	m := &machine{tune: models.ModelTune{BaseArgs: args, Layers: 40, Cores: 8}, card: func([]string) int { return 12 }, seconds: func([]string, int) float64 { return 100 }}
+	loads, _ := m.run(t)
+	if len(loads) != 9 {
+		t.Fatalf("%d loads: %q", len(loads), loads)
+	}
+	for i, tried := range []func([]string) bool{
+		2: func(a []string) bool { return !slices.Contains(a, "-ngl") },
+		3: func(a []string) bool {
+			return !slices.Contains(a, "--spec-type") && !slices.Contains(a, "--model-draft")
+		},
+		4: func(a []string) bool { return number(a, 0, "-t") == 6 && number(a, 0, "-tb") == 6 },
+		5: func(a []string) bool { return number(a, 0, "-ub") == 1024 },
+		6: func(a []string) bool { return number(a, 0, "--spec-draft-n-max") == 3 },
+		7: func(a []string) bool { return number(a, 0, "--spec-draft-n-max") == 1 },
+		8: func(a []string) bool { return number(a, 0, "-ub") == 256 },
+	} {
+		if tried != nil && !tried(strings.Fields(loads[i])) {
+			t.Errorf("load %d is %q", i+1, loads[i])
+		}
+	}
+}

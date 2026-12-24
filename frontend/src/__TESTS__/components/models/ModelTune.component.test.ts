@@ -102,6 +102,8 @@ describe('ModelTune', () => {
     const at = (args: string[], card_free_mb: number, busy_percent = 0) => ({ args, lengths: [500], at: '', outdated: false, card_free_mb, busy_percent, points: [{ prompt_tokens: 500, read_per_second: 1, write_per_second: 1, seconds: 1 }] })
     const w = await open(viewOf(tuneOf({ preset: { ...FOUND.preset!, faster: -0.12 } }), { measurements: [at(['-c', '4096'], 100, 55), at(PRESET, 1536)] }))
     expect(w.find('[data-test="tune-preset"]').text()).toMatch(/keep the graphics card free.*12\.0% more time.*100 MB now, 1\.5 GB with these/s)
+    expect(w.find('[data-test="tune-speed"]').text()).toBe('Speed now: answers at 1.0 and reads at 1.0 tokens/s.')
+    expect(w.find('[data-test="tune-preset"]').text()).toContain('Answers: 1.0 → 1.0 tokens/s. Reads: 1.0 → 1.0 tokens/s.')
     expect(w.find('[data-test="tune-busy"]').text()).toContain('55.0%')
     await w.find('[data-test="tune-again"]').trigger('click')
     expect(api.startTune).toHaveBeenCalledWith('Qwen 3', { kind: 'quick', keep_free_mb: 1024, again: true })

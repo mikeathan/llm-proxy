@@ -1,5 +1,5 @@
-import { TUNE_AS_NOW, TUNE_BUSY_PERCENT, TUNE_OLD_ROWS, TUNE_SERVER_CHOICE, TUNE_SUGGESTED, TUNE_SUGGESTED_FREER, VALUE_LABELS } from '../constants/modelTune'
-import { formatMegabytes, formatPercent } from '../utils/format/units'
+import { TUNE_ABSENT, TUNE_AS_NOW, TUNE_BUSY_PERCENT, TUNE_OLD_ROWS, TUNE_SERVER_CHOICE, TUNE_SPEED_NOW, TUNE_SPEED_THEN, TUNE_SUGGESTED, TUNE_SUGGESTED_FREER, VALUE_LABELS } from '../constants/modelTune'
+import { formatMegabytes, formatPercent, formatTokenRate } from '../utils/format/units'
 import { formatArgs } from './llamaArgs'
 import type { ModelTune, ModelTuneView, SpeedLine, TuneChange, TuneChoice, TuneMeasurement, TunePoint, TuneRow } from '../types/modelTune'
 
@@ -13,8 +13,10 @@ export const sameArgs = (a: readonly string[] | null | undefined, b: readonly st
 export const isActiveTune = (tune: ModelTune | null | undefined): boolean => tune?.state === 'waiting' || tune?.state === 'running'
 
 /** One change in words: "Micro batch size: left to llama-server → 1024". */
-export const changeText = ({ setting, from, to }: TuneChange): string =>
-  `${VALUE_LABELS[setting] ?? setting}: ${from || TUNE_SERVER_CHOICE} → ${to || TUNE_SERVER_CHOICE}`
+export const changeText = ({ setting, from, to }: TuneChange): string => {
+  const absent = TUNE_ABSENT[setting] ?? TUNE_SERVER_CHOICE
+  return `${VALUE_LABELS[setting] ?? setting}: ${from || absent} → ${to || absent}`
+}
 
 export const spentText = (tune: ModelTune): string => `${Math.floor(tune.spent_seconds / SECONDS_PER_MINUTE)} of ${tune.limit_minutes} minutes used`
 
@@ -119,6 +121,21 @@ export function cardFreeText(view: ModelTuneView): string {
   const now = rows.find((r) => r.current)?.cardFreeMb ?? null
   const then = rows.find((r) => r.suggested)?.cardFreeMb ?? null
   return now === null || then === null ? '' : `Left free on the graphics card: ${formatMegabytes(now)} now, ${formatMegabytes(then)} with these.`
+}
+
+const ranRow = (view: ModelTuneView, which: (r: TuneRow) => boolean) => tuneRows(view).find((r) => which(r) && r.points.length)
+
+/** The speed the model has now; empty until it is measured. */
+export function speedNowText(view: ModelTuneView): string {
+  const now = ranRow(view, (r) => r.current)
+  return now ? TUNE_SPEED_NOW(formatTokenRate(now.write), formatTokenRate(now.read)) : ''
+}
+
+/** The speed now and with the suggested arguments; empty when either is not known. */
+export function speedThenText(view: ModelTuneView): string {
+  const now = ranRow(view, (r) => r.current)
+  const then = ranRow(view, (r) => r.suggested && !r.current)
+  return now && then ? TUNE_SPEED_THEN([formatTokenRate(now.write), formatTokenRate(then.write)], [formatTokenRate(now.read), formatTokenRate(then.read)]) : ''
 }
 
 /** How busy other programs were at most just before a measurement that still counts, when that makes the comparison doubtful; else 0. */
