@@ -256,15 +256,32 @@ func withUnix(p isolation.Profile) isolation.Profile {
 
 func (s *suite) unixSockets(t *testing.T) {
 	s.requireEnforced(s.state.UnixSockets)
-	p := s.profile()
-	if ok, _ := s.probe(s.runner, p, actionUnix, ""); ok {
-		t.Error("a default program made a Unix socket")
+	// The socket lies in the program's own folder, so only the denial can refuse it. Linux refuses to make a Unix socket and macOS to connect one.
+	// The folder's name is short because a socket's path may have no more than about 100 characters.
+	root, err := os.MkdirTemp("/tmp", "iso")
+	if err != nil {
+		t.Fatal(err)
 	}
+	defer os.RemoveAll(root)
+	p, socket := isolation.ProfileFor(root), filepath.Join(root, "s")
+	ln, err := net.Listen("unix", socket)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer ln.Close()
+	if ok, _ := s.probe(s.runner, p, actionUnix, socket); ok {
+		t.Error("a default program connected to a Unix socket")
+	}
+	p.NoNetwork = true
+	if ok, _ := s.probe(s.runner, p, actionUnix, socket); ok {
+		t.Error("a program with no network connected to a Unix socket")
+	}
+	p.NoNetwork = false
 	p.AllowUnixSockets = true
-	if ok, d := s.probe(s.runner, p, actionUnix, ""); !ok {
+	if ok, d := s.probe(s.runner, p, actionUnix, socket); !ok {
 		t.Errorf("a spawn that allows Unix sockets for itself was refused: %s", d)
 	}
-	if ok, d := s.probe(s.operUnx, s.profile(), actionUnix, ""); !ok {
+	if ok, d := s.probe(s.operUnx, isolation.ProfileFor(root), actionUnix, socket); !ok {
 		t.Errorf("the operator's switch did not lift the denial: %s", d)
 	}
 }

@@ -24,7 +24,7 @@ const (
 	actionWrite  = "write"  // create the file named by the argument
 	actionTCP    = "tcp"    // connect to the host:port named by the argument
 	actionUDP    = "udp"    // send one datagram to the host:port named by the argument
-	actionUnix   = "unix"   // make a Unix socket
+	actionUnix   = "unix"   // connect to the Unix socket named by the argument
 	actionEnv    = "env"    // list the names of the environment variables
 	actionFSize  = "fsize"  // report the per-file size limit
 	actionSignal = "signal" // send signal 0 (a permission check, nothing is delivered) to the process id named by the argument
@@ -88,12 +88,12 @@ func probeUDP(addr string) (string, error) {
 	return "", err
 }
 
-func probeUnix(string) (string, error) {
-	fd, err := syscall.Socket(syscall.AF_UNIX, syscall.SOCK_STREAM, 0)
+func probeUnix(path string) (string, error) {
+	c, err := net.DialTimeout("unix", path, probeTimeout)
 	if err != nil {
 		return "", err
 	}
-	return "", syscall.Close(fd)
+	return "", c.Close()
 }
 
 func probeEnv(string) (string, error) {

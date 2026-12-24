@@ -220,7 +220,7 @@ const handleWipeout = async () => {
 
           <div class="switch-row">
             <div class="min-w-0">
-              <div class="flex items-center gap-0.5"><p class="switch-title">Confine agent files to workspaces</p><InfoTip text="On Linux, agents can only read and write their own workspace. Not enforced on macOS. Applies on restart." /></div>
+              <div class="flex items-center gap-0.5"><p class="switch-title">Confine agent files to workspaces</p><InfoTip text="Agents can only read and change their own workspace and the folders you granted. Works on Linux and macOS with nothing to set up. Applies on restart." /></div>
               <StatusTag class="mt-2" :state="filesystemState" :label="`Effective: ${filesystemPill}`" />
             </div>
             <BaseToggle :model-value="filesystemOn" label="Confine agent files to workspaces" hide-label @update:model-value="toggleFilesystem" />
