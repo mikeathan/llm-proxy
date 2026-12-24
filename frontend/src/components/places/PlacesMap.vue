@@ -51,13 +51,13 @@ defineExpose({ middle, goTo })
 <!-- Not scoped: MapLibre and the marks are elements made outside this template. Every rule starts at .places-map. -->
 <style lang="postcss">
 .places-map .maplibregl-map { font: inherit; }
-.places-map .maplibregl-ctrl-group { @apply rounded-[var(--radius-sm)] border border-control bg-canvas shadow-none; }
+.places-map .maplibregl-ctrl-group { @apply overflow-hidden rounded-[var(--radius-md)] border border-hairline bg-canvas; box-shadow: none !important; }
 .places-map .maplibregl-ctrl-group button { @apply h-8 w-8 max-sm:h-11 max-sm:w-11; }
 .places-map .maplibregl-ctrl-group button + button { @apply border-t border-hairline; }
 .places-map .maplibregl-ctrl-group button:hover { @apply bg-surface-hover; }
 .places-map .maplibregl-ctrl-group .maplibregl-ctrl-icon { background-image: none; position: relative; }
 .places-map .maplibregl-ctrl-icon::before,
-.places-map .maplibregl-ctrl-zoom-in .maplibregl-ctrl-icon::after { content: ""; position: absolute; inset: 0; margin: auto; width: 12px; height: 1.5px; background: rgb(var(--text-primary)); }
+.places-map .maplibregl-ctrl-zoom-in .maplibregl-ctrl-icon::after { content: ""; position: absolute; inset: 0; margin: auto; width: 12px; height: 1.5px; background: rgb(var(--text-secondary)); }
 .places-map .maplibregl-ctrl-zoom-in .maplibregl-ctrl-icon::after { width: 1.5px; height: 12px; }
 .places-map .maplibregl-ctrl-scale { @apply border-control bg-canvas/80 text-[10px] text-muted; }
 /* On a phone the credits need the whole width; the scale stands above them. */
@@ -65,14 +65,14 @@ defineExpose({ middle, goTo })
 .places-map[data-trip] .maplibregl-ctrl-bottom-left { @apply max-sm:bottom-9; }
 
 .places-map .places-mark { @apply grid place-items-center border-0 bg-transparent p-0; width: 26px; height: 26px; }
-.places-map .places-mark::before { content: ""; grid-area: 1 / 1; width: 11px; height: 11px; border-radius: 50%; background: rgb(var(--text-primary)); border: 2px solid rgb(var(--canvas)); box-sizing: content-box; }
+.places-map .places-mark::before { content: ""; grid-area: 1 / 1; width: 9px; height: 9px; border-radius: 50%; background: rgb(var(--accent-brand)); border: 1.5px solid rgb(var(--canvas)); box-sizing: content-box; }
 .places-map .places-mark--found { cursor: pointer; }
-.places-map .places-mark--found:hover::before { background: rgb(var(--accent-brand)); }
+.places-map .places-mark--found:hover::before { background: rgb(var(--text-primary)); }
 .places-map .places-mark[data-on] { z-index: 3; }
-.places-map .places-mark[data-on]::before { width: 17px; height: 17px; background: rgb(var(--accent-brand)); }
+.places-map .places-mark[data-on]::before { width: 16px; height: 16px; border-width: 3px; border-color: rgb(var(--text-primary)); }
 .places-map .places-mark--centre { z-index: 1; }
-.places-map .places-mark--centre::before { width: 8px; height: 8px; background: rgb(var(--canvas)); border: 4px solid rgb(var(--accent-brand)); }
-.places-map .places-mark--saved::before { border-radius: 2px; width: 9px; height: 9px; background: rgb(var(--accent-info)); rotate: 45deg; }
+.places-map .places-mark--centre::before { width: 11px; height: 11px; background: rgb(var(--accent-info)); border: 2.5px solid rgb(var(--text-inverse)); outline: 6px solid rgb(var(--accent-info) / 0.25); }
+.places-map .places-mark--saved::before { border-radius: 2px; width: 9px; height: 9px; background: rgb(var(--data-3)); rotate: 45deg; }
 .places-map .places-mark--saved { cursor: pointer; }
 .places-map .places-mark--pin,
 .places-map .places-mark--focus { z-index: 4; }

@@ -6,6 +6,8 @@ import type { TokenName, TokenSpec } from '../types/theme'
 const colour: TokenSpec = { kind: 'colour', scope: 'theme', editable: true }
 // Set per theme, but not a choice of the editor: eight hues that must stay apart from each other.
 const dataColour: TokenSpec = { kind: 'colour', scope: 'theme', editable: false }
+// How solid a panel is over the page: 1, or less in a theme whose page blends two colours.
+const themeNumber: TokenSpec = { kind: 'number', scope: 'theme', editable: false }
 const length: TokenSpec = { kind: 'length', scope: 'global', editable: true }
 const typeLength: TokenSpec = { kind: 'length', scope: 'global', editable: false }
 const duration: TokenSpec = { kind: 'duration', scope: 'global', editable: true }
@@ -53,6 +55,7 @@ export const TOKEN_REGISTRY: Readonly<Record<TokenName, TokenSpec>> = {
   'data-6': dataColour,
   'data-7': dataColour,
   'data-8': dataColour,
+  'pane-alpha': themeNumber,
   'font-sans': font,
   'font-mono': font,
   'text-micro': typeLength,

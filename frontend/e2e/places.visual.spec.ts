@@ -42,6 +42,13 @@ async function open(page: Page, state: object = STATE, path = 'dashboard?board=p
   await page.goto(path)
 }
 
+/** The bar of map views; on a phone one button opens it. */
+async function chooseView(page: Page, choose: () => Promise<void>) {
+  const opener = page.locator('[data-test="map-views-open"]')
+  if (await opener.isVisible()) await opener.click()
+  await choose()
+}
+
 /** Once the page has come to rest, only the page itself was scrolled: the app's header and its bottom bar are where they belong. */
 async function expectShellInPlace(page: Page) {
   let last = -1
@@ -192,10 +199,10 @@ test('the views and 3D change the map and nothing else', async ({ page }) => {
   const map = page.locator('[data-test="places-map"]')
   await expect(map).toHaveAttribute('data-status', 'ready')
   await expect.poll(() => [...layers]).toEqual(['streets'])
-  await page.getByRole('radio', { name: 'Satellite' }).click()
+  await chooseView(page, () => page.getByRole('radio', { name: 'Satellite' }).click())
   await expect.poll(() => layers.has('satellite')).toBe(true)
   await expect(page.locator('[data-test="map-credit"] a')).toHaveCount(4)
-  await page.locator('[data-test="map-3d"]').click()
+  await chooseView(page, () => page.locator('[data-test="map-3d"]').click())
   await expect.poll(() => layers.has('terrain')).toBe(true)
   await expect(page.locator('.places-mark--found')).toHaveCount(places.length)
 })
@@ -207,7 +214,7 @@ test('Satellite says where the pictures end, and opens the spot in Google Maps',
   const note = page.locator('[data-test="map-picture"]')
   await expect(page.locator('[data-test="places-map"]')).toHaveAttribute('data-status', 'ready')
   await expect(note).toBeHidden()
-  await page.getByRole('radio', { name: 'Satellite' }).click()
+  await chooseView(page, () => page.getByRole('radio', { name: 'Satellite' }).click())
   // A phone's smaller map starts further out.
   await expect(async () => {
     await page.locator('.maplibregl-ctrl-zoom-in').click()
@@ -220,7 +227,7 @@ test('Satellite says where the pictures end, and opens the spot in Google Maps',
   await page.locator('.maplibregl-ctrl-zoom-in').click()
   await expect(note).not.toContainText('No closer pictures here.')
   await expect(note.getByRole('link')).toBeVisible()
-  await page.getByRole('radio', { name: 'City' }).click()
+  await chooseView(page, () => page.getByRole('radio', { name: 'City' }).click())
   await expect(note).toBeHidden()
 })
 
@@ -308,7 +315,21 @@ test('a way between two addresses opens from the board and fits the page', async
   await expect(button).toHaveAttribute('aria-expanded', 'false')
 })
 
-test('the buttons above the map stay on the narrowest phone', async ({ page }, info) => {
+test('a phone shows the map high on the page, with one field and one row above it', async ({ page }, info) => {
+  test.skip(info.project.name !== 'mobile', 'the phone layout')
+  await open(page)
+  const map = (await page.locator('[data-test="places-map"]').boundingBox())!
+  const field = (await page.getByRole('searchbox').first().boundingBox())!
+  await expect(page.getByRole('searchbox')).toHaveCount(1)
+  expect(map.y - field.y).toBeLessThan(110)
+  expect(map.width).toBe(await page.evaluate(() => document.body.getBoundingClientRect().width))
+  // What shapes the search is in sight under the map, above the bottom bar.
+  const tools = (await page.locator('[data-test="places-tools"]').boundingBox())!
+  expect(tools.y).toBeGreaterThanOrEqual(map.y + map.height)
+  expect(tools.height).toBeLessThan(50)
+})
+
+test('the buttons under the map stay on the narrowest phone', async ({ page }, info) => {
   test.skip(info.project.name !== 'mobile', 'the phone layout')
   await page.setViewportSize({ width: 320, height: 640 })
   await open(page)

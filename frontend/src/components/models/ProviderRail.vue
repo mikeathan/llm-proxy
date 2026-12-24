@@ -15,14 +15,14 @@ const to = (id: RailId) => (id === "all" ? toModels() : toModelsProvider(id));
 </script>
 
 <template>
-  <nav aria-label="Providers" class="border border-hairline bg-surface">
-    <ul class="m-0 flex list-none flex-col divide-y divide-hairline p-0">
+  <nav aria-label="Providers" class="overflow-hidden rounded-[var(--radius-md)] pane">
+    <ul class="m-0 flex list-none flex-col gap-0.5 p-1.5">
       <li v-for="e in entries" :key="e.id">
         <RouterLink
           :to="to(e.id)"
           :aria-current="selected === e.id ? 'page' : undefined"
           :data-provider="e.id"
-          class="flex min-h-11 items-center gap-3 px-3 py-2 text-muted no-underline hover:bg-surface-hover focus-visible:outline-none focus-visible:ring-2 aria-[current=page]:bg-surface-active aria-[current=page]:text-primary aria-[current=page]:shadow-[inset_2px_0_0_rgb(var(--accent-brand))]"
+          class="flex min-h-11 items-center gap-3 rounded-[var(--radius-sm)] px-2.5 py-2 text-muted no-underline hover:bg-surface-hover focus-visible:outline-none focus-visible:ring-2 aria-[current=page]:bg-surface-active aria-[current=page]:text-primary aria-[current=page]:shadow-[inset_2px_0_0_rgb(var(--accent-brand))]"
         >
           <span :class="['size-2 flex-none rounded-full', dotClass(e.state)]" aria-hidden="true"></span>
           <span class="min-w-0 flex-1">

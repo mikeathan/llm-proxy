@@ -211,7 +211,7 @@ async function importFile(file: File) {
         <legend class="sr-only">Theme</legend>
         <div v-for="group in themeGroups" :key="group.id" class="flex min-w-0 flex-col gap-2" :data-test="`theme-group-${group.id}`">
           <MicroLabel>{{ GROUP_LABELS[group.id] }}</MicroLabel>
-          <div class="grid grid-cols-[repeat(auto-fill,minmax(min(100%,150px),1fr))] gap-3 max-sm:grid-cols-2">
+          <div class="grid grid-cols-[repeat(auto-fill,minmax(min(100%,190px),1fr))] gap-2 max-sm:grid-cols-2">
             <label v-for="preset in group.presets" :key="preset.id" class="relative block cursor-pointer">
               <input
                 type="radio"
@@ -221,28 +221,16 @@ async function importFile(file: File) {
                 :checked="selectedPreset === preset.id"
                 @change="theme.selectPreset(preset.id)"
               />
-              <!-- Each card renders in its own preset block, whatever the page theme is. -->
-              <span
-                aria-hidden="true"
-                :data-theme="preset.id"
-                class="theme-sample wash flex h-24 gap-2 overflow-hidden rounded-[var(--radius-md)] border border-strong p-2.5"
-              >
-                <span class="flex w-1.5 flex-none flex-col gap-1">
-                  <i class="h-4 w-full rounded-full" :style="{ backgroundImage: sampleBlend(preset, '180deg') }"></i>
-                  <i class="h-1.5 w-full rounded-full bg-surface-active"></i>
-                  <i class="h-1.5 w-full rounded-full bg-surface-active"></i>
-                </span>
-                <span class="flex min-w-0 flex-1 flex-col gap-1.5 rounded-[var(--radius-sm)] bg-surface-raised p-2">
-                  <i class="h-1.5 w-3/4 rounded-full bg-text-primary"></i>
-                  <i class="h-1 w-1/2 rounded-full bg-text-muted"></i>
-                  <span class="mt-auto flex items-center gap-1">
-                    <i class="mr-auto h-3 w-8 rounded-[var(--radius-sm)]" :style="{ backgroundImage: sampleBlend(preset, '90deg') }"></i>
-                    <i class="h-1.5 w-1.5 rounded-full bg-state-success"></i><i class="h-1.5 w-1.5 rounded-full bg-state-running"></i><i class="h-1.5 w-1.5 rounded-full bg-accent-info"></i>
+              <span class="choice theme-choice">
+                <!-- Each sample renders in its own preset block, whatever the page theme is. -->
+                <span aria-hidden="true" :data-theme="preset.id" class="wash flex h-10 w-12 max-sm:h-9 max-sm:w-9 flex-none items-end overflow-hidden rounded-[var(--radius-sm)] border border-hairline pl-2 pt-2">
+                  <span class="pane flex h-full w-full flex-col gap-1 rounded-tl-[var(--radius-sm)] p-1.5">
+                    <i class="h-1 w-full rounded-full bg-text-primary"></i>
+                    <i class="h-1.5 w-3 rounded-full" :style="{ backgroundImage: sampleBlend(preset, '90deg') }"></i>
                   </span>
                 </span>
-              </span>
-              <span class="mt-1.5 flex items-center gap-1.5 text-[length:var(--text-small)] text-secondary peer-checked:font-medium peer-checked:text-primary">
-                {{ preset.label }}<Icon v-if="selectedPreset === preset.id" name="check" size="xs" class-name="flex-none text-accent-brand" />
+                <span class="min-w-0 flex-1">{{ preset.label }}</span>
+                <Icon v-if="selectedPreset === preset.id" name="check" size="xs" class-name="flex-none text-accent-brand" />
               </span>
             </label>
           </div>
@@ -261,16 +249,16 @@ async function importFile(file: File) {
         <legend class="sr-only">Accent</legend>
         <label class="relative block cursor-pointer">
           <input type="radio" name="accent" class="peer sr-only" :value="DEFAULT_ACCENT" :checked="selectedAccent === DEFAULT_ACCENT" @change="pickAccent(DEFAULT_ACCENT)" />
-          <span class="accent-chip">Theme default</span>
+          <span class="choice accent-chip">Theme default</span>
         </label>
         <label v-for="id in ACCENT_IDS" :key="id" class="relative block cursor-pointer">
           <input type="radio" name="accent" class="peer sr-only" :value="id" :checked="selectedAccent === id" @change="pickAccent(id)" />
-          <span class="accent-chip">
+          <span class="choice accent-chip">
             <span aria-hidden="true" class="h-4 w-4 flex-none rounded-full" :style="{ backgroundImage: swatchFill(id) }"></span>
             {{ ACCENTS[id].label }}
           </span>
         </label>
-        <label class="accent-chip cursor-pointer" :class="selectedAccent === 'custom' ? 'border-accent-brand' : ''">
+        <label class="choice accent-chip cursor-pointer" :class="{ 'choice--on': selectedAccent === 'custom' }">
           <span aria-hidden="true" class="h-4 w-4 flex-none rounded-full border border-hairline" :style="{ background: customSwatch ?? ANY_COLOUR }"></span>
           Custom…
           <input type="color" aria-label="Custom accent colour" :value="customAccentHex" class="sr-only" @input="pickCustomAccent" />
@@ -335,11 +323,12 @@ async function importFile(file: File) {
 </template>
 
 <style scoped>
-input:checked + .theme-sample { @apply outline outline-2 outline-offset-2 outline-accent-brand; }
-input:focus-visible + .theme-sample { @apply outline outline-2 outline-offset-4 outline-focus-ring; }
-/* A choice that looks like the theme cards: a tonal chip, ringed in the brand colour when picked (no shadow). */
-.accent-chip { @apply inline-flex min-h-10 items-center gap-2 rounded-[var(--radius-md)] border-2 border-transparent bg-surface-active px-3 font-mono text-[length:var(--text-small)] text-primary; }
-input:checked + .accent-chip { @apply border-accent-brand; }
-input:focus-visible + .accent-chip, .accent-chip:focus-within { @apply outline outline-2 outline-offset-2 outline-focus-ring; }
-fieldset:disabled .accent-chip { @apply opacity-50; }
+/* A choice is an outline, not a filled box: only the one in use is marked, in the page's own accent. */
+.choice { @apply inline-flex items-center border border-hairline text-[length:var(--text-small)] text-secondary transition-colors duration-fast hover:border-strong hover:text-primary; }
+.theme-choice { @apply flex min-h-14 gap-2.5 max-sm:gap-2 rounded-[var(--radius-md)] p-2; }
+.accent-chip { @apply min-h-9 gap-2 rounded-full px-3 max-sm:min-h-11; }
+input:checked + .choice,
+.choice--on { @apply border-accent-brand font-medium text-primary; }
+input:focus-visible + .choice, .accent-chip:focus-within { @apply outline outline-2 outline-offset-2 outline-focus-ring; }
+fieldset:disabled .choice { @apply opacity-50; }
 </style>

@@ -3,7 +3,8 @@ import { BASE_PRESET_ID, DEFAULT_PRESET_ID, PRESETS } from '../../theme/presets'
 import { PRESET_IDS } from '../../types/theme'
 import { TOKEN_NAMES } from '../../theme/tokenRegistry'
 import { evaluateContrast } from '../../theme/contrastPairs'
-import { parseColour } from '../../theme/colour'
+import { contrastRatio, mixChannels, parseColour } from '../../theme/colour'
+import type { TokenName } from '../../types/theme'
 import tokensCss from '../../styles/tokens.css?raw'
 
 describe('presets (from styles/tokens.css)', () => {
@@ -50,6 +51,19 @@ describe('presets (from styles/tokens.css)', () => {
   it.each(PRESET_IDS)('%s passes every contrast pair', (id) => {
     const failures = evaluateContrast(PRESETS[id].tokens).filter((r) => !r.pass)
     expect(failures).toEqual([])
+  })
+
+  // A panel of a blended theme is part panel and part page, so text must read on every mix of the two, not only on each.
+  it.each(PRESET_IDS.filter((id) => PRESETS[id].group === 'blended'))('%s keeps text readable on a panel the page shows through', (id) => {
+    const colour = (name: TokenName) => parseColour(PRESETS[id].tokens[name])!
+    const solid = Number(PRESETS[id].tokens['pane-alpha'])
+    expect(solid).toBeLessThan(1)
+    for (const pane of ['surface-raised', 'surface-local', 'surface-cloud'] as const) for (const page of ['canvas', 'wash-1', 'wash-2'] as const) {
+      const seen = mixChannels(colour(page), colour(pane), solid)
+      for (const text of ['text-primary', 'text-secondary', 'text-muted', 'text-faint', 'accent-brand', 'state-error', 'state-success', 'accent-info-text'] as const) {
+        expect(contrastRatio(colour(text), seen), `${text} on ${pane} over ${page}`).toBeGreaterThanOrEqual(4.5)
+      }
+    }
   })
 
   it('carries each preset scheme, and lifted inherits dark except what it lifts', () => {

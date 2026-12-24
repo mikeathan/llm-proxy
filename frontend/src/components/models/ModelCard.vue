@@ -9,7 +9,7 @@ import { isLocalModel, modelChips, modelPlace, modelStatus } from "../../domain/
 import { formatElapsedSeconds, formatRelativeTime, isRecorded } from "../../utils/format/time";
 import type { ActiveModel, Model } from "../../types/model";
 
-// One model as a card on the Models page, tinted by where it runs (warm on this computer, cool in a cloud): its state, what it is, and for the running model how long it has run and when it last
+// One model as a card on the Models page, barely tinted by where it runs, which its picture and words say too: its state, what it is, and for the running model how long it has run and when it last
 // answered. Start / Stop for a local model (one runs at a time: the page asks before it stops the running one), Edit opens the side panel.
 
 const props = defineProps<{
@@ -40,18 +40,21 @@ const live = computed(() => {
 
 <template>
   <article
-    :class="['flex min-w-0 flex-col gap-2 rounded-[var(--radius-md)] border p-3', place.surface, model.active ? 'border-state-success' : 'border-hairline']"
+    :class="['flex min-w-0 flex-col gap-2 rounded-[var(--radius-md)] border p-3.5', place.surface, model.active ? 'border-state-success' : 'border-hairline']"
     :data-model="model.name"
     :data-place="place.id"
   >
-    <div class="flex min-w-0 items-start gap-2">
-      <Icon :name="place.icon" size="sm" class-name="mt-0.5 flex-none text-muted" />
-      <h3 class="m-0 min-w-0 flex-1 break-words text-[length:var(--text-body)] font-semibold text-primary">{{ model.name }}</h3>
+    <div class="flex min-w-0 items-start gap-2.5">
+      <span :class="['grid size-9 flex-none place-items-center rounded-[var(--radius-md)]', place.mark]"><Icon :name="place.icon" size="sm" /></span>
+      <div class="min-w-0 flex-1">
+        <h3 class="m-0 break-words text-[length:var(--text-body)] font-semibold leading-5 text-primary">{{ model.name }}</h3>
+        <p class="m-0 text-[length:var(--text-small)] text-muted">{{ place.label }}</p>
+      </div>
+    </div>
+    <!-- The state and the role stand with the facts, so a long name has the card's whole width. -->
+    <div v-if="model.active || role || chips.length || model.small_window" class="flex flex-wrap items-center gap-1.5">
       <StatusTag v-if="model.active" v-bind="status" />
       <StatusTag v-if="role" state="neutral" :label="role" />
-    </div>
-    <p class="m-0 text-[length:var(--text-small)] text-muted">{{ place.label }}</p>
-    <div v-if="chips.length || model.small_window" class="flex flex-wrap items-center gap-1.5">
       <FactChip v-for="c in chips" :key="c.label" v-bind="c" />
       <span v-if="model.small_window" class="inline-flex items-center" data-test="small-window"><FactChip label="Small window" tone="warn" /><InfoTip label="What a small window means" :text="SMALL_WINDOW_NOTE" /></span>
     </div>

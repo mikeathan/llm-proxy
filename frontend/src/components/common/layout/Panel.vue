@@ -29,7 +29,7 @@ const inSections = place === "sections"
   <section
     v-else
     :aria-labelledby="title ? titleId : undefined"
-    :class="['relative min-w-0 rounded-[var(--radius-md)] bg-surface-raised', fill ? 'flex h-full flex-col' : '']"
+    :class="['relative min-w-0 rounded-[var(--radius-md)] pane', fill ? 'flex h-full flex-col' : '']"
   >
     <header
       v-if="title"

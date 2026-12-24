@@ -1,7 +1,7 @@
 ---
 id: SPEC-003
 title: Admin UI (formerly Discovery Panel)
-version: "2.154"
+version: "2.155"
 status: stable
 last_updated: 2026-12-24
 constitution_references: []
@@ -13,6 +13,7 @@ supersedes:
 
 ## Changelog
 
+- **2.155 (2026-12-24)** — **Calmer colours (ADR-0182 amended).** (a) *Models.* `--surface-local` and `--surface-cloud` are the raised surface with a breath of green or blue, in place of brown and navy; the picture stands on a small tile of the same hue. A model's state and role stand in the row of chips, so its name has the card's whole width. A list row has the tile and no tint. (b) *Blended themes.* Panels, the sidebar and model cards use `.pane`: in a blended theme they are half see-through (`--pane-alpha`), so the page reads as one sheet. The wash colours are quieter. (c) *Theme picker.* Small outlined rows with a sample, in place of large cards; accents are outlined pills. (d) `SegmentedControl variant="pills"`: separate rounded choices on one row that scrolls sideways.
 - **2.154 (2026-12-24)** — **Find models has filters and tags, models show where they run, What is stored is a set of cards, and there are more themes (ADR-0182).** (a) *Find models.* A row of kinds (chat, reads images, speech to text, text to speech, makes images, makes video, search and embeddings) and one Size choice: what fits the graphics memory, what fits at all, or a band of parameters. Both are kept in the address (`?kind=`, `?size=`). Each model shows chips: its kind, parameters, context, tools, thinking, and whether its usual 4-bit file fits, with the file's size. The side panel draws each file's memory need against this computer's. *Show more* follows the hub's own answer, not a count.
   (b) *Models.* A card and a list row are tinted by where the model runs (`--surface-local`, `--surface-cloud`), with a picture and words that say the same. The note about a small window is a tag with an (i). (c) *Arguments.* A model on the engine's defaults shows them in a box with a button to give it its own; folded sections of the editor look like buttons. (d) *What is stored.* One bar of who keeps how much, then a card for each owner; a long card shows its five largest rows first. (e) *Shared parts.* `FactChip`, `ItemRow`, `ShareBar` in `common/display/`; the traffic kinds use the same bar. (f) *Appearance.* Nine more themes, six of them blended, five more accents, four blended, and the picker is grouped into Dark, Light and Blended colours.
 - **2.153 (2026-12-23)** — **The Assistant's message box is narrower than the conversation (ADR-0168 amended), and *Add tab* is in the dashboard's edit bar (ADR-0169 amended).** (a) *Message box.* The box, and the lines that belong to it (a job's mode, a suggested job), are 46rem wide at most and

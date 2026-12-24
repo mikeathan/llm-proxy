@@ -6,6 +6,7 @@ import { PLACES_WHERE_HINT, PLACES_WHERE_LABEL, PLACES_WHERE_NONE } from "../../
 import type { GeoPoint, NamedPlace } from "../../types/places"
 
 // Finds a town or landmark by name, when the words are sent (usePlaceNames). Two places can share a name, so each answer says where it is.
+// On a phone the button comes with the first letter, so the empty field has the row to itself.
 const props = defineProps<{ near: GeoPoint | null }>()
 const emit = defineEmits<{ pick: [place: NamedPlace] }>()
 
@@ -21,7 +22,7 @@ function pick(place: NamedPlace) {
   <form class="relative flex min-w-0 flex-col gap-1.5" role="search" @submit.prevent="search" @keydown.esc="found = null">
     <div class="flex min-w-0 gap-1.5">
       <SearchInput class="flex-1" :model-value="text" :label="PLACES_WHERE_LABEL" :placeholder="PLACES_WHERE_HINT" @update:model-value="type" />
-      <BaseButton type="submit" variant="secondary" size="md" class-name="sm:!h-8" :loading="busy" :disabled="!text.trim()">Search</BaseButton>
+      <BaseButton type="submit" variant="secondary" size="md" :class-name="text.trim() ? 'sm:!h-8' : 'sm:!h-8 max-sm:hidden'" :loading="busy" :disabled="!text.trim()">Search</BaseButton>
     </div>
     <p v-if="error" role="alert" class="m-0 text-[length:var(--text-small)] text-state-error">{{ error }}</p>
     <p v-else-if="found && !found.length" role="status" class="m-0 text-[length:var(--text-small)] text-muted">{{ PLACES_WHERE_NONE }}</p>

@@ -14,12 +14,15 @@ import type { ChoiceOption } from "../../../types/ui"
 // `variant="tabs"` draws the same radio group as an underlined row (scrolls sideways on a phone) for the parts of one page;
 // `variant="compact"` is the quiet look at 28 px high on every screen, whose tap area is still 44 px: an invisible layer reaches 8 px
 // above and below each word, so a control in a page header does not make the header taller.
+// `variant="pills"` is a row of separate rounded choices that scrolls sideways, the chosen one filled, for a filter above a result;
 // `variant="quiet"` as plain words with the chosen one softly filled, no frame, for a setting that sits beside a title.
-const props = defineProps<{ modelValue: string; options: ChoiceOption[]; label: string; tone?: 'running'; variant?: 'tabs' | 'quiet' | 'compact'; strip?: boolean }>()
+const props = defineProps<{ modelValue: string; options: ChoiceOption[]; label: string; tone?: 'running'; variant?: 'tabs' | 'quiet' | 'compact' | 'pills'; strip?: boolean }>()
 const emit = defineEmits<{ (e: "update:modelValue", value: string): void }>()
 
 // 28 px high, with a layer 8 px above and below that makes the tap area 44 px (see `variant="compact"` above).
 const COMPACT_SEGMENT = "relative h-7 rounded-[var(--radius-sm)] px-2 text-[length:var(--text-small)] transition-colors duration-fast before:absolute before:inset-x-0 before:-inset-y-2 before:content-[''] focus-visible:outline-none focus-visible:ring-2"
+// 36 px on a phone inside a row with 4 px above and below, which the tap area takes in.
+const PILL = "relative h-8 rounded-full border px-3 text-[length:var(--text-small)] font-medium transition-colors duration-fast max-sm:h-9 max-sm:before:absolute max-sm:before:inset-x-0 max-sm:before:-inset-y-1 max-sm:before:content-[''] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-inset"
 const row = ref<HTMLElement | null>(null)
 const { moreBefore, moreAfter } = useScrollEdges(row)
 const buttons = ref<HTMLButtonElement[]>([])
@@ -37,7 +40,7 @@ async function onKeydown(event: KeyboardEvent, index: number) {
 </script>
 
 <template>
-  <div ref="row" role="radiogroup" :aria-label="label" :class="strip ? ['strip flex max-w-full overflow-x-auto rounded-[var(--radius-md)] border border-control', { 'strip--before': moreBefore, 'strip--after': moreAfter }] : variant === 'tabs' ? 'flex max-w-full overflow-x-auto border-b border-hairline' : variant === 'quiet' || variant === 'compact' ? 'inline-flex gap-0.5' : 'inline-flex flex-wrap overflow-hidden rounded-[var(--radius-md)] border border-control'">
+  <div ref="row" role="radiogroup" :aria-label="label" :class="strip || variant === 'pills' ? ['strip flex max-w-full overflow-x-auto', variant === 'pills' ? 'gap-1.5 max-sm:py-1' : 'rounded-[var(--radius-md)] border border-control', { 'strip--before': moreBefore, 'strip--after': moreAfter }] : variant === 'tabs' ? 'flex max-w-full overflow-x-auto border-b border-hairline' : variant === 'quiet' || variant === 'compact' ? 'inline-flex gap-0.5' : 'inline-flex flex-wrap overflow-hidden rounded-[var(--radius-md)] border border-control'">
     <button
       v-for="(option, index) in options"
       :key="option.value"
@@ -46,7 +49,10 @@ async function onKeydown(event: KeyboardEvent, index: number) {
       role="radio"
       :aria-checked="option.value === modelValue"
       :tabindex="option.value === modelValue ? 0 : -1"
-      :class="[strip ? 'flex-none whitespace-nowrap' : '', variant === 'compact' ? [
+      :class="[strip || variant === 'pills' ? 'flex-none whitespace-nowrap' : '', variant === 'pills' ? [
+        PILL,
+        option.value === modelValue ? 'border-text-primary bg-text-primary text-inverse' : 'border-hairline bg-surface-raised text-secondary hover:bg-surface-hover hover:text-primary',
+      ] : variant === 'compact' ? [
         COMPACT_SEGMENT,
         option.value === modelValue ? 'bg-surface-active text-primary' : 'text-muted hover:bg-surface-hover hover:text-primary',
       ] : variant === 'quiet' ? [

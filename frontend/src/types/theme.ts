@@ -44,6 +44,7 @@ export type TokenName =
   | 'data-6'
   | 'data-7'
   | 'data-8'
+  | 'pane-alpha'
   // Typography, shape, motion — theme-independent (D17)
   | 'font-sans'
   | 'font-mono'
