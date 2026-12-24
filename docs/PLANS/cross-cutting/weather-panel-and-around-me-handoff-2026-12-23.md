@@ -26,11 +26,9 @@ With it go the widget looks (ADR-0167 point 9): `backend/internal/transport/http
 Shared by both: `docs/decisions/README.md`, `docs/PLANS/README.md`, `docs/subsystems/tool-registry.md`, this file.
 
 ## Left, in order
-1. **Owner: three CI lines for the new module** (CI changes are ask-first, so they are not made): `places` in the `stack` list of `.github/workflows/ci.yml:234`, `stacks/places` in the `module` list of `.github/workflows/security.yml:117`, and `- /stacks/places` in `.github/dependabot.yml` (after line 20; "eight modules" at line 11 becomes nine).
-   Without the first, the tests of `stacks/places` do not run in CI.
-2. Owner: review, merge, deploy.
-3. Owner: Stacks › Places › Modules, switch *Around me* on. Then set a start point there, or open the board over HTTPS and press *Use my location*: a browser gives no location to a plain http address.
-4. Then ask "Make a dashboard panel with today's weather" and "What's interesting around me?" on the live service.
+1. Owner: review, merge, deploy.
+2. Owner: Stacks › Places › Modules, switch *Around me* on. Then set a start point there, or open the board over HTTPS and press *Use my location*: a browser gives no location to a plain http address.
+3. Then ask "Make a dashboard panel with today's weather" and "What's interesting around me?" on the live service.
 
 ## Not solved
 - LFM2.5 left to itself still writes wrong drafts for a combined question (share, several readings). The service then finishes from what the chat read, or asks; it does not make the model right.

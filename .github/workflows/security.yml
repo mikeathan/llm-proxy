@@ -114,7 +114,7 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        module: [backend, stacks/agents, stacks/example, stacks/network, stacks/newsroom, stacks/radio, stacks/reminders, stacks/sdk]
+        module: [backend, stacks/agents, stacks/example, stacks/network, stacks/newsroom, stacks/places, stacks/radio, stacks/reminders, stacks/sdk]
     defaults:
       run:
         working-directory: ${{ matrix.module }}
