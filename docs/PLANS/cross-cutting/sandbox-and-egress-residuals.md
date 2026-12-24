@@ -22,7 +22,7 @@ plane** in front of the sandbox — is [`admin-api-authentication.md`](admin-api
 items here only matter because of it.
 
 Rejected before and **not reopened here** (reasons in `agent-os-sandboxing.md` §2): Docker/containers as the
-default, WASM (tried and removed 2026-05), per-use-case permission profiles, the deprecated `sandbox-exec` CLI.
+default, WASM (tried and removed 2026-05), per-use-case permission profiles. The deprecated `sandbox-exec` CLI was on this list; ADR-0186 reopened it and it is built.
 
 ## Findings this plan acts on
 
