@@ -138,6 +138,7 @@ func (s *Scheduler) WaitForModel(ctx context.Context, claim ModelClaim) (func(),
 		s.gateMu.Unlock()
 		return nil, ErrClosed
 	}
+	s.lanes[LaneLocal].endIdle()
 	w := &modelWaiter{
 		key: claim.Key, label: claim.Label, requested: claim.Requested, active: claim.Active,
 		since: time.Now(), grant: make(chan struct{}),

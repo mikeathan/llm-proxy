@@ -6,12 +6,15 @@ import FormField from "../common/forms/FormField.vue";
 import ToggleField from "../common/forms/ToggleField.vue";
 import MicroLabel from "../common/display/MicroLabel.vue";
 import LlamaArgsEditor from "./LlamaArgsEditor.vue";
+import ModelTune from "./ModelTune.vue";
+import ModelValuesInForce from "./ModelValuesInForce.vue";
 import ModelTuningFields from "../settings/ModelTuningFields.vue";
 import { useProviderModels } from "../../composables/settings/useProviderModels";
 import { useEngineInfo } from "../../composables/models/useEngineInfo";
 import { formatArgs } from "../../domain/llamaArgs";
 import { toModelsProvider } from "../../router/routes";
 import type { APIKeyItem, ProviderType } from "../../types/admin";
+import type { ArgsChoice } from "../../types/modelTune";
 import type { AvailableModel, Model, ModelEditorOpen } from "../../types/model";
 
 // The model editor's form: what the model is (Basics), how it runs, and its tuning (ModelTuningFields). It opens on a configured model,
@@ -82,6 +85,13 @@ const ownArgs = computed({
     if (draft.value) draft.value.args = args;
   },
 });
+
+// What a tune found, or what was there before it: into the draft, which the owner saves or not.
+function takeArgs({ args, defaults }: ArgsChoice) {
+  if (!draft.value) return;
+  draft.value.default_args = defaults;
+  draft.value.args = defaults ? [] : [...args];
+}
 
 onMounted(() => {
   const open = props.open;
@@ -242,6 +252,10 @@ const submit = () => {
       <ToggleField v-model="useDefaults" label="Use the engine's default arguments" :hint="DEFAULTS_HINT" />
       <pre v-if="useDefaults" class="m-0 whitespace-pre-wrap break-all border border-hairline bg-surface px-3 py-2 font-mono text-[length:var(--text-small)] text-muted" data-test="engine-args">{{ formatArgs(engineArgs) || "None are set on the Engine tab, so llama-server decides." }}</pre>
       <LlamaArgsEditor v-else v-model="ownArgs" :engine="engine" />
+      <template v-if="!isAddingNew && editingModel.name">
+        <ModelValuesInForce :model="editingModel.name" />
+        <ModelTune :model="editingModel.name" @use="takeArgs" />
+      </template>
     </section>
 
     <ModelTuningFields

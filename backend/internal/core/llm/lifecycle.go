@@ -42,7 +42,6 @@ func (m *LLMRuntimeManager) signalStopLocked() func() {
 	}
 
 	model := m.activeModel
-	cmd := model.Cmd
 	name := model.Cfg.Name
 	logging.Info("Signaling stop to local model", "model", name)
 
@@ -51,18 +50,7 @@ func (m *LLMRuntimeManager) signalStopLocked() func() {
 	delete(m.servingCtxSynced, name)
 	delete(m.servingCtxSilentSince, name)
 
-	if model.Cancel != nil {
-		model.Cancel()
-	}
-
-	// Try graceful stop (SIGTERM) to the process group
-	if cmd.Process != nil {
-		if pgid, err := syscall.Getpgid(cmd.Process.Pid); err == nil && pgid > 0 {
-			_ = syscall.Kill(-pgid, syscall.SIGTERM)
-		} else {
-			_ = cmd.Process.Signal(syscall.SIGTERM)
-		}
-	}
+	terminate(model)
 
 	m.retainActiveModelLogsLocked()
 	m.stopping = model.Done()
@@ -70,27 +58,46 @@ func (m *LLMRuntimeManager) signalStopLocked() func() {
 	m.activeProvider = nil
 	m.activeCloudConfig = nil
 
-	return func() {
-		// Wait on the exit-watch channel (the sole owner of cmd.Wait) rather
-		// than calling cmd.Wait a second time here.
-		done := model.Done()
-		if done == nil {
-			return
+	return func() { awaitExit(model) }
+}
+
+// terminate asks a local server to stop.
+func terminate(model *providers.RunningModel) {
+	if model.Cancel != nil {
+		model.Cancel()
+	}
+
+	// Try graceful stop (SIGTERM) to the process group
+	if cmd := model.Cmd; cmd.Process != nil {
+		if pgid, err := syscall.Getpgid(cmd.Process.Pid); err == nil && pgid > 0 {
+			_ = syscall.Kill(-pgid, syscall.SIGTERM)
+		} else {
+			_ = cmd.Process.Signal(syscall.SIGTERM)
 		}
-		select {
-		case <-done:
-			logging.Info("Local model exited gracefully", "model", name)
-		case <-time.After(shutdownTimeout):
-			if cmd.Process != nil {
-				logging.Warn("Local model graceful shutdown timed out; forcing kill", "model", name)
-				if pgid, err := syscall.Getpgid(cmd.Process.Pid); err == nil && pgid > 0 {
-					_ = syscall.Kill(-pgid, syscall.SIGKILL)
-				} else {
-					_ = cmd.Process.Kill()
-				}
+	}
+}
+
+// awaitExit waits for a server told to stop, and kills it after shutdownTimeout.
+func awaitExit(model *providers.RunningModel) {
+	// Wait on the exit-watch channel (the sole owner of cmd.Wait) rather
+	// than calling cmd.Wait a second time here.
+	cmd, name, done := model.Cmd, model.Cfg.Name, model.Done()
+	if done == nil {
+		return
+	}
+	select {
+	case <-done:
+		logging.Info("Local model exited gracefully", "model", name)
+	case <-time.After(shutdownTimeout):
+		if cmd.Process != nil {
+			logging.Warn("Local model graceful shutdown timed out; forcing kill", "model", name)
+			if pgid, err := syscall.Getpgid(cmd.Process.Pid); err == nil && pgid > 0 {
+				_ = syscall.Kill(-pgid, syscall.SIGKILL)
+			} else {
+				_ = cmd.Process.Kill()
 			}
-			<-done // Ensure wait is complete
 		}
+		<-done // Ensure wait is complete
 	}
 }
 

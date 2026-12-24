@@ -27,6 +27,8 @@ var coreStoreKinds = []datausage.Kind{
 	{ID: "model-stats", Title: "Model use counts", Owner: "core", Names: []string{"model-stats.json"}},
 	{ID: "model-downloads", Title: "List of model downloads", Owner: "core", Names: []string{"model-downloads.json"},
 		Clean: "Clear finished, or cancel a download, on Models → Find models. The models themselves are in your model folder, not here."},
+	{ID: "model-tunes", Title: "Model tunes and their measurements", Owner: "core", Names: []string{"model-tunes.json"},
+		Clean: "A factory reset removes them (Settings → Safety → Limits & reset)."},
 	{ID: "database", Title: "Memory and ledger database", Owner: "core", Names: []string{"orchestrator.db*"}},
 	{ID: "meta", Title: "Conversations and workspace state", Owner: "core", Names: []string{"meta"},
 		Clean: "Delete a conversation from its menu; Clear runtime data removes every conversation (Settings → Safety → Limits & reset)."},

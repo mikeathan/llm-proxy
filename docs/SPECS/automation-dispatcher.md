@@ -1,9 +1,9 @@
 ---
 id: SPEC-007
 title: Automation Dispatcher
-version: "1.33"
+version: "1.34"
 status: stable
-last_updated: 2026-12-23
+last_updated: 2026-12-24
 constitution_references: []
 related_specs: [SPEC-001, SPEC-003, SPEC-005, SPEC-006]
 supersedes: docs/PLANS/automation/automation-dispatcher-blueprint.md
@@ -13,6 +13,7 @@ supersedes: docs/PLANS/automation/automation-dispatcher-blueprint.md
 
 ## Changelog
 
+- **1.34 (2026-12-24)** — **The idle hold** (§V.2, ADR-0179): `Scheduler.ClaimIdle` gives the local model to a tune while nobody uses or waits for it, and the first admission ends it.
 - **1.33 (2026-12-23)** — **Slim lists.** `?summary=1` also works on `GET /admin/api/dispatcher/automations` and `/workspaces/{id}/state`: the runs in `history` (and `last_runs`) come without `output` and `events`;
   an automation's `last_output` stays. `GET /admin/api/dispatcher/activity/{run}?workspace=<id>` searches all that workspace keeps, not only the recent runs; 400 for an invalid id, 404 when the run is not there.
 - **1.32 (2026-12-13)** — **Start a goal from a chat.** `POST /admin/api/conversation/sessions/{ws}/{session}/goal-draft` returns `{workspace, outcome}`: the owner's own first message in the chat (the agent's injected nudges skipped, `RedactSecrets` applied, cut at 600 characters), read without a model call and written nowhere. 422 for a chat with no user message, 404 unknown session. It carries **no tool list or network grant**: a goal runs with the workspace's unattended grants (SPEC-011 §2.12), so the chat's narrower list has nowhere to go, and the success check is left for the owner to write. The "also offer it as a goal" keyword heuristic of the plan was not built: the button is always offered next to Automate, and the owner chooses.
@@ -557,3 +558,12 @@ eviction is now a **decided** act, not a side effect:
 - **Cancel is unauthenticated on the public surface**, so the key is
   cryptographically random (`crypto/rand.Text`): a guessable key would let one
   caller drop another's wait.
+
+### V.2 The idle hold
+
+`Scheduler.ClaimIdle` is for work that is worth doing only while nobody wants the local model: the tune of a model (SPEC-005 1.17, ADR-0179). It is not a job.
+
+- It is given only when the local lane has nothing running, queued or waiting and nobody waits at the model gate; there is one at a time.
+- Any admission ends it: a job, a chat, an outside `/v1` caller. `preempt_automations` does not matter, and the admission never waits for the hold.
+- The server the tune started is stopped by the first `GetInstance` for a local model, and the start that follows waits for its exit, so two model servers are never up together.
+- A tune that gave way asks again and goes on when the local models were unused for 5 minutes.

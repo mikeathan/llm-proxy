@@ -166,6 +166,10 @@ func New(ctx context.Context, dataMgr *storage.DataManager, logger logging.Logge
 	if svc.modelHub != nil {
 		svc.modelHub.downloads.Attach(ctx)
 	}
+	// The tune of a local model: one loop, idle until the owner starts one, which goes on after a restart (II.2/II.14).
+	if svc.modelTune != nil {
+		svc.modelTune.Attach(ctx)
+	}
 	// The presence check: one loop, tethered to the app context, doing nothing while the operator has it switched off.
 	svc.StartNetauditPresence(ctx)
 	// The attention policy's digest loop: tethered to the app context, idle while no message is held.

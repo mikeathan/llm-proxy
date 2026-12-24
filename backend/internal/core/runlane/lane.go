@@ -55,12 +55,16 @@ type lane struct {
 	// so any start could change it and race that caller; holding gives the
 	// gate the same priority interactive claims already get over queued work.
 	holdStarts atomic.Bool
+	// idleHold is the hold of a measurement that uses the model while nobody wants it (idle.go), with what ends it.
+	idleHold   context.Context
+	idleCancel context.CancelFunc
 }
 
 func (l *lane) close() {
 	l.mu.Lock()
 	defer l.mu.Unlock()
 	l.closed = true
+	l.endIdleLocked()
 	for _, w := range l.waiters {
 		if !w.granted {
 			w.grant <- grantResult{err: ErrClosed}

@@ -9,6 +9,7 @@ import (
 	"context"
 	"encoding/json"
 	"net/http"
+	"slices"
 
 	"llm-proxy/internal/platform/network"
 )
@@ -81,31 +82,46 @@ func modelsServingContext(ctx context.Context, modelsURL string, doer HTTPDoer) 
 // fetchSlotsNctx GETs a /slots endpoint and returns the first positive n_ctx,
 // or 0. No auth is set — used by the local provider's own server (no key).
 func fetchSlotsNctx(ctx context.Context, slotsURL string, doer HTTPDoer) int {
-	ctx, cancel := context.WithTimeout(ctx, slotsProbeTimeout)
-	defer cancel()
-
-	req, err := http.NewRequestWithContext(ctx, "GET", slotsURL, nil)
-	if err != nil {
-		return 0
-	}
-	resp, err := doer.Do(req)
-	if err != nil {
-		return 0
-	}
-	defer resp.Body.Close()
-	if resp.StatusCode != http.StatusOK {
-		return 0
-	}
-	var slots []struct {
-		Nctx int `json:"n_ctx"`
-	}
-	if err := json.NewDecoder(resp.Body).Decode(&slots); err != nil {
-		return 0
-	}
-	for _, s := range slots {
+	for _, s := range fetchSlots(ctx, slotsURL, doer) {
 		if s.Nctx > 0 {
 			return s.Nctx
 		}
 	}
 	return 0
+}
+
+// slot is what a llama-server's /slots says of one of its slots.
+type slot struct {
+	Nctx       int  `json:"n_ctx"`
+	Processing bool `json:"is_processing"`
+}
+
+// Answering asks the local server on port whether it works on a request now. known is false when it does not say.
+func Answering(ctx context.Context, host string, port int) (answering, known bool) {
+	slots := fetchSlots(ctx, network.FormatLocalURL(host, port)+"/slots", &http.Client{Transport: network.LLMChatTransport})
+	return slices.ContainsFunc(slots, func(s slot) bool { return s.Processing }), len(slots) > 0
+}
+
+// fetchSlots is nil when the server cannot be reached or does not answer with its slots.
+func fetchSlots(ctx context.Context, slotsURL string, doer HTTPDoer) []slot {
+	ctx, cancel := context.WithTimeout(ctx, slotsProbeTimeout)
+	defer cancel()
+
+	req, err := http.NewRequestWithContext(ctx, "GET", slotsURL, nil)
+	if err != nil {
+		return nil
+	}
+	resp, err := doer.Do(req)
+	if err != nil {
+		return nil
+	}
+	defer resp.Body.Close()
+	if resp.StatusCode != http.StatusOK {
+		return nil
+	}
+	var slots []slot
+	if err := json.NewDecoder(resp.Body).Decode(&slots); err != nil {
+		return nil
+	}
+	return slots
 }

@@ -15,22 +15,27 @@ func NewGGUFScanner() *GGUFScanner {
 	return &GGUFScanner{}
 }
 
-// Scan extracts metadata from a GGUF file without loading the entire file into RAM.
-// It uses SkipLargeMetadata and UseMMap to read only the file header (a few KB),
-// making it instantaneous even for multi-GB models.
-func (s *GGUFScanner) Scan(ctx context.Context, path string) (models.ModelMetadata, error) {
-	select {
-	case <-ctx.Done():
-		return models.ModelMetadata{}, ctx.Err()
-	default:
+func parseHeader(ctx context.Context, path string) (*gguf_parser.GGUFFile, error) {
+	if err := ctx.Err(); err != nil {
+		return nil, err
 	}
-
 	gf, err := gguf_parser.ParseGGUFFile(path,
 		gguf_parser.SkipLargeMetadata(), // Skip tensor/large metadata blobs — header only
 		gguf_parser.UseMMap(),           // mmap instead of read() — OS handles page faults
 	)
 	if err != nil {
-		return models.ModelMetadata{}, fmt.Errorf("failed to parse GGUF: %w", err)
+		return nil, fmt.Errorf("failed to parse GGUF: %w", err)
+	}
+	return gf, nil
+}
+
+// Scan extracts metadata from a GGUF file without loading the entire file into RAM.
+// It uses SkipLargeMetadata and UseMMap to read only the file header (a few KB),
+// making it instantaneous even for multi-GB models.
+func (s *GGUFScanner) Scan(ctx context.Context, path string) (models.ModelMetadata, error) {
+	gf, err := parseHeader(ctx, path)
+	if err != nil {
+		return models.ModelMetadata{}, err
 	}
 
 	gm := gf.Metadata()

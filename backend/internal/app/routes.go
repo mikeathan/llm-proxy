@@ -56,6 +56,7 @@ type HandlerSet struct {
 	Attention     *handlers.AttentionHandlers
 	VulnData      *handlers.VulnDataHandlers
 	ModelHub      *handlers.ModelHubHandlers
+	ModelTune     *handlers.ModelTuneHandlers // nil without a runtime that starts llama-server
 	Devices       *handlers.NetauditDevicesHandlers
 	Overview      *handlers.NetauditOverviewHandlers
 	Activity      *handlers.NetauditActivityHandlers
@@ -185,6 +186,7 @@ func wireHandlers(s *AppServices, disp *automation.Dispatcher, buildInfo *buildi
 	hs.Stacks = handlers.NewStackHandlers(s.netaudit.Stacks, s.stalledMonitors)
 	hs.VulnData = handlers.NewVulnDataHandlers(s.netaudit.Vulns)
 	hs.ModelHub = s.modelHubHandlers()
+	hs.ModelTune = s.modelTuneHandlers()
 	hs.Decoys = handlers.NewNetauditDecoyHandlers(s.netaudit.DecoyConfig, s.netaudit.Decoys, s.netaudit.DecoyStore)
 	hs.ScanProfiles = handlers.NewNetauditProfileHandlers(s.netaudit.Scope)
 	hs.RouterLog = handlers.NewNetauditRouterLogHandlers(s.netaudit.RouterLogConfig, s.netaudit.RouterLog)
@@ -372,6 +374,12 @@ func buildRouter(hs *HandlerSet) http.Handler {
 
 	// Model registry — CRUD + registry view
 	router.Get("/admin/api/engine", hs.Model.EngineHandler, jsonMethodNotAllowed)
+	router.Get("/admin/api/models/values", hs.Model.ValuesHandler, jsonMethodNotAllowed)
+	if hs.ModelTune != nil {
+		router.Get("/admin/api/models/tune", hs.ModelTune.Get, jsonMethodNotAllowed)
+		router.Post("/admin/api/models/tune", hs.ModelTune.Start, jsonMethodNotAllowed)
+		router.Delete("/admin/api/models/tune", hs.ModelTune.Stop, jsonMethodNotAllowed)
+	}
 	router.Post("/admin/api/models", hs.Model.AdminAddModelHandler, jsonMethodNotAllowed)
 	router.Put("/admin/api/models", hs.Model.AdminUpdateModelHandler, jsonMethodNotAllowed)
 	router.Delete("/admin/api/models", hs.Model.AdminDeleteModelHandler, jsonMethodNotAllowed)

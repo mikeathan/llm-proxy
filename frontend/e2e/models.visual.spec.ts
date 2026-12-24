@@ -54,9 +54,61 @@ const ENGINE = {
   ],
 }
 
+// What a saved model runs with: its own file's values, two of them beaten.
+const value = (setting: string, in_force: string, source: string, others: Record<string, unknown> = {}) => ({ setting, in_force, source, ...others })
+const VALUES = {
+  model: 'Qwen3.8 27B', args_from_defaults: false,
+  settings: [
+    value('context', '16384', 'arguments', { arguments: '16384', file: '262144' }),
+    value('gpu_layers', '999', 'arguments', { arguments: '999', default: 'auto' }),
+    value('temperature', '0.7', 'app', { app: '0.7', file: '1', default: '0.80' }),
+    value('top_k', '20', 'file', { file: '20', default: '40' }),
+    value('top_p', '0.95', 'file', { file: '0.95', default: '0.95' }),
+    value('min_p', '0.05', 'server', { default: '0.05' }),
+    value('repeat_penalty', '1.00', 'server', { default: '1.00' }),
+  ],
+}
+
+// A finished tune: the arguments of now measured twice, a better set, one that does not fit, and one of an older build.
+const BASE = ['--ctx-size', '16384', '--jinja']
+const measured = (args: string[], read: number[], write: number[], memory_mb: number, extra: Record<string, unknown> = {}) => ({
+  args, lengths: [512, 2048, 8192], at: NOW.toISOString(), memory_mb, outdated: false,
+  points: [512, 2048, 8192].map((prompt_tokens, i) => ({ prompt_tokens, read_per_second: read[i], write_per_second: write[i], seconds: 1 })), ...extra,
+})
+const TUNE = {
+  args: BASE, computer: 'desk, 16 cores, 47 GB', build: '1.1.1-dev (build 12984)', quick_limit_minutes: 10, default_limit_minutes: 30, min_limit_minutes: 5, max_limit_minutes: 240,
+  tune: {
+    model: 'Qwen3.8 27B', kind: 'quick', state: 'done', started_at: NOW.toISOString(), limit_minutes: 30, spent_seconds: 1130, base_args: BASE, context_room: 131072,
+    preset: { args: [...BASE, '--ubatch-size', '1024'], changes: [{ setting: 'micro_batch', from: '', to: '1024' }], faster: 0.214 },
+  },
+  measurements: [
+    measured(BASE, [150, 140, 118], [16, 15.6, 14.1], 19_800, { outdated: true }),
+    measured(BASE, [212, 204, 171], [18.4, 17.9, 15.8], 20_100),
+    measured(BASE, [208, 206, 173], [18.2, 17.7, 15.6], 20_100),
+    measured([...BASE, '--ubatch-size', '1024'], [265, 281, 240], [18.3, 17.8, 15.7], 20_700),
+    measured([...BASE, '--ubatch-size', '2048'], [], [], 0, { points: undefined, failure: 'It needs about 24.1 GB and 23.0 GB may be taken now.' }),
+  ],
+}
+
+// The same after a full tune: a faster chat memory that answers a little worse, and a cooler temperature that answers better.
+const LEAN = [...BASE, '--ubatch-size', '1024', '--cache-type-k', 'q8_0', '--cache-type-v', 'q8_0']
+const COOL = [...BASE, '--ubatch-size', '1024', '--temp', '0.2']
+const FULL_TUNE = {
+  ...TUNE,
+  tune: {
+    ...TUNE.tune, kind: 'full',
+    options: [
+      { args: BASE, changes: [], seconds: 100, faster: 0, passed: 20, asked: 30 },
+      { args: [...BASE, '--ubatch-size', '1024'], changes: TUNE.tune.preset.changes, seconds: 78.6, faster: 0.214, passed: 20, asked: 30 },
+      { args: LEAN, changes: [...TUNE.tune.preset.changes, { setting: 'cache_keys', from: '', to: 'q8_0' }, { setting: 'cache_values', from: '', to: 'q8_0' }], seconds: 66, faster: 0.34, passed: 19, asked: 30, goals: ['performance'] },
+      { args: COOL, changes: [...TUNE.tune.preset.changes, { setting: 'temperature', from: '', to: '0.2' }], seconds: 78.6, faster: 0.214, passed: 29, asked: 30, goals: ['quality', 'balanced'] },
+    ],
+  },
+}
+
 async function open(page: Page, path: string, answers: Record<string, unknown> = {}) {
   await page.clock.setFixedTime(NOW)
-  await mockAdminApi(page, { config: CONFIG, answers: { '/state': STATE, '/runtime/processes': { processes: [] }, '/providers/manifests': [], '/modelhub/downloads': { downloads: [] }, '/admin/api/engine': ENGINE, ...answers } })
+  await mockAdminApi(page, { config: CONFIG, answers: { '/state': STATE, '/runtime/processes': { processes: [] }, '/providers/manifests': [], '/modelhub/downloads': { downloads: [] }, '/admin/api/engine': ENGINE, '/models/values': VALUES, '/models/tune': TUNE, ...answers } })
   await page.route('**/admin/api/secrets/keys**', (route) => route.fulfill({ json: KEYS[new URL(route.request().url()).searchParams.get('provider') ?? ''] ?? [] }))
   await page.emulateMedia({ colorScheme: 'dark' })
   await page.goto(path)
@@ -103,6 +155,54 @@ test('on a phone the editor is a full-screen sheet with Save in reach', async ({
   await expectNoSidewaysScroll(page)
   await lookAt(page, info, 'models-editor-phone')
   await expect(page).toHaveScreenshot('models-editor-phone.png')
+})
+
+test('the editor names each value in force and where it comes from', async ({ page }, info) => {
+  await open(page, 'models')
+  await page.getByRole('button', { name: 'Edit Qwen3.8 27B' }).click()
+  const values = page.locator('[data-test="model-values"]')
+  await values.getByRole('button', { name: /Values in force/ }).click()
+  await expect(values.locator('tbody tr')).toHaveCount(5)
+  await expectNoSidewaysScroll(page)
+  await values.scrollIntoViewIfNeeded()
+  await lookAt(page, info, 'models-values')
+  await expect(values).toHaveScreenshot('models-values.png')
+})
+
+test('the tune shows what it measured and what it suggests', async ({ page }, info) => {
+  await page.setViewportSize({ width: page.viewportSize()!.width, height: 2400 }) // the whole section above the editor's own bar
+  await open(page, 'models')
+  await page.getByRole('button', { name: 'Edit Qwen3.8 27B' }).click()
+  const tune = page.locator('[data-test="model-tune"]')
+  await tune.getByRole('button', { name: /Tune this model/ }).click()
+  await expect(tune.locator('[data-test="tune-results"] tbody tr').first()).toContainText('As set now')
+  await expect(tune.locator('[data-test="speed-chart"]')).toHaveCount(2)
+  await expectNoSidewaysScroll(page)
+  await page.mouse.move(0, 0)
+  await lookAt(page, info, 'models-tune')
+  await expect(tune).toHaveScreenshot('models-tune.png')
+  await tune.locator('[data-test="tune-use"]').click()
+  await expect(page.locator('[aria-label="llama-server arguments"]')).toContainText('--ubatch-size')
+})
+
+test('a full tune takes a time limit and suggests for each goal', async ({ page }, info) => {
+  await page.setViewportSize({ width: page.viewportSize()!.width, height: 3200 })
+  await open(page, 'models', { '/models/tune': FULL_TUNE })
+  await page.getByRole('button', { name: 'Edit Qwen3.8 27B' }).click()
+  const tune = page.locator('[data-test="model-tune"]')
+  await tune.getByRole('button', { name: /Tune this model/ }).click()
+  await tune.getByRole('radio', { name: 'Full' }).click()
+  await expect(tune.getByLabel('Time limit')).toHaveValue('30')
+  await expect(tune.locator('[data-test="tune-goals"] li')).toHaveCount(2)
+  await expect(tune.locator('[data-test="quality-dot"]')).toHaveCount(4)
+  await expectNoSidewaysScroll(page)
+  await page.mouse.move(0, 0)
+  await lookAt(page, info, 'models-tune-full')
+  await expect(tune).toHaveScreenshot('models-tune-full.png')
+  await page.emulateMedia({ colorScheme: 'light' })
+  await lookAt(page, info, 'models-tune-full-light')
+  await tune.locator('[data-test="goal-use"]').first().click()
+  await expect(page.locator('[aria-label="llama-server arguments"]')).toContainText('--temp')
 })
 
 test('Providers: the rail lists every provider with what it holds (a screen of its own on a phone)', async ({ page }, info) => {
