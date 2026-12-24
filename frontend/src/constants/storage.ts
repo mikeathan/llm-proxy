@@ -9,6 +9,11 @@ export const STORAGE_GROUP_OTHER = 'Other files'
 export const STORAGE_STACK_LABELS: Record<string, string> = { network: 'Network', agents: 'Agents', radio: 'Radio', reminders: 'Reminders', newsroom: 'Newsroom', places: 'Places' }
 export const STORAGE_PEOPLE_NOTE = 'Your own work: only its size is shown here.'
 export const STORAGE_OTHER_NOTE = 'No part of this version names these. They may be left by an older version or another program; nothing here removes them.'
+export const STORAGE_GROUP_ICONS: Record<string, string> = {
+  core: 'computer', people: 'nav-workspaces', network: 'nav-network', agents: 'nav-agents', radio: 'nav-radio', reminders: 'nav-reminders', newsroom: 'nav-newsroom', places: 'nav-places',
+}
+export const storageMoreLabel = (n: number, size: string): string => `${n} more · ${size}`
+export const STORAGE_FEWER = 'Show fewer'
 export const STORAGE_LOADING = 'Measuring the data folder'
 export const STORAGE_FAILED = 'The data folder could not be measured.'
 /** The Newsroom stack's file: it holds the watches, the feed, the dedup memory and the read list; two of those can be cleared here. */

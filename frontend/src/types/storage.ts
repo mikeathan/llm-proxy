@@ -25,6 +25,8 @@ export interface StorageGroup {
   /** The rows' sizes added up. */
   bytes: number
   other: boolean
+  /** Its hue on the card (constants/dataColours); null for the files nothing describes. */
+  colour: number | null
 }
 
 /** One button the Storage card offers on the Newsroom's file: the words, the question it asks first, and the line it says afterwards. */

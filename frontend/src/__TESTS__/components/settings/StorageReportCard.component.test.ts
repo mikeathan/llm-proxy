@@ -36,11 +36,12 @@ describe('StorageReportCard', () => {
     expect(w.get('[data-test="storage-group-core"]').text()).toContain('This service')
     expect(w.get('[data-test="storage-group-radio"]').text()).toContain('Radio')
     const radio = w.get('[data-test="storage-row-stack:radio:radio.db"]')
-    expect(radio.text()).toContain('at most 64 MB · 12 records')
+    expect(radio.text()).toContain('at most 64 MB')
+    expect(radio.text()).toContain('12 records')
     // The stack's words for the file first, its file name second.
     expect(radio.text()).toContain('Radio devices and events heard nearby')
-    expect(radio.get('[data-test="storage-file"]').text()).toBe('radio.db')
-    expect(w.get('[data-test="storage-row-runs"]').find('[data-test="storage-file"]').exists()).toBe(false)
+    expect(radio.get('[data-test="item-subtitle"]').text()).toBe('radio.db')
+    expect(w.get('[data-test="storage-row-runs"]').find('[data-test="item-subtitle"]').exists()).toBe(false)
     expect(w.get('[data-test="storage-group-people"]').text()).toContain('Your workspaces')
   })
 
@@ -102,6 +103,28 @@ describe('StorageReportCard', () => {
     expect(newsroom.clear).toHaveBeenCalledWith({ scope: 'all' })
     expect(newsroom.clearReadToday).not.toHaveBeenCalled()
     expect(w.get('[data-test="storage-clear-feed-done"]').text()).toContain('7 alerts')
+  })
+
+  it('draws one bar of who keeps how much, and names every part of it', async () => {
+    service.storage.mockResolvedValue(report())
+    const w = mount(StorageReportCard)
+    await flushPromises()
+    expect(w.findAll('[data-test="share-part"]').map((p) => p.attributes('title'))).toEqual(['This service', 'Radio', 'Your workspaces', 'Other files'])
+    expect(w.get('[data-test="storage-legend"]').text()).toContain('Radio1 MB')
+  })
+
+  it('shows the largest rows of a long card first, and the rest on request', async () => {
+    const long = report()
+    long.rows = Array.from({ length: 9 }, (_, i) => ({ id: `k${i}`, title: `Store ${i}`, owner: 'core', entries: [`k${i}`], bytes: (9 - i) * 1024, described: true }))
+    service.storage.mockResolvedValue(long)
+    const w = mount(StorageReportCard)
+    await flushPromises()
+    const rows = () => w.findAll('[data-test^="storage-row-k"]')
+    expect(rows()).toHaveLength(5)
+    const more = w.get('[data-test="storage-more-core"]')
+    expect(more.text()).toBe('4 more · 10 KB')
+    await more.trigger('click')
+    expect(rows()).toHaveLength(9)
   })
 
   it('says when the disk is getting full', async () => {

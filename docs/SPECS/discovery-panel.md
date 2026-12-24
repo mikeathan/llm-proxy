@@ -1,9 +1,9 @@
 ---
 id: SPEC-003
 title: Admin UI (formerly Discovery Panel)
-version: "2.153"
+version: "2.154"
 status: stable
-last_updated: 2026-12-23
+last_updated: 2026-12-24
 constitution_references: []
 related_specs: [SPEC-006, SPEC-007, SPEC-008]
 supersedes:
@@ -13,6 +13,8 @@ supersedes:
 
 ## Changelog
 
+- **2.154 (2026-12-24)** — **Find models has filters and tags, models show where they run, What is stored is a set of cards, and there are more themes (ADR-0182).** (a) *Find models.* A row of kinds (chat, reads images, speech to text, text to speech, makes images, makes video, search and embeddings) and one Size choice: what fits the graphics memory, what fits at all, or a band of parameters. Both are kept in the address (`?kind=`, `?size=`). Each model shows chips: its kind, parameters, context, tools, thinking, and whether its usual 4-bit file fits, with the file's size. The side panel draws each file's memory need against this computer's. *Show more* follows the hub's own answer, not a count.
+  (b) *Models.* A card and a list row are tinted by where the model runs (`--surface-local`, `--surface-cloud`), with a picture and words that say the same. The note about a small window is a tag with an (i). (c) *Arguments.* A model on the engine's defaults shows them in a box with a button to give it its own; folded sections of the editor look like buttons. (d) *What is stored.* One bar of who keeps how much, then a card for each owner; a long card shows its five largest rows first. (e) *Shared parts.* `FactChip`, `ItemRow`, `ShareBar` in `common/display/`; the traffic kinds use the same bar. (f) *Appearance.* Nine more themes, six of them blended, five more accents, four blended, and the picker is grouped into Dark, Light and Blended colours.
 - **2.153 (2026-12-23)** — **The Assistant's message box is narrower than the conversation (ADR-0168 amended), and *Add tab* is in the dashboard's edit bar (ADR-0169 amended).** (a) *Message box.* The box, and the lines that belong to it (a job's mode, a suggested job), are 46rem wide at most and
   centred under the conversation, the same size as in a new chat; the conversation and its cards keep 80rem. While a run goes the box says *Queue a message* on every screen, and the mode line is only its name and *Exit*.
   (b) *Add tab.* It sits beside *Add card* and *Add board*; the tab strip shows only once a board has two tabs, also while it is edited.
@@ -853,13 +855,13 @@ and makes no network request outside the proxy's own origin.
 ### 7. Theming
 - Built-in presets: `retro-dark-soft` (default; a faded black, easier on the eyes), `retro-dark` (the original
   near-black ink), `retro-dark-lifted`, `retro-midnight`, `retro-forest`, `retro-plum` (more dark themes, each with its
-  own accent), `retro-paper` (light), `retro-paper-cool` and `retro-sand` (more light themes). With no stored choice the UI
+  own accent), `retro-paper` (light), `retro-paper-cool` and `retro-sand` (more light themes); `slate`, `porcelain` and `sage` (plain), and `aurora`, `dusk`, `ember`, `abyss`, `dawn` and `lagoon` (blended: two wash colours behind the page and a second accent, ADR-0182). `RETIRED_PRESET_IDS` are valid but offered only while in use. With no stored choice the UI
   follows the system colour scheme: a dark OS gets the default, a light OS gets `retro-paper`. The picker is Settings ·
   Appearance. Adding a preset means a block in `styles/tokens.css`, the id in `PRESET_IDS` (`types/theme.ts`, the one
   TypeScript list), a label in `theme/presets.ts` and the scheme in `public/theme-boot.js` (plain ES5; the boot contract
   test holds it to the list); `frontend/scripts/check-contrast.cjs` reads the ids from `tokens.css`, so the new block is gated at
   once and every pair must pass. A test fails if `tokens.css` and `PRESET_IDS` disagree.
-- **Accent**: over any built-in theme the operator can pick one of eight swatches or any colour (Settings · Appearance, stored through `usePersistedState`, applied as overrides of `--accent-brand` and `--focus-ring`). The colour is moved toward white (dark presets) or black (light ones) until it reads on every surface and the preset's label colour reads on it (`theme/accent.ts`), so no preset × accent pair can fail the contrast gate; a unit test proves every preset × swatch and awkward colours. Choosing one while following the OS pins the theme that is showing; a custom theme keeps its own colours and the picker is disabled.
+- **Accent**: over any built-in theme the operator can pick one of thirteen swatches (four of them blend two colours) or any colour (Settings · Appearance, stored through `usePersistedState`, applied as overrides of `--accent-brand`, `--accent-blend` and `--focus-ring`). The colour is moved toward white (dark presets) or black (light ones) until it reads on every surface and the preset's label colour reads on it (`theme/accent.ts`), so no preset × accent pair can fail the contrast gate; a unit test proves every preset × swatch and awkward colours. Choosing one while following the OS pins the theme that is showing; a custom theme keeps its own colours and the picker is disabled.
 - Custom themes: duplicate a preset or import JSON; both paths run one validator. Only known token names are accepted;
   each value must match its kind's grammar (opaque colour, length, duration). Fonts and easing are not editable. A
   contrast failure blocks saving until the operator acknowledges it; a grammar failure always rejects. Themes export to
