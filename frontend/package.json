@@ -19,7 +19,7 @@
     "maplibre-gl": "^6.23.1",
     "marked": "^18.4.2",
     "mermaid": "^11.17.2",
-    "three": "^0.187.0",
+    "three": "^0.188.0",
     "vue": "^3.5.48",
     "vue-router": "^4.6.4"
   },
@@ -44,7 +44,7 @@
     "vite-svg-loader": "^5.1.1",
     "vitest": "^5.1.2",
     "vue-eslint-parser": "^10.5.1",
-    "vue-tsc": "^3.4.3"
+    "vue-tsc": "^3.4.4"
   },
   "overrides": {
     "@tailwindcss/typography": {
