@@ -1,14 +1,16 @@
 import { onBeforeUnmount, onMounted, ref, watch, type Ref } from 'vue'
-import type { Map as MapView, Marker, NavigationControl } from 'maplibre-gl'
+import type { CameraOptions, Map as MapView, Marker, NavigationControl } from 'maplibre-gl'
 import { placesTileUrl } from '../../services/places/placesService'
 import { PLACES_PIN } from '../../constants/places'
-import { boundsAround, metersPerPixel, placeKey } from '../../utils/places/geo'
+import { boundsAround, boundsOf, metersPerPixel, placeKey } from '../../utils/places/geo'
 import { paletteFrom, placesStyle } from '../../utils/places/mapStyle'
 import { useTheme } from '../ui/useTheme'
 import { usePictureDepth } from './usePictureDepth'
-import type { GeoPoint, MapLook, MapScene, MapSight, MapSpot } from '../../types/places'
+import type { GeoPoint, MapLook, MapScene, MapSight, MapSpot, MapTrip } from '../../types/places'
 
 const FIT_PADDING = 28
+/** Room for the names of a route's ends, the bar of views and the zoom buttons. */
+const TRIP_PADDING = { top: 76, bottom: 56, left: 48, right: 64 }
 const FIRST_ZOOM = 1.2
 const MAX_ZOOM = 18.5
 /** How close the map goes to a place it is sent to. */
@@ -62,10 +64,16 @@ export function usePlacesMap(host: Ref<HTMLElement | null>, scene: () => MapScen
   let controls: NavigationControl | null = null
   /** The zoom 3D moved in from, to go back to. */
   let zoomBefore: number | null = null
+  /** Where the map stood when a route was opened, to go back to, and the search that was drawn then. */
+  let beforeTrip: { camera: CameraOptions; centre: GeoPoint | null } | null = null
+
+  /** Both ends of a route are known: the map is about the way, not about what is near. */
+  const underway = (trip: MapTrip | null | undefined): boolean => !!trip?.from && !!trip.to
 
   const style = () => {
     const s = scene()
-    return placesStyle(paletteFrom(getComputedStyle(document.documentElement)), (layer) => placesTileUrl(window.location.origin, layer), look(), s.centre, s.meters)
+    const centre = underway(s.trip) ? null : s.centre
+    return placesStyle(paletteFrom(getComputedStyle(document.documentElement)), (layer) => placesTileUrl(window.location.origin, layer), look(), centre, s.meters, s.trip?.line)
   }
 
   function mark(kind: string, name: string, at: GeoPoint, press?: () => void): Marker {
@@ -106,7 +114,9 @@ export function usePlacesMap(host: Ref<HTMLElement | null>, scene: () => MapScen
     const s = scene()
     others = s.saved.map((p) => mark('saved', p.name, p, on.saved && (() => on.saved!(p.id))))
     if (s.focus) others.push(mark('focus', s.focus.name, s.focus))
-    if (s.centre) others.push(mark('centre', CENTRE_NAME, s.centre))
+    if (s.trip?.from) others.push(mark('centre', s.trip.from.name, s.trip.from))
+    if (s.trip?.to) others.push(mark('focus', s.trip.to.name, s.trip.to))
+    if (s.centre && !underway(s.trip)) others.push(mark('centre', CENTRE_NAME, s.centre))
     if (s.pin) others.push(mark('pin', PLACES_PIN, s.pin))
   }
 
@@ -120,6 +130,28 @@ export function usePlacesMap(host: Ref<HTMLElement | null>, scene: () => MapScen
   function fit(animate: boolean): void {
     const s = scene()
     if (map && s.centre) map.fitBounds(boundsAround(s.centre, s.meters), { padding: FIT_PADDING, animate, bearing: map.getBearing() })
+  }
+
+  function fitTrip(trip: MapTrip): void {
+    const box = boundsOf([trip.from!, trip.to!].map((p): [number, number] => [p.lon, p.lat]).concat(trip.line))
+    if (map && box) map.fitBounds(box, { padding: TRIP_PADDING, maxZoom: PLACE_ZOOM, bearing: map.getBearing() })
+  }
+
+  /** Draws a route when it is opened, chosen or found, and puts the map back when it is closed. */
+  function followTrip(trip: MapTrip | null | undefined, last: MapTrip | null | undefined): void {
+    if (!map) return
+    const s = scene()
+    if (trip && !last) beforeTrip = { camera: { center: map.getCenter(), zoom: map.getZoom(), bearing: map.getBearing(), pitch: map.getPitch() }, centre: s.centre }
+    redrawStreets()
+    drawOthers()
+    if (trip) {
+      // A line that is asked for again leaves the map where it is until the new one is there.
+      if (underway(trip) && (trip.line.length || trip.from !== last?.from || trip.to !== last?.to)) fitTrip(trip)
+      return
+    }
+    if (beforeTrip && beforeTrip.centre === s.centre) map.easeTo(beforeTrip.camera)
+    else fit(true)
+    beforeTrip = null
   }
 
   /** Goes to the place whose panel is open, unless the search that is about to be drawn is around it. */
@@ -210,6 +242,7 @@ export function usePlacesMap(host: Ref<HTMLElement | null>, scene: () => MapScen
   watch(() => scene().places, drawPlaces)
   watch([() => scene().saved, () => scene().pin, () => scene().centre, () => scene().focus], drawOthers)
   watch(() => scene().focus, goToFocus)
+  watch(() => scene().trip, followTrip)
   watch(() => scene().selected, drawSelected)
   watch([() => scene().centre, () => scene().meters], () => {
     trouble.value = false

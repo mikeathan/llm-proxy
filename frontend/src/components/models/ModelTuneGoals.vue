@@ -2,8 +2,7 @@
 import { computed } from "vue"
 import BaseButton from "../common/buttons/BaseButton.vue"
 import MicroLabel from "../common/display/MicroLabel.vue"
-import { changeText } from "../../domain/modelTune"
-import { formatPercent } from "../../utils/format/units"
+import { changeText, timeText } from "../../domain/modelTune"
 import { TUNE_GOALS, TUNE_GOALS_NOTE, TUNE_GOALS_TITLE, TUNE_KEEP, TUNE_USE } from "../../constants/modelTune"
 import type { TuneChoice } from "../../types/modelTune"
 
@@ -15,7 +14,7 @@ const ORDER = Object.keys(TUNE_GOALS)
 const rank = (c: TuneChoice) => Math.min(...(c.option.goals ?? []).map((g) => ORDER.indexOf(g)))
 const best = computed(() => props.choices.filter((c) => c.option.goals?.length).sort((a, b) => rank(a) - rank(b)))
 const facts = ({ option }: TuneChoice) =>
-  [`${option.passed} of ${option.asked} tasks right`, ...(option.faster > 0 ? [`about ${formatPercent(option.faster * 100)} less time`] : [])].join(", ")
+  [`${option.passed} of ${option.asked} tasks right`, timeText(option.faster)].filter(Boolean).join(", ")
 </script>
 
 <template>

@@ -1,11 +1,18 @@
 import { describe, expect, it } from 'vitest'
-import { bearingTo, boundsAround, metersBetween, osmLink, placeKey, ringAround } from '../../../utils/places/geo'
+import { bearingTo, boundsAround, boundsOf, metersBetween, osmLink, placeKey, ringAround } from '../../../utils/places/geo'
 import { formatDistance } from '../../../utils/format/distance'
+import { formatTravelTime } from '../../../utils/format/time'
 
 const EIFFEL = { lat: 48.8584, lon: 2.2945 }
 const NOTRE_DAME = { lat: 48.853, lon: 2.3499 }
 
 describe('places geometry', () => {
+  it('finds the box around a route, however long, and none around nothing', () => {
+    expect(boundsOf([[2, 48], [-1, 50], [1, 47]])).toEqual([[-1, 47], [2, 50]])
+    expect(boundsOf([])).toBeNull()
+    expect(boundsOf(Array.from({ length: 200_000 }, () => [1, 2] as [number, number]))).toEqual([[1, 2], [1, 2]])
+  })
+
   it('measures the way between two landmarks', () => {
     expect(metersBetween(EIFFEL, NOTRE_DAME)).toBeGreaterThan(4050)
     expect(metersBetween(EIFFEL, NOTRE_DAME)).toBeLessThan(4130)
@@ -51,5 +58,11 @@ describe('places geometry', () => {
 describe('formatDistance', () => {
   it.each([[0, '0 m'], [4, '0 m'], [236, '240 m'], [994, '990 m'], [995, '1.0 km'], [1500, '1.5 km'], [12345, '12.3 km']])('%d m reads %s', (m, words) => {
     expect(formatDistance(m)).toBe(words)
+  })
+})
+
+describe('how long a journey takes', () => {
+  it.each([[0, '1 min'], [929, '15 min'], [3570, '1 h'], [4800, '1 h 20 min'], [90000, '25 h']])('%d s is %s', (seconds, words) => {
+    expect(formatTravelTime(seconds)).toBe(words)
   })
 })

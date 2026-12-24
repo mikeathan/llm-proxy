@@ -18,7 +18,7 @@ const (
 	// roomPatience is how long the memory of a server that has just exited may take to show as free.
 	roomPatience = 15 * time.Second
 	roomPoll     = time.Second
-	// roomSettle is longer than a memory reading is kept, so no reading from before the last server's exit is used.
+	// roomSettle is longer than a reading of the main memory is kept, so none from before the last server's exit is used. The card is read afresh.
 	roomSettle = 3 * time.Second
 	// lengthSlack is what a question needs beside its text and its answer.
 	lengthSlack = 64

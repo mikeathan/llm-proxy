@@ -91,7 +91,7 @@ export async function expectNoSidewaysScroll(page: Page) {
 export async function lookAt(target: Page | Locator, testInfo: TestInfo, name: string, fullPage = false) {
   if (!process.env.SCREENSHOTS) return
   const path = testInfo.outputPath(`${name}.png`)
-  await ('goto' in target ? target.screenshot({ path, fullPage }) : target.screenshot({ path }))
+  await ('goto' in target ? target.screenshot({ path, fullPage, animations: 'disabled' }) : target.screenshot({ path, animations: 'disabled' }))
 }
 
 /**

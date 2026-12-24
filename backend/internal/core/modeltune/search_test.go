@@ -12,6 +12,7 @@ import (
 // machine answers a search with made-up speeds: seconds for the arguments it is given, by how often they were measured.
 type machine struct {
 	tune     models.ModelTune
+	card     func(args []string) int              // MB left free on the card
 	seconds  func(args []string, run int) float64 // 0 is a load that fails
 	measured []models.TuneMeasurement
 }
@@ -30,6 +31,9 @@ func (m *machine) run(t *testing.T) ([]string, *models.TunePreset) {
 		got := models.TuneMeasurement{Args: next}
 		if s := m.seconds(next, runs); s > 0 {
 			got.Points = []models.TunePoint{{Seconds: s}}
+			if m.card != nil {
+				got.CardFreeMB = new(m.card(next))
+			}
 		} else {
 			got.Failure = "it did not start"
 		}
@@ -104,6 +108,73 @@ func TestSearch(t *testing.T) {
 				t.Fatalf("suggests %q (%s), want %q (%s); loads %q", got, changes, c.want, c.changes, loads)
 			}
 		})
+	}
+}
+
+// A card too small for the layers that are set: the model runs once llama-server divides it.
+func TestSearchFitsAModelThatDoesNotStart(t *testing.T) {
+	seconds := func(args []string, _ int) float64 {
+		if slices.Contains(args, "-ngl") || number(args, 16384, "-c") > 8192 {
+			return 0
+		}
+		return 100
+	}
+	for _, c := range []struct {
+		tune models.ModelTune
+		want string
+	}{
+		{models.ModelTune{BaseArgs: []string{"-c", "8192", "-ngl", "99"}, KeepFreeMB: 1024}, "-c 8192 --fit-target 1024"},
+		{models.ModelTune{BaseArgs: []string{"-c", "32768", "-ngl", "99"}, ShortContext: 8192}, "-c 8192"},
+		{models.ModelTune{BaseArgs: []string{"-c", "32768"}, KeepFreeMB: 1024}, ""}, // the layers are not to blame
+	} {
+		m := &machine{tune: c.tune, seconds: seconds}
+		loads, preset := m.run(t)
+		got := ""
+		if preset != nil {
+			got = strings.Join(preset.Args, " ")
+		}
+		if got != c.want {
+			t.Errorf("%q suggests %q after %q", c.tune.BaseArgs, got, loads)
+		}
+	}
+}
+
+func TestSearchKeepsTheCardFree(t *testing.T) {
+	// The more is left free the slower it is, and a larger micro batch takes some of it.
+	card := func(args []string) int {
+		free := 50
+		if !slices.Contains(args, "-ngl") {
+			free = number(args, 1024, "--fit-target")
+		}
+		return free - (number(args, 512, "--ubatch-size")-512)/2
+	}
+	seconds := func(args []string, _ int) float64 {
+		s := 100.0
+		if !slices.Contains(args, "-ngl") {
+			s = 120
+		}
+		return s * 512 / float64(number(args, 512, "--ubatch-size"))
+	}
+	for _, c := range []struct {
+		name string
+		args []string
+		keep int
+		want string
+	}{
+		{"no wish looks only at speed", []string{"-ngl", "99"}, 0, "-ngl 99 --ubatch-size 2048"},
+		{"a wish holds although it is slower, for what follows too", []string{"-ngl", "99"}, 4096, "--fit-target 4096 --ubatch-size 1024"},
+		{"a fit that was switched off is needed", []string{"-ngl", "99", "--fit", "off"}, 4096, "--fit on --fit-target 4096 --ubatch-size 1024"},
+		{"arguments that leave enough stay", []string{"--fit-target", "8192"}, 4096, "--fit-target 8192 --ubatch-size 2048"},
+	} {
+		m := &machine{tune: models.ModelTune{BaseArgs: c.args, Layers: 40, KeepFreeMB: c.keep}, card: card, seconds: seconds}
+		loads, preset := m.run(t)
+		if preset == nil || strings.Join(preset.Args, " ") != c.want {
+			t.Errorf("%s: suggests %+v after %q", c.name, preset, loads)
+		}
+	}
+	m := &machine{tune: models.ModelTune{BaseArgs: []string{"-ngl", "99"}, KeepFreeMB: 4096}, card: func([]string) int { return 50 }, seconds: seconds}
+	if loads, preset := m.run(t); preset != nil || len(loads) != 3 || !climbed(m.tune, m.measured).crowded {
+		t.Errorf("nothing leaves enough free: suggests %+v after %q", preset, loads)
 	}
 }
 

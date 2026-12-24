@@ -453,3 +453,18 @@ func TestMetricsService_SnapshotStaleness(t *testing.T) {
 		t.Fatalf("expected zero cache age when no cache, got %v", snapEmpty.GPUCacheAgeSec)
 	}
 }
+
+func TestRefreshGPU_ReplacesTheCachedReading(t *testing.T) {
+	gpu := &fakeGPUProvider{sample: &GPUMetrics{MemoryUsedMB: 16000}}
+	s := &MetricsService{gpu: gpu, nowFn: time.Now, gpuSampleInterval: time.Hour}
+	s.Start()
+	defer s.Stop()
+	gpu.sample = &GPUMetrics{MemoryUsedMB: 100} // a model was unloaded
+	if got := s.Snapshot().GPUMemoryUsedMB; got != 16000 {
+		t.Fatalf("cached reading = %v", got)
+	}
+	s.RefreshGPU()
+	if got := s.Snapshot().GPUMemoryUsedMB; got != 100 {
+		t.Errorf("after a refresh = %v, want the reading of now", got)
+	}
+}

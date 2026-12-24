@@ -254,7 +254,7 @@ const submit = () => {
       <LlamaArgsEditor v-else v-model="ownArgs" :engine="engine" />
       <template v-if="!isAddingNew && editingModel.name">
         <ModelValuesInForce :model="editingModel.name" />
-        <ModelTune :model="editingModel.name" @use="takeArgs" />
+        <ModelTune :model="editingModel.name" :save-disabled="isSubmitDisabled" :saving="isSaving" @use="takeArgs" @save="submit" />
       </template>
     </section>
 

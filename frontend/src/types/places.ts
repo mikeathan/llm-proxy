@@ -134,6 +134,46 @@ export interface PlaceSubject extends GeoPoint {
   meters?: number
 }
 
+/** How to travel. */
+export type TravelBy = 'walk' | 'cycle' | 'drive'
+
+/** One end of a route, and which one it is. */
+export interface RouteEnd extends GeoPoint {
+  name: string
+}
+export type RouteEndId = 'from' | 'to'
+
+export interface DirectionsQuery {
+  from: GeoPoint
+  to: GeoPoint
+  by: TravelBy
+}
+
+export interface DirectionsStep {
+  text: string
+  /** How far it is until the next step. */
+  meters: number
+  at: GeoPoint
+}
+
+/** The way from one point to another, without traffic. */
+export interface Directions {
+  by: TravelBy
+  meters: number
+  seconds: number
+  /** The points of the way, longitude first. */
+  line: [number, number][]
+  steps: DirectionsStep[]
+  notes?: string[]
+}
+
+/** What the map draws of a route: its ends as far as they are chosen, and the way between them once it is known. */
+export interface MapTrip {
+  from: RouteEnd | null
+  to: RouteEnd | null
+  line: [number, number][]
+}
+
 export type MapLayer = 'streets' | 'terrain' | 'satellite'
 
 /** An area of the map kept on this computer. */
@@ -248,6 +288,8 @@ export interface MapScene {
   selected: string | null
   /** A place whose panel is open and that is not one of `places`: the map goes to it and names it. */
   focus?: (GeoPoint & { name: string }) | null
+  /** The route that is looked at, while its view is open. */
+  trip?: MapTrip | null
 }
 
 /** A map the assistant showed in a chat: the id of the kept result and nothing about where it is. */

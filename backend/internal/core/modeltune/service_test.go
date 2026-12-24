@@ -28,6 +28,8 @@ type bench struct {
 	onLoad   func(n int)
 	wrong    func(task int) bool // which answers of the tasks are wrong
 	exits    bool
+	card     func(args string) int // MB left free on the card with these arguments; nil is no card
+	busy     float64
 	loading  bool
 	live     int
 	stored   models.ModelTunes
@@ -120,6 +122,15 @@ func (b *bench) service() *Service {
 			return models.TuneSubject{Path: "/m.gguf", Build: b.build}, nil
 		},
 		Files: b, Room: func() (int64, error) { return b.freeMB * bytesPerMB, nil },
+		CardFree: func() (int, bool) {
+			b.mu.Lock()
+			defer b.mu.Unlock()
+			if b.card == nil {
+				return 0, false
+			}
+			return b.card(append([]string{""}, b.loads...)[len(b.loads)]), true
+		},
+		Busy: func() float64 { return b.busy },
 		Take: b.take, Free: func(context.Context, time.Time) error { return nil }, Start: b.start, Store: b, HTTP: httptest.NewServer(nil).Client(),
 	})
 	s.waitPoll, s.readyPoll, s.roomPoll, s.roomWait, s.settle = time.Millisecond, time.Millisecond, time.Millisecond, time.Millisecond, 0
@@ -158,14 +169,14 @@ func ended(t models.ModelTune) bool { return !t.State.Active() }
 // quick starts a tune that looks at speed only.
 func quick(t *testing.T, s *Service) {
 	t.Helper()
-	if _, err := s.Start(context.Background(), "qwen", models.ModelTuneQuick, 0); err != nil {
+	if _, err := s.Start(context.Background(), "qwen", Wish{Kind: models.ModelTuneQuick}); err != nil {
 		t.Fatal(err)
 	}
 }
 
 func begin(t *testing.T, s *Service, minutes int) {
 	t.Helper()
-	if _, err := s.Start(context.Background(), "qwen", models.ModelTuneFull, minutes); err != nil {
+	if _, err := s.Start(context.Background(), "qwen", Wish{Kind: models.ModelTuneFull, LimitMinutes: minutes}); err != nil {
 		t.Fatal(err)
 	}
 }
@@ -184,10 +195,71 @@ func TestTuneRunsToItsEnd(t *testing.T) {
 	if tune.ContextRoom != 32768 || tune.Layers != 40 || tune.ShortContext != 0 {
 		t.Errorf("prepared as %+v", tune)
 	}
+	if tune.SpentSeconds <= 0 {
+		t.Error("a tune that ended by itself does not say how long it took")
+	}
 	loads := len(b.loads)
 	quick(t, s)
 	if until(t, s, ended); len(b.loads) != loads {
 		t.Errorf("a second tune measured again: %q", b.loads[loads:])
+	}
+}
+
+func TestTuneLeavesTheCardFree(t *testing.T) {
+	b := newBench()
+	b.cfg.Args, b.busy = []string{"-ngl", "99"}, 55
+	b.card = func(args string) int {
+		if strings.Contains(args, "-ngl") {
+			return 100
+		}
+		return 1100
+	}
+	s := b.service()
+	attach(t, s)
+	quick(t, s)
+	tune := until(t, s, ended)
+	_, measured := s.Of("qwen")
+	if tune.KeepFreeMB != DefaultKeepFreeMB || tune.Preset == nil || strings.Join(tune.Preset.Args, " ") != "--fit-target 1024" {
+		t.Fatalf("tune %+v, preset %+v", tune, tune.Preset)
+	}
+	if m := measured[0]; m.CardFreeMB == nil || *m.CardFreeMB != 100 || m.BusyPercent != 55 {
+		t.Errorf("measured %+v", m)
+	}
+	if len(tune.Trying) != 0 {
+		t.Errorf("an ended tune still tries %q", tune.Trying)
+	}
+
+	loads := len(b.loads)
+	if _, err := s.Start(context.Background(), "qwen", Wish{Kind: models.ModelTuneQuick, KeepFreeMB: new(4096)}); err != nil {
+		t.Fatal(err)
+	}
+	if tune = until(t, s, ended); tune.Preset != nil || tune.Reason != reasonCrowded || len(b.loads) != loads+1 {
+		t.Errorf("asked for more than can be: %+v after %q", tune, b.loads[loads:])
+	}
+
+	loads = len(b.loads)
+	if _, err := s.Start(context.Background(), "qwen", Wish{Kind: models.ModelTuneQuick, KeepFreeMB: new(0), Again: true}); err != nil {
+		t.Fatal(err)
+	}
+	if tune = until(t, s, ended); tune.Preset != nil || len(b.loads) != loads+4 {
+		t.Errorf("no limit, everything again: %+v after %q", tune, b.loads[loads:])
+	}
+}
+
+// Before the card was read afresh, the memory of a measurement could be that of the model before it.
+func TestAMeasurementWithoutTheCardIsMadeAgain(t *testing.T) {
+	b := newBench()
+	s := b.service()
+	attach(t, s)
+	quick(t, s)
+	until(t, s, ended)
+	b.mu.Lock()
+	b.card = func(string) int { return 5000 }
+	b.mu.Unlock()
+	quick(t, s)
+	until(t, s, ended)
+	if _, measured := s.Of("qwen"); len(measured) != 4 || measured[0].CardFreeMB == nil || len(b.loads) != 8 {
+		t.Errorf("%d measurements from %d loads", len(measured), len(b.loads))
 	}
 }
 
@@ -293,7 +365,7 @@ func TestTuneEndsEarly(t *testing.T) {
 			attach(t, s)
 			begin(t, s, 30)
 			tune := until(t, s, ended)
-			if tune.State != tc.state || tune.Reason != tc.reason {
+			if tune.State != tc.state || tune.Reason != tc.reason || tune.SpentSeconds <= 0 {
 				t.Errorf("tune %+v", tune)
 			}
 		})
@@ -328,7 +400,7 @@ func TestTuneWaits(t *testing.T) {
 	attach(t, s)
 	begin(t, s, 30)
 	until(t, s, func(t models.ModelTune) bool { return t.Reason == b.refuse && t.State == models.ModelTuneWaiting })
-	if _, err := s.Start(context.Background(), "qwen", models.ModelTuneFull, 30); !errors.Is(err, ErrActive) {
+	if _, err := s.Start(context.Background(), "qwen", Wish{Kind: models.ModelTuneFull, LimitMinutes: 30}); !errors.Is(err, ErrActive) {
 		t.Errorf("a second start = %v", err)
 	}
 	if len(b.loads) != 0 {
@@ -339,17 +411,17 @@ func TestTuneWaits(t *testing.T) {
 func TestStartIsRefused(t *testing.T) {
 	s := newBench().service()
 	for name, tc := range map[string]struct {
-		model   string
-		kind    models.TuneKind
-		minutes int
-		want    error
+		model string
+		wish  Wish
+		want  error
 	}{
-		"without a kind":     {"qwen", "", 30, ErrKind},
-		"with too short one": {"qwen", models.ModelTuneFull, 1, ErrLimit},
-		"with too long one":  {"qwen", models.ModelTuneFull, MaxLimitMinutes + 1, ErrLimit},
-		"for another model":  {"cloud", models.ModelTuneQuick, 0, ErrNotLocal},
+		"without a kind":                   {"qwen", Wish{LimitMinutes: 30}, ErrKind},
+		"with too short one":               {"qwen", Wish{Kind: models.ModelTuneFull, LimitMinutes: 1}, ErrLimit},
+		"with too long one":                {"qwen", Wish{Kind: models.ModelTuneFull, LimitMinutes: MaxLimitMinutes + 1}, ErrLimit},
+		"for another model":                {"cloud", Wish{Kind: models.ModelTuneQuick}, ErrNotLocal},
+		"with less than nothing kept free": {"qwen", Wish{Kind: models.ModelTuneQuick, KeepFreeMB: new(-1)}, ErrKeepFree},
 	} {
-		if _, err := s.Start(context.Background(), tc.model, tc.kind, tc.minutes); !errors.Is(err, tc.want) {
+		if _, err := s.Start(context.Background(), tc.model, tc.wish); !errors.Is(err, tc.want) {
 			t.Errorf("%s: %v, want %v", name, err, tc.want)
 		}
 	}

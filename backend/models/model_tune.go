@@ -52,12 +52,16 @@ type TuneMeasurement struct {
 	Subject TuneSubject `json:"subject"`
 	Args    []string    `json:"args"`
 	// Lengths are the chat lengths that were asked for; only measurements of the same lengths can be compared.
-	Lengths  []int       `json:"lengths"`
-	At       time.Time   `json:"at"`
-	Context  int         `json:"context,omitempty"`
-	MemoryMB int         `json:"memory_mb,omitempty"`
-	Points   []TunePoint `json:"points,omitempty"`
-	Failure  string      `json:"failure,omitempty"`
+	Lengths  []int     `json:"lengths"`
+	At       time.Time `json:"at"`
+	Context  int       `json:"context,omitempty"`
+	MemoryMB int       `json:"memory_mb,omitempty"`
+	// CardFreeMB is what was left free on the graphics card with the model loaded; nil when there is no card that can be read.
+	CardFreeMB *int `json:"card_free_mb,omitempty"`
+	// BusyPercent is how busy the processor was with other programs just before the load.
+	BusyPercent float64     `json:"busy_percent,omitempty"`
+	Points      []TunePoint `json:"points,omitempty"`
+	Failure     string      `json:"failure,omitempty"`
 }
 
 // Seconds is the time all questions took. Every measurement of the same lengths did the same work.
@@ -80,7 +84,8 @@ type TuneChange struct {
 type TunePreset struct {
 	Args    []string     `json:"args"`
 	Changes []TuneChange `json:"changes"`
-	// Faster is the share of the time saved against the arguments the tune began with; 0 when those did not run.
+	// Faster is the share of the time saved against the arguments the tune began with; 0 when those did not run, and
+	// below 0 when it takes longer, which only a wish for free card memory makes it do.
 	Faster float64 `json:"faster"`
 }
 
@@ -148,6 +153,8 @@ type ModelTune struct {
 	StartedAt    time.Time      `json:"started_at"`
 	EndedAt      time.Time      `json:"ended_at,omitzero"`
 	LimitMinutes int            `json:"limit_minutes"`
+	// KeepFreeMB is what the owner wants left free on the graphics card; 0 is no wish.
+	KeepFreeMB int `json:"keep_free_mb"`
 	// SpentSeconds is the time it had the model; waiting does not count.
 	SpentSeconds float64     `json:"spent_seconds"`
 	Subject      TuneSubject `json:"subject"`
@@ -163,6 +170,8 @@ type ModelTune struct {
 	ShortContext int `json:"short_context,omitempty"`
 	// Step is what it is busy with while it runs.
 	Step TuneStep `json:"step,omitempty"`
+	// Trying are the arguments that step is about.
+	Trying []string `json:"trying,omitempty"`
 	// Temperature is the one saved for the model in the app, which is sent with every question; 0 for none.
 	Temperature float64 `json:"temperature,omitempty"`
 	// LaunchTemperature is what holds without that: of the arguments, the model file or llama-server.

@@ -4,7 +4,7 @@ import { isActiveTune } from '../../domain/modelTune'
 import { ModelTuneService } from '../../services/modelTuneService'
 import { errorMessage } from '../../utils/errors'
 import { usePolling } from '../ui/usePolling'
-import type { ModelTuneView, TuneKind } from '../../types/modelTune'
+import type { ModelTuneView, TuneWish } from '../../types/modelTune'
 
 /** The tune of a saved local model: read when the editor opens on it, and again every few seconds while one is under way. */
 export function useModelTune(name: string) {
@@ -39,7 +39,7 @@ export function useModelTune(name: string) {
   usePolling(() => { if (active.value) void load() }, TUNE_POLL_MS)
   return {
     view, loadError, actionError, busy, active,
-    start: (kind: TuneKind, limitMinutes?: number) => act(() => ModelTuneService.startTune(name, kind, limitMinutes)),
+    start: (wish: TuneWish) => act(() => ModelTuneService.startTune(name, wish)),
     stop: () => act(() => ModelTuneService.stopTune(name)),
   }
 }

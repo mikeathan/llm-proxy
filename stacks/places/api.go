@@ -26,6 +26,8 @@ const (
 	RouteQuick = "/admin/api/places/quick"
 
 	RouteDetails = "/admin/api/places/details"
+	// RouteDirections gives the way from one point to another.
+	RouteDirections = "/admin/api/places/directions"
 	// RoutePhoto gives a picture of a place under a name made for the answer that offered it.
 	RoutePhoto = "/admin/api/places/photos/{photo}"
 
@@ -194,6 +196,9 @@ func (s *Stack) handlePost(ctx context.Context, req stacksdk.Request) (stacksdk.
 		}
 		found, err := s.details(ctx, b.ID)
 		return answer(found, err)
+	case RouteDirections:
+		way, err := s.handleDirections(ctx, req.Body)
+		return answer(way, err)
 	case RouteHere:
 		pin, err := pinFrom(req.Body, "")
 		if err != nil {

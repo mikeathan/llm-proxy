@@ -15,6 +15,7 @@ eval, audit or merged phase teaches something (newest last within each section).
 - 2026-12-23: **OpenStreetMap's own raster tiles through a proxy.** Their tile policy does not allow it, and a picture has no places to read.
 
 - 2026-12-24: **Live traffic without an account.** No free source without a key was found; the Transit view is what the open data gives.
+- 2026-12-24: **Bus and train times from Transitous.** No key and no cost, but its terms want a way to contact the user in every request, and it is closed to commercial use. Only the owner can decide to send that (ADR-0181).
 
 ## Root causes and fixes that held
 
@@ -32,3 +33,6 @@ eval, audit or merged phase teaches something (newest last within each section).
 - 2026-12-24: **the Fetch port does not say why a request failed**, so a missing satellite tile and a server that cannot be reached look the same. Remembering "no such tile" for 7 days left blurred squares after a short break of the connection; `goneLife` (`tiles.go`) is now one hour.
 - 2026-12-24: **a loop that checks the module's switch only between areas went on for a whole area after it was switched off**, and a reset during a download made the map's file again. `ConfigChanged` stops the download, and `eraseMap` waits for the loop before it closes the file (`areas.go`, `storage.go`).
 - 2026-12-24: **Satellite is blurred close up in the United Kingdom, and that is the source, not a fault**: Mapterhorn answers 404 below zoom 13 for Sheffield and London and has at least zoom 17 for Zurich. No sharp source without an account was found; the Environment Agency's open aerial photos are project by project and come as files to download. The map says so instead. **Trap:** MapLibre tells nobody about a tile that answered 404 (`tile_manager.ts`), so `usePictureDepth.ts` asks for the middle one itself.
+- 2026-12-24: **the route service moves an end to the nearest way, however far, and still says Ok**: a point in the Atlantic became a walk along the coast of Spain (2.8 MB of answer). `waypoints[].distance` says how far it was moved; `awayFromWay` (`directions.go`) reads it.
+- 2026-12-24: **one route asks for a lot of noise**: a 1.2 km walk came as 25 steps. Nameless `new name` steps and the far side of a roundabout are added to the step before (`isMoreOfTheSame`, `steps.go`). Manchester to London by car is 82 KB and 4,037 points.
+- 2026-12-24: **a panel taller than a phone's screen opened with its way back under the map**: `scrollIntoView({block: "nearest"})` may line up its end. Where the page scrolls, `PlacesBoard.vue` uses `start`; the browser spec asks what is under the button.

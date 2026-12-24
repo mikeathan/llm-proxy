@@ -142,11 +142,33 @@ func (s *MetricsService) Snapshot() MetricsSnapshot {
 // Shared by the background sampler (Start) and the on-demand fallback
 // (readGPU); callers guard against a nil provider before calling.
 func (s *MetricsService) sampleAndSmooth() (*GPUMetrics, error) {
+	s.sampleMu.Lock()
+	defer s.sampleMu.Unlock()
 	sample, err := s.gpu.Sample()
 	if err != nil {
 		return nil, err
 	}
 	return s.smoothGPU(sample), nil
+}
+
+func (s *MetricsService) sampleToCache() {
+	gpu, err := s.sampleAndSmooth()
+	s.gpuMu.Lock()
+	s.gpuCached = gpu
+	s.gpuCachedErr = err
+	s.gpuCachedAt = s.nowFn()
+	s.gpuMu.Unlock()
+}
+
+// RefreshGPU takes a reading now, for a caller that cannot use one from before a moment ago. Without a background
+// sampler nothing is cached, and every snapshot is fresh already.
+func (s *MetricsService) RefreshGPU() {
+	s.gpuMu.RLock()
+	cached := !s.gpuCachedAt.IsZero()
+	s.gpuMu.RUnlock()
+	if s.gpu != nil && cached {
+		s.sampleToCache()
+	}
 }
 
 func (s *MetricsService) Start() {
@@ -162,12 +184,7 @@ func (s *MetricsService) Start() {
 	stop := s.stopCh
 	s.gpuMu.Unlock()
 
-	gpu, err := s.sampleAndSmooth()
-	s.gpuMu.Lock()
-	s.gpuCached = gpu
-	s.gpuCachedErr = err
-	s.gpuCachedAt = s.nowFn()
-	s.gpuMu.Unlock()
+	s.sampleToCache()
 
 	go func() {
 		ticker := time.NewTicker(s.gpuSampleInterval)
@@ -175,12 +192,7 @@ func (s *MetricsService) Start() {
 		for {
 			select {
 			case <-ticker.C:
-				gpu, err := s.sampleAndSmooth()
-				s.gpuMu.Lock()
-				s.gpuCached = gpu
-				s.gpuCachedErr = err
-				s.gpuCachedAt = s.nowFn()
-				s.gpuMu.Unlock()
+				s.sampleToCache()
 			case <-stop:
 				return
 			}

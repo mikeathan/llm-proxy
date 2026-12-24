@@ -5,7 +5,7 @@ import PlacesBoard from '../../../components/places/PlacesBoard.vue'
 import { useAskPanel } from '../../../composables/ui/useAskPanel'
 import type { PlacesResult, PlacesState } from '../../../types/places'
 
-const api = vi.hoisted(() => ({ state: vi.fn(), find: vi.fn(), result: vi.fn(), names: vi.fn(), setHere: vi.fn(), forgetHere: vi.fn(), setStart: vi.fn(), save: vi.fn(), remove: vi.fn(), change: vi.fn(), details: vi.fn(), setQuick: vi.fn() }))
+const api = vi.hoisted(() => ({ state: vi.fn(), find: vi.fn(), result: vi.fn(), names: vi.fn(), setHere: vi.fn(), forgetHere: vi.fn(), setStart: vi.fn(), save: vi.fn(), remove: vi.fn(), change: vi.fn(), details: vi.fn(), directions: vi.fn(), setQuick: vi.fn() }))
 vi.mock('../../../services/places/placesService', () => ({ PlacesService: api, placePhotoUrl: (id: string) => `/photos/${id}` }))
 const query = vi.hoisted(() => ({ value: {} as Record<string, string> }))
 const goTo = vi.hoisted(() => vi.fn())
@@ -206,6 +206,125 @@ describe('PlacesBoard', () => {
     await flushPromises()
     expect(toast.error).toHaveBeenCalledWith('50 places are kept already')
     expect(w.find('[data-test="pin-panel"]').exists()).toBe(true)
+  })
+
+  describe('the way to a place', () => {
+    const WAY = { by: 'walk', meters: 1240, seconds: 4800, line: [[1, 1], [1, 1.001]], steps: [{ text: 'Turn left onto <b>High Street</b>', meters: 90, at: { lat: 1.0005, lon: 1 } }, { text: 'Arrive', meters: 0, at: { lat: 1.001, lon: 1 } }] }
+    const openWay = async () => {
+      const w = await board()
+      await w.get('[data-key="n2#1"] button').trigger('click')
+      await flushPromises()
+      await w.get('[data-test="place-directions"]').trigger('click')
+      await flushPromises()
+      return w
+    }
+    beforeEach(() => {
+      localStorage.clear()
+      api.directions.mockResolvedValue(WAY)
+    })
+
+    it('leaves no trace on the board until a place is asked for', async () => {
+      const w = await board()
+      expect(w.text()).not.toMatch(/Directions|route/i)
+      expect(map(w).props('scene').trip).toBeNull()
+      expect(api.directions).not.toHaveBeenCalled()
+    })
+
+    it('opens from a place, in the space of its details, from the start point', async () => {
+      const w = await openWay()
+      expect(api.directions).toHaveBeenCalledWith({ from: { lat: 1, lon: 1 }, to: { lat: 1.001, lon: 1 }, by: 'walk' })
+      expect(w.find('[data-test="place-details"]').exists()).toBe(false)
+      const panel = w.get('[data-test="route-panel"]')
+      expect(panel.get('[data-test="route-from"]').text()).toContain('Station')
+      expect(panel.get('[data-test="route-to"]').text()).toContain('Park')
+      expect(panel.get('[data-test="route-found"]').text()).toMatch(/1 h 20 min.*1\.2 km/)
+      expect(map(w).props('scene')).toMatchObject({ places: [], focus: null, trip: { line: WAY.line } })
+    })
+
+    it('says beside the time that traffic is not known', async () => {
+      const w = await openWay()
+      await w.findAll('[data-test="route-panel"] [role="radio"]')[2]!.trigger('click')
+      await flushPromises()
+      expect(api.directions).toHaveBeenLastCalledWith(expect.objectContaining({ by: 'drive' }))
+      expect(w.get('[data-test="route-found"]').text()).toContain('Without traffic')
+    })
+
+    it('keeps the steps folded until they are asked for, and shows one on the map', async () => {
+      const w = await openWay()
+      expect(w.find('[data-test="route-steps"]').exists()).toBe(false)
+      const toggle = w.get('[data-test="route-steps-toggle"]')
+      expect(toggle.text()).toBe('Show 2 steps')
+      await toggle.trigger('click')
+      expect(toggle.attributes('aria-expanded')).toBe('true')
+      const steps = w.get('[data-test="route-steps"]')
+      expect(steps.text()).toContain('<b>High Street</b>')
+      expect(steps.find('b').exists()).toBe(false)
+      await steps.get('button').trigger('click')
+      expect(goTo).toHaveBeenCalledWith({ lat: 1.0005, lon: 1 })
+    })
+
+    it('goes back to the place and leaves the search as it was', async () => {
+      const w = await openWay()
+      await w.get('[data-test="route-close"]').trigger('click')
+      await flushPromises()
+      expect(w.get('[data-test="place-details"]').text()).toContain('Park')
+      expect(map(w).props('scene')).toMatchObject({ trip: null, selected: 'n2#1' })
+      expect(map(w).props('scene').places).toHaveLength(2)
+      expect(api.find).toHaveBeenCalledTimes(1)
+    })
+
+    it('with no start known asks for one: typed, saved, or pressed on the map, which drops no pin', async () => {
+      api.state.mockResolvedValue(state({ start: undefined, pins: [{ id: 3, name: 'Bench', lat: 1.002, lon: 1 }] }))
+      api.names.mockResolvedValue([{ name: 'Paris', where: 'France', lat: 2, lon: 2 }])
+      const w = await board()
+      map(w).vm.$emit('saved', 3)
+      await flushPromises()
+      await w.get('[data-test="place-directions"]').trigger('click')
+      expect(api.directions).not.toHaveBeenCalled()
+      const from = () => w.get('[data-test="route-from"]')
+      await from().get('input').setValue('Paris')
+      await from().get('form').trigger('submit')
+      await flushPromises()
+      await from().findAll('li button')[0]!.trigger('click')
+      expect(api.directions).toHaveBeenLastCalledWith(expect.objectContaining({ from: { lat: 2, lon: 2 } }))
+      await from().get('button').trigger('click')
+      map(w).vm.$emit('drop', { lat: 3, lon: 3 })
+      await flushPromises()
+      expect(api.directions).toHaveBeenLastCalledWith(expect.objectContaining({ from: { lat: 3, lon: 3 } }))
+      expect(w.find('[data-test="pin-panel"]').exists()).toBe(false)
+      map(w).vm.$emit('drop', { lat: 4, lon: 4 })
+      await flushPromises()
+      expect(api.directions).toHaveBeenCalledTimes(2)
+    })
+
+    it('starts where the browser last said the owner is, also after looking around somewhere else', async () => {
+      api.setHere.mockResolvedValue(undefined)
+      vi.stubGlobal('isSecureContext', true)
+      vi.stubGlobal('navigator', { ...navigator, geolocation: { getCurrentPosition: (ok: (p: unknown) => void) => ok({ coords: { latitude: 5, longitude: 6 } }) } })
+      const w = await board()
+      await w.get('[data-test="use-location"]').trigger('click')
+      await flushPromises()
+      await w.get('[data-key="n1#0"] button').trigger('click')
+      await flushPromises()
+      await w.get('[data-test="place-around"]').trigger('click')
+      await flushPromises()
+      await w.get('[data-key="n2#1"] button').trigger('click')
+      await flushPromises()
+      await w.get('[data-test="place-directions"]').trigger('click')
+      await flushPromises()
+      expect(api.directions).toHaveBeenLastCalledWith(expect.objectContaining({ from: { lat: 5, lon: 6 } }))
+      vi.unstubAllGlobals()
+    })
+
+    it('gives way to a new search, and says why there is no route', async () => {
+      api.directions.mockRejectedValue(new Error('that is too far to walk'))
+      const w = await openWay()
+      expect(w.get('[data-test="route-panel"]').text()).toContain('that is too far to walk')
+      await w.get('[data-test="quick-row"] [aria-checked="false"]').trigger('click')
+      await flushPromises()
+      expect(w.find('[data-test="route-panel"]').exists()).toBe(false)
+      expect(w.find('[data-test="places-list"]').exists()).toBe(true)
+    })
   })
 
   it('says why the browser gives no location, and leaves the other ways open', async () => {

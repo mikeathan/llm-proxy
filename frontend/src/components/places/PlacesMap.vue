@@ -15,6 +15,8 @@ const emit = defineEmits<{ select: [key: string]; drop: [at: GeoPoint]; saved: [
 
 const FLAT: MapLook = { view: "city", threeD: false }
 const seen = computed(() => props.look ?? FLAT)
+/** A route is drawn, so its maker is credited too. */
+const onTheWay = computed(() => !!props.scene.trip?.line.length)
 
 const host = ref<HTMLElement | null>(null)
 const { status, trouble, spot, coarse, middle, goTo } = usePlacesMap(host, () => props.scene, {
@@ -24,7 +26,7 @@ defineExpose({ middle, goTo })
 </script>
 
 <template>
-  <div class="places-map relative min-h-0 overflow-hidden bg-surface-raised" :data-status="status" data-test="places-map">
+  <div class="places-map relative min-h-0 overflow-hidden bg-surface-raised" :data-status="status" :data-trip="onTheWay || undefined" data-test="places-map">
     <!-- MapLibre makes its own element position: relative, so the size comes from a box around it. -->
     <div class="absolute inset-0"><div ref="host" class="h-full w-full" role="region" :aria-label="MAP_LABEL" /></div>
     <MapViews v-if="look && status === 'ready'" class="absolute left-2 top-2 z-[5]" :look="look" @update:look="emit('update:look', $event)" />
@@ -41,7 +43,7 @@ defineExpose({ middle, goTo })
       </p>
     </div>
     <p class="absolute bottom-0 right-0 m-0 flex flex-wrap justify-end gap-x-2 bg-canvas/80 px-1.5 py-0.5 text-[10px] leading-4 text-muted" data-test="map-credit">
-      <a v-for="c in mapCredits(seen)" :key="c.href" :href="c.href" target="_blank" rel="noopener noreferrer" class="hover:text-primary hover:underline focus-visible:outline-none focus-visible:ring-2">{{ c.label }}</a>
+      <a v-for="c in mapCredits(seen, onTheWay)" :key="c.href" :href="c.href" target="_blank" rel="noopener noreferrer" class="hover:text-primary hover:underline focus-visible:outline-none focus-visible:ring-2">{{ c.label }}</a>
     </p>
   </div>
 </template>
@@ -60,6 +62,7 @@ defineExpose({ middle, goTo })
 .places-map .maplibregl-ctrl-scale { @apply border-control bg-canvas/80 text-[10px] text-muted; }
 /* On a phone the credits need the whole width; the scale stands above them. */
 .places-map .maplibregl-ctrl-bottom-left { @apply max-sm:bottom-5; }
+.places-map[data-trip] .maplibregl-ctrl-bottom-left { @apply max-sm:bottom-9; }
 
 .places-map .places-mark { @apply grid place-items-center border-0 bg-transparent p-0; width: 26px; height: 26px; }
 .places-map .places-mark::before { content: ""; grid-area: 1 / 1; width: 11px; height: 11px; border-radius: 50%; background: rgb(var(--text-primary)); border: 2px solid rgb(var(--canvas)); box-sizing: content-box; }

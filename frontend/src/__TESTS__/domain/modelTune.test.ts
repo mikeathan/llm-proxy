@@ -13,8 +13,8 @@ const run = (args: string[], read: number, extra: Partial<TuneMeasurement> = {})
   ...extra,
 })
 const view = (measurements: TuneMeasurement[]): ModelTuneView => ({
-  args: NOW, measurements, quick_limit_minutes: 10, default_limit_minutes: 30, min_limit_minutes: 5, max_limit_minutes: 240,
-  tune: { kind: 'quick', state: 'done', started_at: '', limit_minutes: 30, spent_seconds: 0, base_args: NOW, preset: { args: BETTER, changes: [], faster: 0.2 } },
+  args: NOW, measurements, quick_limit_minutes: 10, default_limit_minutes: 30, min_limit_minutes: 5, max_limit_minutes: 240, default_keep_free_mb: 1024,
+  tune: { kind: 'quick', state: 'done', started_at: '', limit_minutes: 30, keep_free_mb: 0, spent_seconds: 0, base_args: NOW, preset: { args: BETTER, changes: [], faster: 0.2 } },
 })
 
 describe('tuneRows', () => {

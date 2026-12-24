@@ -41,11 +41,13 @@ export const VALUE_LABELS: Record<string, string> = {
   samplers: 'Order of samplers',
   cache_keys: 'Chat memory, keys',
   cache_values: 'Chat memory, values',
+  fit: 'Fit to the free memory',
+  fit_target: 'Kept free on the graphics card, in MB',
 }
 
 export const TUNE_POLL_MS = 5000
 export const TUNE_TITLE = 'Tune this model'
-export const TUNE_INTRO = 'Tries other arguments and measures them. It runs only while nobody uses a model, gives way at once to a chat or a job, and goes on afterwards. It changes nothing: you decide whether to use what it finds.'
+export const TUNE_INTRO = 'Tries other arguments and measures them. It runs only while nobody uses a model, gives way at once to a chat or a job, and goes on afterwards. It changes nothing by itself: you choose “Use these settings”, then save the model.'
 export const TUNE_NEVER = 'Not tuned yet'
 export const TUNE_LOADING = 'Reading the last tune'
 export const TUNE_UNREAD = 'The tune could not be read'
@@ -58,6 +60,17 @@ export const TUNE_KIND_NOTES: Record<TuneKind, string> = {
 export const TUNE_LIMIT_LABEL = 'Time limit'
 export const TUNE_LIMITS: readonly number[] = [15, 30, 60, 120, 240]
 export const TUNE_LIMIT_NOTE = (limit: string): string => `At most ${limit}. It ends sooner when nothing is left to try, and waiting does not count.`
+export const TUNE_KEEP_FREE_LABEL = 'Keep free on the graphics card'
+export const TUNE_KEEP_FREE_NONE = 'No limit'
+/** In MB; 0 is no limit. */
+export const TUNE_KEEP_FREE: readonly number[] = [0, 1024, 2048, 3072, 4096, 6144, 8192]
+export const TUNE_KEEP_FREE_NOTE = 'More kept free can mean a slower model.'
+export const TUNE_AGAIN = 'Measure all again'
+export const TUNE_AGAIN_NOTE = '“Tune now” reuses what is measured already.'
+/** From this much on, other programs make a comparison doubtful. */
+export const TUNE_BUSY_PERCENT = 20
+export const TUNE_BUSY_TITLE = 'The computer was busy'
+export const TUNE_BUSY_NOTE = (percent: string): string => `Other programs used up to ${percent} of the processor just before a measurement, so the comparison may be wrong. Choose “${TUNE_AGAIN}” when the computer is quiet.`
 export const TUNE_STEP_WORDS = { speed: 'Measuring speed', answers: 'Checking answers' } as const
 export const TUNE_GOALS: Record<TuneGoal, string> = { quality: 'Quality', balanced: 'Balanced', performance: 'Performance' }
 export const TUNE_GOALS_TITLE = 'Best for each goal'
@@ -69,16 +82,22 @@ export const TUNE_SPEED = 'Speed'
 export const TUNE_SPEED_HINT = 'Speed is a share of the fastest here.'
 export const TUNE_START = 'Tune now'
 export const TUNE_STOP = 'Stop'
-export const TUNE_USE = 'Put these arguments in the editor'
-export const TUNE_BACK = 'Put the arguments from before the tune back'
+export const TUNE_USE = 'Use these settings'
+export const TUNE_BACK = 'Go back to the settings from before'
 export const TUNE_BACK_HINT = 'This model runs with what the tune found.'
 export const TUNE_UNTESTED = 'Speed only, quality not tested'
-export const TUNE_SAVE_NEXT = 'They are in the editor. Save the model to use them.'
-export const TUNE_NOTHING_BETTER = 'Nothing it tried was clearly faster than the arguments this model has.'
+export const TUNE_FASTER_TITLE = 'Faster settings found'
+export const TUNE_FREER_TITLE = 'Settings that keep the graphics card free'
+export const TUNE_WORKING_TITLE = 'Settings that work found'
+export const TUNE_SAVE_NEXT = 'The settings are in the editor. They count once the model is saved.'
+export const TUNE_SAVE = 'Save model'
+export const TUNE_NOTHING_BETTER = 'Nothing it tried was clearly faster than the arguments this model has, so there is nothing to apply.'
 export const TUNE_SERVER_CHOICE = 'left to llama-server'
 export const TUNE_AS_NOW = 'As set now'
 /** The fastest arguments that leave the answers as they are; after a full tune a goal can have others. */
 export const TUNE_SUGGESTED = 'Faster'
+/** The suggested ones when they are slower. */
+export const TUNE_SUGGESTED_FREER = 'Keeps the card free'
 export const TUNE_OUTDATED = 'Out of date'
 export const TUNE_OUTDATED_HINT = 'Out of date: measured with another model file, computer, llama.cpp build or environment variables than there is now.'
 export const TUNE_BY_ARGS = 'Speed by arguments'
@@ -86,6 +105,7 @@ export const TUNE_BY_LENGTH = 'Speed as a chat gets longer'
 export const TUNE_READS = 'Reads, tokens/s'
 export const TUNE_WRITES = 'Writes, tokens/s'
 export const TUNE_MEMORY = 'Memory'
+export const TUNE_CARD_FREE = 'Card free'
 /** How many out-of-date sets of arguments the charts still show. */
 export const TUNE_OLD_ROWS = 5
 

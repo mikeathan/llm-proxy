@@ -1,42 +1,15 @@
 <script setup lang="ts">
-import { ref } from "vue"
 import BaseButton from "../common/buttons/BaseButton.vue"
 import SearchInput from "../common/forms/SearchInput.vue"
-import { PlacesService } from "../../services/places/placesService"
-import { PLACES_FAILED, PLACES_WHERE_HINT, PLACES_WHERE_LABEL, PLACES_WHERE_NONE } from "../../constants/places"
-import { errorMessage } from "../../utils/errors"
+import { usePlaceNames } from "../../composables/places/usePlaceNames"
+import { PLACES_WHERE_HINT, PLACES_WHERE_LABEL, PLACES_WHERE_NONE } from "../../constants/places"
 import type { GeoPoint, NamedPlace } from "../../types/places"
 
-// Finds a town or landmark by name. It asks when the words are sent and never while they are typed: the search service is shared and asks not to be used for
-// suggestions, and half a word is nobody's business. Two places can share a name, so each answer says where it is.
+// Finds a town or landmark by name, when the words are sent (usePlaceNames). Two places can share a name, so each answer says where it is.
 const props = defineProps<{ near: GeoPoint | null }>()
 const emit = defineEmits<{ pick: [place: NamedPlace] }>()
 
-const text = ref("")
-const found = ref<NamedPlace[] | null>(null)
-const busy = ref(false)
-const error = ref("")
-
-function type(value: string) {
-  text.value = value
-  found.value = null
-  error.value = ""
-}
-
-async function search() {
-  const words = text.value.trim()
-  if (!words || busy.value) return
-  busy.value = true
-  error.value = ""
-  try {
-    const places = await PlacesService.names(words, props.near)
-    if (text.value.trim() === words) found.value = places
-  } catch (err) {
-    error.value = errorMessage(err, PLACES_FAILED)
-  } finally {
-    busy.value = false
-  }
-}
+const { text, found, busy, error, type, search } = usePlaceNames(() => props.near)
 
 function pick(place: NamedPlace) {
   type("")

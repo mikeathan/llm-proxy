@@ -35,6 +35,21 @@ describe('the map style', () => {
     expect(sources({ view: 'satellite', threeD: true })).toEqual(['ground', 'photo', 'reach', 'streets'])
   })
 
+  it('draws a route over the shaded ground and under the names, in every view, and has no trace of one otherwise', () => {
+    for (const view of VIEWS) {
+      const s = placesStyle(paletteFrom(tokens()), () => 'http://here/{z}/{x}/{y}', { view, threeD: true }, null, 0, [[1, 2], [3, 4]])
+      expect(validateStyleMin(s), view).toEqual([])
+      const ids = s.layers.map((l) => l.id)
+      expect(ids.indexOf('way-edge')).toBeGreaterThan(ids.indexOf('outside'))
+      expect(ids.indexOf('way')).toBe(ids.indexOf('way-edge') + 1)
+      expect(ids.indexOf('way')).toBeLessThan(ids.indexOf('street-name'))
+      // Buildings must not hide the way that is looked for.
+      const buildings = (list: typeof s) => (list.layers.find((l) => l.id === 'building-3d')?.paint as Record<string, number> | undefined)?.['fill-extrusion-opacity']
+      if (view !== 'satellite') expect(buildings(s)).toBeLessThan(buildings(style(null, { view, threeD: true }))! / 2)
+    }
+    expect(JSON.stringify(style({ lat: 1, lon: 2 }))).not.toContain('"way')
+  })
+
   it('writes light names over a picture in a light theme and in a dark one', () => {
     const light = paletteFrom(tokens({ '--text-primary': '10 10 10', '--canvas': '250 250 250' }))
     const dark = paletteFrom(tokens({ '--text-primary': '250 250 250', '--canvas': '10 10 10' }))

@@ -51,7 +51,7 @@ export interface TuneChange {
 export interface TunePreset {
   args: string[]
   changes: TuneChange[] | null
-  /** The share of the time saved; 0 when the arguments it began with did not run. */
+  /** The share of the time saved; 0 when the arguments it began with did not run, below 0 when it takes longer to keep the card free. */
   faster: number
 }
 
@@ -71,14 +71,28 @@ export interface TuneOption {
   goals?: TuneGoal[]
 }
 
+/** What the owner asks of a tune. */
+export interface TuneWish {
+  kind: TuneKind
+  /** For a full tune; a quick one has its own. */
+  limit_minutes?: number
+  /** To leave free on the graphics card; 0 is no limit. */
+  keep_free_mb: number
+  /** Measure everything once more instead of going on with what is known. */
+  again?: boolean
+}
+
 export interface ModelTune {
   kind: TuneKind
   state: ModelTuneState
   /** What it is busy with while it runs. */
   step?: 'speed' | 'answers'
+  /** The arguments that step is about. */
+  trying?: string[]
   reason?: string
   started_at: string
   limit_minutes: number
+  keep_free_mb: number
   /** The time it had the model; waiting does not count. */
   spent_seconds: number
   base_args: string[] | null
@@ -100,6 +114,10 @@ export interface TuneMeasurement {
   lengths: number[] | null
   at: string
   memory_mb?: number
+  /** Left free on the graphics card with the model loaded; absent when there is none that can be read. */
+  card_free_mb?: number
+  /** How busy other programs kept the processor just before. */
+  busy_percent?: number
   points?: TunePoint[]
   failure?: string
   /** Made with another model file, computer, llama.cpp build or environment than there is now. */
@@ -118,6 +136,7 @@ export interface ModelTuneView {
   default_limit_minutes: number
   min_limit_minutes: number
   max_limit_minutes: number
+  default_keep_free_mb: number
 }
 
 /** One set of arguments in the charts: the mean of its measurements. */
@@ -126,10 +145,14 @@ export interface TuneRow {
   label: string
   current: boolean
   suggested: boolean
+  /** What the suggested ones are called; empty for the others. */
+  tag: string
   outdated: boolean
   read: number
   write: number
   memoryMb: number
+  /** Null when it is not known. */
+  cardFreeMb: number | null
   points: TunePoint[]
   failure: string
 }

@@ -127,6 +127,28 @@ func TestFullTuneLeavesOut(t *testing.T) {
 	}
 }
 
+// What fills the card more than the owner wants is shown, and is never the best for a goal.
+func TestGoalsKeepTheCardFree(t *testing.T) {
+	full, enough := 50, 4096
+	tune := models.ModelTune{BaseArgs: []string{"-ngl", "99"}, KeepFreeMB: 4096, Kind: models.ModelTuneFull, Temperature: 0.7}
+	speed := func(args string, seconds float64, free *int) models.TuneMeasurement {
+		return models.TuneMeasurement{Args: strings.Fields(args), Points: []models.TunePoint{{Seconds: seconds}}, CardFreeMB: free}
+	}
+	const fits = "--fit-target 4096"
+	known := []models.TuneMeasurement{speed("-ngl 99", 50, &full), speed("-ngl 99", 50, &full), speed(fits, 100, &enough), speed(fits+" --ubatch-size 1024", 100, &enough), speed(fits+" --ubatch-size 256", 100, &enough), speed(fits+" --cache-type-k q8_0 --cache-type-v q8_0", 100, &enough)}
+	var checks []models.TuneCheck
+	for range roundsPerChoice {
+		checks = append(checks, models.TuneCheck{Args: strings.Fields(fits), Passed: []string{"a"}})
+	}
+	if args, _ := plan(tune, known, checks); args != nil {
+		t.Fatalf("still to do: %q", args)
+	}
+	got := options(tune, known, checks)
+	if len(got) != 3 || len(got[0].Goals) != 0 || len(got[1].Goals) != 3 || got[1].Faster != -1 {
+		t.Errorf("options %+v", got)
+	}
+}
+
 // The quality of the arguments of now is known from the tasks done with the fastest ones, which answer the same.
 func TestTasksAreNotRepeatedForSpeed(t *testing.T) {
 	j := &judge{seconds: func(args string) float64 {

@@ -133,7 +133,11 @@ func (s *Service) step(ctx context.Context, tune models.ModelTune, since time.Ti
 	case args == nil && !slices.ContainsFunc(known, func(m models.TuneMeasurement) bool { return m.Failure == "" }):
 		return false, errors.New(nothingRan(known))
 	case args == nil:
-		s.finish(tune.Model, models.ModelTuneDone, "")
+		reason := ""
+		if climbed(tune, known).crowded {
+			reason = reasonCrowded
+		}
+		s.finish(tune.Model, models.ModelTuneDone, reason)
 		return true, nil
 	case rounds > 0:
 		return false, s.checkAnswers(ctx, tune, args, rounds, fit, since)
@@ -142,9 +146,9 @@ func (s *Service) step(ctx context.Context, tune models.ModelTune, since time.Ti
 }
 
 // begin says what the tune is busy with. It is saved only when that changes.
-func (s *Service) begin(tune models.ModelTune, step models.TuneStep) {
-	if tune.Step != step {
-		s.update(tune.Model, func(t *models.ModelTune) { t.Step = step })
+func (s *Service) begin(tune models.ModelTune, step models.TuneStep, args []string) {
+	if tune.Step != step || !slices.Equal(tune.Trying, args) {
+		s.update(tune.Model, func(t *models.ModelTune) { t.Step, t.Trying = step, args })
 	}
 }
 
@@ -165,15 +169,19 @@ func (s *Service) keep(model string, add func(*models.ModelTunes)) {
 
 // measureSpeed loads the model once and measures how fast it is.
 func (s *Service) measureSpeed(ctx context.Context, tune models.ModelTune, args []string, fit fitter, since time.Time) error {
-	s.begin(tune, models.TuneMeasuresSpeed)
+	s.begin(tune, models.TuneMeasuresSpeed, args)
 	got := models.TuneMeasurement{Model: tune.Model, Subject: tune.Subject, Args: args, Lengths: tune.Lengths, At: time.Now()}
-	failure, err := s.trial(ctx, tune.Model, args, fit, since, func(p probe, room int64) (err error) {
+	failure, err := s.trial(ctx, tune.Model, args, fit, since, func(p probe, found before) (err error) {
+		got.BusyPercent = found.busy
 		got.Context = p.context(ctx)
 		if got.Points, err = p.measure(ctx, got.Lengths); err != nil {
 			return err
 		}
-		if after, err := s.cfg.Room(); err == nil && room > after {
-			got.MemoryMB = int((room - after) / bytesPerMB)
+		if after, err := s.cfg.Room(); err == nil && found.room > after {
+			got.MemoryMB = int((found.room - after) / bytesPerMB)
+		}
+		if free, known := s.cfg.CardFree(); known { // of the reading Room has just taken
+			got.CardFreeMB = &free
 		}
 		return nil
 	})
@@ -189,11 +197,11 @@ func (s *Service) measureSpeed(ctx context.Context, tune models.ModelTune, args 
 
 // checkAnswers loads the model once and does the tasks, that many rounds. Each round is kept when it is done, so a tune that gives way repeats one at most.
 func (s *Service) checkAnswers(ctx context.Context, tune models.ModelTune, args []string, rounds int, fit fitter, since time.Time) error {
-	s.begin(tune, models.TuneChecksAnswers)
+	s.begin(tune, models.TuneChecksAnswers, args)
 	round := func() models.TuneCheck {
 		return models.TuneCheck{Model: tune.Model, Subject: tune.Subject, Args: args, Set: questionSet, Temperature: tune.Temperature, At: time.Now()}
 	}
-	failure, err := s.trial(ctx, tune.Model, args, fit, since, func(p probe, _ int64) error {
+	failure, err := s.trial(ctx, tune.Model, args, fit, since, func(p probe, _ before) error {
 		for range rounds {
 			got := round()
 			var err error
@@ -259,9 +267,16 @@ func doesNotFit(need, room int64) string {
 	return fmt.Sprintf("It needs about %.1f GB and %.1f GB may be taken now.", float64(need)/gb, float64(max(room, 0))/gb)
 }
 
-// trial checks the memory, loads the model with the arguments and hands the server to use, with the room there was before. What the arguments are to
+// before is what was found just before a load: the room for a model, and how busy other programs kept the processor.
+type before struct {
+	room int64
+	busy float64
+}
+
+// trial checks the memory, loads the model with the arguments and hands the server to use, with what was found before. What the arguments are to
 // blame for is the failure; an error means the tune had to stop.
-func (s *Service) trial(ctx context.Context, model string, args []string, fit fitter, since time.Time, use func(p probe, room int64) error) (failure string, err error) {
+func (s *Service) trial(ctx context.Context, model string, args []string, fit fitter, since time.Time, use func(p probe, found before) error) (failure string, err error) {
+	s.cfg.Busy() // what follows is counted from here
 	need, room, err := fit.check(ctx, args)
 	if err != nil {
 		return "", err
@@ -269,6 +284,7 @@ func (s *Service) trial(ctx context.Context, model string, args []string, fit fi
 	if need > room {
 		return doesNotFit(need, room), nil
 	}
+	found := before{room, s.cfg.Busy()}
 	server, err := s.cfg.Start(ctx, model, args, since)
 	if err != nil {
 		return "", err
@@ -277,7 +293,7 @@ func (s *Service) trial(ctx context.Context, model string, args []string, fit fi
 	logging.Info("model tune loads", "model", model, "args", args)
 	p := probe{base: "http://" + server.Address(), http: s.cfg.HTTP, poll: s.readyPoll}
 	if err = s.load(ctx, p, server); err == nil {
-		err = use(p, room)
+		err = use(p, found)
 	}
 	switch {
 	case err == nil:

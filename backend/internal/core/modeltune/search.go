@@ -19,6 +19,7 @@ var (
 	cacheValueFlags  = []string{"-ctv", "--cache-type-v"}
 	flashFlags       = []string{"-fa", "--flash-attn"}
 	fitFlags         = []string{"-fit", "--fit"}
+	fitTargetFlags   = []string{"-fitt", "--fit-target"}
 	temperatureFlags = []string{"--temperature", "--temp"}
 	defaultBatch     = 2048 // llama-server's own, as is the next
 	defaultMicroSize = 512
@@ -28,7 +29,9 @@ const (
 	// leastGain is the smallest share of time saved that counts, when the baseline's own two runs agree better than that.
 	leastGain = 0.05
 	// baselineRuns is how often the baseline is measured: the difference between the runs is the noise.
-	baselineRuns  = 2
+	baselineRuns = 2
+	// cardSlackMB is how far llama-server's own estimate may miss what is to stay free.
+	cardSlackMB   = 256
 	minMicroBatch = 128
 	maxMicroBatch = 2048
 )
@@ -37,6 +40,8 @@ const (
 var changeable = []setting{
 	{settingContext, contextFlags, ""},
 	{settingLayers, layerFlags, ""},
+	{"fit", fitFlags, ""},
+	{"fit_target", fitTargetFlags, ""},
 	{"batch", batchFlags, ""},
 	{"micro_batch", microBatchFlags, ""},
 	{"cache_keys", cacheKeyFlags, ""},
@@ -53,11 +58,13 @@ func search(t models.ModelTune, known []models.TuneMeasurement) (next []string, 
 }
 
 func climbed(t models.ModelTune, known []models.TuneMeasurement) *climb {
-	s := &climb{known: known, base: append([]string{}, t.BaseArgs...)} // never nil, which means nothing here
+	s := &climb{known: known, keepFree: t.KeepFreeMB, base: append([]string{}, t.BaseArgs...)} // never nil, which means nothing here
 	s.baseline()
 	if t.ShortContext > 0 {
 		s.shortenContext(t.ShortContext)
 	}
+	s.fitOntoCard(t.ShortContext)
+	s.leaveCardFree()
 	s.fitLayers(t.Layers)
 	s.sizeMicroBatch()
 	return s
@@ -68,6 +75,9 @@ type climb struct {
 	known []models.TuneMeasurement
 	base  []string
 	next  []string
+	// keepFree is what is to stay free on the graphics card; crowded says that nothing which ran does that.
+	keepFree int
+	crowded  bool
 
 	args    []string // the best so far, nil when nothing ran yet
 	seconds float64
@@ -102,13 +112,60 @@ func (s *climb) shortenContext(tokens int) {
 	}
 }
 
+// fitOntoCard is for arguments that set the layers and did not run: the card may be too small for that many, so llama-server divides them.
+func (s *climb) fitOntoCard(shortContext int) {
+	if s.next != nil || s.args != nil || argValue(s.base, layerFlags) == "" {
+		return
+	}
+	args := s.fitted(s.base)
+	if shortContext > 0 {
+		args = withArg(args, contextFlags, strconv.Itoa(shortContext))
+	}
+	if m, ok := s.try(args); ok {
+		s.args, s.seconds = args, m.Seconds()
+	}
+}
+
+// allows reports whether a measurement left enough of the graphics card free. One that says nothing of a card does.
+func (s *climb) allows(m models.TuneMeasurement) bool {
+	return s.keepFree == 0 || m.CardFreeMB == nil || *m.CardFreeMB >= s.keepFree-cardSlackMB
+}
+
+// leaveCardFree hands the split between the card and the main memory to llama-server when the arguments fill the card more than
+// the owner wants. That is taken when it runs, whatever its speed.
+func (s *climb) leaveCardFree() {
+	if s.next != nil || s.args == nil || s.allows(measurementsOf(s.known, s.args)[0]) {
+		return
+	}
+	args := s.fitted(s.args)
+	m, ok := s.try(args)
+	switch {
+	case ok && s.allows(m):
+		s.args, s.seconds = args, m.Seconds()
+	case s.next == nil:
+		s.args, s.crowded = nil, true
+	}
+}
+
+// fitted leaves the layers to llama-server, which looks at the free memory of the card only for what is not set.
+func (s *climb) fitted(args []string) []string {
+	args = withArg(args, layerFlags, "")
+	if s.keepFree == 0 {
+		return args
+	}
+	if argValue(args, fitFlags) == "off" {
+		args = withArg(args, fitFlags, "on")
+	}
+	return withArg(args, fitTargetFlags, strconv.Itoa(s.keepFree))
+}
+
 // fitLayers leaves the number of layers on the graphics processor to llama-server when the arguments hold some back.
 func (s *climb) fitLayers(layers int) {
 	set, err := strconv.Atoi(argValue(s.args, layerFlags))
 	if err != nil || set < 0 || set >= layers {
 		return
 	}
-	s.keepIfFaster(withArg(s.args, layerFlags, ""))
+	s.keepIfFaster(s.fitted(s.args))
 }
 
 // sizeMicroBatch doubles the micro batch while that helps, or halves it when doubling does not.
@@ -141,7 +198,7 @@ func (s *climb) keepIfFaster(args []string) bool {
 		return false // nothing ran that it could be better than
 	}
 	m, ok := s.try(args)
-	if !ok || m.Seconds() >= s.seconds*(1-s.margin) {
+	if !ok || !s.allows(m) || m.Seconds() >= s.seconds*(1-s.margin) {
 		return false
 	}
 	s.args, s.seconds = args, m.Seconds()

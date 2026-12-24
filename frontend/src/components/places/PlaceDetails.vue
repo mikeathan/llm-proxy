@@ -9,20 +9,20 @@ import PlaceWords from "./PlaceWords.vue"
 import { usePlaceDetails } from "../../composables/places/usePlaceDetails"
 import { useAskPanel } from "../../composables/ui/useAskPanel"
 import { placePhotoUrl } from "../../services/places/placesService"
-import { directionsLink, osmLink } from "../../utils/places/geo"
+import { osmLink } from "../../utils/places/geo"
 import { hoursLines, openWords } from "../../utils/places/hours"
 import { formatDistance } from "../../utils/format/distance"
 import {
-  PLACE_ADDRESS, PLACE_AROUND, PLACE_ARTICLE, PLACE_ASK, PLACE_BACK, PLACE_BARE, PLACE_CHECKED, PLACE_DIRECTIONS, PLACE_EDIT, PLACE_FACTS, PLACE_FAILED, PLACE_HOURS,
+  PLACE_ADDRESS, PLACE_AROUND, PLACE_ARTICLE, PLACE_ASK, PLACE_BACK, PLACE_BARE, PLACE_CHECKED, PLACE_EDIT, PLACE_FACTS, PLACE_FAILED, PLACE_HOURS,
   PLACE_LOADING, PLACE_MENU, PLACE_OPEN_NOTE, PLACE_PHONE, PLACE_PHOTO_CREDIT, PLACE_UNSAVE, PLACE_WEBSITE, PLACES_FAILED_NEXT, PLACES_OSM_LINK, PLACES_RETRY,
-  PLACES_SAVE, placeQuestion,
+  PLACES_SAVE, ROUTE_TITLE, placeQuestion,
 } from "../../constants/places"
 import type { PinWords, PlaceSubject, PlacesPin } from "../../types/places"
 
 // Everything known of one place, in the space of the list: a picture and a few sentences where an encyclopedia has them, whether it is open, how to reach it,
 // and what to do next. All of it was written by others, so it is only ever set as text, and only http(s) addresses the server checked become links.
 const props = defineProps<{ subject: PlaceSubject; saved: PlacesPin | null; saving: boolean; groups: string[] }>()
-const emit = defineEmits<{ close: []; save: [name: string]; change: [words: PinWords]; remove: []; look: [] }>()
+const emit = defineEmits<{ close: []; save: [name: string]; change: [words: PinWords]; remove: []; look: []; directions: [] }>()
 
 const { details, busy, error, read } = usePlaceDetails(() => props.subject)
 const askPanel = useAskPanel()
@@ -80,6 +80,7 @@ function change(words: PinWords) {
         <BaseButton v-else size="sm" variant="secondary" icon="edit" :aria-expanded="editing" data-test="place-edit" @click="editing = !editing">{{ PLACE_EDIT }}</BaseButton>
         <BaseButton size="sm" variant="secondary" icon="search" data-test="place-around" @click="emit('look')">{{ PLACE_AROUND }}</BaseButton>
         <BaseButton size="sm" variant="secondary" icon="chat" data-test="place-ask" @click="ask">{{ PLACE_ASK }}</BaseButton>
+        <BaseButton size="sm" variant="secondary" icon="route" data-test="place-directions" @click="emit('directions')">{{ ROUTE_TITLE }}</BaseButton>
       </div>
 
       <PlaceWords v-if="saved && editing" :pin="saved" :groups="groups" :busy="saving" @save="change" @cancel="editing = false" />
@@ -117,7 +118,6 @@ function change(words: PinWords) {
       <footer class="flex flex-wrap items-center gap-x-4 gap-y-1 border-t border-hairline pt-2.5 text-[length:var(--text-small)]">
         <a v-if="details?.website" :href="details.website" target="_blank" rel="noopener noreferrer" :class="LINK" data-test="place-website"><Icon name="globe" size="xs" />{{ PLACE_WEBSITE }}</a>
         <a v-if="details?.menu" :href="details.menu" target="_blank" rel="noopener noreferrer" :class="LINK">{{ PLACE_MENU }}</a>
-        <a :href="directionsLink(subject)" target="_blank" rel="noopener noreferrer" :class="LINK" data-test="place-directions">{{ PLACE_DIRECTIONS }}</a>
         <a v-if="osm" :href="osm" target="_blank" rel="noopener noreferrer" :class="LINK">{{ PLACES_OSM_LINK }}</a>
         <span v-if="details?.checked" class="w-full text-[11px] text-muted">{{ PLACE_CHECKED(details.checked) }}</span>
       </footer>

@@ -49,6 +49,18 @@ export function boundsAround(centre: GeoPoint, meters: number): [[number, number
   return [[west.lon, south.lat], [east.lon, north.lat]]
 }
 
+/** The corners of the smallest box around these points, longitude first; null when there are none. */
+export function boundsOf(points: readonly (readonly [number, number])[]): [[number, number], [number, number]] | null {
+  if (!points.length) return null
+  // No spread into Math.min: a long route has more points than a call takes arguments.
+  const box: [[number, number], [number, number]] = [[Infinity, Infinity], [-Infinity, -Infinity]]
+  for (const p of points) for (const axis of [0, 1] as const) {
+    box[0][axis] = Math.min(box[0][axis], p[axis])
+    box[1][axis] = Math.max(box[1][axis], p[axis])
+  }
+  return box
+}
+
 /** The key of a found place in one result: its id where it has one, and its position in the list, since two entries can share an id. */
 export const placeKey = (p: FoundPlace, index: number): string => `${p.id ?? ''}#${index}`
 

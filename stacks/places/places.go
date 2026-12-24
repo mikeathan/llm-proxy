@@ -1,5 +1,5 @@
 // Package places is the Places stack: what is around the owner, on a map (ADR-0178, ADR-0180). It reads the map and its points of interest from OpenFreeMap,
-// hills and pictures from above from Mapterhorn, finds a place by name with Photon, and reads what is known of one from Nominatim and Wikipedia; all of it is
+// hills and pictures from above from Mapterhorn, finds a place by name with Photon, reads what is known of one from Nominatim and Wikipedia, and asks FOSSGIS's OSRM for a route; all of it is
 // open data and needs no key. It has one module, off until the owner switches it on, because using it
 // tells those servers which part of the world is looked at.
 package places
@@ -53,21 +53,23 @@ type Stack struct {
 	photos *recent[string, string]
 	told   toldPlaces
 	spacer spacer
-	stop   context.CancelFunc
-	work   sync.WaitGroup
+	// wayfinding spaces the requests for a route, to a server of its own.
+	wayfinding spacer
+	stop       context.CancelFunc
+	work       sync.WaitGroup
 }
 
 // New returns the stack.
 func New() *Stack { return newWithClock(time.Now) }
 
 func newWithClock(now func() time.Time) *Stack {
-	return &Stack{now: now, spacer: spacer{every: lookupEvery}}
+	return &Stack{now: now, spacer: spacer{every: lookupEvery, down: msgLookupDown}, wayfinding: spacer{every: routeEvery, down: msgRouteDown}}
 }
 
 // About is what the module does, for the stack's page; it says what leaves this computer. The core's registry shows the same words, and a test holds them equal.
 var About = stacksdk.About{
 	Watches:  "Nothing by itself. It answers when you open the map or ask the assistant about places, and downloads only the areas you save.",
-	Never:    "It never follows you: a position from your browser is forgotten after 30 minutes and never shown to a model, though the map and place services see which area and places you look at.",
+	Never:    "It never follows you: a position from your browser is forgotten after 30 minutes and never shown to a model, though the map, place and route services see which area, places and routes you look at.",
 	ShowsUp:  "On the Around me tab of the dashboard, and as a map under an answer in the chat.",
 	Settings: true,
 }
@@ -99,6 +101,7 @@ func (s *Stack) Manifest() stacksdk.Manifest {
 			{Method: http.MethodPut, Path: RoutePin},
 			{Method: http.MethodDelete, Path: RoutePin},
 			{Method: http.MethodPost, Path: RouteDetails},
+			{Method: http.MethodPost, Path: RouteDirections},
 			{Method: http.MethodGet, Path: RoutePhoto},
 			{Method: http.MethodGet, Path: RouteStorage},
 			{Method: http.MethodPut, Path: RouteStorage},

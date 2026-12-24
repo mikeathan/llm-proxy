@@ -24,14 +24,43 @@ const STORAGE = {
   cache_bytes: 13e6, limit_mb: 500, area_bytes: 26e6, area_limit: 2048 * 1024 * 1024,
   areas: [{ id: 1, name: 'Station', ...CENTRE, meters: 5000, layers: ['streets'], state: 'kept', tiles: 86, bytes: 26e6 }, { id: 2, name: 'Coast', ...CENTRE, meters: 10000, layers: ['streets', 'terrain'], state: 'loading', tiles: 10, bytes: 2e6, done: 10, total: 90 }],
 }
+// A made-up way from the start point to Place 16, with a turn at every step.
+const GOAL = places[15]!
+const LINE = Array.from({ length: 25 }, (_, i) => [CENTRE.lon + ((GOAL.lon - CENTRE.lon) * i) / 24 + (i % 24 ? 0.0006 * Math.sin(i / 2) : 0), CENTRE.lat + ((GOAL.lat - CENTRE.lat) * i) / 24])
+const WAY = {
+  by: 'walk', meters: 1240, seconds: 1080, line: LINE, notes: ['The route ends about 140 m from the destination, at the nearest way.'],
+  steps: LINE.slice(0, 14).map(([lon, lat], i) => ({ text: i % 5 === 3 ? 'At the roundabout take the 2nd exit onto Rue du Général Camou et des Longues Avenues' : `Turn ${i % 2 ? 'left' : 'right'} onto Street ${i + 1}`, meters: 90, at: { lat, lon } })),
+}
 
 async function open(page: Page, state: object = STATE, path = 'dashboard?board=places') {
   await mockAdminApi(page, { answers: {
     '/stacks': { stacks: [{ id: 'places', title: 'Places', purpose: '', on: 1, total: 1, stopped: 0, blocked: 0 }] },
     '/places': state, '/places/find': RESULT, '/places/details': DETAILS, '/places/storage': STORAGE, '/places/storage/guess': { tiles: 86, bytes: 27e6 }, '/places/names': { places: [{ name: 'Paris', where: 'France', lat: 48.85, lon: 2.35 }] },
+    '/places/directions': WAY,
   } })
   await page.route('**/admin/api/places/tiles/**', (route) => route.fulfill({ status: 204 }))
   await page.goto(path)
+}
+
+/** Once the page has come to rest, only the page itself was scrolled: the app's header and its bottom bar are where they belong. */
+async function expectShellInPlace(page: Page) {
+  let last = -1
+  await expect(async () => {
+    const now = await page.evaluate(() => [...document.querySelectorAll('*')].reduce((sum, el) => sum + el.scrollTop, 0))
+    const still = now === last
+    last = now
+    expect(still).toBe(true)
+  }).toPass({ intervals: [250] })
+  const moved = await page.locator('[data-test="places-side"]').evaluate((el) => {
+    const out: string[] = []
+    for (let at: HTMLElement | null = el.parentElement; at; at = at.parentElement) if (at.scrollTop && getComputedStyle(at).overflowY === 'hidden') out.push(`${at.tagName}.${at.className} ${at.scrollTop}`)
+    return out
+  })
+  expect(moved).toEqual([])
+  if (page.viewportSize()!.width < 640) {
+    const bar = (await page.locator('nav').filter({ hasText: 'Workspace' }).last().boundingBox())!
+    expect(Math.round(bar.y + bar.height)).toBe(page.viewportSize()!.height)
+  }
 }
 
 for (const scheme of ['light', 'dark'] as const) {
@@ -62,6 +91,7 @@ for (const scheme of ['light', 'dark'] as const) {
     await expect(page.locator('.places-mark[data-on]')).toHaveAttribute('aria-label', 'Place 16')
     await expect(page.locator('.places-mark[data-on]')).toBeInViewport()
     await expectNoSidewaysScroll(page)
+    await expectShellInPlace(page)
     await lookAt(page, info, `places-details-${scheme}`)
     await page.locator('[data-test="place-back"]').click()
     await expect(page.locator('[data-key="n16#15"]')).toBeInViewport()
@@ -83,6 +113,77 @@ for (const scheme of ['light', 'dark'] as const) {
     await expect(panel).toBeHidden()
   })
 }
+
+for (const scheme of ['light', 'dark'] as const) {
+  test(`the way to a place opens over its details and goes away without a trace (${scheme})`, async ({ page }, info) => {
+    await page.emulateMedia({ colorScheme: scheme })
+    await open(page)
+    const map = page.locator('[data-test="places-map"]')
+    await expect(map).toHaveAttribute('data-status', 'ready')
+    await expect(page.locator('.places-mark--found')).toHaveCount(places.length)
+    await expect(page.getByText(/directions|route/i)).toHaveCount(0)
+    await page.locator('[data-test="places-list"] li button').nth(15).click()
+    await page.locator('[data-test="place-directions"]').click()
+    const panel = page.locator('[data-test="route-panel"]')
+    await expect(panel.locator('[data-test="route-found"]')).toContainText('18 min')
+    await expect(panel.locator('[data-test="route-found"]')).toBeInViewport()
+    // The way back is in sight and not under the map, which keeps its place on a phone.
+    await expect(async () => {
+      const back = (await panel.locator('[data-test="route-close"]').boundingBox())!
+      expect(await page.evaluate(([x, y]) => document.elementFromPoint(x!, y!)?.closest('[data-test="route-close"]') !== null, [back.x + 10, back.y + back.height / 2])).toBe(true)
+    }).toPass()
+    await expect(page.locator('[data-test="place-details"]')).toHaveCount(0)
+    await expect(page.locator('.places-mark--found')).toHaveCount(0)
+    await expect(page.locator('.places-mark--focus')).toHaveAttribute('aria-label', 'Place 16')
+    await expect(page.locator('.places-mark--focus')).toBeInViewport()
+    await expect(page.locator('[data-test="map-credit"]')).toContainText('Route: FOSSGIS')
+    await expect(panel.locator('[data-test="route-steps"]')).toHaveCount(0)
+    await expectNoSidewaysScroll(page)
+    await page.waitForTimeout(700) // the map's own movement
+    await expectShellInPlace(page)
+    await lookAt(page, info, `route-${scheme}`)
+    await panel.locator('[data-test="route-steps-toggle"]').click()
+    await expect(panel.locator('[data-test="route-steps"] li')).toHaveCount(14)
+    await expectNoSidewaysScroll(page)
+    const width = page.viewportSize()!.width
+    for (const b of await panel.locator('button').all()) {
+      const box = (await b.boundingBox())!
+      expect(box.x + box.width).toBeLessThanOrEqual(width)
+    }
+    await panel.locator('[data-test="route-steps"] li').nth(3).scrollIntoViewIfNeeded()
+    // The map stays in sight above the steps on a phone.
+    await expect(map).toBeInViewport({ ratio: 0.6 })
+    await lookAt(page, info, `route-steps-${scheme}`)
+    await panel.locator('[data-test="route-from"] button').click()
+    await expect(panel.locator('[data-test="route-locate"]')).toBeVisible()
+    await expectNoSidewaysScroll(page)
+    await lookAt(page, info, `route-start-${scheme}`)
+    await panel.locator('[data-test="route-close"]').click()
+    await expect(page.locator('[data-test="place-details"]')).toContainText('Place 16')
+    await page.locator('[data-test="place-back"]').click()
+    await expect(page.locator('.places-mark--found')).toHaveCount(places.length)
+    await expect(page.locator('.places-mark--focus')).toHaveCount(0)
+    await expect(page.locator('[data-test="map-credit"] a')).toHaveCount(3)
+    await expect(page.locator('[data-test="places-found"]')).toContainText('31 found')
+    await page.waitForTimeout(700)
+    await lookAt(page, info, `route-closed-${scheme}`)
+  })
+}
+
+test('a saved place chosen while a route is open takes the map there', async ({ page }) => {
+  await open(page)
+  await expect(page.locator('.places-mark--found')).toHaveCount(places.length)
+  const scale = page.locator('.maplibregl-ctrl-scale')
+  await page.locator('[data-test="places-list"] li button').nth(15).click()
+  await page.locator('[data-test="place-directions"]').click()
+  await expect(page.locator('[data-test="route-found"]')).toBeVisible()
+  await page.locator('[data-test="places-saved"]').click()
+  await page.locator('[data-test="saved-list"]').getByText('Bench').click()
+  await expect(page.locator('[data-test="route-panel"]')).toHaveCount(0)
+  await expect(page.locator('[data-test="place-details"]')).toContainText('Bench')
+  await page.waitForTimeout(2500) // both movements of the map would be over
+  await expect(scale).toHaveText(/^\d{2}\sm$/)
+})
 
 test('the views and 3D change the map and nothing else', async ({ page }) => {
   const layers = new Set<string>()

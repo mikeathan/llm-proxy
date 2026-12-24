@@ -1,4 +1,4 @@
-import type { GeoPoint, MapArea, MapAreaRequest, MapLayer, MapStorage, MapTile, NamedPlace, PinWords, PlaceDetails, PlacesPin, PlacesQuery, PlacesQuick, PlacesResult, PlacesState } from '../../types/places'
+import type { Directions, DirectionsQuery, GeoPoint, MapArea, MapAreaRequest, MapLayer, MapStorage, MapTile, NamedPlace, PinWords, PlaceDetails, PlacesPin, PlacesQuery, PlacesQuick, PlacesResult, PlacesState } from '../../types/places'
 import { apiFetch } from '../httpClient'
 import { failureReason } from '../failureReason'
 
@@ -63,6 +63,10 @@ export class PlacesService {
 
   static details(id: string): Promise<PlaceDetails> {
     return send('/details', 'read about the place', 'POST', { id })
+  }
+
+  static directions(query: DirectionsQuery): Promise<Directions> {
+    return send('/directions', 'find a route', 'POST', query)
   }
 
   /** Replaces the row of quick searches; an empty one goes back to the first row. */

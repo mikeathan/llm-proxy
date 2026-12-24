@@ -16,6 +16,7 @@ const HILL_HEIGHT = 1.3
 /** The default light turns the walls of far streets into black specks. */
 const SOFT_LIGHT = { anchor: 'viewport', color: 'white', intensity: 0.25 }
 const REACH = 'reach'
+const WAY = 'way'
 /** Names are drawn with the browser's own font: no font file is fetched. */
 const FONT = ['sans-serif']
 const WHOLE_WORLD: [number, number][] = [[-180, -85], [180, -85], [180, 85], [-180, 85], [-180, -85]]
@@ -75,16 +76,18 @@ const STREETS = ['secondary', 'tertiary', 'minor', 'service']
 type TileAddress = (layer: MapLayer) => string
 
 type Layer = Record<string, unknown>
+type Line = [number, number][]
 
 const from = (layer: string) => ({ source: TILES, 'source-layer': layer })
 const classIn = (classes: string[]) => ['in', ['get', 'class'], ['literal', classes]]
 const ROUND = { 'line-cap': 'round', 'line-join': 'round' }
 
-function sourcesOf(look: MapLook, tiles: TileAddress, centre: GeoPoint | null, meters: number) {
+function sourcesOf(look: MapLook, tiles: TileAddress, centre: GeoPoint | null, meters: number, way: Line) {
   const ground = { type: 'raster-dem', tiles: [tiles('terrain')], maxzoom: DEEPEST.terrain, tileSize: PICTURE_SIZE, encoding: 'terrarium' }
   return {
     [TILES]: { type: 'vector', tiles: [tiles('streets')], maxzoom: DEEPEST.streets },
     [REACH]: { type: 'geojson', data: reach(centre, meters) },
+    ...(way.length ? { [WAY]: { type: 'geojson', data: { type: 'Feature', properties: {}, geometry: { type: 'LineString', coordinates: way } } } } : {}),
     ...(look.view === 'satellite' ? { [PHOTO]: { type: 'raster', tiles: [tiles('satellite')], maxzoom: DEEPEST.satellite, tileSize: PICTURE_SIZE } } : {}),
     ...(look.view === 'terrain' ? { [HILLS]: ground } : {}),
     ...(look.threeD ? { [GROUND]: ground } : {}),
@@ -119,9 +122,13 @@ const photoLayers = (p: MapPalette): Layer[] => [
   { id: 'major', type: 'line', ...from('transportation'), filter: classIn(MAJOR), layout: ROUND, paint: { 'line-color': p.photoText, 'line-opacity': 0.45, 'line-width': byZoom(5, 0.4, 14, 1.5, 18, 5) } },
 ]
 
-const buildingsUp = (p: MapPalette): Layer => ({
+/** Solid buildings hide the streets behind them, so they are seen through while a route is drawn. */
+const SOLID = 0.9
+const SEEN_THROUGH = 0.35
+
+const buildingsUp = (p: MapPalette, opacity: number): Layer => ({
   id: 'building-3d', type: 'fill-extrusion', ...from('building'), minzoom: 14, filter: ['!=', ['get', 'hide_3d'], true],
-  paint: { 'fill-extrusion-color': p.building, 'fill-extrusion-opacity': 0.9, 'fill-extrusion-height': ['coalesce', ['get', 'render_height'], 5], 'fill-extrusion-base': ['coalesce', ['get', 'render_min_height'], 0] },
+  paint: { 'fill-extrusion-color': p.building, 'fill-extrusion-opacity': opacity, 'fill-extrusion-height': ['coalesce', ['get', 'render_height'], 5], 'fill-extrusion-base': ['coalesce', ['get', 'render_min_height'], 0] },
 })
 
 /** Names, each as text in the browser's own font. */
@@ -159,21 +166,28 @@ function transitLayers(p: MapPalette): Layer[] {
   ]
 }
 
-/** The whole style of one view of the map: its ground, the circle that was searched, and the names. Points of interest are left to our own markers. */
-export function placesStyle(p: MapPalette, tiles: TileAddress, look: MapLook, centre: GeoPoint | null, meters: number): StyleSpecification {
+/** The way of a route: a line in the theme's own colour, with an edge that parts it from the streets or the picture under it. */
+const wayLayers = (p: MapPalette, photo: boolean): Layer[] => [
+  { id: 'way-edge', type: 'line', source: WAY, layout: ROUND, paint: { 'line-color': photo ? p.photoHalo : p.halo, 'line-width': byZoom(8, 6, 16, 11) } },
+  { id: 'way', type: 'line', source: WAY, layout: ROUND, paint: { 'line-color': p.ring, 'line-width': byZoom(8, 3, 16, 6) } },
+]
+
+/** The whole style of one view of the map: its ground, the circle that was searched, a route if there is one, and the names. Points of interest are left to our own markers. */
+export function placesStyle(p: MapPalette, tiles: TileAddress, look: MapLook, centre: GeoPoint | null, meters: number, way: Line = []): StyleSpecification {
   const photo = look.view === 'satellite'
   return {
     version: 8,
     projection: { type: look.threeD ? 'globe' : 'mercator' },
     ...(look.threeD ? { terrain: { source: GROUND, exaggeration: HILL_HEIGHT }, sky: { 'sky-color': p.water, 'horizon-color': p.land, 'fog-color': p.land }, light: SOFT_LIGHT } : {}),
-    sources: sourcesOf(look, tiles, centre, meters),
+    sources: sourcesOf(look, tiles, centre, meters, way),
     layers: [
       ...(photo ? photoLayers(p) : groundLayers(p, look)),
       { id: 'border', type: 'line', ...from('boundary'), filter: ['<=', ['get', 'admin_level'], 4], paint: { 'line-color': photo ? p.photoText : p.line, 'line-width': 0.8, 'line-dasharray': [4, 3] } },
       ...(look.view === 'transit' ? transitLayers(p) : []),
       { id: 'outside', type: 'fill', source: REACH, filter: ['==', ['get', 'part'], 'outside'], paint: { 'fill-color': p.shade, 'fill-opacity': photo ? 0.35 : 0.55 } },
       { id: 'edge', type: 'line', source: REACH, filter: ['==', ['get', 'part'], 'edge'], paint: { 'line-color': p.ring, 'line-width': 1.5 } },
-      ...(look.threeD && !photo ? [buildingsUp(p)] : []),
+      ...(way.length ? wayLayers(p, photo) : []),
+      ...(look.threeD && !photo ? [buildingsUp(p, way.length ? SEEN_THROUGH : SOLID)] : []),
       ...nameLayers(p, look),
     ],
   } as unknown as StyleSpecification

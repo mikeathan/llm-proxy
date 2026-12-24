@@ -1,7 +1,7 @@
 ---
 id: SPEC-005
 title: Orchestrator / Budget
-version: "1.17"
+version: "1.18"
 status: stable
 last_updated: 2026-12-24
 constitution_references: [VI]
@@ -13,6 +13,13 @@ supersedes:
 
 ## Changelog
 
+- **1.18 (2026-12-24)** — **The owner chooses how much of the graphics card a tune leaves free** (ADR-0179). `POST /admin/api/models/tune` also takes `keep_free_mb` (1024 when absent, 0 is no limit) and `again` (drop what was
+  measured of this model and measure all of it once more). Arguments that leave less than that, by more than 256 MB, are measured and shown but never suggested and never the best for a goal. When the saved arguments leave less,
+  the tune tries them with the GPU layers left to llama-server and `--fit-target` at the wish, and takes that **even when it is slower**; `faster` is then below 0. The same is tried when saved arguments that set the layers do not start at all.
+  When nothing leaves enough, the tune ends without a preset and
+  says so. Without a card that can be read the wish does nothing. A measurement also holds `card_free_mb` and `busy_percent` (the processor's load just before it; the page warns from 20 %), a running tune names the arguments it
+  measures in `trying`, and the view gives `default_keep_free_mb`. When there is a card, measurements without `card_free_mb` are dropped at the next start: their memory could be that of the model before. A tune still applies
+  nothing by itself: *Use these settings* fills the editor, and *Save model* beside it saves.
 - **1.17 (2026-12-24)** — **Values in force, and a quick or full tune** (`core/modeltune`, ADR-0179). (1) `GET /admin/api/models/values?name=` names each setting of a saved local model, the value that holds and who decides it:
   what the app sends (the saved temperature), then a llama-server argument, then `general.sampling.*` of the model file, then the server's default. The file and the program are read when the page asks, never when a model
   starts. Variables of the server's environment (`LLAMA_ARG_*`) are not looked at. (2) `GET`/`POST`/`DELETE /admin/api/models/tune` read, start and stop a tune: `{"name", "kind", "limit_minutes"}`. `quick` measures speed and takes at most 10 minutes; `full` goes on to the answers and takes 5 to 240 minutes, 30 when none is given. It loads
