@@ -91,16 +91,7 @@ func (s *Store) AddEntries(watchID int64, items []sources.Item, marks Marks, now
 		}
 		c, d := marks.Changes[i], marks.Digests[i]
 		if at, ok := have[it.Identity()]; ok {
-			if c.Was != "" || c.Now != "" {
-				s.doc.Entries[at].Was, s.doc.Entries[at].Now = c.Was, c.Now
-			}
-			if d.Headline != "" || d.Summary != "" {
-				s.doc.Entries[at].Headline, s.doc.Entries[at].Summary = d.Headline, d.Summary
-			}
-			// A retried run may judge relevant what an earlier try set aside: it joins the feed with the new reason.
-			if s.doc.Entries[at].LeftOut && !marks.LeftOut && s.doc.Entries[at].Why != NotForMeWhy {
-				s.doc.Entries[at].LeftOut, s.doc.Entries[at].Why = false, marks.Whys[i]
-			}
+			s.doc.Entries[at].judgedAgain(c, d, marks.LeftOut, marks.Whys[i])
 			continue
 		}
 		s.doc.Entries = append(s.doc.Entries, Entry{
@@ -112,6 +103,20 @@ func (s *Store) AddEntries(watchID int64, items []sources.Item, marks Marks, now
 	}
 	s.pruneEntries(watchID, now)
 	return s.saveLocked()
+}
+
+// judgedAgain takes what a later run says of an entry already in the journal; what it does not say stays.
+func (e *Entry) judgedAgain(c Change, d Digest, leftOut bool, why string) {
+	if c.Was != "" || c.Now != "" {
+		e.Was, e.Now = c.Was, c.Now
+	}
+	if d.Headline != "" || d.Summary != "" {
+		e.Headline, e.Summary = d.Headline, d.Summary
+	}
+	// A retried run may judge relevant what an earlier try set aside: it joins the feed with the new reason.
+	if e.LeftOut && !leftOut && e.Why != NotForMeWhy {
+		e.LeftOut, e.Why = false, why
+	}
 }
 
 // Marks is what a run knows about the items it adds, by index into the items: a changed fact, why one matched, and whether the run was the first

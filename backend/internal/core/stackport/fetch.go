@@ -68,13 +68,22 @@ func (f Fetch) Get(ctx context.Context, req stacksdk.FetchRequest) (stacksdk.Fet
 		return stacksdk.FetchResponse{}, refusal(ctx, err)
 	}
 	defer resp.Body.Close()
+	got, err := f.read(resp, req.MaxBytes)
+	if err != nil {
+		return stacksdk.FetchResponse{}, refusal(ctx, err)
+	}
+	return got, nil
+}
+
+// read takes the body once, up to the smaller of what was asked for and the ceiling. A body cut short carries no marks: it is not the whole file.
+func (f Fetch) read(resp *http.Response, most int) (stacksdk.FetchResponse, error) {
 	limit := cmp.Or(f.Ceiling, maxBodyCeil)
-	if req.MaxBytes > 0 && req.MaxBytes < limit {
-		limit = req.MaxBytes
+	if most > 0 && most < limit {
+		limit = most
 	}
 	body, err := io.ReadAll(io.LimitReader(resp.Body, int64(limit)+1))
 	if err != nil {
-		return stacksdk.FetchResponse{}, refusal(ctx, err)
+		return stacksdk.FetchResponse{}, err
 	}
 	if len(body) > limit {
 		return stacksdk.FetchResponse{Body: body[:limit], Truncated: true}, nil

@@ -157,19 +157,29 @@ func parseTime(s string) time.Time {
 	if day, rest, ok := strings.Cut(s, ","); ok && len(day) <= 9 {
 		s = strings.TrimSpace(rest)
 	}
-	if i := strings.LastIndexByte(s, ' '); i > 0 && strings.Contains(s, ":") {
-		if zone := strings.ToUpper(s[i+1:]); zoneOffsets[zone] != "" {
-			s = s[:i+1] + zoneOffsets[zone]
-		} else if zone != "" && zone[0] >= 'A' && zone[0] <= 'Z' && zone != "AM" && zone != "PM" {
-			s = s[:i]
-		}
-	}
+	s = zoneAsOffset(s)
 	for _, layout := range timeLayouts {
 		if t, err := time.Parse(layout, s); err == nil {
 			return t.UTC()
 		}
 	}
 	return time.Time{}
+}
+
+// zoneAsOffset writes a zone name at the end of a date with a time as its offset, and drops a name it does not know.
+func zoneAsOffset(s string) string {
+	i := strings.LastIndexByte(s, ' ')
+	if i <= 0 || !strings.Contains(s, ":") {
+		return s
+	}
+	zone := strings.ToUpper(s[i+1:])
+	if offset := zoneOffsets[zone]; offset != "" {
+		return s[:i+1] + offset
+	}
+	if zone != "AM" && zone != "PM" && zone[0] >= 'A' && zone[0] <= 'Z' {
+		return s[:i]
+	}
+	return s
 }
 
 // JSONObject finds the first balanced {...} in s, so an answer wrapped in a code fence or a sentence still parses.

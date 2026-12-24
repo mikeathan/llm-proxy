@@ -4,6 +4,7 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"slices"
 	"sync"
 	"time"
 
@@ -127,17 +128,13 @@ func (p *Publisher) make(ctx context.Context, editionID int64, readyFor time.Tim
 		p.Refresh(ctx, editionID)
 	}
 	snap := p.Store.Snapshot()
-	var edition *Edition
-	for i := range snap.Editions {
-		if snap.Editions[i].ID == editionID {
-			edition = &snap.Editions[i]
-		}
-	}
-	if edition == nil {
+	at := slices.IndexFunc(snap.Editions, func(e Edition) bool { return e.ID == editionID })
+	if at < 0 {
 		return Issue{}, ErrNotFound
 	}
+	edition := snap.Editions[at]
 	now := p.now()
-	is := Compose(ctx, ComposeInput{Edition: *edition, Topics: snap.Topics, Pool: snap.Pool, Shown: snap.Shown, Model: p.Model, Now: now, Progress: progress})
+	is := Compose(ctx, ComposeInput{Edition: edition, Topics: snap.Topics, Pool: snap.Pool, Shown: snap.Shown, Model: p.Model, Now: now, Progress: progress})
 	if err := ctx.Err(); err != nil {
 		return Issue{}, err // stopped half way: every model call failed for that reason, so there is no edition to keep
 	}
@@ -150,19 +147,24 @@ func (p *Publisher) make(ctx context.Context, editionID int64, readyFor time.Tim
 	}
 	delete(p.retry, editionID)
 	is.ReadyFor = readyFor.UTC()
+	p.addBlocks(ctx, &is, edition, now)
+	return p.Store.SaveIssue(is, now)
+}
+
+// addBlocks fills what stands beside the news, each block only when the edition wants it and its port is there.
+func (p *Publisher) addBlocks(ctx context.Context, is *Issue, edition Edition, now time.Time) {
 	if edition.Home && p.Home != nil {
 		is.Home = p.Home(ctx)
 	}
 	if edition.Day && p.Day != nil {
-		is.Day = dayBlock(ctx, p.Day, *edition)
+		is.Day = dayBlock(ctx, p.Day, edition)
 	}
 	if !edition.NoWeather && p.Weather != nil {
 		is.Weather = weatherBlock(ctx, p.Weather)
 	}
 	if edition.Watches && p.Watches != nil {
-		is.Watches = p.Watches(p.since(editionID, now), now)
+		is.Watches = p.Watches(p.since(edition.ID, now), now)
 	}
-	return p.Store.SaveIssue(is, now)
 }
 
 // WatchesWindow is how far back the "Your watches" block looks for an edition that has no earlier one.
