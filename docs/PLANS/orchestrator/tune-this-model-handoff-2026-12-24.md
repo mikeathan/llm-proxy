@@ -9,8 +9,7 @@ subsystems: [orchestrator, automation, admin-ui]
 **Plan:** [tune-this-model.md](tune-this-model.md). **Contract:** SPEC-005 1.17, SPEC-007 §V.2, ADR-0179 (proposed).
 
 ## State
-In a pull request from the branch `claude/tune-this-model`. It starts from `claude/around-me-map-views` (the map work, its own pull request), because both change `frontend_dist/index.html` and a few lists in the docs: merge the
-map first, then move this branch onto `main`.
+In a pull request from the branch `claude/tune-this-model` (#531), on top of `main` with the map work (#530) merged.
 
 Built: *Values in force* and *Tune this model* (quick and full) in the editor of a local model: `backend/internal/core/modeltune/`, `backend/internal/core/llm/trial.go`, `backend/internal/core/runlane/idle.go`,
 `backend/internal/app/modeltune.go`, `frontend/src/components/models/ModelTune*.vue`, `ModelQualityChart.vue`, `ModelSpeedChart.vue`, `ModelValuesInForce.vue`.
