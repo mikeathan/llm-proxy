@@ -32,7 +32,7 @@ harness checks the plan's own status line matches this table).
 
 | Plan | Status | Date | Related Specs | What's left |
 |------|--------|------|---------------|-------------|
-| [Weather panel fix and Around me (handoff)](cross-cutting/weather-panel-and-around-me-handoff-2026-12-23.md) | partial | 2026-12-23 | SPEC-001, SPEC-008, SPEC-017, SPEC-003 | both merged (#528); Around me 1.1 (ADR-0180) committed on a branch; left: push, merge, deploy, switch Places on |
+| [Weather panel fix and Around me (handoff)](cross-cutting/weather-panel-and-around-me-handoff-2026-12-23.md) | partial | 2026-12-23 | SPEC-001, SPEC-008, SPEC-017, SPEC-003 | both merged (#528); Around me 1.1 (ADR-0180) in a pull request; left: merge, deploy, switch Places on |
 | [Admin UI audit: every page on phone, tablet and desktop](cross-cutting/ui-audit-2026-12-23.md) | partial | 2026-12-23 | SPEC-003, SPEC-005, SPEC-007 | built; left: a try from the phone during a download, then decide on splitting the entry script |
 | [Dashboard: a card is edited in its own header; Panels list and builder fixes](cross-cutting/dashboard-card-edit-in-header.md) | active | 2026-12-16 | SPEC-003 | Built 2026-12-16, merged (#463): header actions and pencil, column icons and spacing, Panels menu, builder preselect, read explorer (SPEC-003 2.135); left: owner review, height steps |
 | [Panels page: tidy the list, scale your panels, categories, several reads in one panel](cross-cutting/panels-page-tidy.md) | active | 2026-12-16 | SPEC-003 | T1-T4 built 2026-12-16, merged (#462): builder read list, one row per source, panels as a list, category chips and search (SPEC-003 2.134); left: owner review |

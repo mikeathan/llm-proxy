@@ -119,6 +119,8 @@ type keeper struct {
 	atlas *atlas
 	shelf *shelf
 	wake  chan struct{}
+	// turn is held while areas are fetched, so a reset can wait until nothing uses the file.
+	turn sync.Mutex
 
 	mu sync.Mutex
 	// running is the area being fetched (0 for none), with its progress and the way to stop it.
@@ -153,6 +155,8 @@ func (k *keeper) run(ctx context.Context, allowed func(context.Context) bool) {
 }
 
 func (k *keeper) fetchWaiting(ctx context.Context, allowed func(context.Context) bool) {
+	k.turn.Lock()
+	defer k.turn.Unlock()
 	for ctx.Err() == nil && allowed(ctx) {
 		list, err := k.shelf.areas(ctx)
 		if err != nil {
@@ -163,17 +167,15 @@ func (k *keeper) fetchWaiting(ctx context.Context, allowed func(context.Context)
 		if at < 0 {
 			return
 		}
-		if err := k.fetchOne(ctx, list[at]); err != nil {
+		if err := k.fetchOne(ctx, list[at], allowed); err != nil {
 			return
 		}
 	}
 }
 
-// fetchOne downloads one area and writes down how it ended. Its error is one of the disk: going on would repeat it.
-func (k *keeper) fetchOne(ctx context.Context, a Area) error {
-	if err := k.shelf.setArea(ctx, a.ID, areaLoading, ""); err != nil {
-		return ignoreRemoved(err)
-	}
+// fetchOne downloads one area and writes down how it ended. Its error is one of the disk: going on would repeat it. It can be stopped from the moment it
+// begins, so what was switched off or removed just before is seen here.
+func (k *keeper) fetchOne(ctx context.Context, a Area, allowed func(context.Context) bool) error {
 	own, cancel := context.WithCancel(ctx)
 	defer cancel()
 	var tiles []square
@@ -182,9 +184,15 @@ func (k *keeper) fetchOne(ctx context.Context, a Area) error {
 	}
 	k.begin(a.ID, len(tiles), cancel)
 	defer k.begin(0, 0, nil)
+	if !allowed(ctx) {
+		return nil
+	}
+	if err := k.shelf.setArea(ctx, a.ID, areaLoading, ""); err != nil {
+		return ignoreRemoved(err)
+	}
 	note, err := k.fetchTiles(own, a, tiles)
-	if ctx.Err() != nil {
-		return nil // the service stops; the area goes on at the next start
+	if own.Err() != nil {
+		return nil // the service stops or the module was switched off, and the area goes on later; or it was removed
 	}
 	state := areaKept
 	if err != nil {
@@ -213,7 +221,16 @@ func (k *keeper) step() {
 	k.done++
 }
 
-// cancel stops the download of one area, when that is the one that runs.
+// halt stops the download that runs, when the module is switched off.
+func (k *keeper) halt() {
+	k.mu.Lock()
+	defer k.mu.Unlock()
+	if k.stop != nil {
+		k.stop()
+	}
+}
+
+// cancel stops the download of one area, when that is the one that runs. The area is removed first, so it is not taken up again.
 func (k *keeper) cancel(id int64) {
 	k.mu.Lock()
 	defer k.mu.Unlock()

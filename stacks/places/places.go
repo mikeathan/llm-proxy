@@ -157,13 +157,16 @@ func (s *Stack) Stop(context.Context) error {
 	return kept.close()
 }
 
-// ConfigChanged forgets where the owner is once the module is switched off.
+// ConfigChanged forgets where the owner is and stops a download once the module is switched off.
 func (s *Stack) ConfigChanged(ctx context.Context) error {
 	if !s.running() {
 		return nil
 	}
 	if !s.enabled(ctx) {
 		s.forget()
+		if s.keeper != nil {
+			s.keeper.halt()
+		}
 	} else if s.keeper != nil {
 		s.keeper.nudge() // an area may wait since the module was switched off
 	}

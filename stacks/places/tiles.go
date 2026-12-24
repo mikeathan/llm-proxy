@@ -60,7 +60,8 @@ type cachedTile struct {
 }
 
 const (
-	goneLife = 7 * day
+	// goneLife is short, because a server that cannot be reached looks the same as one without the tile.
+	goneLife = time.Hour
 	maxGone  = 4000
 )
 
@@ -244,6 +245,7 @@ func (a *atlas) drop(e *list.Element) {
 func (a *atlas) forget() {
 	a.mu.Lock()
 	defer a.mu.Unlock()
+	a.gone.clear()
 	a.order.Init()
 	clear(a.byTile)
 	a.bytes = 0

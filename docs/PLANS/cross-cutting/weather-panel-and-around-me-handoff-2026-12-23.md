@@ -10,7 +10,7 @@ evidence: Owner, 2026-12-23 - the weather panel that was "created" and was not t
 
 # Weather panel fix and Around me (handoff)
 
-**Status:** partial. Both are built and checked on a scratch copy of the service; both are merged (#528). A second version of *Around me* (ADR-0180) is committed on the branch `claude/around-me-map-views`, not pushed. Nothing is deployed.
+**Status:** partial. Both are built and checked on a scratch copy of the service; both are merged (#528). A second version of *Around me* (ADR-0180) is in a pull request from the branch `claude/around-me-map-views`. Nothing is deployed.
 
 ## State
 Two tasks on one branch from `main` (`62a6d627`), in one pull request (the owner's choice). The plan [Tune this model](../orchestrator/tune-this-model.md) is on it too, with nothing built.
@@ -24,12 +24,12 @@ With it go the widget looks (ADR-0167 point 9): `backend/internal/transport/http
 `core/stackport/fetch.go` and `core/tools/network.go` (a larger file for one stack, and no map address in the log); the comment in `transport/http/guard.go`; the rest of `frontend/`, with the rebuilt `frontend_dist/index.html`; the `places` docs.
 
 **3. Around me, second version (ADR-0180, SPEC-017 1.1), branch `claude/around-me-map-views`.** `stacks/places/`; `backend/models/` (`places_config.go`, `tools.go`, `tool_catalog.go`); `backend/internal/app/` (`places_tools.go`, `stacks.go`, `stacks_about.go`, `backup.go`); `core/capabilities/panel.go`, `core/tools/manifests/places.json`; the `places` files of `frontend/` with `e2e/places.visual.spec.ts`; the `places` docs.
-The model tuner is a separate task, still uncommitted in the working tree: run `npm run build` before it is committed, because `frontend_dist/index.html` belongs to both.
+The model tuner is a separate task on the branch `claude/tune-this-model`, which starts from this one: `frontend_dist/index.html` belongs to both.
 
 Shared by both: `docs/decisions/README.md`, `docs/PLANS/README.md`, `docs/subsystems/tool-registry.md`, this file.
 
 ## Left, in order
-1. Owner: push the branch, review, merge and deploy.
+1. Owner: review the pull request, merge and deploy.
 2. Owner: Stacks › Places › Modules, switch *Around me* on. Then set a start point there, or open the board over HTTPS and press *Use my location*: a browser gives no location to a plain http address.
 3. Then ask "Make a dashboard panel with today's weather" and "What's interesting around me?" on the live service.
 

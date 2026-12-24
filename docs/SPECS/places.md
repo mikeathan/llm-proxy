@@ -57,7 +57,7 @@ Up to 200, each with a name and, if the owner wants, a note, a group and a star.
 ### 2.4b The map on this computer
 Tiles and entries that were looked at are kept in `places-map.db`, up to a limit the owner sets (500 MB at first, 5 GB at most), the longest unused leaving first. A streets tile is fetched again after 30 days and a hill or satellite tile after a year; when that fails the kept one is shown.
 An **area** (1 to 25 km around a point; streets, hills, satellite) is downloaded when the owner presses *Download*, after its size is said, and stays until they remove it. One download takes at most 3,000 tiles and 50 MB for each kind of map, from the middle outwards, three requests at a time (the map service's terms); what did not fit is said.
-All areas together take at most 2 GB. A download goes on after a restart. The file is not in a backup, because it can be fetched again, and a factory reset deletes it.
+All areas together take at most 2 GB. A download goes on after a restart; switching the module off stops it at once, and it goes on when the module is on again. The file is not in a backup, because it can be fetched again, and a factory reset deletes it.
 
 ### 2.5 The assistant's tools
 `places_nearby(what, near, needs, within_km)`, all optional, in a chat with the owner only. It reads and changes nothing. The model gets the first 12 places as name, kind, distance and direction. It is never told a coordinate or the name of the owner's start point, is told when the places are around the start point

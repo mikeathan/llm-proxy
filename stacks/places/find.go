@@ -142,11 +142,12 @@ func (s *Stack) findWords(ctx context.Context, r *Result, k kind, words string, 
 		}
 	}
 	r.Places = joinPlaces(r.Places, of.Places)
-	r.Notes, r.Checked = append(r.Notes, of.Notes...), of.Checked
+	r.Notes, r.Checked = append(r.Notes, of.Notes...), r.Checked || of.Checked
 	if len(r.Places) > 0 {
 		return nil
 	}
 	every := Search{Center: q.Center, Needs: q.Needs, Check: q.Check}
+	r.Needs = nil // the look below names them again
 	r.Notes = []string{fmt.Sprintf("No place of that kind says it has %q, so this is every place of that kind.", words)}
 	return s.findKind(ctx, r, k, every)
 }

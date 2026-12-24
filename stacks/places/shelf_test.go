@@ -269,3 +269,94 @@ func TestPins_CanBeDescribedAndSorted(t *testing.T) {
 		t.Errorf("%+v %v", plain, err)
 	}
 }
+
+// idle waits until the keeper fetches nothing.
+func (r rig) idle(t *testing.T) {
+	t.Helper()
+	for range 500 {
+		if r.keeper.isRunning(0) {
+			return
+		}
+		time.Sleep(10 * time.Millisecond)
+	}
+	t.Fatal("the download goes on")
+}
+
+func TestAreas_SwitchingTheModuleOffStopsTheDownloadUntilItIsOnAgain(t *testing.T) {
+	r := newDiskRig(t, t.TempDir(), paris...)
+	var g Guess
+	if err := r.do(t, "POST", RouteGuess, smallArea, &g); err != nil {
+		t.Fatal(err)
+	}
+	begun := make(chan struct{})
+	n := 0
+	r.net.fail = func(string) error { // called one at a time
+		if n++; n == 3 {
+			r.conf.turn(false)
+			_ = r.ConfigChanged(context.Background())
+			close(begun)
+		}
+		return nil
+	}
+	if err := r.do(t, "POST", RouteAreas, smallArea, nil); err != nil {
+		t.Fatal(err)
+	}
+	<-begun
+	r.idle(t)
+	if asked := r.net.count(mapHost); asked > 3+2*areaWorkers || asked >= g.Tiles {
+		t.Errorf("%d requests of %d after it was switched off", asked, g.Tiles)
+	}
+	r.conf.turn(true)
+	if err := r.ConfigChanged(t.Context()); err != nil {
+		t.Fatal(err)
+	}
+	if a := r.settled(t).Areas[0]; a.State != areaKept || a.Tiles != g.Tiles {
+		t.Errorf("%+v", a)
+	}
+}
+
+func TestEraseAll_DuringADownloadLeavesNoFileOpen(t *testing.T) {
+	r := newDiskRig(t, t.TempDir(), paris...)
+	begun := make(chan struct{})
+	n := 0
+	r.net.fail = func(string) error {
+		if n++; n == 3 {
+			close(begun)
+		}
+		time.Sleep(2 * time.Millisecond)
+		return nil
+	}
+	if err := r.do(t, "POST", RouteAreas, smallArea, nil); err != nil {
+		t.Fatal(err)
+	}
+	<-begun
+	if err := r.EraseAll(); err != nil {
+		t.Fatal(err)
+	}
+	for _, suffix := range []string{"", "-wal", "-shm"} {
+		_ = os.Remove(r.shelf.path + suffix)
+	}
+	r.idle(t)
+	time.Sleep(50 * time.Millisecond)
+	if r.shelf.exists() {
+		t.Error("the download made the file again")
+	}
+}
+
+func TestAtlas_APictureThatDidNotComeIsAskedForAgainLater(t *testing.T) {
+	r := newRig(t)
+	q := square{layerSatellite, tile{16, 33190, 22540}}
+	for range 2 {
+		if _, err := r.atlas.tile(t.Context(), q); stacksdk.CodeOf(err) != stacksdk.CodeNotFound {
+			t.Fatal(err)
+		}
+	}
+	if n := r.net.count("/imagery/16/"); n != 1 {
+		t.Errorf("asked %d times", n)
+	}
+	r.clock.t = r.clock.t.Add(2 * time.Hour)
+	_, _ = r.atlas.tile(t.Context(), q)
+	if n := r.net.count("/imagery/16/"); n != 2 {
+		t.Errorf("asked %d times", n)
+	}
+}

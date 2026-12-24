@@ -213,3 +213,13 @@ func TestLayers_ADeepTileNobodyHasIsAskedForOnce(t *testing.T) {
 		}
 	}
 }
+
+func TestFind_AWiderLookNamesEachNeedOnce(t *testing.T) {
+	r := newRig(t, paris...)
+	r.net.records = "[" + bistroRecord + "," + dinerRecord + "]"
+	r.net.names = `{"features":[{"properties":{"osm_type":"N","osm_id":4,"osm_value":"restaurant","name":"Bistro Un"},"geometry":{"coordinates":[2.2945,48.8584]}}]}`
+	got, err := r.find(t.Context(), Search{What: "zorble restaurant", Center: tower, Needs: []string{"wheelchair"}})
+	if err != nil || names(got) != "Diner Two" || len(got.Needs) != 1 || !got.Checked {
+		t.Errorf("%q needs %q %v", names(got), got.Needs, err)
+	}
+}

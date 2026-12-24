@@ -148,8 +148,9 @@ func (s *Stack) handleArea(ctx context.Context, req stacksdk.Request) (stacksdk.
 		return stacksdk.Response{}, stacksdk.Errorf(stacksdk.CodeInvalid, "that is not a saved area")
 	}
 	if req.Method == http.MethodDelete {
+		err := s.shelf.removeArea(ctx, id)
 		s.keeper.cancel(id)
-		return done(s.shelf.removeArea(ctx, id))
+		return done(err)
 	}
 	if s.keeper.isRunning(id) {
 		return done(nil)
@@ -170,11 +171,13 @@ func (s *Stack) eraseMap() error {
 		return err
 	}
 	for _, a := range list {
-		s.keeper.cancel(a.ID)
 		if err := s.shelf.removeArea(ctx, a.ID); err != nil {
 			return err
 		}
+		s.keeper.cancel(a.ID)
 	}
+	s.keeper.turn.Lock() // a download that ends would open the file again
+	defer s.keeper.turn.Unlock()
 	if err := s.shelf.clearLoose(ctx); err != nil {
 		return err
 	}
