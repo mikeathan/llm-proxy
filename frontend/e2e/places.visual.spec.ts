@@ -121,7 +121,7 @@ for (const scheme of ['light', 'dark'] as const) {
     const map = page.locator('[data-test="places-map"]')
     await expect(map).toHaveAttribute('data-status', 'ready')
     await expect(page.locator('.places-mark--found')).toHaveCount(places.length)
-    await expect(page.getByText(/directions|route/i)).toHaveCount(0)
+    await expect(page.getByText(/directions|route/i)).toHaveCount(1) // the button alone
     await page.locator('[data-test="places-list"] li button').nth(15).click()
     await page.locator('[data-test="place-directions"]').click()
     const panel = page.locator('[data-test="route-panel"]')
@@ -282,6 +282,41 @@ test('a press on the map drops a pin, and its form fits the page', async ({ page
     expect(box.x + box.width).toBeLessThanOrEqual(page.viewportSize()!.width)
   }
   await lookAt(page, info, 'places-pin')
+  await panel.locator('[data-test="pin-directions"]').click()
+  await expect(page.locator('[data-test="route-found"]')).toBeInViewport()
+  await expect(async () => {
+    const back = (await page.locator('[data-test="route-close"]').boundingBox())!
+    expect(await page.evaluate(([x, y]) => document.elementFromPoint(x!, y!)?.closest('[data-test="route-close"]') !== null, [back.x + 10, back.y + back.height / 2])).toBe(true)
+  }).toPass()
+  await lookAt(page, info, 'places-pin-route')
+  await page.locator('[data-test="route-close"]').click()
+  await expect(panel).toBeInViewport()
+})
+
+test('a way between two addresses opens from the board and fits the page', async ({ page }, info) => {
+  await open(page)
+  const button = page.locator('[data-test="places-directions"]')
+  await button.click()
+  const panel = page.locator('[data-test="route-panel"]')
+  await expect(panel.locator('[data-test="route-to"] input')).toBeInViewport()
+  await expectNoSidewaysScroll(page)
+  await lookAt(page, info, 'places-any-route')
+  await panel.locator('[data-test="route-to"]').getByText('Bench').click()
+  await expect(panel.locator('[data-test="route-found"]')).toBeInViewport()
+  await panel.locator('[data-test="route-close"]').click()
+  await expect(page.locator('[data-test="places-list"]')).toBeVisible()
+  await expect(button).toHaveAttribute('aria-expanded', 'false')
+})
+
+test('the buttons above the map stay on the narrowest phone', async ({ page }, info) => {
+  test.skip(info.project.name !== 'mobile', 'the phone layout')
+  await page.setViewportSize({ width: 320, height: 640 })
+  await open(page)
+  for (const id of ['places-directions', 'places-filters', 'places-saved']) {
+    const box = (await page.locator(`[data-test="${id}"]`).boundingBox())!
+    expect(box.x + box.width, id).toBeLessThanOrEqual(320)
+  }
+  await expectNoSidewaysScroll(page)
 })
 
 test('the browser location is sent in a body once it is asked for, and never before', async ({ page, context }) => {

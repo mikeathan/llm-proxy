@@ -29,9 +29,17 @@ export function useDirections(position: Pick<ReturnType<typeof useBrowserPositio
 
   /** The answers for these two ends, so going back to a way of travelling asks nobody again. */
   const known = new Map<TravelBy, Directions>()
+  /** The questions for these two ends, so switching to and fro before an answer asks once too. */
+  const asking = new Map<TravelBy, Promise<Directions>>()
   let turn = 0
   /** Goes up whenever an end changes, so a location that comes late finds that nobody waits for it. */
   let chosen = 0
+
+  function ask(start: RouteEnd, end: RouteEnd, way: TravelBy): Promise<Directions> {
+    const asked = asking.get(way) ?? PlacesService.directions({ from: point(start), to: point(end), by: way })
+    asking.set(way, asked)
+    return asked
+  }
 
   async function read(): Promise<void> {
     const mine = ++turn
@@ -41,12 +49,13 @@ export function useDirections(position: Pick<ReturnType<typeof useBrowserPositio
     busy.value = false
     if (route.value || !from.value || !to.value) return
     busy.value = true
+    const ends = chosen
     try {
-      const got = await PlacesService.directions({ from: point(from.value), to: point(to.value), by: way })
-      if (mine !== turn) return
-      known.set(way, got)
-      route.value = got
+      const got = await ask(from.value, to.value, way)
+      if (ends === chosen) known.set(way, got)
+      if (mine === turn) route.value = got
     } catch (err) {
+      if (ends === chosen) asking.delete(way) // so that it can be tried again
       if (mine === turn) error.value = errorMessage(err, PLACES_FAILED)
     } finally {
       if (mine === turn) busy.value = false
@@ -57,6 +66,7 @@ export function useDirections(position: Pick<ReturnType<typeof useBrowserPositio
     from.value = start
     to.value = end
     known.clear()
+    asking.clear()
     chosen++
     locating.value = false
     problem.value = null
@@ -64,10 +74,10 @@ export function useDirections(position: Pick<ReturnType<typeof useBrowserPositio
     void read()
   }
 
-  /** Opens the way to a place, from a start that is known already, if there is one. */
-  function open(destination: RouteEnd, start: RouteEnd | null): void {
+  /** Opens the way to a place, or to one that is still to be chosen, from a start that is known already, if there is one. */
+  function open(destination: RouteEnd | null, start: RouteEnd | null): void {
     active.value = true
-    setEnds(start && metersBetween(start, destination) >= SAME_SPOT_METERS ? start : null, destination)
+    setEnds(start && destination && metersBetween(start, destination) < SAME_SPOT_METERS ? null : start, destination)
   }
 
   function close(): void {
