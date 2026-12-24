@@ -10,7 +10,7 @@ evidence: Owner, 2026-12-23 - the weather panel that was "created" and was not t
 
 # Weather panel fix and Around me (handoff)
 
-**Status:** partial. Both are built and checked on a scratch copy of the service; both are in one pull request from `claude/weather-panel-and-around-me`; nothing is deployed.
+**Status:** partial. Both are built and checked on a scratch copy of the service; both are merged (#528). A second version of *Around me* (ADR-0180) is in a pull request from the branch `claude/around-me-map-views`. Nothing is deployed.
 
 ## State
 Two tasks on one branch from `main` (`62a6d627`), in one pull request (the owner's choice). The plan [Tune this model](../orchestrator/tune-this-model.md) is on it too, with nothing built.
@@ -23,10 +23,13 @@ With it go the widget looks (ADR-0167 point 9): `backend/internal/transport/http
 **2. Around me (ADR-0178, SPEC-017).** `stacks/places/`; `backend/go.mod`; the `places` files and lines in `backend/models/`, `backend/internal/app/`, `core/stack/registry.go`, `core/capabilities/panel.go`, `platform/storage/`, `assistant/profile/`, `prompts/profiles/general.md`, `core/tools/manifests/places.json`;
 `core/stackport/fetch.go` and `core/tools/network.go` (a larger file for one stack, and no map address in the log); the comment in `transport/http/guard.go`; the rest of `frontend/`, with the rebuilt `frontend_dist/index.html`; the `places` docs.
 
+**3. Around me, second version (ADR-0180, SPEC-017 1.1), branch `claude/around-me-map-views`.** `stacks/places/`; `backend/models/` (`places_config.go`, `tools.go`, `tool_catalog.go`); `backend/internal/app/` (`places_tools.go`, `stacks.go`, `stacks_about.go`, `backup.go`); `core/capabilities/panel.go`, `core/tools/manifests/places.json`; the `places` files of `frontend/` with `e2e/places.visual.spec.ts`; the `places` docs.
+The model tuner is a separate task on the branch `claude/tune-this-model`, which starts from this one: `frontend_dist/index.html` belongs to both.
+
 Shared by both: `docs/decisions/README.md`, `docs/PLANS/README.md`, `docs/subsystems/tool-registry.md`, this file.
 
 ## Left, in order
-1. Owner: review, merge, deploy.
+1. Owner: review the pull request, merge and deploy.
 2. Owner: Stacks › Places › Modules, switch *Around me* on. Then set a start point there, or open the board over HTTPS and press *Use my location*: a browser gives no location to a plain http address.
 3. Then ask "Make a dashboard panel with today's weather" and "What's interesting around me?" on the live service.
 
@@ -44,9 +47,12 @@ Shared by both: `docs/decisions/README.md`, `docs/PLANS/README.md`, `docs/subsys
 Run on the final code, 2026-12-24: `go build`, `go vet` and `go test ./...` in `backend`, all 8 stacks with `GOWORK=off`, `-race` on `stacks/agents`, `stacks/places`, `core/assistant`, `core/stackport`, `core/toolregistry`, complexity, `npm test` (5254), `npm run build`, the browser suite (910 passed, 98 skipped), the harness check.
 The last round (weather default, true titles, time limit, sort from the title) changed `stacks/agents` and `core/assistant` only: backend, stack, race, complexity and harness checks were run again, the frontend ones were not.
 Real chats on LFM2.5 with a stand-in for a media server and a second weather: plain weather 2-4 s and always the saved place's, a saved script 2 s, biggest films 90 s, TV socket 62 s, "film storage total" a card of the wrong read (the counts) in one of two.
+Around me 1.1, 2026-12-24, on the tree that also holds the tuner: `go build`, `go vet`, `go test ./...`, complexity, all 8 stacks with `GOWORK=off`, `-race` on `stacks/places`, `npm test` (5302), `npm run build`, the harness check, and the browser suite: 929 passed, 98 skipped, 1 failed (`dashboard-sections.visual.spec.ts:189`, a finger drag; 8 of 8 passed when repeated alone).
+Also by hand on a scratch copy with the real map services, at desktop and phone width. **Not run for it:** a real model using `places_nearby` with `needs`, or `place_details`.
 **Not run:** anything on the live service; browser location over HTTPS; Qwen3.6 on the widget request that failed, with the new check; *Fix how it looks* with the final wording (the runs had a longer one).
 
 ## Traps
+- Nominatim's policy is one request a second for the whole service: do not loop over places in a test against the real one.
 - `stacks/places` has a live test against the two public services; it runs only when asked for (`live_test.go`) and uses public landmarks.
 - A map in a chat is kept for a day and not over a restart; the card says so and asks for the question again.
 - An eval that builds its own tool list measures something else than a chat: pitfall 101.

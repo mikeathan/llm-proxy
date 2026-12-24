@@ -857,6 +857,9 @@ func (p placesSwitch) Set(enabled bool) error {
 // placesStack is the Places stack: what is around the owner, on a map (stacks/places). Only this file imports a stack (Constitution IV.6).
 func placesStack() stacksdk.Stack { return places.New() }
 
+// placesMapFile is the map the Places stack keeps on this computer.
+const placesMapFile = places.MapFile
+
 // newPlacesHost hosts the Places stack over the core's own services: the settings document, the log, the data folder restricted to the one file the manifest
 // lists, and the guarded fetch. The fetch names only the server in the log, because a map address says where the owner is looking, and it may read a whole
 // map tile, which in a city is larger than the usual ceiling. A factory reset removes the start point and the saved places.

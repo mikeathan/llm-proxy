@@ -24,7 +24,7 @@ const (
 	// core raises its ceiling for this one.
 	maxTileBytes  = MaxTileBytes
 	maxIndexBytes = 256 << 10
-	// maxCachedBytes is what the tiles kept in memory may take.
+	// maxCachedBytes is what the tiles kept in memory may take; the disk holds more (shelf.go).
 	maxCachedBytes = 32 << 20
 	// The map is renewed about weekly under a new address: it is looked up again after versionLife, and after a failed tile at most every versionRetry.
 	versionLife  = 12 * time.Hour
@@ -36,61 +36,124 @@ const (
 // MaxTileBytes is the largest answer this stack asks for.
 const MaxTileBytes = 4 << 20
 
-// atlas reads map tiles and keeps the latest.
+// atlas reads map tiles: from memory, from disk, and only then from their servers.
 type atlas struct {
 	fetch stacksdk.Fetch
 	now   func() time.Time
 	gate  chan struct{}
+	// shelf is the map on disk; nil where there is none.
+	shelf *shelf
+	// gone remembers the deep tiles a server does not have, so they are not asked for again with every move of the map.
+	gone *recent[square, struct{}]
 
 	mu      sync.Mutex
 	pattern string
 	learned time.Time
 	order   *list.List
-	byTile  map[tile]*list.Element
+	byTile  map[square]*list.Element
 	bytes   int
 }
 
 type cachedTile struct {
-	t    tile
+	q    square
 	body []byte
 }
 
-func newAtlas(fetch stacksdk.Fetch, now func() time.Time) *atlas {
-	return &atlas{fetch: fetch, now: now, gate: make(chan struct{}, tilesAtOnce), order: list.New(), byTile: map[tile]*list.Element{}}
+const (
+	// goneLife is short, because a server that cannot be reached looks the same as one without the tile.
+	goneLife = time.Hour
+	maxGone  = 4000
+)
+
+func newAtlas(fetch stacksdk.Fetch, now func() time.Time, kept *shelf) *atlas {
+	return &atlas{fetch: fetch, now: now, gate: make(chan struct{}, tilesAtOnce), shelf: kept, gone: newRecent[square, struct{}](now, goneLife, maxGone), order: list.New(), byTile: map[square]*list.Element{}}
 }
 
-// tile returns one tile, from memory when it is there. keep puts a new one there.
-func (a *atlas) tile(ctx context.Context, t tile, keep bool) ([]byte, error) {
-	if !t.valid() {
+var errNoTile = stacksdk.Errorf(stacksdk.CodeNotFound, "the map has nothing here")
+
+// tile returns one tile. A kept one that is old is renewed, and used as it is when that fails: an old map is better than none.
+func (a *atlas) tile(ctx context.Context, q square) ([]byte, error) {
+	if !q.valid() {
 		return nil, stacksdk.Errorf(stacksdk.CodeInvalid, "there is no such map tile")
 	}
-	if body, ok := a.cached(t); ok {
+	if body, ok := a.cached(q); ok {
 		return body, nil
 	}
+	if _, ok := a.gone.get(q); ok {
+		return nil, errNoTile
+	}
+	old, kept := a.onShelf(ctx, q)
+	if kept && a.now().Sub(old.got) < layerSpecs[q.Layer].freshFor {
+		a.keep(q, old.body)
+		return old.body, nil
+	}
+	body, err := a.renew(ctx, q, 0)
+	if err != nil && kept {
+		a.keep(q, old.body)
+		return old.body, nil
+	}
+	return body, err
+}
+
+// renew fetches a tile from its server and keeps it, for a saved area when area is not zero.
+func (a *atlas) renew(ctx context.Context, q square, area int64) ([]byte, error) {
+	body, err := a.ask(ctx, q)
+	if err != nil {
+		return nil, err
+	}
+	a.keep(q, body)
+	if a.shelf != nil {
+		if err := a.shelf.put(ctx, q, body, area); err != nil && area != 0 {
+			return nil, err // a tile that is only cached is still shown when the disk refuses it
+		}
+	}
+	return body, nil
+}
+
+func (a *atlas) onShelf(ctx context.Context, q square) (keptTile, bool) {
+	if a.shelf == nil {
+		return keptTile{}, false
+	}
+	return a.shelf.get(ctx, q)
+}
+
+// ask is one request to a map server, a few at a time.
+func (a *atlas) ask(ctx context.Context, q square) ([]byte, error) {
 	select {
 	case a.gate <- struct{}{}:
 		defer func() { <-a.gate }()
 	case <-ctx.Done():
 		return nil, stacksdk.Errorf(stacksdk.CodeTimeout, msgMapSlow)
 	}
+	if spec := layerSpecs[q.Layer]; spec.pattern != "" {
+		return a.askPicture(ctx, spec, q)
+	}
 	pattern, err := a.address(ctx, versionLife)
 	if err != nil {
 		return nil, err
 	}
-	body, err := a.get(ctx, pattern, t)
+	body, err := a.get(ctx, pattern, q.tile)
 	if err != nil && stacksdk.CodeOf(err) == stacksdk.CodeInternal {
 		// The address may be of a map that was replaced since.
 		if renewed, again := a.address(ctx, versionRetry); again == nil && renewed != pattern {
-			body, err = a.get(ctx, renewed, t)
+			body, err = a.get(ctx, renewed, q.tile)
 		}
 	}
-	if err != nil {
-		return nil, err
+	return body, err
+}
+
+// askPicture gets a terrain or satellite tile. The fetch does not say why a server gave no answer, so below the zoom the whole world has, a failure counts as
+// "no such tile": the map then stretches the one above it.
+func (a *atlas) askPicture(ctx context.Context, spec layerSpec, q square) ([]byte, error) {
+	body, err := a.get(ctx, spec.pattern, q.tile)
+	if err == nil && !q.Layer.accepts(body) {
+		err = stacksdk.Errorf(stacksdk.CodeInternal, msgMapDown)
 	}
-	if keep {
-		a.keep(t, body)
+	if err != nil && q.Z > spec.everywhere && stacksdk.CodeOf(err) == stacksdk.CodeInternal {
+		a.gone.put(q, struct{}{})
+		return nil, errNoTile
 	}
-	return body, nil
+	return body, err
 }
 
 func (a *atlas) get(ctx context.Context, pattern string, t tile) ([]byte, error) {
@@ -147,10 +210,10 @@ func isTilePattern(s string) bool {
 		strings.Count(s, "{") == 3 && strings.HasSuffix(s, "/{z}/{x}/{y}.pbf")
 }
 
-func (a *atlas) cached(t tile) ([]byte, bool) {
+func (a *atlas) cached(q square) ([]byte, bool) {
 	a.mu.Lock()
 	defer a.mu.Unlock()
-	e, ok := a.byTile[t]
+	e, ok := a.byTile[q]
 	if !ok {
 		return nil, false
 	}
@@ -158,20 +221,34 @@ func (a *atlas) cached(t tile) ([]byte, bool) {
 	return e.Value.(cachedTile).body, true
 }
 
-func (a *atlas) keep(t tile, body []byte) {
+// keep puts a tile in memory, in the place of an older copy.
+func (a *atlas) keep(q square, body []byte) {
 	a.mu.Lock()
 	defer a.mu.Unlock()
-	if _, ok := a.byTile[t]; ok {
-		return
+	if e, ok := a.byTile[q]; ok {
+		a.drop(e)
 	}
-	a.byTile[t] = a.order.PushFront(cachedTile{t: t, body: body})
+	a.byTile[q] = a.order.PushFront(cachedTile{q: q, body: body})
 	a.bytes += len(body)
 	for a.bytes > maxCachedBytes {
-		last := a.order.Back()
-		gone := a.order.Remove(last).(cachedTile)
-		delete(a.byTile, gone.t)
-		a.bytes -= len(gone.body)
+		a.drop(a.order.Back())
 	}
+}
+
+func (a *atlas) drop(e *list.Element) {
+	gone := a.order.Remove(e).(cachedTile)
+	delete(a.byTile, gone.q)
+	a.bytes -= len(gone.body)
+}
+
+// forget empties the memory, when the owner clears the map or resets everything.
+func (a *atlas) forget() {
+	a.mu.Lock()
+	defer a.mu.Unlock()
+	a.gone.clear()
+	a.order.Init()
+	clear(a.byTile)
+	a.bytes = 0
 }
 
 const (

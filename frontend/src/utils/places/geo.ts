@@ -1,4 +1,4 @@
-import type { FoundPlace, GeoPoint } from '../../types/places'
+import type { FoundPlace, GeoPoint, MapSight } from '../../types/places'
 
 const EARTH_METERS = 6_371_008.8
 const RING_POINTS = 72
@@ -21,6 +21,11 @@ export function metersBetween(a: GeoPoint, b: GeoPoint): number {
   const h = Math.sin(dLat / 2) ** 2 + Math.cos(rad(a.lat)) * Math.cos(rad(b.lat)) * Math.sin(dLon / 2) ** 2
   return 2 * EARTH_METERS * Math.asin(Math.min(1, Math.sqrt(h)))
 }
+
+const TILE_PIXELS = 512
+
+/** How many metres one pixel of a flat map shows. */
+export const metersPerPixel = (lat: number, zoom: number): number => (2 * Math.PI * EARTH_METERS * Math.cos(rad(lat))) / (TILE_PIXELS * 2 ** zoom)
 
 /** The point a distance away on a bearing. */
 function offset(from: GeoPoint, meters: number, bearing: number): GeoPoint {
@@ -53,4 +58,34 @@ const OSM_KINDS: Readonly<Record<string, string>> = { n: 'node', w: 'way', r: 'r
 export function osmLink(id: string | undefined): string | null {
   const m = /^([nwr])(\d+)$/.exec(id ?? '')
   return m ? `https://www.openstreetmap.org/${OSM_KINDS[m[1]!]}/${m[2]}` : null
+}
+
+/** The way to a place on openstreetmap.org. */
+export const directionsLink = (to: GeoPoint): string => `https://www.openstreetmap.org/directions?to=${to.lat.toFixed(5)}%2C${to.lon.toFixed(5)}`
+
+const MOVED_SHARE = 0.4
+const GROWN = 2
+const STEP_METERS = 100
+/** Beyond this a search of what is in sight would cover only a speck in its middle. */
+const WIDEST_SIGHT = 25_000
+
+/** Whether the map was moved or zoomed so far from what was searched that searching what is in sight gives something new. */
+export function worthSearching(centre: GeoPoint | null, meters: number, sight: MapSight): boolean {
+  if (sight.meters > WIDEST_SIGHT) return false
+  if (!centre) return true
+  return metersBetween(centre, sight.at) > meters * MOVED_SHARE || sight.meters > meters * GROWN || sight.meters < meters / GROWN
+}
+
+/** The circle to search for what is in sight, within what a search takes. */
+export const searchReach = (meters: number, most: number): number => Math.min(most, Math.max(2 * STEP_METERS, Math.round(meters / STEP_METERS) * STEP_METERS))
+
+const MAX_LAT = 85
+const MAX_LON = 180
+
+/** A position typed as "51.5007, -0.1246", or null when it is none. */
+export function pointFrom(text: string): GeoPoint | null {
+  const m = /^\s*(-?\d{1,2}(?:\.\d+)?)(?:\s*[,;]\s*|\s+)(-?\d{1,3}(?:\.\d+)?)\s*$/.exec(text)
+  if (!m) return null
+  const at = { lat: Number(m[1]), lon: Number(m[2]) }
+  return Math.abs(at.lat) <= MAX_LAT && Math.abs(at.lon) <= MAX_LON ? at : null
 }

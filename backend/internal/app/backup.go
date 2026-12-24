@@ -25,6 +25,7 @@ var backupSkippedKinds = []string{"runs", "logs", "downloads", "model-downloads"
 var backupSkippedFiles = []string{
 	models.SecretsFilename, models.SecretsSetAsidePrefix + "*", models.MasterKeyFilename, models.MasterKeyHashFilename,
 	authFileName, serverMarkerFile, "lockdown.json",
+	placesMapFile + "*", // the map kept on this computer: up to gigabytes, and all of it can be fetched again
 }
 
 // restoreLimits bound an upload: the compressed body, what it unpacks to, and its number of entries.

@@ -1,27 +1,48 @@
 {
   "tool_name": "places",
   "version": "1.0",
-  "description": "Places tools: find what is around the owner, on a map.",
+  "description": "Places tools: find what is around the owner, on a map, and say what is known of one place.",
   "runtime": {
     "places_nearby": {
-      "description": "Find real places around the user, or around a town or landmark they name, and show them on a map: sights, parks, food, shops, pharmacies. It already knows where the user is; never ask for or guess a position.",
+      "description": "Map places around the user, or around a town they name. It knows where the user is; never guess.",
       "parameters": {
         "type": "object",
         "properties": {
           "what": {
             "type": "string",
-            "description": "What to look for, in a word or two: interesting, parks, museums, food, cafes, pubs, pharmacy, toilets, or a name."
+            "description": "A word or two: interesting, food, parking, tyres, parcel lockers, or a name."
           },
           "near": {
             "type": "string",
-            "description": "Only when the user names a town or landmark to look around; leave out for around the user."
+            "description": "A town or landmark they name."
+          },
+          "needs": {
+            "type": "string",
+            "description": "Comma list: open now, wheelchair, vegan, wifi, dogs, a cuisine."
           },
           "within_km": {
             "type": "number",
-            "description": "How far, 0.2 to 5. Default 1.5."
+            "description": "0.2 to 5. Default 1.5."
           }
         },
-        "required": ["what"]
+        "required": [
+          "what"
+        ]
+      }
+    },
+    "place_details": {
+      "description": "One place's address, hours, phone, website and background.",
+      "parameters": {
+        "type": "object",
+        "properties": {
+          "place": {
+            "type": "string",
+            "description": "Its number in the last list, or its name and town."
+          }
+        },
+        "required": [
+          "place"
+        ]
       }
     }
   },

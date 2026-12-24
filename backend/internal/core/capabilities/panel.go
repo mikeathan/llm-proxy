@@ -208,6 +208,7 @@ var panelTable = []itemDef{
 	{label: "List the news you follow", tools: []string{models.ToolNewsroomWatches}, try: "What news am I following?"},
 	{label: "Follow news about a topic", tools: []string{models.ToolNewsroomFollow}, try: "Follow the news about "},
 	{label: "Find what is around me", tools: []string{models.ToolPlacesNearby}, try: "What is interesting around me?"},
+	{label: "Look up a place", tools: []string{models.ToolPlaceDetails}, try: "When does this place open, and what is it known for: "},
 	{label: "Search the web", tools: []string{models.ToolInternetSearch}, try: "Search the web for ", more: searchHints},
 	{label: "Read a web page", tools: []string{models.ToolNetworkFetch}, try: "Read the page at ", more: fetchHints},
 	{label: "Send me a message", tools: []string{models.ToolNotifyUser}, try: "Send me a message saying "},

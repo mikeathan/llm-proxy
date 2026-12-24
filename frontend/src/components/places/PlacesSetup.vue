@@ -6,6 +6,7 @@ import ErrorState from "../common/feedback/ErrorState.vue"
 import LoadingState from "../common/feedback/LoadingState.vue"
 import Panel from "../common/layout/Panel.vue"
 import PlaceSearch from "./PlaceSearch.vue"
+import PlacesStorage from "./PlacesStorage.vue"
 import { PlacesService } from "../../services/places/placesService"
 import { useToast } from "../../composables/useToast"
 import { errorMessage } from "../../utils/errors"
@@ -16,7 +17,7 @@ import {
 } from "../../constants/places"
 import type { NamedPlace, PlacesState } from "../../types/places"
 
-// Where a look around begins when the browser gives no location, and what each outside service sees.
+// Where a look around begins when the browser gives no location, what the map takes on this computer, and what each outside service sees.
 const toast = useToast()
 const state = ref<PlacesState | null>(null)
 const error = ref("")
@@ -69,8 +70,9 @@ const clear = () => change(() => PlacesService.clearStart(), PLACES_START_REMOVE
         <PlaceSearch v-if="!start || changing" :near="start" @pick="set" />
       </div>
     </Panel>
+    <PlacesStorage v-if="state?.enabled" :start="start" />
     <Panel :title="PRIVACY_TITLE">
-      <dl class="m-0 grid gap-x-6 gap-y-2 sm:grid-cols-[140px_minmax(0,1fr)]">
+      <dl class="m-0 grid gap-x-6 gap-y-2 sm:grid-cols-[210px_minmax(0,1fr)]">
         <template v-for="l in PRIVACY_LINES" :key="l.who">
           <dt class="font-medium text-primary">{{ l.who }}</dt>
           <dd class="m-0 max-w-[70ch] text-secondary max-sm:mb-2">{{ l.sees }}</dd>

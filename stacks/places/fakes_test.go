@@ -5,6 +5,8 @@ import (
 	"encoding/binary"
 	"encoding/json"
 	"fmt"
+	"os"
+	"path/filepath"
 	"strings"
 	"sync"
 	"testing"
@@ -25,6 +27,9 @@ type fakeNet struct {
 	pattern string
 	tiles   map[tile][]byte
 	names   string
+	// records is what the place service answers, other what any other server does ("" is a failure).
+	records string
+	other   func(url string) string
 	fail    func(url string) error
 }
 
@@ -40,8 +45,17 @@ func (f *fakeNet) Get(_ context.Context, req stacksdk.FetchRequest) (stacksdk.Fe
 	switch {
 	case req.URL == mapIndex:
 		return stacksdk.FetchResponse{Body: fmt.Appendf(nil, `{"tiles":[%q]}`, f.pattern)}, nil
-	case strings.HasPrefix(req.URL, nameHost):
+	case strings.HasPrefix(req.URL, "https://photon.komoot.io/"):
 		return stacksdk.FetchResponse{Body: []byte(f.names)}, nil
+	case strings.Contains(req.URL, "/lookup?"):
+		return stacksdk.FetchResponse{Body: []byte(f.records)}, nil
+	case !strings.HasPrefix(req.URL, mapHost):
+		if f.other != nil {
+			if body := f.other(req.URL); body != "" {
+				return stacksdk.FetchResponse{Body: []byte(body)}, nil
+			}
+		}
+		return stacksdk.FetchResponse{}, stacksdk.Errorf(stacksdk.CodeInternal, "not 200")
 	}
 	var t tile
 	at := strings.TrimSuffix(req.URL[strings.Index(req.URL, "_pt/")+4:], ".pbf")
@@ -77,12 +91,41 @@ func (d memDir) Quarantine(name string) error {
 	return nil
 }
 
-type fakeConfig struct{ enabled bool }
+// diskDir is a data folder that can name its files, so the stack keeps its map there.
+type diskDir struct {
+	memDir
+	at string
+}
+
+func (d diskDir) Path(name string) (string, error) { return filepath.Join(d.at, name), nil }
+func (d diskDir) Quarantine(name string) error {
+	return os.Rename(filepath.Join(d.at, name), filepath.Join(d.at, name+".corrupt"))
+}
+
+type fakeConfig struct {
+	mu      sync.Mutex
+	enabled bool
+	set     Settings
+}
 
 func (c *fakeConfig) Load(context.Context) (json.RawMessage, error) {
-	return json.Marshal(Settings{Enabled: c.enabled})
+	c.mu.Lock()
+	defer c.mu.Unlock()
+	set := c.set
+	set.Enabled = c.enabled
+	return json.Marshal(set)
 }
-func (c *fakeConfig) Save(context.Context, json.RawMessage) error { return nil }
+func (c *fakeConfig) Save(_ context.Context, doc json.RawMessage) error {
+	c.mu.Lock()
+	defer c.mu.Unlock()
+	return json.Unmarshal(doc, &c.set)
+}
+
+func (c *fakeConfig) turn(on bool) {
+	c.mu.Lock()
+	defer c.mu.Unlock()
+	c.enabled = on
+}
 
 type clock struct{ t time.Time }
 
@@ -98,14 +141,28 @@ type rig struct {
 
 func newRig(t *testing.T, places ...spot) rig {
 	t.Helper()
-	r := rig{net: &fakeNet{pattern: testPattern, tiles: mapOf(places), names: `{"features":[]}`}, dir: memDir{map[string][]byte{}}, conf: &fakeConfig{enabled: true}, clock: &clock{time.Date(2026, 12, 23, 12, 0, 0, 0, time.UTC)}}
+	r := rig{net: &fakeNet{pattern: testPattern, tiles: mapOf(places), names: `{"features":[]}`, records: `[]`}, dir: memDir{map[string][]byte{}}, conf: &fakeConfig{enabled: true}, clock: &clock{time.Date(2026, 12, 23, 12, 0, 0, 0, time.UTC)}}
 	r.Stack = newWithClock(r.clock.now)
 	r.start(t)
 	return r
 }
 
+// newDiskRig is a stack that keeps its map in a folder of the test.
+func newDiskRig(t *testing.T, at string, places ...spot) rig {
+	t.Helper()
+	r := rig{net: &fakeNet{pattern: testPattern, tiles: mapOf(places), names: `{"features":[]}`, records: `[]`}, dir: memDir{map[string][]byte{}}, conf: &fakeConfig{enabled: true}, clock: &clock{time.Date(2026, 12, 23, 12, 0, 0, 0, time.UTC)}}
+	r.Stack = newWithClock(r.clock.now)
+	r.spacer.every = 0
+	if err := r.Stack.Start(t.Context(), stacksdk.Host{Config: r.conf, DataDir: diskDir{r.dir, at}, Fetch: r.net}); err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(func() { _ = r.Stop(context.Background()) })
+	return r
+}
+
 func (r *rig) start(t *testing.T) {
 	t.Helper()
+	r.spacer.every = 0
 	if err := r.Stack.Start(t.Context(), stacksdk.Host{Config: r.conf, DataDir: r.dir, Fetch: r.net}); err != nil {
 		t.Fatal(err)
 	}

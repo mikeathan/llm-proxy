@@ -14,7 +14,12 @@ import (
 // Finding a place by its name goes to Photon, a public search over OpenStreetMap that needs no key (ADR-0178). It is asked once per search the owner or the
 // assistant makes, never while somebody types.
 const (
-	nameHost      = "https://photon.komoot.io/api/"
+	nameHost = "https://photon.komoot.io/api/"
+	// tagHost is the same service, asked for everything of a kind around a point.
+	tagHost = "https://photon.komoot.io/reverse"
+	// maxTagged is how many places of a kind one request gives; coarseSlack makes up for the rounded position that is sent.
+	maxTagged     = 50
+	coarseSlack   = 100
 	maxNameBytes  = 256 << 10
 	maxNameQuery  = 120
 	maxCandidates = 6
@@ -27,7 +32,9 @@ type Found struct {
 	// Where is the town and the country, so two places of one name can be told apart.
 	Where string `json:"where,omitempty"`
 	Point
-	id, typeName string
+	// ID is the place in OpenStreetMap, as Place.ID; Type says what it is.
+	ID   string `json:"id,omitempty"`
+	Type string `json:"type,omitempty"`
 	// value is OpenStreetMap's own word for what it is.
 	value string
 }
@@ -57,7 +64,11 @@ func (s *Stack) byName(ctx context.Context, name string, near *Point, within flo
 			q.Set("bbox", strings.Join([]string{degrees(west), degrees(south), degrees(east), degrees(north)}, ","))
 		}
 	}
-	resp, err := s.h.Fetch.Get(ctx, stacksdk.FetchRequest{URL: nameHost + "?" + q.Encode(), Accept: "application/json", MaxBytes: maxNameBytes})
+	return s.askNames(ctx, nameHost+"?"+q.Encode(), limit)
+}
+
+func (s *Stack) askNames(ctx context.Context, at string, limit int) ([]Found, error) {
+	resp, err := s.h.Fetch.Get(ctx, stacksdk.FetchRequest{URL: at, Accept: "application/json", MaxBytes: maxNameBytes})
 	if err != nil {
 		if code := stacksdk.CodeOf(err); code != stacksdk.CodeInternal && code != stacksdk.CodeTimeout {
 			return nil, mapError(err)
@@ -99,9 +110,9 @@ func readFound(body []byte, limit int) ([]Found, error) {
 		if len(f.Geometry.Coordinates) != 2 || len(out) == limit {
 			continue
 		}
-		found := Found{Point: Point{Lat: f.Geometry.Coordinates[1], Lon: f.Geometry.Coordinates[0]}, typeName: poi{Subclass: p.Value}.typeName(), value: p.Value}
+		found := Found{Point: Point{Lat: f.Geometry.Coordinates[1], Lon: f.Geometry.Coordinates[0]}, Type: poi{Subclass: p.Value}.typeName(), value: p.Value}
 		if p.ID > 0 && p.Type != "" {
-			found.id = strings.ToLower(p.Type[:1]) + strconv.FormatUint(p.ID, 10)
+			found.ID = strings.ToLower(p.Type[:1]) + strconv.FormatUint(p.ID, 10)
 		}
 		address := strings.TrimSpace(p.Number + " " + p.Street)
 		found.Name = oneLine(firstOf(p.Name, address, p.Postcode, p.City), maxNameLen)

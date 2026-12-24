@@ -96,9 +96,10 @@ var toolCatalog = []ToolSpec{
 	// newsroom_follow makes a watch whose sources the Newsroom stack reads from now on; the watch is feed-only and the stack never sends.
 	{Name: ToolNewsroomFollow, Category: CategoryNewsroom},
 	{Name: ToolNewsroomWatches, Category: CategoryNewsroom, Effect: EffectReadOnly},
-	// places_nearby asks the Places stack, whose two fixed servers the guarded client reaches. Like weather it has no Reach or Gate: those name the
+	// places_nearby and place_details ask the Places stack, whose fixed servers the guarded client reaches. Like weather it has no Reach or Gate: those name the
 	// destinations a model chooses, and the model chooses none here.
 	{Name: ToolPlacesNearby, Category: CategoryPlaces, Effect: EffectReadOnly},
+	{Name: ToolPlaceDetails, Category: CategoryPlaces, Effect: EffectReadOnly},
 	{Name: ToolAutomationJournal, Category: CategoryAutomation, Effect: EffectHousekeeping},
 	{Name: ToolSystemError, Category: CategorySystem},
 	// capabilities reads the registry's own list: no network, no gate, nothing it can change.

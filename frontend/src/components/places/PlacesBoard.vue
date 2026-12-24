@@ -1,61 +1,97 @@
 <script setup lang="ts">
-import { computed, onMounted, ref, watch } from "vue"
+import { computed, nextTick, onMounted, ref, shallowRef, watch } from "vue"
 import { useRoute } from "vue-router"
 import BaseButton from "../common/buttons/BaseButton.vue"
 import Callout from "../common/feedback/Callout.vue"
 import EmptyState from "../common/feedback/EmptyState.vue"
 import ErrorState from "../common/feedback/ErrorState.vue"
 import LoadingState from "../common/feedback/LoadingState.vue"
-import Disclosure from "../common/layout/Disclosure.vue"
 import SearchInput from "../common/forms/SearchInput.vue"
 import SelectInput from "../common/forms/SelectInput.vue"
-import SegmentedControl from "../common/forms/SegmentedControl.vue"
+import PlaceDetails from "./PlaceDetails.vue"
 import PlaceSearch from "./PlaceSearch.vue"
+import PlacesFilters from "./PlacesFilters.vue"
+import PlacesKinds from "./PlacesKinds.vue"
 import PlacesList from "./PlacesList.vue"
 import PlacesMap from "./PlacesMap.vue"
 import PlacesPinPanel from "./PlacesPinPanel.vue"
+import PlacesSaved from "./PlacesSaved.vue"
+import { useMapLook } from "../../composables/places/useMapLook"
 import { usePlaces } from "../../composables/places/usePlaces"
 import { useToast } from "../../composables/useToast"
 import { errorMessage } from "../../utils/errors"
+import { motionScroll } from "../../utils/motion"
+import { worthSearching } from "../../utils/places/geo"
 import { formatDistance } from "../../utils/format/distance"
 import { toPlaces, toSettings } from "../../router/routes"
 import {
-  PLACES_DISTANCE_LABEL, PLACES_DISTANCES, PLACES_FAILED, PLACES_FAILED_NEXT, PLACES_FORGET_LOCATION, PLACES_FROM_WORDS, PLACES_HTTPS_LINK, PLACES_KINDS_LABEL,
-  PLACES_LOADING, PLACES_NOTHING_BODY, PLACES_NOTHING_TITLE, PLACES_NOWHERE_BODY, PLACES_NOWHERE_TITLE, PLACES_OFF_BODY, PLACES_OFF_LINK, PLACES_OFF_TITLE,
-  PLACES_PIN, PLACES_PIN_MIDDLE, PLACES_REMOVED, PLACES_REMOVE_SAVED, PLACES_RETRY, PLACES_SAVED, PLACES_SAVED_NONE, PLACES_SAVED_TITLE, PLACES_START_SAVED,
-  PLACES_USE_LOCATION, PLACES_WHAT_HINT, PLACES_WHAT_LABEL, POSITION_PROBLEMS, placesFoundLine,
+  PLACES_DISTANCE_LABEL, PLACES_DISTANCES, PLACES_FAILED, PLACES_FAILED_NEXT, PLACES_FORGET_LOCATION, PLACES_FROM_WORDS, PLACES_HTTPS_LINK, PLACES_LOADING,
+  PLACES_NOTHING_BODY, PLACES_NOTHING_TITLE, PLACES_NOWHERE_BODY, PLACES_NOWHERE_TITLE, PLACES_OFF_BODY, PLACES_OFF_LINK, PLACES_OFF_TITLE, PLACES_PIN, PLACES_PIN_MIDDLE,
+  PLACES_REMOVED, PLACES_RETRY, PLACES_SAVED, PLACES_START_SAVED, PLACES_USE_LOCATION, PLACES_WHAT_HINT, PLACES_WHAT_LABEL, POSITION_PROBLEMS, STORAGE_TITLE, placesFoundLine,
 } from "../../constants/places"
-import type { GeoPoint, MapScene, PlacesPin } from "../../types/places"
+import type { GeoPoint, MapScene, MapSight, PinWords, PlacesPin } from "../../types/places"
 
 // Around me, the Places stack's page on the dashboard: where to look, what for, and how far above; the map and the same places as a list below, side by side on
-// a wide screen and one above the other on a phone. A click on the map drops a pin to look around, keep or start from. A link from the chat opens a kept map.
+// a wide screen and one above the other on a phone. A place that is
+// opened takes the list's space, with the way back on top. A click on the map drops a pin to look around, keep or start from. A link from the chat opens a kept map.
 const route = useRoute()
 const toast = useToast()
 const p = usePlaces()
 const map = ref<InstanceType<typeof PlacesMap> | null>(null)
 const words = ref("")
 const saving = ref(false)
-const savedOpen = ref(false)
+const look = useMapLook()
+const sight = shallowRef<MapSight | null>(null)
+const last = ref<string | null>(null)
+const side = ref<HTMLElement | null>(null)
 
 const wanted = computed(() => (typeof route.query.result === "string" ? route.query.result : undefined))
 onMounted(() => p.load(wanted.value))
 watch(wanted, (id) => { if (id) void p.load(id) })
 
-const kindOptions = computed(() => p.kinds.value.map((k) => ({ value: k.id, label: k.label })))
 const distanceOptions = computed(() => [...new Set([...PLACES_DISTANCES, p.meters.value])].sort((a, b) => a - b).map((m) => ({ value: String(m), label: formatDistance(m) })))
 const scene = computed<MapScene>(() => ({
   centre: p.centre.value?.point ?? null, meters: p.meters.value, places: p.result.value?.places ?? NONE, saved: p.saved.value, pin: p.pin.value, selected: p.selected.value,
+  focus: focus.value,
 }))
+// A place that is not one of the list's has no dot of its own yet: the map goes to it and names it.
+const focus = computed(() => {
+  const s = p.subject.value
+  return s && !p.selected.value ? { lat: s.lat, lon: s.lon, name: s.name } : null
+})
 const NONE: MapScene["places"] = []
 const foundLine = computed(() => {
   const r = p.result.value
   return r ? placesFoundLine(r.what, r.total, r.places.length, formatDistance(r.meters)) : ""
 })
+const offer = computed(() => !!sight.value && !p.busy.value && worthSearching(p.centre.value?.point ?? null, p.meters.value, sight.value))
+const groups = computed(() => [...new Set(p.saved.value.map((s) => s.group ?? "").filter(Boolean))])
 const problem = computed(() => (p.problem.value ? POSITION_PROBLEMS[p.problem.value] : null))
 
-function pickKind(id: string) {
+function pickKind(what: string) {
   words.value = ""
-  p.setWhat(id)
+  p.setWhat(what)
+}
+
+function openFound(key: string) {
+  last.value = key
+  p.openFound(key)
+}
+watch(() => p.result.value, () => { last.value = null })
+// A panel opens at its top, on a phone too, where the list may be scrolled far below the map.
+watch(() => p.subject.value, async (s) => {
+  if (!s) return
+  await nextTick()
+  side.value?.scrollTo?.({ top: 0 })
+  side.value?.firstElementChild?.scrollIntoView?.({ block: "nearest", behavior: motionScroll("smooth") })
+})
+function openSaved(id: number) {
+  const pin = p.saved.value.find((s) => s.id === id)
+  if (pin) p.openSaved(pin)
+}
+function goToPoint(at: GeoPoint) {
+  p.dropPin(at)
+  map.value?.goTo(at)
 }
 
 async function change(run: () => Promise<void>) {
@@ -77,9 +113,15 @@ const startHere = (at: GeoPoint, name: string) => change(async () => {
   await p.makeStart(at, name || PLACES_PIN)
   toast.success(PLACES_START_SAVED(name || PLACES_PIN))
 })
+const savePlace = (name: string) => change(async () => {
+  const at = p.subject.value!
+  toast.success(PLACES_SAVED((await p.savePlace({ lat: at.lat, lon: at.lon }, name, at.id ? { place: at.id } : {})).name))
+})
+const changeSaved = (pin: PlacesPin, next: PinWords) => change(() => p.changePlace(pin.id, next))
 const removeSaved = (pin: PlacesPin) => change(async () => {
   await p.removePlace(pin.id)
-  toast.undoable(PLACES_REMOVED(pin.name), () => void change(async () => { await p.savePlace({ lat: pin.lat, lon: pin.lon }, pin.name) }))
+  const { id: _id, name, lat, lon, ...more } = pin
+  toast.undoable(PLACES_REMOVED(name), () => void change(async () => { await p.savePlace({ lat, lon }, name, more) }))
 })
 const forget = () => change(p.forgetLocation)
 </script>
@@ -97,14 +139,20 @@ const forget = () => change(p.forgetLocation)
     <template v-else>
       <div class="grid grid-cols-[minmax(0,1fr)_auto] gap-2 lg:grid-cols-[auto_minmax(220px,1fr)_minmax(200px,1fr)_auto]">
         <BaseButton icon="pin" class-name="sm:!h-8" :loading="p.locating.value" data-test="use-location" @click="p.useLocation()">{{ PLACES_USE_LOCATION }}</BaseButton>
-        <PlaceSearch class="max-lg:order-1 max-lg:col-span-2" :near="p.centre.value?.point ?? null" @pick="p.lookAround($event)" />
+        <PlaceSearch class="max-lg:order-1 max-lg:col-span-2" :near="p.centre.value?.point ?? null" @pick="p.pickNamed($event)" />
         <form class="flex min-w-0 gap-1.5 max-lg:order-2 max-lg:col-span-2" @submit.prevent="p.setWhat(words)">
           <SearchInput v-model="words" class="flex-1" :label="PLACES_WHAT_LABEL" :placeholder="PLACES_WHAT_HINT" />
           <BaseButton type="submit" variant="secondary" class-name="sm:!h-8" :disabled="!words.trim() || !p.centre.value">Find</BaseButton>
         </form>
         <SelectInput :model-value="String(p.meters.value)" :options="distanceOptions" :label="PLACES_DISTANCE_LABEL" @update:model-value="p.setMeters(Number($event))" />
       </div>
-      <SegmentedControl :model-value="p.what.value" :options="kindOptions" :label="PLACES_KINDS_LABEL" strip @update:model-value="pickKind" />
+      <div class="flex min-w-0 flex-wrap items-center gap-2">
+        <PlacesKinds class="max-sm:w-full" :kinds="p.kinds.value" :quick="p.state.value?.quick ?? []" :what="p.what.value" :busy="saving" @pick="pickKind" @toggle="change(() => p.toggleQuick($event))" @reset="change(p.resetQuick)" />
+        <div class="ml-auto flex gap-2 max-sm:ml-0">
+          <PlacesFilters :needs="p.state.value?.needs ?? []" :chosen="p.needs.value" :check="p.check.value" @update:chosen="p.setNeeds($event)" @update:check="p.setCheck($event)" />
+          <PlacesSaved :saved="p.saved.value" :start="p.state.value?.start" @go="p.openSaved($event)" @around="p.lookAround($event)" @point="goToPoint" />
+        </div>
+      </div>
 
       <Callout v-if="problem" tone="warning" :title="problem.title" data-test="position-problem">
         {{ problem.body }}
@@ -115,12 +163,20 @@ const forget = () => change(p.forgetLocation)
 
       <!-- On a phone the map stays under the page's header (h-12) while the list moves below it, so a place chosen in the list is seen on the map. -->
       <div class="grid grid-cols-[minmax(0,1fr)] rounded-[var(--radius-md)] border border-strong lg:overflow-hidden lg:h-[max(460px,calc(100dvh-330px))] lg:grid-cols-[minmax(0,1fr)_360px]">
-        <PlacesMap ref="map" class="h-[38dvh] max-lg:sticky max-lg:top-12 max-lg:z-10 max-lg:border-b max-lg:border-strong lg:h-full" :scene="scene" @select="p.selected.value = $event" @drop="p.dropPin($event)" />
-        <div class="flex min-h-0 flex-col bg-surface lg:overflow-y-auto lg:border-l lg:border-strong" data-test="places-side">
+        <PlacesMap
+          ref="map" class="h-[38dvh] max-lg:sticky max-lg:top-12 max-lg:z-10 max-lg:border-b max-lg:border-strong lg:h-full" :scene="scene" :look="look" :offer="offer"
+          @select="openFound" @drop="p.dropPin($event)" @saved="openSaved" @sight="sight = $event" @search="p.lookInSight(sight!)" @update:look="look = $event"
+        />
+        <div ref="side" class="flex min-h-0 flex-col bg-surface lg:overflow-y-auto lg:border-l lg:border-strong" data-test="places-side">
           <PlacesPinPanel
             v-if="p.pin.value" :pin="p.pin.value" :from="p.centre.value?.point ?? null" :busy="saving"
             @look="p.lookAroundPin()" @save="save(p.pin.value!, $event)" @start="startHere(p.pin.value!, $event)" @remove="p.dropPin(null)"
           />
+          <PlaceDetails
+            v-if="p.subject.value" class="max-lg:scroll-mb-20 max-lg:scroll-mt-[calc(38dvh+3.5rem)]" :subject="p.subject.value" :saved="p.savedSubject.value" :saving="saving" :groups="groups"
+            @close="p.closePlace()" @save="savePlace" @change="changeSaved(p.savedSubject.value!, $event)" @remove="removeSaved(p.savedSubject.value!)" @look="p.lookAround(p.subject.value)"
+          />
+          <template v-else>
           <header v-if="p.centre.value" class="flex flex-col gap-0.5 border-b border-hairline px-3 py-2.5">
             <h2 class="m-0 text-[15px] font-semibold text-primary" data-test="places-centre">{{ p.centre.value.name }}</h2>
             <p class="m-0 text-[length:var(--text-small)] text-muted">
@@ -137,20 +193,13 @@ const forget = () => change(p.forgetLocation)
           </ErrorState>
           <EmptyState v-else-if="!p.centre.value" class="px-3" :title="PLACES_NOWHERE_TITLE" :body="PLACES_NOWHERE_BODY" />
           <EmptyState v-else-if="p.result.value && !p.result.value.places.length" class="px-3" :title="PLACES_NOTHING_TITLE" :body="PLACES_NOTHING_BODY" />
-          <PlacesList v-else-if="p.result.value" :result="p.result.value" :selected="p.selected.value" @select="p.selected.value = $event" @save="save($event, $event.name || $event.type)" />
+          <PlacesList v-else-if="p.result.value" :result="p.result.value" :last="last" @select="openFound" />
+          </template>
         </div>
       </div>
 
-      <div class="flex items-start justify-between gap-3 max-sm:flex-col-reverse">
-        <Disclosure v-model:open="savedOpen" quiet :title="`${PLACES_SAVED_TITLE} (${p.saved.value.length})`" class="min-w-0 flex-1 max-sm:w-full" data-test="saved-places">
-          <p v-if="!p.saved.value.length" class="m-0 text-[length:var(--text-small)] text-muted">{{ PLACES_SAVED_NONE }}</p>
-          <ul v-else class="m-0 flex list-none flex-col p-0">
-            <li v-for="s in p.saved.value" :key="s.id" class="grid grid-cols-[minmax(0,1fr)_auto] items-center gap-2 border-b border-hairline py-1 last:border-b-0">
-              <button type="button" class="truncate text-left text-primary hover:underline focus-visible:outline-none focus-visible:ring-2 max-sm:min-h-11" @click="p.lookAround(s)">{{ s.name }}</button>
-              <BaseButton icon="trash" icon-only size="sm" variant="ghost" :label="PLACES_REMOVE_SAVED(s.name)" :disabled="saving" @click="removeSaved(s)" />
-            </li>
-          </ul>
-        </Disclosure>
+      <div class="flex flex-wrap items-center justify-end gap-3">
+        <RouterLink :to="toPlaces()" class="inline-flex items-center text-[length:var(--text-small)] text-muted hover:text-primary hover:underline focus-visible:outline-none focus-visible:ring-2 max-sm:min-h-11">{{ STORAGE_TITLE }}</RouterLink>
         <BaseButton size="sm" variant="ghost" icon="pin" data-test="pin-middle" @click="p.dropPin(map?.middle() ?? null)">{{ PLACES_PIN_MIDDLE }}</BaseButton>
       </div>
     </template>
