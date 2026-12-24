@@ -243,3 +243,56 @@ _None recorded yet._
 - 2026-12-23 (same): **"not found" in a built script was our own instruction** (`drawRule`, `backend/internal/core/scriptsource/prompt.go`), and the dry run took it as an answer. A text that we tell a model to print on failure has to be checked for as one.
 - 2026-12-23 (same): **traps of the eval.** Without a thinking budget (`PANEL_EVAL_THINKING=1365`) a local model is cut off mid-thought, which the service does not do. Count and read: `no data` counts a card with today's value as wrong though the answer
   says that the change cannot be shown.
+- 2026-12-23 (`conv_20261223201436`, LFM2.5 24B; ADR-0177): **the tenth weather-panel failure was in the request, not in the model or the words.** Replaying the chat's exact request showed that the service had sorted the tool's arguments, so `tool` came late and was left out; the eval had sent the unsorted
+  schema and passed. **Replay the recorded request first** (`GET /admin/api/recordings/content/<id>`), change one thing at a time, and only then touch wording. After the fix the owner's sentence made a card in 5 of 5 chats through the whole service.
+- 2026-12-23 (same): **a small model fills in every argument it is shown**: a "Refresh" button, `sort: "-key"` copied from our example, `sort: "desc"` with no key. The last was refused with advice to write `"-desc"`, which names no key either. What cannot mean anything is left out and said (`propose_settle.go`).
+- 2026-12-23 (same): **a model kept a card as a fact in memory** ("User has a dashboard panel…", of a panel nobody had added): it saved it, or tried to, in 4 of 8 chats, and later chats read it. The note that goes with every card now says that there is nothing to save (`toolCardNote`).
+- 2026-12-23 (same): **a guarantee does not come from the model.** With every fault above fixed, LFM2.5 24B still made up what a vague request was to show ("a 14 day weather panel") and took 54 to 88 seconds for a plain one. The owner's words are now matched by code first (`stacks/agents/propose_owner.go`,
+  `backend/internal/core/assistant/draft_finish.go`): 20 of 20 turns right in 2 to 4 seconds with no model call (weather 5 of 5; "make me a dashboard panel", the question and the pressed choice 5 of 5; CPU and weather 5 of 5).
+- 2026-12-23 (same): **a value's name does not say whose it is.** "Bedroom temperature" has a word of the weather and none of a bedroom. A value word settles a request only where no other word is left over; otherwise the owner is asked.
+- 2026-12-23 (same): **telling a model not to is no guard.** The note that a card needs no memory did not stop the memory calls, so the call is not run (`savesDraftAsFact`, `draft_outcome.go`).
+- 2026-12-23 (same): **a tool-call id has to be unique in the chat, not in the run.** The code's own call had a fixed id; in the second run of a chat its result was matched to the first one's. Ids are `own_` and a random part (`ownCall`).
+- 2026-12-23 (same): **a wrong place for a right name was refused, and the next draft dropped the names**: `{"tool":"weather","path":"temperature"}` came back with the path `hours[0].temperature`, and two of three cards showed everything while the model said that they showed the two (the other wrote `readings` beside the tool, which was ignored). The names are read as `show`
+  (`showBareNames`, `propose_settle.go`). An argument that the tool does not have ("readings") was the same request, ignored without a word (`dropUnknownArgs`).
+- 2026-12-23 (same): **a tour of different calls is a loop too.** In a run for a panel the answers are compared without the words they were asked with (`noteRead`, `draft_outcome.go`), and after four in a row that bring nothing new the owner is asked; the guard against repeated calls compares arguments and
+  sees only new calls. Found on a stand-in server that gave one answer to every call, so how often a real server causes it is not known.
+- 2026-12-23 (same): **test with what the owner has, not with a stand-in alone** (`GET /admin/api/panels`, `/mcp/servers`, `/sources`). The scratch service had no saved panels. The real one has a panel "Garden" that shows the garden humidity, which no tool's name says, so the matcher would have said that nothing reads it;
+  a saved "Weather", which switched off "show only …"; and sources kept for panels, where "not found" is false. Saved pieces are now things a request can name (`savedPieces`), and what is kept for panels is said (`keptForPanels`).- 2026-12-23 (same): **an error can come as a good answer.** A server that says `{"status":"error","message":"unknown device attic"}` in a normal result gave cards that showed that sentence under "Attic Humidity" and "Stock Prices" (2 of 9 chats with a stand-in that answers like a home server). The draft check asked only whether
+  every piece showed a value (`isServerError`, `stacks/agents/seen_answers.go`).
+- 2026-12-24 (script eval, LFM2.5 24B): **"the total size of my library" listed the sizes in 4 of 5 and never summed them**, twice under the title "Total Library Size". The title says what was meant, so the code adds the sum (`addTotal`, `stacks/agents/propose_simple.go`).
+  The first version summed any lone number, years too; it is now limited to units that add up (`addsUp`).
+- 2026-12-24 (same): **a share of two answers was worked out in the model's head and typed into the piece** (`"value":[{"share_pct":25}]`). The refusal said what a piece is and not what does the job; it now names `propose_script_source`.
+- 2026-12-24 (script and build evals, LFM2.5 24B): **the weak step is choosing the tool, not doing the work.** For a share of two readings the model drafted a panel in 15 of 15 tries and never called `propose_script_source`; the same request given to the script build was right 5 of 5, first try.
+  So after two failed drafts the code picks the tool from the calls that had answered (`fromChat`, `stacks/agents/propose_combined.go`).
+- 2026-12-24 (same): **a home hub's answer drafted in the simple form showed no value at all**: the reading is at `data[0].values[0].value`, below a list of one, and the layout stopped at the outer list. Found only because a test looked at what was drawn and not at whether a card came (`compose_newest.go`).
+- 2026-12-24 (real chats, LFM2.5 24B): **two cards came and were false.** "Share of 3000 W" showed 116, the power itself, in 3 of 3, and "Hall lamp" showed "ok", the status of an answer with no data. Counting cards would have called both a success: read what each piece shows (`unworkedTitle`, `holdsMore`).
+- 2026-12-24 (real chats, LFM2.5 24B): **the refused drafts held the answer.** `"tool":"hall-lamp"` beside `query_device`'s arguments; a complete script request under `args` of a panel; seven made-up metrics for a lamp that answers without one. Read the refused draft before writing a better refusal (`stacks/agents/propose_misplaced.go`).
+- 2026-12-24: **trap: a scratch service that is pointed at the model's own port fails when the live service swaps the model.** Nine chats ended in 6 s with the same question. Load the model through `/v1` first and check which one answers.
+- 2026-12-24 (same): **"runs without an error" is not "looks right".** Of five widgets LFM2.5 wrote, all ran and three looked wrong: a globe drawn at size 1 in the corner of its canvas, text below its box, an arrow through the captions. The frame had said nothing of any. It now measures each (`isSpeck`, `overBox`, `struckThrough` in `widgetframe/shell.js`) and says so of those three and not of the two sound ones. Trap: the browser spec runs a recorded frame; after a change to the shell run `UPDATE_GOLDEN=1 go test -run TestWidgetFrame ./internal/transport/http` first, or the old one is tested.
+- 2026-12-24 (evals, both local models, through the live service's `/v1`): **the model alone.** Counts are right answers of runs; the evals do not have the code that finishes a draft (`draftFirst`, `finishDraft`), so in a chat the weak rows end on a card, a script or a question instead.
+
+  | Eval | Case | LFM2.5 24B | Qwen3.6 35B A3B |
+  |---|---|---|---|
+  | `TestPanelEval` | weather, machine, source, board | 5 of 5 each | 3 of 3 each |
+  | `TestScriptEval` | top | 4 of 5, then 3 of 3 | 3 of 3 |
+  | | total | 0 of 5, 3 of 5, 0 of 3 | 3 of 3 |
+  | | join (needs a script) | 0 of 5, 0 of 5, 0 of 3 | 3 of 3 |
+  | | values | 0 of 5, 1 of 5, 0 of 3 | 2 of 3 (the third built a widget) |
+  | | which one | 3 of 5 | 3 of 3 |
+  | | vague (asks) | 5 of 5 | 3 of 3 |
+  | | no data (says so) | 3 of 5 | 2 of 3 |
+  | `TestScriptBuildEval` | join, share | 5 of 5 each, about 3 min | 1 of 1 each, about 20 s |
+  | | values | 1 of 1 (cut short) | 1 of 1 |
+  | | which one, no such, a status | not run | 1 of 1 each |
+  | `TestWidgetEval` | five widgets, ready | 5 of 5, 211 to 616 s | 5 of 5, 54 to 62 s |
+  | | runs in the browser | 5 of 5 | 4 of 5 (`fillStyle = var(--text)`, now sent back; not run again) |
+  | | looks right by eye | 2 of 5 | 3 of 5 (one does not run, one has unreadable numbers) |
+  | *Fix how it looks* on LFM2.5's three | | 0 of 3, about 4 min each | 3 of 3 on a wide card, 2 of 3 on a phone, about 30 s each |
+
+  The widget rows were taken before the last builder rule and the final wording of *Fix how it looks*.
+  So LFM2.5 is good enough for panels and scripts with the code behind it, and not for widgets: use Qwen3.6 there.
+- 2026-12-24 (real chat, LFM2.5 24B): **a percentage was drawn as gigabytes** ("Total used space (GB)" from `used_percent`) when the asked reading did not exist. Refused now (`percentAsAmount`); the same request then ended in a question. A panel made only of the weather or this computer now says so on its card (`reallyShows`); one wrongly named piece in a mixed panel still passes ("Weather Alert" over the weather's `condition`). Four tries in a row at files, the terminal or the memory end the search for a panel (`nothingForPanels`), unless the request has work in files: that chat had spent seven minutes on them. Other reads in between start the count again, so it still took 285 s.
+- 2026-12-24 (real chats, LFM2.5 24B, web source and a second weather added to the scratch copy): **the code can read from the title and the owner's words what the model writes by halves.** "My biggest films by size" took six drafts and 216 s: `"sort":"desc"` names no key, `"size"` with a top names no end, and one draft had no sort while the model said "sorted by size". The title settles all three (`propose_settle.go`: `nameSort`, `endOfTitle`, `sortOfTitle`).
+  A piece's own `"show"` was ignored, so a "Rain sensor" piece showed all of the weather. `"tool":"propose_panel"` on a piece stands for a value found nowhere; its refusal cost the right pieces beside it. "Garden temperature" is a saved piece's title, and the matcher gave the word to the weather. All fixed, see ADR-0177.
+- 2026-12-24 (same): **a card can be right in every value and still not be what was asked**: "Music Library Size" over the films. No check of ours can know that films are not music, so the card now says what it reads ("Read from jellyfin: films.").
+- 2026-12-24 (same): "Write a script that adds up …" is answered with a file in the workspace and not with a saved script: only a request for a panel, or one that names the script tool, starts a build. Not changed.

@@ -37,6 +37,9 @@ var rules = []rule{
 	{regexp.MustCompile(`\b(?:localStorage|sessionStorage|indexedDB)\b|\bdocument\.cookie\b`), "it uses browser storage, which fails here: keep state in variables, or in widgetMemory if you were told of it", nil},
 	{regexp.MustCompile(`\bdocument\s*\.\s*(?:open|write|writeln)\s*\(`), "it uses document.write, which does not work here: build elements instead", nil},
 	{regexp.MustCompile(`(?i)<(?:iframe|frame|object|embed)\b`), "it embeds another page, which is blocked", nil},
+	// Bare it is no JavaScript at all and nothing of the script runs; as a text a canvas ignores it and draws in black (both from Qwen3.6 35B and LFM2.5 24B, 2026-12-24).
+	{regexp.MustCompile("(?:\\.\\w+|\\b(?:const|let|var)\\s+\\w+)\\s*=\\s*var\\(--|\\b(?:fill|stroke)Style\\s*=\\s*[\"'`]\\s*var\\(--"),
+		"it uses a var(--...) colour in the script, which only a style can: read it with getComputedStyle(document.documentElement).getPropertyValue('--text')", nil},
 	{callsDialog, "it calls alert, confirm or prompt, which show nothing here: say it or ask it in the widget itself", ownDialog},
 }
 

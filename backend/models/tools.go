@@ -240,6 +240,9 @@ const (
 	ToolNewsroomFollow  = "newsroom_follow"
 	ToolNewsroomWatches = "newsroom_watches"
 
+	// ToolPlacesNearby finds what is around the owner, or around a place they name, and shows it on a map (the Places stack; attended chat only).
+	ToolPlacesNearby = "places_nearby"
+
 	// FileSystem
 	ToolFileRead      = "read_file"
 	ToolFileWrite     = "write_file"
@@ -323,6 +326,7 @@ const (
 	CategoryMemory      = "memory"
 	CategoryReminders   = "reminders"
 	CategoryNewsroom    = "newsroom"
+	CategoryPlaces      = "places"
 	CategoryAutomation  = "automation"
 	CategorySystem      = "system"
 	// CategoryDelegation is governed by a profile's delegates list, not by its tools list.

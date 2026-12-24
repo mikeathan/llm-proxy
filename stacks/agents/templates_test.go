@@ -171,7 +171,7 @@ func TestPanels_ACardReadsTheAnswerAndADraftCheckDoesNot(t *testing.T) {
 	if status, body := call(t, s, http.MethodPost, RoutePanelPreview, mustJSON(p)); status != http.StatusOK || !strings.Contains(fmt.Sprint(body), "345") {
 		t.Fatalf("preview: %d %v", status, body)
 	}
-	if msg, _ := s.dryRun(t.Context(), p); msg == "" || strings.Contains(msg, "345") {
+	if msg, _, _ := s.dryRun(t.Context(), p); msg == "" || strings.Contains(msg, "345") {
 		t.Fatalf("the draft check showed the model what the read did not pick: %q", msg)
 	}
 }

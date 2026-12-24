@@ -44,6 +44,9 @@ var buildFamily = []string{
 	stacksdk.ProposeSourceTool, stacksdk.ProposeWatchTool, stacksdk.ProposeWidgetTool,
 }
 
+// Drafts reports whether a tool drafts one of the owner's saved things, which they get as a card to add.
+func Drafts(name string) bool { return slices.Contains(buildFamily, name) }
+
 // followsJob is the drafting tools a job usually follows with, beside the capabilities menu: tier 1. The create job is about any of the owner's
 // saved things, so it has the whole family.
 func followsJob(j Job) []string {

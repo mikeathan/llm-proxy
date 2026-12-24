@@ -49,7 +49,11 @@ func (r *ReactStrategy) Run(ctx context.Context, s *runSession) (string, []proxy
 		s.agent.notifyStepStart(s.steps)
 		s.agent.notifySystem(MsgAgentThinking)
 
-		turnMsg, parseErr, toolsList, err := s.agent.executeTurn(s.ctx, &s.history)
+		var turnMsg proxy.Message
+		var parseErr *proxy.ParseError
+		var toolsList []proxy.Tool
+		var err error
+		s.timeTurn(func() { turnMsg, parseErr, toolsList, err = s.agent.executeTurn(s.ctx, &s.history) })
 		if err != nil {
 			done, reply, turnErr := s.handleTurnError(err)
 			if done {

@@ -14,6 +14,7 @@ import (
 	"maps"
 	"regexp"
 	"slices"
+	"strconv"
 	"strings"
 	"time"
 	"unicode/utf8"
@@ -571,6 +572,12 @@ const maxExcerptRunes = 600
 // Check resolves a draft once and lists the pieces that showed nothing. An empty list is a value, not a failure: a list of what is playing
 // may be empty now and full later. A column, or a list's label or value, that no row of a list with rows holds is one: it would be drawn as dashes.
 func Check(ctx context.Context, p Panel, call Caller, now time.Time) []Failure {
+	failures, _ := CheckView(ctx, p, call, now)
+	return failures
+}
+
+// CheckView is Check with what the pieces showed, so that nothing is read twice for it.
+func CheckView(ctx context.Context, p Panel, call Caller, now time.Time) ([]Failure, View) {
 	view, answers := resolve(ctx, p, call, now)
 	var out []Failure
 	for i, pv := range view.Pieces {
@@ -589,6 +596,21 @@ func Check(ctx context.Context, p Panel, call Caller, now time.Time) []Failure {
 			}
 		}
 		out = append(out, f)
+	}
+	return out, view
+}
+
+// Numbers is the single numbers that a panel shows, as a card writes them: "Total size 29.1 GB". Texts of an answer are left out.
+func (v View) Numbers() (out []string) {
+	for _, pv := range v.Pieces {
+		if pv.Kind != KindNumber || pv.Problem != "" || pv.Number == nil && pv.Raw == nil {
+			continue
+		}
+		value := pv.Value
+		if value == "" {
+			value = strconv.FormatFloat(*pv.Number, 'f', -1, 64)
+		}
+		out = append(out, strings.TrimSpace(cut(pv.Title, MaxTitleLen)+" "+value+" "+pv.Unit))
 	}
 	return out
 }

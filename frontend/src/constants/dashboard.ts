@@ -1,3 +1,4 @@
+import { PLACES_BOARD, PLACES_BOARD_NAME } from './places'
 import type { BoardHintKey, DashboardArrangement, DashboardBoardTemplate, DashboardGroup, DashboardCardSize, DashboardPanelActions, DashboardColumnChoice, DashboardCols, DashboardSource, DashboardSpacing } from '../types/dashboard'
 
 // The dashboard's words and shipped layouts. The limits match core/dashboard on the server, which refuses more.
@@ -43,6 +44,7 @@ export const SOURCE_LABELS: Record<DashboardSource, string> = {
   radio: 'Radio',
   agents: 'Agents',
   newsroom: 'Newsroom',
+  places: 'Places',
 }
 /** The short chip in a card's header. */
 export const SOURCE_CHIPS: Record<DashboardSource, string> = {
@@ -54,12 +56,13 @@ export const SOURCE_CHIPS: Record<DashboardSource, string> = {
   radio: 'RADIO',
   agents: 'AGENTS',
   newsroom: 'NEWSROOM',
+  places: 'PLACES',
 }
 /** The tab a group of boards has in the strip. */
 export const GROUP_LABELS: Record<DashboardGroup, string> = { network: 'Network', newsroom: 'Newsroom' }
 /** The name of the row of sub-tabs, for screen readers. */
 export const SUB_TABS_LABEL = (group: string): string => `${group} views`
-export const SOURCE_ORDER: readonly DashboardSource[] = ['host', 'assistant', 'automations', 'reminders', 'network', 'radio', 'agents', 'newsroom']
+export const SOURCE_ORDER: readonly DashboardSource[] = ['host', 'assistant', 'automations', 'reminders', 'network', 'radio', 'agents', 'newsroom', 'places']
 
 export const PINNED_COLS: DashboardCols = 4
 
@@ -115,6 +118,7 @@ export const BOARD_HINT: Record<BoardHintKey, { link: string; board: string }> =
   agents: { link: 'Agents board', board: 'agents' },
   radio: { link: 'Radio board', board: 'radio' },
   newsroom: { link: 'Newsroom board', board: NEWSROOM_BRIEF_BOARD },
+  places: { link: 'Around me board', board: PLACES_BOARD },
   models: { link: 'LLM and host board', board: 'host' },
 }
 /** The Network sub-tab (board) each Network card is on, so a link to a card opens the board that holds it. */
@@ -247,6 +251,7 @@ export const BOARD_TEMPLATES: readonly DashboardBoardTemplate[] = [
   // The Newsroom is read here (ADR-0089): one tab with two sub-tabs, each a page in place of cards. The first keeps the id `newsroom`, which the brief's links use.
   { id: NEWSROOM_BRIEF_BOARD, name: 'Brief', group: 'newsroom', source: 'newsroom', view: 'newsroom-brief', cards: [] },
   { id: NEWSROOM_FEED_BOARD, name: 'Feed', group: 'newsroom', source: 'newsroom', view: 'newsroom-feed', cards: [] },
+  { id: PLACES_BOARD, name: PLACES_BOARD_NAME, source: 'places', view: 'places-map', cards: [] },
   {
     id: 'agents',
     name: 'Agents',

@@ -43,6 +43,7 @@ type DataManager struct {
 	radioView     *radioView
 	remindersView *remindersView
 	newsroomView  *newsroomView
+	placesView    *placesView
 
 	// Secrets (Credentials)
 	encSecretStore *Store[models.EncryptedSecretData]
@@ -100,6 +101,7 @@ func NewDataManager(p paths.Paths) (*DataManager, error) {
 	m.radioView = &radioView{mgr: m}
 	m.remindersView = &remindersView{mgr: m}
 	m.newsroomView = &newsroomView{mgr: m}
+	m.placesView = &placesView{mgr: m}
 
 	return m, nil
 }
@@ -369,6 +371,9 @@ func (m *DataManager) Radio() *radioView { return m.radioView }
 
 // Newsroom is the Newsroom stack's settings (settings.yml → newsroom:): the zone and the module's switch.
 func (m *DataManager) Newsroom() *newsroomView { return m.newsroomView }
+
+// Places is the Places stack's switch (settings.yml → places:), off until the owner switches it on.
+func (m *DataManager) Places() *placesView { return m.placesView }
 
 // Reminders is the Reminders stack's settings (settings.yml → reminders:): the skipped connectors, the zone and the module's switch.
 func (m *DataManager) Reminders() *remindersView { return m.remindersView }

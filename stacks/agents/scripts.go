@@ -27,7 +27,7 @@ const (
 	// ScriptToolPrefix starts the name of a saved script's tool.
 	ScriptToolPrefix = "script_"
 	// ScriptCardKind is the kind of the chat card a started build becomes.
-	ScriptCardKind = "script_draft"
+	ScriptCardKind = stacksdk.DraftScriptCard
 	// RouteScripts lists (GET), saves a ready build (POST) and removes (DELETE, the id in the query, repeated for several) scripts.
 	RouteScripts = "/admin/api/scripts"
 	// RouteScriptsBuild reads a build by the id in the query; RouteScriptsBuildCancel stops it (the id in the body).

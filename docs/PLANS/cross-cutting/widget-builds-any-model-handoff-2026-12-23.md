@@ -1,7 +1,7 @@
 ---
 status: partial
 date: 2026-12-23
-last_reviewed: 2026-12-23
+last_reviewed: 2026-12-24
 related_specs: [SPEC-008, SPEC-003]
 related_plans: []
 evidence: Merged as d4fd1858 (#520) and live as v0.208.78; the decision is ADR-0167, what was tried is in docs/learnings/mcp.md (2026-12-23 entries).
@@ -65,9 +65,13 @@ LFM2.5 24B, old and new builder, each widget measured at 700 and 340 px in a cop
 An earlier wording of the new prompt gave one more LFM build (no named fault, but doubled arrows, since fixed) and one of Qwen3.6 35B A3B (no fault; it left out the arrows). The comparison was cut short to save
 the owner's time: `diagram` and `token` with the new builder, Qwen with the final wording and any cloud model were **not run**. *Fix how it looks* was not tried with a real model.
 
+## Fourth round (2026-12-24): both local models, all cases
+Not committed; it goes with the panel fix (`weather-panel-and-around-me-handoff-2026-12-23.md`). The numbers are in `docs/learnings/mcp.md` (2026-12-24). The frame now also names a drawing that is a speck, text below its box, a line through text, see-through text and words squeezed into a column, and looks again as the owner types; a script that uses `var(--text)` as code is sent back.
+`WIDGET_EVAL_CHANGE=<file.html> WIDGET_EVAL_ASK="<request>"` makes the eval change a widget, as *Fix how it looks* does.
+
 ## Left
 1. Owner: merge the pull request and deploy, then build a widget from a chat and press *Fix how it looks* on one that needs it.
-2. When the graphics card is free (the hourly newsroom job keeps a model loaded: the idle time is 2 hours), run the eval for each model, about 5 minutes each:
+2. The eval has run on both local models; a cloud model was not run. To run it again, about 5 minutes a case on LFM2.5 and 1 on Qwen3.6:
    `WIDGET_EVAL_URL=http://127.0.0.1:<port> WIDGET_EVAL_OUT=<folder> go test ./internal/app -run TestWidgetEval -v -timeout 60m` in `backend/`, then
    `WIDGET_EVAL_DIR=<folder> npx playwright test widgets --grep eval:` in `frontend/`. `WIDGET_EVAL_ONLY=token` runs one case.
 

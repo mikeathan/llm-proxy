@@ -21,6 +21,7 @@ export const ROUTE_NAMES = {
   radioDevice: 'radio-device',
   reminders: 'reminders',
   newsroom: 'newsroom',
+  places: 'places',
   models: 'models',
   activity: 'activity',
   settings: 'settings',
@@ -33,12 +34,12 @@ export const ROUTE_NAMES = {
 export type RouteName = (typeof ROUTE_NAMES)[keyof typeof ROUTE_NAMES]
 
 // The top-level destinations shown in the sidebar (plan D9).
-export type Destination = 'dashboard' | 'workspaces' | 'automations' | 'network' | 'agents' | 'radio' | 'reminders' | 'newsroom' | 'models' | 'activity' | 'settings'
+export type Destination = 'dashboard' | 'workspaces' | 'automations' | 'network' | 'agents' | 'radio' | 'reminders' | 'newsroom' | 'places' | 'models' | 'activity' | 'settings'
 
 // The entries of the shell navigation (sidebar and phone tab bar). Assistant and
 // Workspace both live under the `workspaces` route destination; the entry that is
 // current is told apart by route name (utils/navigation.ts).
-export type NavId = 'dashboard' | 'assistant' | 'workspace' | 'automations' | 'network' | 'agents' | 'radio' | 'reminders' | 'newsroom' | 'models' | 'activity' | 'settings'
+export type NavId = 'dashboard' | 'assistant' | 'workspace' | 'automations' | 'network' | 'agents' | 'radio' | 'reminders' | 'newsroom' | 'places' | 'models' | 'activity' | 'settings'
 
 // A named set of destinations the shell folds under one heading: a sidebar group, a heading in
 // the phone's More sheet. Stacks is the umbrella for the platform's top-level areas (ADR-0028); Network and
@@ -112,6 +113,10 @@ export type RemindersTab = (typeof REMINDERS_TABS)[number]
 // The tabs of the Newsroom page, addressable at /newsroom/:tab. Following is the page without a tab; the brief and the feed are read on the dashboard (ADR-0089).
 export const NEWSROOM_TABS = ['following', 'settings'] as const
 export type NewsroomTab = (typeof NEWSROOM_TABS)[number]
+
+// The tabs of the Places page, addressable at /places/:tab. Setup is the page without a tab; the map is on the dashboard (ADR-0089).
+export const PLACES_TABS = ['modules'] as const
+export type PlacesTab = (typeof PLACES_TABS)[number]
 
 // Workspace sections addressable at /workspaces/:ws/:section. Files and the
 // assistant have their own routes; `settings` is the workspace guardrail layer.

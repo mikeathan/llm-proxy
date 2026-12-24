@@ -143,6 +143,9 @@ func panelEvalStart(t *testing.T, s *Stack, request string) ([]evalMessage, []ev
 	if err != nil {
 		t.Fatal(err)
 	}
+	for i := range offered {
+		offered[i].Schema = wireSchema(t, offered[i].Schema)
+	}
 	if len(tools) == 0 { // the chat has a weather tool of its own
 		offered = append(offered, stacksdk.DynamicTool{Name: coreWeatherTool, Description: "The weather at the owner's saved place: the next hours and days.", Schema: json.RawMessage(coreWeatherSchema)})
 	}
@@ -246,6 +249,58 @@ func evalChatWith(t *testing.T, s *Stack, url, request, rule string, done func(k
 	}
 	end.last = "out of turns: " + end.last
 	return end
+}
+
+// wireSchema is a schema as the service sends it (models.OrderedSchema there): the required properties first and the rest as written, at every depth. An eval that
+// sent the text as it stands here passed every time while the service, which then sorted the names, failed (conv_20261223201436). The backend's
+// TestAgentTools_TheModelReadsTheToolRightAfterTheTitle holds the service to the same order.
+func wireSchema(t *testing.T, raw json.RawMessage) json.RawMessage {
+	t.Helper()
+	var node map[string]json.RawMessage
+	if json.Unmarshal(raw, &node) != nil || node == nil {
+		return raw
+	}
+	if props, ok := node["properties"]; ok {
+		var required []string
+		_ = json.Unmarshal(node["required"], &required)
+		var values map[string]json.RawMessage
+		if json.Unmarshal(props, &values) == nil {
+			var parts []string
+			seen := map[string]bool{}
+			for _, name := range append(required, writtenKeys(t, props)...) {
+				if value, has := values[name]; has && !seen[name] {
+					seen[name] = true
+					parts = append(parts, fmt.Sprintf("%q:%s", name, wireSchema(t, value)))
+				}
+			}
+			node["properties"] = json.RawMessage("{" + strings.Join(parts, ",") + "}")
+		}
+	}
+	if items, ok := node["items"]; ok {
+		node["items"] = wireSchema(t, items)
+	}
+	out, err := json.Marshal(node)
+	if err != nil {
+		t.Fatal(err)
+	}
+	return out
+}
+
+func writtenKeys(t *testing.T, object json.RawMessage) (keys []string) {
+	t.Helper()
+	dec := json.NewDecoder(bytes.NewReader(object))
+	if _, err := dec.Token(); err != nil {
+		t.Fatal(err)
+	}
+	for dec.More() {
+		key, err := dec.Token()
+		var skip json.RawMessage
+		if err != nil || dec.Decode(&skip) != nil {
+			t.Fatal("not an object")
+		}
+		keys = append(keys, key.(string))
+	}
+	return keys
 }
 
 const askOwnerName = "ask_owner"

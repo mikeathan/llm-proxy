@@ -1175,6 +1175,36 @@ func ValidDynamicToolName(name string) bool {
 	return true
 }
 
+// When the owner asks for a panel the core calls propose_panel itself, with their own words in place of a draft (ADR-0177): once before the model, where only
+// words that leave nothing open make a card or a question, and once after it, where the model made none. The arguments are in no schema, so no model is told of them.
+const (
+	// OwnerRequestArg holds what the owner asked for, and OwnerAnswersArg what they answered to the questions since, oldest first.
+	OwnerRequestArg = "owner_request"
+	OwnerAnswersArg = "owner_answers"
+	// OwnerFirstArg says that the model has not tried yet.
+	OwnerFirstArg = "owner_first"
+	// OwnerChangeArg is a later message that asks for less of the panel these words made: "show only the temperature".
+	OwnerChangeArg = "owner_change"
+	// OwnerSeenArg is the calls ([]SeenCall) that told the model something in this run, latest last: one of them may be what the owner asked for.
+	OwnerSeenArg = "owner_seen"
+	// DraftReplyCard is the kind of a card that is no card: its data is a DraftReply, which the core gives the owner as the chat's own answer.
+	DraftReplyCard = "draft_reply"
+	// DraftScriptCard is the kind of the card of a started script build. propose_panel sends one too, where the owner's words ask for a value to be worked out.
+	DraftScriptCard = "script_draft"
+)
+
+// SeenCall is one call of a tool, as the model made it.
+type SeenCall struct {
+	Tool string          `json:"tool"`
+	Args json.RawMessage `json:"args,omitempty"`
+}
+
+// DraftReply is what the owner is told or asked instead of a draft. Choices are for buttons, none for a question answered in the owner's own words.
+type DraftReply struct {
+	Text    string   `json:"text"`
+	Choices []string `json:"choices,omitempty"`
+}
+
 // The Agents stack's draft tools, named here because the core offers next steps that use them (ADR-0100): propose_panel drafts a dashboard
 // panel, propose_source drafts an HTTP source, propose_watch drafts a value watch and propose_board drafts a dashboard board of several panels. None saves anything.
 const (

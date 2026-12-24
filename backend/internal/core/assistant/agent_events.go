@@ -11,6 +11,8 @@ import (
 	"sync/atomic"
 	"time"
 
+	stacksdk "llm-proxy-stacks/sdk"
+
 	"llm-proxy/internal/core/proxy"
 	"llm-proxy/models"
 )
@@ -331,8 +333,9 @@ func (a *Agent) offerDraft(ctx context.Context, result any, err error) any {
 	return draft.Text
 }
 
-// toolCardNote is added to the model's text when the owner has the card.
-const toolCardNote = "\nThe owner has this on a card in this chat, with its own buttons; you cannot press them."
+// toolCardNote is added to the model's text when the owner has the card. The last part is there because a small model otherwise saved "User has a dashboard
+// panel ..." of a panel nobody had added, and later chats read it (4 of 8 chats, LFM2.5 24B, 2026-12-23).
+const toolCardNote = "\nThe owner has this on a card in this chat, with its own buttons; you cannot press them. The chat keeps the card, so there is nothing to save to memory."
 
 // offerCard is the tool result the model reads for a stack tool that asked for a card: the card goes to the owner of an attended web chat,
 // and the model gets only the text. Any other result, and a failed call, passes through as it is.
@@ -341,7 +344,7 @@ func (a *Agent) offerCard(ctx context.Context, result any, err error) any {
 	if !ok || err != nil {
 		return result
 	}
-	if !a.attendedWebChat(ctx) {
+	if !a.attendedWebChat(ctx) || card.Kind == stacksdk.DraftReplyCard { // a reply is told by the run's end, not drawn (finishDraft)
 		return card.Text
 	}
 	a.notify(EventToolCard, ToolCardPayload{Kind: card.Kind, Data: card.Data, WorkspaceID: a.config.WorkspaceID})

@@ -25,7 +25,7 @@ Where it runs:
 
 How it looks:
 - The card is 280 to 900 pixels wide and grows with the content up to 800 pixels tall. Fit any width: give no box a width in pixels, only max-width: 100%. Do not use 100vh or position: fixed, and give a canvas a height in pixels. Do not draw a title or a box round the whole widget: the card has both.
-- The page already styles buttons, inputs, selects, tables and headings in the dashboard's theme. Use its colours, never your own background for the whole page: var(--bg) var(--panel) var(--text) var(--muted) var(--line) var(--accent) var(--on-accent) var(--good) var(--bad). Never set these yourself. Words on var(--accent) are var(--on-accent).
+- The page already styles buttons, inputs, selects, tables and headings in the dashboard's theme. Use its colours, never your own background for the whole page: var(--bg) var(--panel) var(--text) var(--muted) var(--line) var(--accent) var(--on-accent) var(--good) var(--bad). Never set these yourself. Words on var(--accent) are var(--on-accent). A canvas knows no var(): give it getComputedStyle(document.documentElement).getPropertyValue('--text').
 - Ready classes: row (a line that wraps), grid (equal columns that fit the width), flow (steps in order, see below), card (a box), big (a large figure), muted (quiet text), primary (the main button).
 - Steps, stages or a pipeline whose boxes hold words are HTML and not SVG. Copy this, with one card for each step:
 <div class="flow"><div class="card"><h3>Step</h3><p>What it does, in a sentence.</p></div><div class="card"><h3>Next step</h3><p>What it does.</p></div></div>

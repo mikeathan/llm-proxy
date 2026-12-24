@@ -228,10 +228,48 @@
             "properties": {
               "panels": {
                 "items": {
+                  "type": "object",
+                  "required": [
+                    "title"
+                  ],
                   "properties": {
+                    "title": {
+                      "type": "string",
+                      "description": "at most 60 characters"
+                    },
+                    "tool": {
+                      "type": "string",
+                      "description": "the tool to build the panel from: weather, machine, an HTTP source tool or an MCP tool"
+                    },
                     "args": {
                       "type": "object",
                       "description": "the arguments it is always called with"
+                    },
+                    "show": {
+                      "type": "array",
+                      "items": {
+                        "type": "string"
+                      },
+                      "description": "only these keys of its answer"
+                    },
+                    "sort": {
+                      "type": "string",
+                      "description": "key to order rows by: -key largest first, +key smallest"
+                    },
+                    "top": {
+                      "type": "integer",
+                      "description": "rows to keep"
+                    },
+                    "total": {
+                      "type": "string",
+                      "enum": [
+                        "sum",
+                        "avg",
+                        "min",
+                        "max",
+                        "count"
+                      ],
+                      "description": "one number over all rows, of the key in show"
                     },
                     "every": {
                       "type": "integer",
@@ -332,46 +370,8 @@
                           }
                         }
                       }
-                    },
-                    "show": {
-                      "type": "array",
-                      "items": {
-                        "type": "string"
-                      },
-                      "description": "only these keys of its answer"
-                    },
-                    "sort": {
-                      "type": "string",
-                      "description": "key to order rows by: -key largest first, +key smallest"
-                    },
-                    "title": {
-                      "type": "string",
-                      "description": "at most 60 characters"
-                    },
-                    "tool": {
-                      "type": "string",
-                      "description": "the tool to build the panel from: weather, machine, an HTTP source tool or an MCP tool"
-                    },
-                    "top": {
-                      "type": "integer",
-                      "description": "rows to keep"
-                    },
-                    "total": {
-                      "type": "string",
-                      "enum": [
-                        "sum",
-                        "avg",
-                        "min",
-                        "max",
-                        "count"
-                      ],
-                      "description": "one number over all rows, of the key in show"
                     }
-                  },
-                  "required": [
-                    "title"
-                  ],
-                  "type": "object"
+                  }
                 },
                 "maxItems": 3,
                 "minItems": 1,

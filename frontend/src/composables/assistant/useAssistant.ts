@@ -10,6 +10,7 @@ import { useScriptDrafts } from './useScriptDrafts'
 import { useWidgetDrafts } from './useWidgetDrafts'
 import { useMcpReadDrafts } from './useMcpReadDrafts'
 import { useSourceDrafts } from './useSourceDrafts'
+import { usePlacesMaps } from './usePlacesMaps'
 import type { ToolCardPayload } from '../../types/panels'
 import { useNextSteps } from './useNextSteps'
 import type { DraftReadyPayload, NextStepsPayload, SetupNeededPayload } from '../../types/setup'
@@ -129,6 +130,7 @@ export function useAssistant() {
   // A card a stack's tool asked for: a proposed panel (usePanelDrafts) or a drafted HTTP source (useSourceDrafts); each takes only its own kind.
   const panelDrafts = usePanelDrafts(currentSessionId)
   const sourceDrafts = useSourceDrafts(currentSessionId)
+  const placesMaps = usePlacesMaps(currentSessionId)
   const watchDrafts = useWatchDrafts(currentSessionId)
   const boardDrafts = useBoardDrafts(currentSessionId)
   const scriptDrafts = useScriptDrafts(currentSessionId)
@@ -141,6 +143,7 @@ export function useAssistant() {
   function offerToolCard(conversationId: string, payload: ToolCardPayload): void {
     panelDrafts.offer(conversationId, payload)
     sourceDrafts.offer(conversationId, payload)
+    placesMaps.offer(conversationId, payload)
     watchDrafts.offer(conversationId, payload)
     boardDrafts.offer(conversationId, payload)
     scriptDrafts.offer(conversationId, payload)
@@ -724,6 +727,8 @@ export function useAssistant() {
     markMcpReadDraftSaved: mcpReadDrafts.markSaved,
     sourceDraftCards: sourceDrafts.visible,
     dismissSourceDraft: sourceDrafts.dismiss,
+    placesMapCards: placesMaps.visible,
+    dismissPlacesMap: placesMaps.dismiss,
     nextSteps: nextSteps.visible,
     nextStepsWaiting: nextSteps.waiting,
     sseConnected,

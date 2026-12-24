@@ -155,6 +155,12 @@ func (n *NetworkTools) OpenAccepting(ctx context.Context, targetURL, accept stri
 	return n.OpenWith(ctx, targetURL, accept, nil)
 }
 
+// OpenUnlogged is OpenAccepting for an address that says something about the owner, such as the part of a map they look at: a log line and an error name the
+// server only. The guard path is the same.
+func (n *NetworkTools) OpenUnlogged(ctx context.Context, targetURL, accept string) (*http.Response, error) {
+	return n.open(ctx, guardedGet{url: targetURL, logURL: ExtractHost(targetURL), accept: accept, client: n.httpClient})
+}
+
 // OpenWith is OpenAccepting for a service that needs request headers of its own (an API key). The guard path is the same; a redirect to
 // another host does not get an Authorization header (keepCredentialAtHost);
 // the caller must never put a header it would not want a log to hold, and the failure log names the URL only.

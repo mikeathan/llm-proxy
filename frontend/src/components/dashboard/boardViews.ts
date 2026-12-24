@@ -6,4 +6,5 @@ import type { DashboardBoardView, DashboardBoardViewDef } from '../../types/dash
 export const BOARD_VIEWS: Readonly<Record<DashboardBoardView, DashboardBoardViewDef>> = {
   'newsroom-brief': { component: defineAsyncComponent(() => import('../newsroom/NewsroomBriefs.vue')), wide: true },
   'newsroom-feed': { component: defineAsyncComponent(() => import('../newsroom/NewsroomFeedView.vue')), wide: false },
+  'places-map': { component: defineAsyncComponent(() => import('../places/PlacesBoard.vue')), wide: true },
 }

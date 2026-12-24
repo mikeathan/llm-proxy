@@ -1,5 +1,5 @@
 import { createRouter, createWebHistory, type LocationQuery, type RouteLocationNamedRaw, type RouteLocationRaw, type RouteRecordRaw, type Router, type RouterHistory, type RouterScrollBehavior } from 'vue-router'
-import { AGENTS_TABS, MODELS_PROVIDERS_SEGMENT, MODELS_TABS, NETWORK_TABS, RADIO_TABS, NEWSROOM_TABS, REMINDERS_TABS, ROUTE_NAMES, WORKSPACE_SECTIONS } from '../types/routes'
+import { AGENTS_TABS, MODELS_PROVIDERS_SEGMENT, MODELS_TABS, NETWORK_TABS, RADIO_TABS, NEWSROOM_TABS, PLACES_TABS, REMINDERS_TABS, ROUTE_NAMES, WORKSPACE_SECTIONS } from '../types/routes'
 import { toAgents, toDashboard, toModels, toModelsProvider, toWorkspaceFile, toWorkspaceSection } from './routes'
 import { PROVIDER_IDS } from '../constants/providers'
 import { homeLocation } from '../utils/navigation'
@@ -18,6 +18,7 @@ const RadioView = () => import('../views/RadioView.vue')
 const RadioDeviceView = () => import('../views/RadioDeviceView.vue')
 const RemindersView = () => import('../views/RemindersView.vue')
 const NewsroomView = () => import('../views/NewsroomView.vue')
+const PlacesView = () => import('../views/PlacesView.vue')
 const ModelsView = () => import('../views/ModelsView.vue')
 const ActivityView = () => import('../views/ActivityView.vue')
 const SettingsView = () => import('../views/SettingsView.vue')
@@ -36,6 +37,7 @@ const AGENTS_TAB_PATTERN = AGENTS_TABS.join('|')
 const RADIO_TAB_PATTERN = RADIO_TABS.join('|')
 const REMINDERS_TAB_PATTERN = REMINDERS_TABS.join('|')
 const NEWSROOM_TAB_PATTERN = NEWSROOM_TABS.join('|')
+const PLACES_TAB_PATTERN = PLACES_TABS.join('|')
 // The tab segment of /models: Engine, Routing, or the provider list and one provider (/models/providers/:provider).
 const MODELS_TAB_PATTERN = [...MODELS_TABS, MODELS_PROVIDERS_SEGMENT].join('|')
 // The Settings sections that moved to the Models page (Constitution III.8 as amended 2026-11-26): an old link or bookmark lands on the
@@ -91,6 +93,7 @@ export const routes: RouteRecordRaw[] = [
   // One device in full. Its own segment ("device"), so the tab pattern above never captures it.
   { path: '/radio/device/:id([0-9a-f]{8})', name: ROUTE_NAMES.radioDevice, component: RadioDeviceView, meta: { destination: 'radio', title: 'Radio device' } },
   { path: `/newsroom/:tab(${NEWSROOM_TAB_PATTERN})?`, name: ROUTE_NAMES.newsroom, component: NewsroomView, meta: { destination: 'newsroom', title: 'Newsroom' } },
+  { path: `/places/:tab(${PLACES_TAB_PATTERN})?`, name: ROUTE_NAMES.places, component: PlacesView, meta: { destination: 'places', title: 'Places' } },
   { path: `/reminders/:tab(${REMINDERS_TAB_PATTERN})?`, name: ROUTE_NAMES.reminders, component: RemindersView, meta: { destination: 'reminders', title: 'Reminders' } },
 
   { path: `/models/:tab(${MODELS_TAB_PATTERN})?/:provider?`, name: ROUTE_NAMES.models, component: ModelsView, meta: { destination: 'models', title: 'Models' } },

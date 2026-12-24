@@ -143,6 +143,8 @@ type netauditServices struct {
 	RemindersLegacy func(ctx context.Context)
 	// Newsroom is the Newsroom stack as it runs in the service: the watches the owner follows and the feed of what is new.
 	Newsroom *stackHost
+	// Places is the Places stack as it runs in the service: the map of what is around the owner. It does nothing by itself.
+	Places *stackHost
 	// Join is where the network inventory meets what Radio heard over the air (ADR-0061): the Network page's air facts, the new-device alert's
 	// note and the mapping of Radio's findings by tag. It reads on demand and runs nothing of its own.
 	Join *devicejoin.Join
@@ -561,6 +563,7 @@ func (s AppServices) netauditLoops() []func(context.Context) {
 		n.Reminders.Run(ctx)
 	})
 	add(n.Newsroom != nil, func(ctx context.Context) { n.Newsroom.Run(ctx) })
+	add(n.Places != nil, func(ctx context.Context) { n.Places.Run(ctx) })
 	add(n.CheckIn != nil, func(ctx context.Context) { n.CheckIn.Run(ctx) })
 	return loops
 }
@@ -569,7 +572,7 @@ func (s AppServices) netauditLoops() []func(context.Context) {
 // nowhere else, so no loop over "every stack" can miss one.
 func (n *netauditServices) hosts() []*stackHost {
 	var out []*stackHost
-	for _, h := range []*stackHost{n.Network, n.Agents, n.Radio, n.Reminders, n.Newsroom} {
+	for _, h := range []*stackHost{n.Network, n.Agents, n.Radio, n.Reminders, n.Newsroom, n.Places} {
 		if h != nil {
 			out = append(out, h)
 		}
@@ -882,8 +885,16 @@ func (s *AppServices) wireNetaudit(dataMgr *storage.DataManager) {
 	}
 	s.netaudit.Newsroom = newsroomHost
 
+	// The map of what is around the owner. A host that could not be built leaves Places unavailable and everything else as it was.
+	placesPolicy := dataMgr.Places()
+	placesHost, err := s.newPlacesHost(placesPolicy, netTools)
+	if err != nil {
+		s.logger.Error("the Places stack could not be hosted", "error", err.Error())
+	}
+	s.netaudit.Places = placesHost
+
 	// The registry is a static description checked by tests; one that is inconsistent is a bug to stop at start, not to serve.
-	registry, err := newStackRegistry(stackDeps{Network: s.netaudit, Agents: agents, AgentsHost: agentsHost, Radio: radioPolicy, Reminders: remindersPolicy, RemindersHost: remindersHost, Newsroom: newsroomPolicy, NewsroomHost: newsroomHost, Guard: guard})
+	registry, err := newStackRegistry(stackDeps{Network: s.netaudit, Agents: agents, AgentsHost: agentsHost, Radio: radioPolicy, Reminders: remindersPolicy, RemindersHost: remindersHost, Newsroom: newsroomPolicy, NewsroomHost: newsroomHost, Places: placesPolicy, PlacesHost: placesHost, Guard: guard})
 	if err != nil {
 		panic(err)
 	}
@@ -901,9 +912,7 @@ func (s *AppServices) wireNetaudit(dataMgr *storage.DataManager) {
 		registry.Use(audittool.Module(s.startAudit, s.auditNames))
 		registry.Use(secretstool.Module(agentwatch.Scanner{Workspaces: s.workspaceDirs}.ScanWorkspace))
 		registry.Use(radiodigest.Module(s.radioDigest, s.radioOn))
-		if newsroomHost != nil {
-			registry.Use(newsroomToolModule(newsroomHost))
-		}
+		useStackTools(registry, newsroomHost, placesHost)
 	}
 }
 

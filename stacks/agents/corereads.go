@@ -74,7 +74,7 @@ func weatherPieces(args json.RawMessage) []panels.Piece {
 		{Kind: panels.KindText, Title: "Conditions", Path: now + "condition"},
 		number("Temperature now", now+"temperature", "°C"), number("Rain chance now", now+"rain_chance", "%"),
 		number("Today high", today+"high", "°C"), number("Today low", today+"low", "°C"),
-		{Kind: panels.KindChart, Title: "Next hours: temperature", Path: "hours", X: "time", Value: "temperature", Unit: "°C"},
+		{Kind: panels.KindChart, Title: weatherChart, Path: "hours", X: "time", Value: "temperature", Unit: "°C"},
 		{Kind: panels.KindTable, Title: "Next hours", Path: "hours", Columns: []panels.Column{
 			{Label: "Time", Path: "time"}, {Label: "Conditions", Path: "condition"}, {Label: "Temperature", Path: "temperature", Unit: "°C"},
 			{Label: "Rain chance", Path: "rain_chance", Unit: "%"}, {Label: "Wind", Path: "wind_kmh", Unit: "km/h"},

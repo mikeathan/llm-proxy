@@ -33,7 +33,7 @@ One policy for both kinds of build (`core/scriptbuild/attempt.go`), which knows 
    is a problem like any other: asked for once more, then kept and named on the card (`widgetsource/named.go`).
 9. **How a widget looks is measured, not trusted to the prompt** (added the same day, after `conv_20261223115156`). Three layers, none of which knows a model: a ready
    class for steps joined by arrows, with a line to copy, so that no model works out coordinates for sentences; a static check of text written into an SVG
-   (`widgetsource/drawing.go`), with the one repair every problem gets; and the frame, which measures the drawn draft and tells four fixed names. The last starts nothing by
+   (`widgetsource/drawing.go`), with the one repair every problem gets; and the frame, which measures the drawn draft and tells fixed names (four, and since 2026-12-24 two more, for words squeezed into a column and for a drawing). The last starts nothing by
    itself: the owner sees what is wrong and presses *Fix how it looks*.
 
 A reply whose model said it was done may lack its last fence; one that was cut off may not. Styles and script written in blocks of their own are joined to the widget.
@@ -44,7 +44,7 @@ A reply whose model said it was done may lack its last fence; one that was cut o
 - The owner's cancel still discards everything, even a whole widget.
 - A loop whose turns differ in a number is not seen as one; the size and token limits end it.
 - Point 8 reads English words and four controls. It does not see whether a widget does the right thing: made-up or wrong content still passes, and the owner judges it on the card.
-- Point 9 sees text only: not a canvas, nor a layout that is merely ugly. The frame can lie about its four names; a widget with readings could say a few bits that way, only when the
+- Point 9 sees text (also text below the box it is in and text with a line through it or broken into a column) and, of a canvas, only that all of it is a speck in the corner: not a layout that is merely ugly. The frame can lie about its six names; a widget with readings could say a few bits that way, only when the
   owner presses the button and only to the owner's own model, as with the error's line (ADR-0159, second amendment). A saved widget is not measured.
 - `TestWidgetEval` runs real models through the shipped path. It is run by hand after a change of the prompt or the policy.
 

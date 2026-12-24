@@ -1,7 +1,7 @@
 ---
 status: partial
 date: 2026-12-23
-last_reviewed: 2026-12-23
+last_reviewed: 2026-12-24
 related_specs: [SPEC-001, SPEC-003, SPEC-008]
 constitution_references: [II.3, II.13, II.15, I.5]
 related_plans: [solid-assistant-builds, widget-builds-any-model-handoff-2026-12-23]
@@ -10,7 +10,7 @@ evidence: Owner, 2026-12-23 - "create pr and a handover to do the work. models t
 
 # Solid assistant builds (handoff)
 
-**Status:** partial. Steps 1 to 4 and the question card are built on one branch; the local-model numbers are still being taken, step 5 is not started. Why each step: the design,
+**Status:** partial. Steps 1 to 4 and the question card are built on one branch; the local-model numbers are taken (2026-12-24, `docs/learnings/mcp.md`), step 5 is not started. Why each step: the design,
 [`solid-assistant-builds.md`](solid-assistant-builds.md).
 
 ## State
@@ -19,11 +19,10 @@ evidence: Owner, 2026-12-23 - "create pr and a handover to do the work. models t
 - **Not in #526:** the fixes of a second review of all of it (what the plain panel dropped, repeated tries of a board, a path beside the tool; ADR-0174). They were finished after the merge and are one commit on branch `panel-sort-top-total`, restarted from the merged `main`; they need a pull request of their own.
 - Run on the last one: `go test ./...` in `backend`, `-race` in `stacks/agents` and on the script builder, complexity, harness, `npm test`, `npm run build`, the browser suite. All pass.
 - DeepSeek, 5 runs a case, on the last commit: top, total, join, values, which one 5 of 5; vague (asked with choices) 5 of 5; no data 3 of 5 by the count, and all 5 said that the change cannot be shown. The run just before the last fix gave vague 4 of 5 (it guessed once) and no data 0 of 5, so these two move from run to run. Real script builds, before the review: join and values 5 of 5.
-- LFM2.5, `top`: 0 of 4 before step 2, 6 of 10 after it, 5 of 6 with the ranking repairs; the sixth failed on a path that is read now. **Its other cases and all of Qwen3.6 are not measured, and the plain panel and the "not found" check have not met a
-  live model that needs them.**
+- LFM2.5, `top`: 0 of 4 before step 2, 6 of 10 after it, 5 of 6 with the ranking repairs; the sixth failed on a path that is read now. **The other cases and Qwen3.6 were measured on 2026-12-24.**
 
 ## Left, in order
-1. **When the owner says so** (3 to 4 hours, not scheduled): the eval of steps 2 and 3 on LFM2.5 and Qwen3.6 (`TestScriptEval`, `TestPanelEval`, and `TestScriptBuildEval` in `backend/internal/app`), with `PANEL_EVAL_THINKING=1365`: without a thinking budget the local models are cut off, which
+1. **Done 2026-12-24:** the eval of steps 2 and 3 on LFM2.5 and Qwen3.6 (`TestScriptEval`, `TestPanelEval`, and `TestScriptBuildEval` in `backend/internal/app`), with `PANEL_EVAL_THINKING=1365`: without a thinking budget the local models are cut off, which
   the service does not do. Write the table into `docs/learnings/mcp.md`; read the refused drafts, not only the counts.
 2. Owner: merge the review fixes and deploy, then ask for something vague ("Make me a dashboard panel") and press a choice.
 3. Step 5 below, then the checks in the app under "After the merge" that were not done.

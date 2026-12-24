@@ -46,6 +46,7 @@ import ScriptDraftCard from "./ScriptDraftCard.vue";
 import WidgetDraftCard from "./WidgetDraftCard.vue";
 import McpReadDraftCard from "./McpReadDraftCard.vue";
 import SourceDraftCard from "./SourceDraftCard.vue";
+import PlacesMapCard from "./PlacesMapCard.vue";
 import { isBuilding } from "../../../utils/assistant/buildingSessions";
 import { useCapabilityPanel } from "../../../composables/assistant/useCapabilityPanel";
 import { useAssistantModel } from "../../../composables/assistant/useAssistantModel";
@@ -97,7 +98,7 @@ const { target: headerPlace } = useHeaderSections();
 const compact = computed(() => props.variant === "panel" || isMobile.value);
 
 const {
-  loading, runToken, runEnd, messages, sessions, currentSessionId, pendingDecision, submitDecision, setupCards, dismissSetup, draftCards, dismissDraft, markDraftSaved, panelDraftCards, dismissPanelDraft, markPanelDraftAdded, watchDraftCards, dismissWatchDraft, markWatchDraftStarted, boardDraftCards, dismissBoardDraft, markBoardDraftAdded, widgetDraftCards, dismissWidgetDraft, markWidgetDraftAdded, rebuildWidgetDraft, retryWidgetDraft, undoWidgetDraftChange, scriptDraftCards, mcpReadDraftCards, dismissMcpReadDraft, markMcpReadDraftSaved, dismissScriptDraft, markScriptDraftAdded, markScriptDraftPlaced, markScriptDraftReplaced, sourceDraftCards, dismissSourceDraft, nextSteps, nextStepsWaiting,
+  loading, runToken, runEnd, messages, sessions, currentSessionId, pendingDecision, submitDecision, setupCards, dismissSetup, draftCards, dismissDraft, markDraftSaved, panelDraftCards, dismissPanelDraft, markPanelDraftAdded, watchDraftCards, dismissWatchDraft, markWatchDraftStarted, boardDraftCards, dismissBoardDraft, markBoardDraftAdded, widgetDraftCards, dismissWidgetDraft, markWidgetDraftAdded, rebuildWidgetDraft, retryWidgetDraft, undoWidgetDraftChange, scriptDraftCards, mcpReadDraftCards, dismissMcpReadDraft, markMcpReadDraftSaved, dismissScriptDraft, markScriptDraftAdded, markScriptDraftPlaced, markScriptDraftReplaced, sourceDraftCards, dismissSourceDraft, placesMapCards, dismissPlacesMap, nextSteps, nextStepsWaiting,
   thinking, liveReasoning, paused, phase, modelBusy, dismissModelBusy,
   fetchSessions, refreshSessions, loadSession, newSession, openWorkspace, sendMessage, deleteSession,
   deleteSessionsByIds, deleteAllSessions, cancelSession, cancel,
@@ -662,6 +663,10 @@ const listEvents = {
 
       <div v-if="sourceDraftCards.length" class="setup-cards chat-column flex flex-col gap-2 pb-2" data-test="source-draft-cards">
         <SourceDraftCard v-for="card in sourceDraftCards" :key="card.key" :card="card" @dismiss="dismissSourceDraft(card.key)" />
+      </div>
+
+      <div v-if="placesMapCards.length" class="setup-cards chat-column flex flex-col gap-2 pb-2" data-test="places-map-cards">
+        <PlacesMapCard v-for="(card, i) in placesMapCards" :key="card.key" :card="card" :open="i === placesMapCards.length - 1" @dismiss="dismissPlacesMap(card.key)" />
       </div>
 
       <div v-if="setupCards.length" class="setup-cards chat-column flex flex-col gap-2 pb-2" data-test="setup-cards">

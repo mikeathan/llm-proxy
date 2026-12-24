@@ -160,6 +160,12 @@ var moduleAbout = map[string]stack.About{
 		ShowsUp:  "In the Briefs tab of the Newsroom, as the headlines collected for each topic.",
 		Settings: true,
 	},
+	"places_map": {
+		Watches:  "Nothing by itself. It answers when you open the map or ask the assistant what is around you.",
+		Never:    "It never follows you: a position from your browser is forgotten after 30 minutes and never shown to a model, though the map and search servers see which area you look at.",
+		ShowsUp:  "On the Around me tab of the dashboard, and as a map under an answer in the chat.",
+		Settings: true,
+	},
 	"secrets_pass": {
 		Watches: "Workspace files, each night, for credentials left in them.",
 		Never:   "It never shows a secret, only the file and the kind.",

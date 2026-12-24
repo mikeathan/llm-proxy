@@ -286,3 +286,74 @@ func TestProposePanel_APathBesideTheToolIsThePieceItMeans(t *testing.T) {
 		t.Errorf("a ranking is of the rows, whatever stands beside it: %s", how)
 	}
 }
+
+func TestReallyShows_ATitleOfSomethingElseIsPutRightOnTheCard(t *testing.T) {
+	for title, tool := range map[string]string{
+		"Total Library Size": coreMachineTool, "Bedroom temperature": coreWeatherTool,
+	} {
+		if reallyShows(title, []panels.Piece{{Tool: tool}}) != coreTold[tool] {
+			t.Errorf("%s: the card does not say what it shows", title)
+		}
+	}
+	for title, tool := range map[string]string{
+		"CPU & Memory": coreMachineTool, "Computer disk usage": coreMachineTool, "System load (%)": coreMachineTool, "Disks: free space": coreMachineTool, "Today's Weather": coreWeatherTool, "Total library size": "source__jellyfin",
+	} {
+		if got := reallyShows(title, []panels.Piece{{Tool: tool}}); got != "" {
+			t.Errorf("%s: %q", title, got)
+		}
+	}
+	if got := reallyShows("Library and weather", []panels.Piece{{Tool: coreMachineTool}, {Tool: coreWeatherTool}}); got != "" {
+		t.Errorf("a panel of both: %q", got)
+	}
+}
+
+// "Garden temperature, rain sensor, weather alert" came out as three readings of the weather under those names (2026-12-24).
+func TestTrueTitles_AReadingIsCalledWhatItIs(t *testing.T) {
+	weather := func(title, path string) panels.Piece {
+		return panels.Piece{Tool: coreWeatherTool, Kind: panels.KindNumber, Title: title, Path: path}
+	}
+	for _, c := range []struct {
+		piece panels.Piece
+		want  string
+	}{
+		{weather("Weather Alert", "days[0].condition"), "Today condition"},
+		{weather("Rain Sensor (Rain Chance)", "hours[0].rain_chance"), "Rain chance now"},
+		{weather("Garden Temperature", "hours[0].temperature"), "Temperature now"},
+		{weather("Garden high", "days[1].high"), "Tomorrow high"},
+		{panels.Piece{Tool: coreMachineTool, Kind: panels.KindNumber, Title: "Library size", Path: "disks.system.total_gb"}, "System total"},
+	} {
+		got, renamed := trueTitles([]panels.Piece{c.piece}, nil)
+		if got[0].Title != c.want || len(renamed) != 1 {
+			t.Errorf("%s: %q, want %q (%v)", c.piece.Title, got[0].Title, c.want, renamed)
+		}
+	}
+	kept := []panels.Piece{
+		weather("Temperature", "hours[0].temperature"), weather("Outside temperature now", "hours[0].temperature"), weather("Tomorrow's high (°C)", "days[1].high"), weather("Chance of rain, next hour", "hours[0].rain_chance"),
+		weather("Wind speed km/h", "hours[0].wind_kmh"), weather("Monday high", "days[2].high"), weather("Θερμοκρασία", "hours[0].temperature"), weather("Max temp today", "days[0].high"), weather("Weather summary", "days[0].condition"),
+		{Tool: coreMachineTool, Title: "CPU load %", Path: "cpu_percent"}, {Tool: coreMachineTool, Title: "System disk free space", Path: "disks.system.free_gb"}, {Tool: coreMachineTool, Title: "RAM in use", Path: "memory_percent"},
+		{Tool: "mcp__home__query", Title: "Garden temperature", Path: "value"},
+	}
+	kept = append(kept, weatherPieces(nil)...)
+	if got, renamed := trueTitles(kept, nil); len(renamed) != 0 {
+		t.Errorf("%v: %+v", renamed, got)
+	}
+	own := weather("Garden temperature", "hours[0].temperature")
+	if _, renamed := trueTitles([]panels.Piece{own}, []panels.Panel{{Pieces: []panels.Piece{own}}}); len(renamed) != 0 {
+		t.Errorf("a name the owner's saved panel has is the owner's: %v", renamed)
+	}
+}
+
+func TestProposePanel_ARenamedReadingIsSaidOnTheCard(t *testing.T) {
+	s := panelEvalStack(t)
+	res, err := s.CallDynamic(t.Context(), ProposePanelTool, json.RawMessage(`{"title":"Weather","pieces":[{"kind":"text","title":"Weather Alert","tool":"weather","path":"hours[0].condition"},{"kind":"number","title":"Temperature now","tool":"weather","path":"hours[0].temperature"}]}`))
+	if err != nil || res.IsError {
+		t.Fatalf("%v %s", err, res.Text)
+	}
+	var d panelDraft
+	if err := json.Unmarshal(res.Card.Data, &d); err != nil {
+		t.Fatal(err)
+	}
+	if d.Pieces[0].Title != "Conditions" || !strings.Contains(d.Note, "“Weather Alert”") || !strings.Contains(res.Text, "Weather Alert") {
+		t.Errorf("%q, note %q\n%s", d.Pieces[0].Title, d.Note, res.Text)
+	}
+}

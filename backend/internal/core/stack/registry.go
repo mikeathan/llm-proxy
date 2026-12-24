@@ -23,6 +23,8 @@ const (
 	Reminders StackID = "reminders"
 	// Newsroom is the Newsroom stack: the watches the owner follows.
 	Newsroom StackID = "newsroom"
+	// Places is the Places stack: the map of what is around the owner (ADR-0178).
+	Places StackID = "places"
 )
 
 // Valid reports whether the id is well formed: lower-case letters, digits and underscores, starting with a letter. Which stacks exist

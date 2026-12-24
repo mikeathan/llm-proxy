@@ -16,7 +16,7 @@ export interface WidgetTheme {
 export type WidgetFrameMessage = { type: 'ready' } | { type: 'height'; height: number } | { type: 'memory'; text: string } | { type: 'error'; text: string; at: WidgetFault } | { type: 'look'; faults: WidgetLookFault[] }
 
 /** What the frame can see is wrong with how a widget looks: words cut off, over each other, too small, or hard to tell from what is behind them. */
-export type WidgetLookFault = 'cut' | 'overlap' | 'tiny' | 'faint'
+export type WidgetLookFault = 'cut' | 'overlap' | 'tiny' | 'faint' | 'narrow' | 'speck'
 
 /** Where a widget failed, as the server is told when the owner asks for a fix: a kind of error the browser has, and the line of the widget's script (0 when not known). Never the error's words. */
 export interface WidgetFault {

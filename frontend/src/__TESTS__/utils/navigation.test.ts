@@ -9,12 +9,12 @@ const item = (items: ReturnType<typeof buildNavigation>, id: string) => items.fi
 
 describe('buildNavigation', () => {
   it('lists the Dashboard first, then the Assistant and the rest, with Workspace singular', () => {
-    expect(buildNavigation(base).map((i) => i.label)).toEqual(['Dashboard', 'Assistant', 'Workspace', 'Automations', 'Network', 'Agents', 'Radio', 'Reminders', 'Newsroom', 'Models', 'Activity', 'Settings'])
+    expect(buildNavigation(base).map((i) => i.label)).toEqual(['Dashboard', 'Assistant', 'Workspace', 'Automations', 'Network', 'Agents', 'Radio', 'Reminders', 'Newsroom', 'Places', 'Models', 'Activity', 'Settings'])
   })
 
   it('shows a stack only while it has a module on, and has no "Add a stack" entry (Settings → Stacks switches one back on)', () => {
     const ids = (stacksOn?: Set<string> | null) => buildNavigation({ ...base, stacksOn }).map((i) => i.id)
-    expect(ids(null)).toEqual(['dashboard', 'assistant', 'workspace', 'automations', 'network', 'agents', 'radio', 'reminders', 'newsroom', 'models', 'activity', 'settings']) // unknown: everything
+    expect(ids(null)).toEqual(['dashboard', 'assistant', 'workspace', 'automations', 'network', 'agents', 'radio', 'reminders', 'newsroom', 'places', 'models', 'activity', 'settings']) // unknown: everything
     expect(ids(new Set(['network', 'agents', 'radio', 'reminders', 'newsroom']))).not.toContain('stacks')
     expect(ids(new Set(['agents']))).toEqual(['dashboard', 'assistant', 'workspace', 'automations', 'agents', 'models', 'activity', 'settings'])
     expect(ids(new Set())).toEqual(['dashboard', 'assistant', 'workspace', 'automations', 'models', 'activity', 'settings'])
@@ -60,26 +60,26 @@ describe('buildNavigation', () => {
 
   it('carries each badge count, zero when there is none', () => {
     const items = buildNavigation({ ...base, badges: { assistant: 2, automations: 1 } })
-    expect(items.map((i) => i.badge)).toEqual([0, 2, 0, 1, 0, 0, 0, 0, 0, 0, 0, 0])
+    expect(items.map((i) => i.badge)).toEqual([0, 2, 0, 1, 0, 0, 0, 0, 0, 0, 0, 0, 0])
   })
 
   it('puts four destinations in the phone tab bar and leaves the rest to More', () => {
     const items = buildNavigation(base)
     expect(items.filter((i) => i.tab).map((i) => i.id)).toEqual(['dashboard', 'assistant', 'workspace', 'automations'])
-    expect(items.filter((i) => !i.tab).map((i) => i.id)).toEqual(['network', 'agents', 'radio', 'reminders', 'newsroom', 'models', 'activity', 'settings'])
+    expect(items.filter((i) => !i.tab).map((i) => i.id)).toEqual(['network', 'agents', 'radio', 'reminders', 'newsroom', 'places', 'models', 'activity', 'settings'])
   })
 })
 
 describe('groupNavigation', () => {
   const entries = (over: Partial<Parameters<typeof buildNavigation>[0]> = {}) => groupNavigation(buildNavigation({ ...base, ...over }))
 
-  it('places Stacks where its first child sat, with Network, Agents, Radio, Reminders and Newsroom inside it', () => {
+  it('places Stacks where its first child sat, with Network, Agents, Radio, Reminders, Newsroom and Places inside it', () => {
     const list = entries()
     expect(list.map((e) => (e.kind === 'group' ? `[${e.group.label}]` : e.item.label))).toEqual([
       'Dashboard', 'Assistant', 'Workspace', 'Automations', '[Stacks]', 'Models', 'Activity', 'Settings',
     ])
     const group = list.find((e) => e.kind === 'group')
-    expect(group?.kind === 'group' && group.group.items.map((i) => i.id)).toEqual(['network', 'agents', 'radio', 'reminders', 'newsroom'])
+    expect(group?.kind === 'group' && group.group.items.map((i) => i.id)).toEqual(['network', 'agents', 'radio', 'reminders', 'newsroom', 'places'])
   })
 
   it('is current, and carries the unread count, when a child is', () => {

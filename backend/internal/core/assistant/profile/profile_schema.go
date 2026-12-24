@@ -48,6 +48,7 @@ var toolCategoryLabels = map[string]string{
 	models.CategoryMemory:        "Memory",
 	models.CategoryReminders:     "Reminders",
 	models.CategoryNewsroom:      "Follow watches in the Newsroom",
+	models.CategoryPlaces:        "Find places around you",
 }
 
 // Schema lists the fields of a profile in the order the editor draws them.

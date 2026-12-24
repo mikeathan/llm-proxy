@@ -38,6 +38,8 @@ const a = {
   markScriptDraftPlaced: vi.fn(),
   markScriptDraftReplaced: vi.fn(),
   sourceDraftCards: ref<unknown[]>([]),
+  placesMapCards: ref<unknown[]>([]),
+  dismissPlacesMap: vi.fn(),
   dismissSourceDraft: vi.fn(),
   thinking: ref(false),
   liveReasoning: ref(''),

@@ -80,6 +80,29 @@ func (m *memNewsroom) Update(f func(*models.NewsroomConfig) error) error {
 	return nil
 }
 
+// memPlaces is the in-memory Places settings.
+type memPlaces struct {
+	mu  sync.Mutex
+	cfg models.PlacesConfig
+}
+
+func (m *memPlaces) Get() models.PlacesConfig {
+	m.mu.Lock()
+	defer m.mu.Unlock()
+	return m.cfg
+}
+
+func (m *memPlaces) Update(f func(*models.PlacesConfig) error) error {
+	m.mu.Lock()
+	defer m.mu.Unlock()
+	next := m.cfg
+	if err := f(&next); err != nil {
+		return err
+	}
+	m.cfg = next
+	return nil
+}
+
 type memAgents struct{ cfg models.AgentsConfig }
 
 func (m *memAgents) Get() models.AgentsConfig { return m.cfg }
@@ -124,18 +147,20 @@ type testStackDeps struct {
 	agents    *memAgents
 	reminders *memReminders
 	newsroom  *memNewsroom
+	places    *memPlaces
 	guard     models.NetworkGuardrailsConfig
 	reg       *stack.Registry
 }
 
 func newTestStacks(t *testing.T) *testStackDeps {
 	t.Helper()
-	d := &testStackDeps{store: &memPolicy{}, agents: &memAgents{}, reminders: &memReminders{}, newsroom: &memNewsroom{}, guard: models.NetworkGuardrailsConfig{Enabled: true, AllowLanAccess: true, AllowInternetAccess: true}}
+	d := &testStackDeps{store: &memPolicy{}, agents: &memAgents{}, reminders: &memReminders{}, newsroom: &memNewsroom{}, places: &memPlaces{}, guard: models.NetworkGuardrailsConfig{Enabled: true, AllowLanAccess: true, AllowInternetAccess: true}}
 	reg, err := newStackRegistry(stackDeps{
 		Network:   testNetworkServices(d.store),
 		Agents:    d.agents,
 		Reminders: d.reminders,
 		Newsroom:  d.newsroom,
+		Places:    d.places,
 		Guard:     func() models.NetworkGuardrailsConfig { return d.guard },
 	})
 	if err != nil {
@@ -463,7 +488,7 @@ func TestStackRegistry_TheKnownBadComparisonNeedsThePhoneHomeWatch(t *testing.T)
 func allModules(t *testing.T, reg *stack.Registry) []stack.Module {
 	t.Helper()
 	var out []stack.Module
-	for _, id := range []stack.StackID{stack.Network, stack.Agents, stack.Reminders, stack.Newsroom} {
+	for _, id := range []stack.StackID{stack.Network, stack.Agents, stack.Reminders, stack.Newsroom, stack.Places} {
 		v, err := reg.View(id, nil)
 		if err != nil {
 			t.Fatal(err)

@@ -70,7 +70,7 @@ func TestProposeBoard_ChecksEveryPanelAndSavesNothing(t *testing.T) {
 	if card.Title != "Home network" || len(card.Sections) != 2 || n != 3 || len(ids) != 3 {
 		t.Errorf("the card carries the sections, and each panel has an id of its own, even two drafted with one title: %+v", card)
 	}
-	if !strings.Contains(res.Text, "not saved") {
+	if !strings.Contains(res.Text, "not on the dashboard yet") {
 		t.Errorf("the model is told it is a draft: %q", res.Text)
 	}
 	if _, out := call(t, s, http.MethodGet, RoutePanels, ""); len(out["panels"].([]any)) != 0 {

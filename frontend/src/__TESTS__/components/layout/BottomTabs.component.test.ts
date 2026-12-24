@@ -68,16 +68,16 @@ describe('BottomTabs', () => {
     expect(more(wrapper).attributes('aria-expanded')).toBe('false')
     await more(wrapper).trigger('click')
     const sheet = wrapper.get('[role="dialog"]')
-    expect(sheet.findAll('a').map((a) => a.attributes('aria-label'))).toEqual(['Network', 'Agents', 'Radio', 'Reminders', 'Newsroom', 'Models', 'Activity', 'Settings'])
+    expect(sheet.findAll('a').map((a) => a.attributes('aria-label'))).toEqual(['Network', 'Agents', 'Radio', 'Reminders', 'Newsroom', 'Places', 'Models', 'Activity', 'Settings'])
     expect(more(wrapper).attributes('aria-expanded')).toBe('true')
   })
 
-  it('shows Network, Agents, Radio, Reminders and Newsroom under a Stacks heading in the More sheet', async () => {
+  it('shows Network, Agents, Radio, Reminders, Newsroom and Places under a Stacks heading in the More sheet', async () => {
     const { wrapper } = await mountAt('/automations')
     await more(wrapper).trigger('click')
     const sheet = wrapper.get('[role="dialog"]')
     expect(sheet.get('[data-test="sheet-heading-stacks"]').text()).toBe('Stacks')
-    expect(sheet.findAll('[role="group"][aria-labelledby="sheet-heading-stacks"] a').map((a) => a.attributes('aria-label'))).toEqual(['Network', 'Agents', 'Radio', 'Reminders', 'Newsroom'])
+    expect(sheet.findAll('[role="group"][aria-labelledby="sheet-heading-stacks"] a').map((a) => a.attributes('aria-label'))).toEqual(['Network', 'Agents', 'Radio', 'Reminders', 'Newsroom', 'Places'])
   })
 
   it('keeps Tab inside the open sheet and moves between its links with the arrow keys', async () => {

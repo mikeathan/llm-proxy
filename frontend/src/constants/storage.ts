@@ -6,7 +6,7 @@ export const STORAGE_GROUP_SERVICE = 'This service'
 export const STORAGE_GROUP_PEOPLE = 'Your workspaces'
 export const STORAGE_GROUP_OTHER = 'Other files'
 /** The words of a stack's group; a stack not listed here is named by its id. */
-export const STORAGE_STACK_LABELS: Record<string, string> = { network: 'Network', agents: 'Agents', radio: 'Radio', reminders: 'Reminders', newsroom: 'Newsroom' }
+export const STORAGE_STACK_LABELS: Record<string, string> = { network: 'Network', agents: 'Agents', radio: 'Radio', reminders: 'Reminders', newsroom: 'Newsroom', places: 'Places' }
 export const STORAGE_PEOPLE_NOTE = 'Your own work: only its size is shown here.'
 export const STORAGE_OTHER_NOTE = 'No part of this version names these. They may be left by an older version or another program; nothing here removes them.'
 export const STORAGE_LOADING = 'Measuring the data folder'

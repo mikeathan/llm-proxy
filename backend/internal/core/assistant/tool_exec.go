@@ -135,6 +135,13 @@ func (s *toolFailureState) stopped(tool string) bool {
 	return s.perTool[tool] >= toolFailureStreakLimit
 }
 
+// forgive opens a tool the model was stopped from calling, for the one call the code makes itself. A tool that is not configured stays disabled.
+func (s *toolFailureState) forgive(tool string) {
+	delete(s.perTool, tool)
+	delete(s.spent, tool)
+	s.suppressed = false
+}
+
 // disable marks a tool disabled for the remainder of the run.
 func (s *toolFailureState) disable(tool string) {
 	if s.disabled == nil {
@@ -282,10 +289,7 @@ func (a *Agent) executeSingleToolStep(
 	history *[]proxy.Message,
 	mu *sync.Mutex,
 ) (stopBatch bool, execErr error) {
-	if directive, blocked := a.toolFailure.shortCircuit(tc.Function.Name); blocked {
-		if a.toolFailure.stopped(tc.Function.Name) {
-			a.toolFailure.noteFailure(tc.Function.Name, a.runFailureLimit()) // going on with a stopped tool is flailing too
-		}
+	if directive, blocked := a.notRun(tc); blocked {
 		mu.Lock()
 		a.appendToolResult(history, tc, directive)
 		a.notifyToolResult(tc.ID, tc.Function.Name, directive)
@@ -294,6 +298,7 @@ func (a *Agent) executeSingleToolStep(
 		return false, nil
 	}
 
+	a.drafts.noteTry(tc.Function.Name)
 	approved, stopBatch := a.resolveGuardrail(ctx, tc, history, mu)
 	if stopBatch {
 		return true, nil
@@ -309,6 +314,7 @@ func (a *Agent) executeSingleToolStep(
 	defer cancel()
 
 	result, err := a.executeTool(toolCtx, tc)
+	a.drafts.note(tc, result, err)
 	result = a.offerDraft(ctx, result, err)
 	result = a.offerCard(ctx, result, err)
 	result = a.noteFacts(ctx, tc, result, err)
@@ -342,6 +348,21 @@ func (a *Agent) executeSingleToolStep(
 		return false, err
 	}
 	return false, a.noteToolError(tc.Function.Name, err)
+}
+
+// notRun is the answer to a call that is not to run: of a tool this run has stopped, or a save of a drafted panel as a fact.
+func (a *Agent) notRun(tc proxy.ToolCall) (directive string, blocked bool) {
+	if a.savesDraftAsFact(tc) {
+		return prompts.DraftIsNoFact, true
+	}
+	directive, blocked = a.toolFailure.shortCircuit(tc.Function.Name)
+	if blocked && a.toolFailure.stopped(tc.Function.Name) {
+		a.toolFailure.noteFailure(tc.Function.Name, a.runFailureLimit()) // going on with a stopped tool is flailing too
+	}
+	if blocked {
+		a.drafts.noteBlocked(tc.Function.Name)
+	}
+	return directive, blocked
 }
 
 // noteToolError books a failed call: a refusal with guidance counts against its tool's revisions, anything else against the consecutive-failure streak,
