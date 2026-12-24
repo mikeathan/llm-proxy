@@ -1,4 +1,4 @@
-import { TUNE_ABSENT, TUNE_AS_NOW, TUNE_BUSY_PERCENT, TUNE_OLD_ROWS, TUNE_SERVER_CHOICE, TUNE_SPEED_NOW, TUNE_SPEED_THEN, TUNE_SUGGESTED, TUNE_SUGGESTED_FREER, VALUE_LABELS } from '../constants/modelTune'
+import { TUNE_ABSENT, TUNE_AS_NOW, TUNE_BUSY_PERCENT, TUNE_OLD_ROWS, TUNE_SERVER_CHOICE, TUNE_SPEED_NOW, TUNE_SPEED_THEN, TUNE_SUGGESTED, TUNE_SUGGESTED_FREER, TUNE_UNDRAFTED, VALUE_LABELS } from '../constants/modelTune'
 import { formatMegabytes, formatPercent, formatTokenRate } from '../utils/format/units'
 import { formatArgs } from './llamaArgs'
 import type { ModelTune, ModelTuneView, SpeedLine, TuneChange, TuneChoice, TuneMeasurement, TunePoint, TuneRow } from '../types/modelTune'
@@ -34,13 +34,18 @@ export function timeText(faster: number): string {
   return faster ? `about ${formatPercent(Math.abs(faster) * PERCENT)} ${faster > 0 ? 'less' : 'more'} time` : ''
 }
 
+/** A model file by its name alone: its folders would fill a table. */
+const shortFile = (line: string): string => (/\.gguf["']?$/i.test(line) ? line.replace(/( ["']?)\/.*\//, '$1') : line)
+
 /** What sets of arguments differ in, against the ones the model has: the lines that are new, then the ones that are gone. */
 export function argsDifference(args: readonly string[], now: readonly string[]): string {
   const [mine, theirs] = [args, now].map((a) => formatArgs(a).split('\n').filter(Boolean)) as [string[], string[]]
   const added = mine.filter((line) => !theirs.includes(line))
   const flagsAdded = added.map((line) => line.split(' ')[0])
   const gone = theirs.filter((line) => !mine.includes(line) && !flagsAdded.includes(line.split(' ')[0]))
-  return [...added, ...gone.map((line) => `without ${line}`)].join(' · ')
+  const undrafted = gone.some((line) => line.startsWith('--spec-type '))
+  const left = undrafted ? gone.filter((line) => !/^(--spec-type|-md|--model-draft|--spec-draft-model) /.test(line)) : gone
+  return [...added.map(shortFile), ...left.map((line) => `without ${shortFile(line)}`), ...(undrafted ? [TUNE_UNDRAFTED] : [])].join(' · ')
 }
 
 const sum = (list: readonly number[]) => list.reduce((a, b) => a + b, 0)

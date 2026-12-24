@@ -82,8 +82,8 @@ const goBack = () => { if (tune.value) use({ args: tune.value.base_args ?? [], d
 
         <div v-if="tune" class="flex flex-col gap-1 text-[length:var(--text-small)]" role="status" data-test="tune-state">
           <span class="flex flex-wrap items-center gap-2"><StatusTag :state="TUNE_STATE_TAGS[tune.state]" :label="TUNE_STATE_LABELS[tune.state]" /><span class="text-muted">{{ spentText(tune) }}</span><span v-if="tune.state === 'running' && tune.step" class="text-secondary" data-test="tune-step">{{ TUNE_STEP_WORDS[tune.step] }}: <span class="break-words">{{ trying }}</span></span></span>
-          <span v-if="speedNow" class="font-medium text-primary" data-test="tune-speed">{{ speedNow }}</span>
-          <span v-if="tune.reason" class="break-words text-secondary">{{ tune.reason }}</span>
+          <span v-if="tune.reason" class="break-words text-primary">{{ tune.reason }}</span>
+          <span v-if="speedNow" class="text-secondary" data-test="tune-speed">{{ speedNow }}</span>
           <span v-if="tune.context_room" class="text-muted">The computer's memory and its graphics card together had room for a context of up to {{ formatTokenCount(tune.context_room) }} tokens, by an estimate. It was not tried, and nothing was changed.</span>
         </div>
 

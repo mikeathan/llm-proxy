@@ -33,7 +33,7 @@ func (s *Service) loop(ctx context.Context) {
 	}
 }
 
-// waitFor says why the tune waits. It is saved only when that changes, so a long wait writes nothing.
+// waitFor says why the tune waits. It is saved only when that changes, so a long wait writes little.
 func (s *Service) waitFor(name, why string) {
 	if tune, _ := s.Of(name); why != "" && tune != nil && (tune.State != models.ModelTuneWaiting || tune.Reason != why) {
 		s.update(name, func(t *models.ModelTune) { t.State, t.Reason = models.ModelTuneWaiting, why })
