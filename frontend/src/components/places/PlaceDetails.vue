@@ -13,7 +13,7 @@ import { osmLink } from "../../utils/places/geo"
 import { hoursLines, openWords } from "../../utils/places/hours"
 import { formatDistance } from "../../utils/format/distance"
 import {
-  PLACE_ADDRESS, PLACE_AROUND, PLACE_ARTICLE, PLACE_ASK, PLACE_BACK, PLACE_BARE, PLACE_CHECKED, PLACE_EDIT, PLACE_FACTS, PLACE_FAILED, PLACE_HOURS,
+  PLACE_ADDRESS, PLACE_AROUND, PLACE_ARTICLE, PLACE_ASK, PLACE_BARE, PLACE_CHECKED, PLACE_EDIT, PLACE_FACTS, PLACE_FAILED, PLACE_HOURS,
   PLACE_LOADING, PLACE_MENU, PLACE_OPEN_NOTE, PLACE_PHONE, PLACE_PHOTO_CREDIT, PLACE_UNSAVE, PLACE_WEBSITE, PLACES_FAILED_NEXT, PLACES_OSM_LINK, PLACES_RETRY,
   PLACES_SAVE, ROUTE_TITLE, placeQuestion,
 } from "../../constants/places"
@@ -21,7 +21,7 @@ import type { PinWords, PlaceSubject, PlacesPin } from "../../types/places"
 
 // Everything known of one place, in the space of the list: a picture and a few sentences where an encyclopedia has them, whether it is open, how to reach it,
 // and what to do next. All of it was written by others, so it is only ever set as text, and only http(s) addresses the server checked become links.
-const props = defineProps<{ subject: PlaceSubject; saved: PlacesPin | null; saving: boolean; groups: string[] }>()
+const props = defineProps<{ subject: PlaceSubject; back: string; saved: PlacesPin | null; saving: boolean; groups: string[] }>()
 const emit = defineEmits<{ close: []; save: [name: string]; change: [words: PinWords]; remove: []; look: []; directions: [] }>()
 
 const { details, busy, error, read } = usePlaceDetails(() => props.subject)
@@ -56,8 +56,8 @@ function change(words: PinWords) {
 
 <template>
   <article class="flex flex-col" :aria-label="name" data-test="place-details">
-    <div class="sticky top-0 z-[1] border-b border-hairline bg-surface px-1.5 py-1 max-lg:static">
-      <BaseButton size="sm" variant="ghost" icon="chevron-left" data-test="place-back" @click="emit('close')">{{ PLACE_BACK }}</BaseButton>
+    <div class="sticky top-0 z-[1] border-b border-hairline bg-surface px-1.5 py-1 sm:max-lg:static">
+      <BaseButton size="sm" variant="ghost" icon="chevron-left" data-test="place-back" @click="emit('close')">{{ back }}</BaseButton>
     </div>
     <figure v-if="photo?.id" class="m-0">
       <img :src="placePhotoUrl(photo.id)" :alt="name" class="block max-h-[220px] w-full bg-surface-raised object-cover" data-test="place-photo" @error="pictureGone = true" />

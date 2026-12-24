@@ -88,8 +88,8 @@ func TestReadLogDoesNotClaimSentWhenTheSendFailed(t *testing.T) {
 	h.fetch.bodies[feedURL] = rss([2]string{"One", "https://e.example/1"}, [2]string{"Two", "https://e.example/2"})
 	h.fail = errors.New("connector down")
 	h.tick(t, time.Hour)
-	if r, ok := reasons(h.store.ReadLog(0, t0))["Two"]; ok {
-		t.Fatalf("a failed send must not be logged, got %q", r)
+	if r := reasons(h.store.ReadLog(0, t0))["Two"]; r != ReasonInFeed {
+		t.Fatalf("a failed send is in the feed, not sent: got %q", r)
 	}
 }
 

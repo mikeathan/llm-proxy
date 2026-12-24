@@ -3,6 +3,8 @@ package brief
 import (
 	"context"
 	"errors"
+	"fmt"
+	"slices"
 	"sync"
 	"time"
 
@@ -35,9 +37,20 @@ type Publisher struct {
 	// Send tells a connector the short summary of a scheduled issue; nil sends nothing. The core words the message.
 	Send func(ctx context.Context, channel string, req stacksdk.BriefNoticeRequest) error
 
+	// Refresh reads the edition's topics again when their headlines are not fresh, just before a scheduled edition is written; nil writes from the pool as it is.
+	Refresh func(ctx context.Context, editionID int64)
+
 	// mu keeps two editions from being written at once, so the loop and a manual request take turns and do not both write the same edition.
 	mu sync.Mutex
+	// retry holds when an edition the model could not write is tried again.
+	retry map[int64]time.Time
 }
+
+// ModelRetry is how long an edition waits when no model could answer and it is not due yet: the lead before the ready time is there to be used.
+const ModelRetry = 5 * time.Minute
+
+// errModelDown is a scheduled edition put off because no model could answer.
+var errModelDown = errors.New("no model could answer yet")
 
 // Made is what one pass of the publisher did for one edition, for the caller to log.
 type Made struct {
@@ -47,10 +60,11 @@ type Made struct {
 }
 
 // Tick writes every enabled edition that is due: its ready time is no more than PublishLead ahead, or no more than PublishCatchUp behind, and it was not
-// already written for that time. A cancelled context stops before the next edition.
+// already written for that time. An edition that fails does not stop the others; the errors come back together. A cancelled context stops before the next edition.
 func (p *Publisher) Tick(ctx context.Context) ([]Made, error) {
 	now := p.now()
 	var out []Made
+	var bad error
 	for _, e := range p.Store.Editions() {
 		if ctx.Err() != nil {
 			break
@@ -59,22 +73,31 @@ func (p *Publisher) Tick(ctx context.Context) ([]Made, error) {
 			continue
 		}
 		slot, err := p.dueSlot(e, now)
-		if err != nil || slot.IsZero() || p.Store.Made(e.ID, slot) {
-			if err != nil {
-				return out, err
-			}
+		if err != nil {
+			bad = errors.Join(bad, fmt.Errorf("edition %d: %w", e.ID, err))
+			continue
+		}
+		if slot.IsZero() || p.Store.Made(e.ID, slot) || p.waiting(e.ID, now) {
 			continue
 		}
 		is, err := p.make(ctx, e.ID, slot, nil)
-		if errors.Is(err, ErrNotFound) {
-			continue // the owner deleted the edition while this pass ran
+		if errors.Is(err, ErrNotFound) || errors.Is(err, errModelDown) {
+			continue // the owner deleted the edition while this pass ran, or it is tried again shortly
 		}
 		if err != nil {
-			return out, err
+			bad = errors.Join(bad, fmt.Errorf("edition %d: %w", e.ID, err))
+			continue
 		}
 		out = append(out, Made{EditionID: e.ID, IssueID: is.ID, ModelCalls: is.ModelCalls})
 	}
-	return out, nil
+	return out, bad
+}
+
+// waiting says whether the edition was put off and its next try is still ahead.
+func (p *Publisher) waiting(editionID int64, now time.Time) bool {
+	p.mu.Lock()
+	defer p.mu.Unlock()
+	return now.Before(p.retry[editionID])
 }
 
 // dueSlot is the latest ready time of the edition that is within the lead ahead of now or the catch-up behind it; the zero time when there is none.
@@ -101,32 +124,47 @@ func (p *Publisher) MakeNow(ctx context.Context, editionID int64, progress Progr
 func (p *Publisher) make(ctx context.Context, editionID int64, readyFor time.Time, progress Progress) (Issue, error) {
 	p.mu.Lock()
 	defer p.mu.Unlock()
-	snap := p.Store.Snapshot()
-	var edition *Edition
-	for i := range snap.Editions {
-		if snap.Editions[i].ID == editionID {
-			edition = &snap.Editions[i]
-		}
+	if !readyFor.IsZero() && p.Refresh != nil {
+		p.Refresh(ctx, editionID)
 	}
-	if edition == nil {
+	snap := p.Store.Snapshot()
+	at := slices.IndexFunc(snap.Editions, func(e Edition) bool { return e.ID == editionID })
+	if at < 0 {
 		return Issue{}, ErrNotFound
 	}
+	edition := snap.Editions[at]
 	now := p.now()
-	is := Compose(ctx, ComposeInput{Edition: *edition, Topics: snap.Topics, Pool: snap.Pool, Shown: snap.Shown, Model: p.Model, Now: now, Progress: progress})
+	is := Compose(ctx, ComposeInput{Edition: edition, Topics: snap.Topics, Pool: snap.Pool, Shown: snap.Shown, Model: p.Model, Now: now, Progress: progress})
+	if err := ctx.Err(); err != nil {
+		return Issue{}, err // stopped half way: every model call failed for that reason, so there is no edition to keep
+	}
+	if is.modelDown && now.Before(readyFor) {
+		if p.retry == nil {
+			p.retry = map[int64]time.Time{}
+		}
+		p.retry[editionID] = now.Add(ModelRetry)
+		return Issue{}, errModelDown
+	}
+	delete(p.retry, editionID)
 	is.ReadyFor = readyFor.UTC()
+	p.addBlocks(ctx, &is, edition, now)
+	return p.Store.SaveIssue(is, now)
+}
+
+// addBlocks fills what stands beside the news, each block only when the edition wants it and its port is there.
+func (p *Publisher) addBlocks(ctx context.Context, is *Issue, edition Edition, now time.Time) {
 	if edition.Home && p.Home != nil {
 		is.Home = p.Home(ctx)
 	}
 	if edition.Day && p.Day != nil {
-		is.Day = dayBlock(ctx, p.Day, *edition)
+		is.Day = dayBlock(ctx, p.Day, edition)
 	}
 	if !edition.NoWeather && p.Weather != nil {
 		is.Weather = weatherBlock(ctx, p.Weather)
 	}
 	if edition.Watches && p.Watches != nil {
-		is.Watches = p.Watches(p.since(editionID, now), now)
+		is.Watches = p.Watches(p.since(edition.ID, now), now)
 	}
-	return p.Store.SaveIssue(is, now)
 }
 
 // WatchesWindow is how far back the "Your watches" block looks for an edition that has no earlier one.

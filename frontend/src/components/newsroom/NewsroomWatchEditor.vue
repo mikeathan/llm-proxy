@@ -13,7 +13,7 @@ import { regionProblem, sourceProblem, tagList } from "../../utils/newsroom/sour
 import {
   ADD_SOURCE_LABEL, NEW_SOURCE_WORDS, tooManySourcesWords, DEFAULT_INTERVAL, DEFAULT_MAX_AGE, MAX_AGE_OPTIONS, WATCH_MAX_AGE_HINT, WATCH_MAX_AGE_LABEL, WATCH_KEYWORDS_HINT, WATCH_KEYWORDS_LABEL, WATCH_LOOK_FOR_HINT, WATCH_LOOK_FOR_LABEL, WATCH_LOOK_FOR_MAX, WATCH_SKIP_HINT, WATCH_SKIP_LABEL, WATCH_SUGGESTIONS_LABEL, WATCH_TEMPLATES, GUIDE_SHOW_LABEL, INTERVAL_OPTIONS, MAX_SOURCES, REMOVE_SOURCE_LABEL, SOURCE_INSTANCE_HINT, SOURCE_REGION_HINT, SOURCE_REGION_LABEL, SOURCE_INSTANCE_LABEL, SOURCE_KIND_INFO,
   SOURCE_KIND_LABEL, SOURCE_KIND_OPTIONS, SOURCE_TARGET_MAX, WATCH_CHANNEL_HINT, WATCH_CHANNEL_LABEL, WATCH_INTERVAL_LABEL, WATCH_NAME_LABEL, WATCH_NAME_HINT, WATCH_NAME_MAX,
-  WATCH_ON_LABEL, WATCH_SOURCES_LABEL,
+  QUIET_OPTIONS, WATCH_ON_LABEL, WATCH_QUIET_HINT, WATCH_QUIET_LABEL, WATCH_SOURCES_LABEL,
 } from "../../constants/newsroom"
 import type { ChoiceOption } from "../../types/ui"
 import type { NewsroomExamples, NewsroomSource, NewsroomWatch, NewsroomWatchEdit, SourceKind } from "../../types/newsroom"
@@ -27,6 +27,7 @@ const blankSource = (): NewsroomSource => ({ kind: "feed", target: "" })
 const name = ref(props.watch?.name ?? "")
 const interval = ref(props.watch ? compactInterval(props.watch.interval) : DEFAULT_INTERVAL)
 const maxAge = ref(props.watch ? compactInterval(props.watch.max_age) : DEFAULT_MAX_AGE)
+const quietEnd = ref(props.watch?.quiet_end ? compactInterval(props.watch.quiet_end) : "")
 const channel = ref(props.watch?.channel ?? "")
 const enabled = ref(props.watch?.enabled ?? true)
 const lookFor = ref(props.watch?.look_for ?? "")
@@ -53,6 +54,9 @@ const sourceTitle = (s: NewsroomSource): string => `${SOURCE_KIND_INFO[s.kind].l
 // The same for a news window the picker does not list.
 const maxAgeOptions = computed<ChoiceOption[]>(() =>
   MAX_AGE_OPTIONS.some((o) => o.value === maxAge.value) ? MAX_AGE_OPTIONS : [...MAX_AGE_OPTIONS, { value: maxAge.value, label: maxAge.value }],
+)
+const quietOptions = computed<ChoiceOption[]>(() =>
+  QUIET_OPTIONS.some((o) => o.value === quietEnd.value) ? QUIET_OPTIONS : [...QUIET_OPTIONS, { value: quietEnd.value, label: quietEnd.value }],
 )
 const intervalOptions = computed<ChoiceOption[]>(() =>
   INTERVAL_OPTIONS.some((o) => o.value === interval.value) ? INTERVAL_OPTIONS : [...INTERVAL_OPTIONS, { value: interval.value, label: `Every ${interval.value}` }],
@@ -102,6 +106,7 @@ function submit() {
     look_for: lookFor.value.trim(),
     keywords: words(keywords.value),
     skip: words(skip.value),
+    quiet_end: quietEnd.value,
     ...(props.watch ? { examples: examples.value } : {}),
     sources: expanded.value.map((s) => ({ kind: s.kind, target: s.target.trim(), ...(s.instance?.trim() ? { instance: s.instance.trim() } : {}), ...(s.label ? { label: s.label } : {}) })),
   })
@@ -196,6 +201,13 @@ function submit() {
         <template #default="{ id, describedBy }">
           <select :id="id" v-model="maxAge" :aria-describedby="describedBy" class="form-control w-fit">
             <option v-for="o in maxAgeOptions" :key="o.value" :value="o.value">{{ o.label }}</option>
+          </select>
+        </template>
+      </FormField>
+      <FormField :label="WATCH_QUIET_LABEL" :hint="WATCH_QUIET_HINT">
+        <template #default="{ id, describedBy }">
+          <select :id="id" v-model="quietEnd" :aria-describedby="describedBy" class="form-control w-fit" data-test="watch-quiet">
+            <option v-for="o in quietOptions" :key="o.value" :value="o.value">{{ o.label }}</option>
           </select>
         </template>
       </FormField>

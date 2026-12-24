@@ -63,6 +63,7 @@ type weatherAPIAnswer struct {
 			Hours []struct {
 				Epoch     int64    `json:"time_epoch"`
 				Temp      *float64 `json:"temp_c"`
+				FeelsLike *float64 `json:"feelslike_c"`
 				Wind      *float64 `json:"wind_kph"`
 				IsDay     *float64 `json:"is_day"`
 				Rain      *float64 `json:"chance_of_rain"`
@@ -81,7 +82,7 @@ func (w *WeatherAPI) base() string {
 	return weatherAPIHost
 }
 
-// Forecast reads today and tomorrow for the place. Only its rounded coordinates are sent, with the key.
+// Forecast reads the coming days for the place; a free account is given the first three of them. Only its rounded coordinates are sent, with the key.
 func (w *WeatherAPI) Forecast(ctx context.Context, p Place) (Forecast, error) {
 	if !p.Valid() {
 		return Forecast{}, ErrInvalidPlace
@@ -119,7 +120,8 @@ func buildWeatherAPI(p Place, raw weatherAPIAnswer) (Forecast, error) {
 			}
 			f.Hours = append(f.Hours, Hour{
 				Time: time.Unix(h.Epoch, 0).UTC(), Condition: weatherAPICondition(h.Condition.Code),
-				Temperature: within(h.Temp, minTemperature, maxTemperature), PrecipitationProbability: within(h.Rain, 0, 100), Wind: within(h.Wind, 0, maxWind), Night: isNight(h.IsDay),
+				Temperature: within(h.Temp, minTemperature, maxTemperature), FeelsLike: within(h.FeelsLike, minTemperature, maxTemperature),
+				PrecipitationProbability: within(h.Rain, 0, 100), Wind: within(h.Wind, 0, maxWind), Night: isNight(h.IsDay),
 			})
 		}
 		if _, err := time.Parse("2006-01-02", d.Date); err != nil {

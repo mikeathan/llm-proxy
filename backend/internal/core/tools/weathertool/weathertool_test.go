@@ -92,8 +92,8 @@ func TestAnswer_SaysWhenItIsTheLastGoodReading(t *testing.T) {
 // The answer's keys are the shared contract with a dashboard panel's weather read (ADR-0118): a path the model tried here reads the same value there.
 func TestAnswer_KeysAreTheSharedContractWithAPanelRead(t *testing.T) {
 	f := forecast()
-	f.Hours[0].PrecipitationProbability, f.Hours[0].Wind = temp(10), temp(5)
-	f.Days[0].PrecipitationProbability = temp(20)
+	f.Hours[0].PrecipitationProbability, f.Hours[0].Wind, f.Hours[0].FeelsLike = temp(10), temp(5), temp(3)
+	f.Days[0].PrecipitationProbability, f.Days[0].Sunrise, f.Days[0].Sunset = temp(20), &now, &now
 	got, err := answer(t.Context(), fake{res: weather.Result{Forecast: f}}, now, args{Hours: 1})
 	if err != nil {
 		t.Fatal(err)

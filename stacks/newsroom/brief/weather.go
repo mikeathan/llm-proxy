@@ -7,8 +7,8 @@ import (
 	"llm-proxy-stacks/sdk"
 )
 
-// WeatherHours is how many of the coming hours an edition keeps: enough for the morning or the evening ahead, few enough to read at a glance.
-const WeatherHours = 6
+// WeatherHours is how many of the coming hours an edition keeps: the half day it draws, from the morning into the dark or from the evening to the next morning.
+const WeatherHours = stacksdk.MaxWeatherHours
 
 // WeatherBlock is the weather part of an issue, as the core's Weather port gave it (ADR-0092): a forecast (View), or Unavailable when the weather is set up
 // but could not be read this time. It is never drawn as fine weather. Weather that is not set up makes no block at all.

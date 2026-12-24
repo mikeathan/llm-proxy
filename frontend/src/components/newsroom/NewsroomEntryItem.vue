@@ -7,7 +7,7 @@ import { formatRelativeTime } from "../../utils/format/time"
 import { safeWebLink } from "../../utils/newsroom/safeLink"
 import { textBeyondTitle } from "../../utils/newsroom/entryText"
 import { entryHeadline } from "../../utils/newsroom/entryHeadline"
-import { ALSO_SEEN_LABEL, CHIP_CHANGED, FIRST_CHECK_LABEL, HIDE_DETAILS_LABEL, NOT_FOR_ME_LABEL, SHOW_DETAILS_LABEL, UNREAD_LABEL, leftOutWords, notForMeAria, originalWords, postedWords, whyWords } from "../../constants/newsroom"
+import { ALSO_SEEN_LABEL, CHIP_CHANGED, FIRST_CHECK_LABEL, HIDE_DETAILS_LABEL, NOT_FOR_ME_LABEL, NOT_SENT_LABEL, SHOW_DETAILS_LABEL, UNREAD_LABEL, leftOutWords, notForMeAria, originalWords, postedWords, whyWords } from "../../constants/newsroom"
 import type { NewsroomEntry } from "../../types/newsroom"
 
 // One finding as a compact row: a dot while unread, where it came from and when, the headline (two lines at most), and a chevron that opens the reason,
@@ -51,7 +51,8 @@ function toggle() {
         <span v-if="watchName" class="truncate">· {{ watchName }}</span>
         <time :datetime="entry.posted ?? entry.at">{{ entry.posted ? postedWords(formatRelativeTime(entry.posted)) : formatRelativeTime(entry.at) }}</time>
         <StatusTag v-if="entry.first" state="neutral" :label="FIRST_CHECK_LABEL" />
-        <StatusTag v-else-if="changed" state="warning" :label="CHIP_CHANGED" />
+        <StatusTag v-if="entry.waiting" state="queued" :label="NOT_SENT_LABEL" data-test="not-sent" />
+        <StatusTag v-if="changed && !entry.first" state="warning" :label="CHIP_CHANGED" />
       </div>
       <a
         v-if="link"

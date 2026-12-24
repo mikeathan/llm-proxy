@@ -606,20 +606,27 @@ type Guard interface {
 	Boundary(addr netip.Addr) Boundary
 }
 
-// FetchRequest asks the core for one guarded HTTPS GET. It is plain data and has no field for a method, a header, a client or a
+// FetchRequest asks the core for one guarded HTTPS GET. It is plain data and has no field for a method, a free header, a client or a
 // redirect rule: the core sends a GET with the Accept value, follows only the redirects the guard allows, and checks the internet
-// boundary, the status and the size before the body comes back.
+// boundary, the status and the size before the body comes back. IfNoneMatch and IfModifiedSince hand back the marks of an earlier
+// answer (FetchResponse.ETag, LastModified), so a server can say that nothing changed instead of sending the same file again.
 type FetchRequest struct {
 	URL    string `json:"url"`
 	Accept string `json:"accept,omitempty"`
 	// MaxBytes caps the body read; the core applies its own ceiling when this is larger or zero.
-	MaxBytes int `json:"max_bytes,omitempty"`
+	MaxBytes        int    `json:"max_bytes,omitempty"`
+	IfNoneMatch     string `json:"if_none_match,omitempty"`
+	IfModifiedSince string `json:"if_modified_since,omitempty"`
 }
 
-// FetchResponse is what a successful (HTTP 200) fetch returned; any other status is an *Error.
+// FetchResponse is what a successful (HTTP 200) fetch returned, or NotModified with no body when the request carried a mark and the
+// server said the file is still the same; any other status is an *Error.
 type FetchResponse struct {
-	Body      []byte `json:"body,omitempty"`
-	Truncated bool   `json:"truncated,omitempty"`
+	Body         []byte `json:"body,omitempty"`
+	Truncated    bool   `json:"truncated,omitempty"`
+	NotModified  bool   `json:"not_modified,omitempty"`
+	ETag         string `json:"etag,omitempty"`
+	LastModified string `json:"last_modified,omitempty"`
 }
 
 // Fetch makes one guarded GET (Constitution I.1 to I.3) so a stack does not re-implement the boundary, redirect, size and status checks.
@@ -1020,6 +1027,8 @@ type WeatherHour struct {
 	Condition      string  `json:"condition"`
 	HasTemperature bool    `json:"has_temperature,omitempty"`
 	Temperature    float64 `json:"temperature,omitempty"`
+	HasFeelsLike   bool    `json:"has_feels_like,omitempty"`
+	FeelsLike      float64 `json:"feels_like,omitempty"`
 	HasRainChance  bool    `json:"has_rain_chance,omitempty"`
 	RainChance     float64 `json:"rain_chance,omitempty"`
 	HasWind        bool    `json:"has_wind,omitempty"`
@@ -1042,14 +1051,17 @@ type WeatherDay struct {
 	Low           float64 `json:"low,omitempty"`
 	HasRainChance bool    `json:"has_rain_chance,omitempty"`
 	RainChance    float64 `json:"rain_chance,omitempty"`
+	// Sunrise and Sunset are RFC 3339 in UTC; empty when not known.
+	Sunrise string `json:"sunrise,omitempty"`
+	Sunset  string `json:"sunset,omitempty"`
 }
 
 // The keys of one hour and one day in the weather an agent reads: the assistant's weather tool and a dashboard panel's weather read both answer
 // {"hours":[...],"days":[...]} with these keys (a value that is not known is left out), so a path the model tried in chat reads the same value in a panel
 // (ADR-0118). A test on each side holds its answer to these lists.
 var (
-	WeatherAnswerHourKeys = []string{"time", "condition", "temperature", "rain_chance", "wind_kmh"}
-	WeatherAnswerDayKeys  = []string{"date", "condition", "high", "low", "rain_chance"}
+	WeatherAnswerHourKeys = []string{"time", "condition", "temperature", "feels_like", "rain_chance", "wind_kmh"}
+	WeatherAnswerDayKeys  = []string{"date", "condition", "high", "low", "rain_chance", "sunrise", "sunset"}
 )
 
 // WeatherView is the answer of the Weather port: the place's name as the owner picked it, the next hours (temperatures in °C), the coming days, the

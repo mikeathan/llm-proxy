@@ -36,7 +36,7 @@ const why = computed(() => (props.problem ? POSITION_PROBLEMS[props.problem] : n
 
 <template>
   <article class="flex flex-col" :aria-label="ROUTE_TITLE" data-test="route-panel">
-    <div class="sticky top-0 z-[1] border-b border-hairline bg-surface px-1.5 py-1 max-lg:static">
+    <div class="sticky top-0 z-[1] border-b border-hairline bg-surface px-1.5 py-1 sm:max-lg:static">
       <BaseButton size="sm" variant="ghost" icon="chevron-left" data-test="route-close" @click="emit('close')">{{ ROUTE_BACK }}</BaseButton>
     </div>
     <div class="flex flex-col gap-3 p-3">

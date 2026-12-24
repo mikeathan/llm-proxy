@@ -41,13 +41,14 @@ func (w Weather) NextHours(ctx context.Context, n int) (stacksdk.WeatherView, er
 	if w.Now != nil {
 		now = w.Now
 	}
-	hours := res.Forecast.NextHours(now(), n)
+	at := now()
+	hours := res.Forecast.NextHours(at, n)
 	if len(hours) == 0 {
 		return stacksdk.WeatherView{}, stacksdk.Errorf(stacksdk.CodeUnavailable, msgWeatherUnavailable)
 	}
 	return stacksdk.WeatherView{
 		Place: res.Forecast.Place.Name, Attribution: res.Forecast.Attribution, Stale: res.Stale, AgeMinutes: int(res.Age / time.Minute),
-		Hours: hourViews(hours), Days: dayViews(res.Forecast.Days),
+		Hours: hourViews(hours), Days: dayViews(res.Forecast.DaysFrom(at)),
 	}, nil
 }
 
@@ -58,6 +59,9 @@ func hourViews(hours []weather.Hour) []stacksdk.WeatherHour {
 		wh := stacksdk.WeatherHour{Time: h.Time.UTC().Format(time.RFC3339), Condition: string(h.Condition)}
 		if h.Temperature != nil {
 			wh.HasTemperature, wh.Temperature = true, *h.Temperature
+		}
+		if h.FeelsLike != nil {
+			wh.HasFeelsLike, wh.FeelsLike = true, *h.FeelsLike
 		}
 		if h.PrecipitationProbability != nil {
 			wh.HasRainChance, wh.RainChance = true, *h.PrecipitationProbability
@@ -88,7 +92,16 @@ func dayViews(days []weather.Day) []stacksdk.WeatherDay {
 		if d.PrecipitationProbability != nil {
 			wd.HasRainChance, wd.RainChance = true, *d.PrecipitationProbability
 		}
+		wd.Sunrise, wd.Sunset = instantText(d.Sunrise), instantText(d.Sunset)
 		out = append(out, wd)
 	}
 	return out
+}
+
+// instantText is a moment as RFC 3339 in UTC, or empty when it is not known.
+func instantText(t *time.Time) string {
+	if t == nil {
+		return ""
+	}
+	return t.UTC().Format(time.RFC3339)
 }

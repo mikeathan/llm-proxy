@@ -30,7 +30,7 @@ func sunnyView() stacksdk.WeatherView {
 			{Time: "2026-12-05T14:00:00Z", Condition: "cloudy", HasTemperature: true, Temperature: 0, HasRainChance: true, RainChance: 5},
 			{Time: "2026-12-05T15:00:00Z", Condition: "rain", HasTemperature: true, Temperature: 9.5, HasWind: true, WindKmh: 12},
 		},
-		Days: []stacksdk.WeatherDay{{Date: "2026-12-05", Condition: "cloudy", HasHigh: true, High: 10.7, HasLow: true, Low: 7.8, HasRainChance: true, RainChance: 6}},
+		Days: []stacksdk.WeatherDay{{Date: "2026-12-05", Condition: "cloudy", HasHigh: true, High: 10.7, HasLow: true, Low: 7.8, HasRainChance: true, RainChance: 6, Sunrise: "2026-12-05T07:50:00Z", Sunset: "2026-12-05T15:52:00Z"}},
 	}
 }
 

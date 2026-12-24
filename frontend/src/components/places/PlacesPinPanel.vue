@@ -24,7 +24,7 @@ const away = computed(() => (props.from ? `${formatDistance(metersBetween(props.
 </script>
 
 <template>
-  <section ref="panel" class="max-lg:scroll-mb-20 max-lg:scroll-mt-[calc(var(--map-height)+3.5rem)] flex flex-col gap-2.5 border-b border-strong bg-surface-raised p-3" :aria-label="PLACES_PIN" data-test="pin-panel">
+  <section ref="panel" class="sm:max-lg:scroll-mb-20 sm:max-lg:scroll-mt-[calc(var(--map-height)+3.5rem)] flex flex-col gap-2.5 border-b border-strong bg-surface-raised p-3" :aria-label="PLACES_PIN" data-test="pin-panel">
     <div class="flex items-center gap-2">
       <p class="m-0 mr-auto flex items-baseline gap-2">
         <span class="font-medium text-primary">{{ PLACES_PIN }}</span>

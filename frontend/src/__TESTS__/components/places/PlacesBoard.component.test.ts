@@ -1,7 +1,8 @@
-import { beforeEach, describe, expect, it, vi } from 'vitest'
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { flushPromises, mount } from '@vue/test-utils'
-import { defineComponent, h } from 'vue'
+import { defineComponent, h, nextTick, ref } from 'vue'
 import PlacesBoard from '../../../components/places/PlacesBoard.vue'
+import { fakeMatchMedia } from '../../helpers/fakeMatchMedia'
 import { useAskPanel } from '../../../composables/ui/useAskPanel'
 import type { PlacesResult, PlacesState } from '../../../types/places'
 
@@ -10,12 +11,13 @@ vi.mock('../../../services/places/placesService', () => ({ PlacesService: api, p
 const query = vi.hoisted(() => ({ value: {} as Record<string, string> }))
 const goTo = vi.hoisted(() => vi.fn())
 vi.mock('vue-router', () => ({ useRoute: () => ({ get query() { return query.value } }) }))
+const mapStatus = ref('ready')
 const toast = vi.hoisted(() => ({ success: vi.fn(), error: vi.fn(), undoable: vi.fn() }))
 vi.mock('../../../composables/useToast', () => ({ useToast: () => toast }))
 // The map needs WebGL, which this browser has not; what the board gives it and takes from it is what is tested here.
 vi.mock('../../../components/places/PlacesMap.vue', () => ({ default: defineComponent({
   name: 'PlacesMap', props: ['scene', 'look', 'offer'], emits: ['select', 'drop', 'saved', 'sight', 'search', 'update:look'],
-  setup(_p, { expose }) { expose({ middle: () => ({ lat: 9, lon: 9 }), goTo }); return () => h('div') },
+  setup(_p, { expose }) { expose({ middle: () => ({ lat: 9, lon: 9 }), goTo, status: mapStatus }); return () => h('div') },
 }) }))
 
 const state = (over: Partial<PlacesState> = {}): PlacesState => ({ enabled: true, pins: [], kinds: [{ id: 'interesting', label: 'Interesting', group: 'See and do' }, { id: 'food', label: 'Food', group: 'Food and drink' }, { id: 'tyres', label: 'Tyres', group: 'Car' }], quick: [{ what: 'interesting', label: 'Interesting' }, { what: 'food', label: 'Food' }], needs: [{ id: 'open', label: 'Open now' }, { id: 'wheelchair', label: 'Wheelchair access' }], max_meters: 5000, max_zoom: 14, start: { id: 0, name: 'Station', lat: 1, lon: 1 }, ...over })
@@ -409,6 +411,92 @@ describe('PlacesBoard', () => {
     await w.findAll('button').find((b) => b.text() === 'Try again')!.trigger('click')
     await flushPromises()
     expect(w.text()).toContain('Nothing found here')
+  })
+
+  describe('on a phone', () => {
+    beforeEach(() => { vi.stubGlobal('matchMedia', fakeMatchMedia(390).matchMedia) })
+    afterEach(() => {
+      vi.unstubAllGlobals()
+      mapStatus.value = 'ready'
+    })
+    type Board = Awaited<ReturnType<typeof board>>
+    const hidden = (w: Board) => w.get('[data-test="places-side"]').attributes('style')?.includes('display: none') ?? false
+    const press = async (w: Board, at = { lat: 2, lon: 2 }) => {
+      map(w).vm.$emit('drop', at)
+      await flushPromises()
+    }
+    const choose = async (w: Board) => {
+      map(w).vm.$emit('select', 'n2#1')
+      await flushPromises()
+    }
+
+    it('leaves the space to the map, with what was found on one line that opens the list', async () => {
+      const w = await board()
+      const bar = w.get('[data-test="places-results"]')
+      expect(bar.text()).toBe('Interesting: 2 found within 1.5 km')
+      expect(bar.attributes('aria-expanded')).toBe('false')
+      expect(w.findAll('[data-test="places-found"]')).toHaveLength(1)
+      expect(hidden(w)).toBe(true)
+      await bar.trigger('click')
+      expect(bar.attributes('aria-expanded')).toBe('true')
+      expect(hidden(w)).toBe(false)
+      await bar.trigger('click')
+      expect(hidden(w)).toBe(true)
+    })
+
+    it('opens a pressed place, and a press on the empty map clears it before one drops a pin', async () => {
+      const w = await board()
+      await choose(w)
+      expect(hidden(w)).toBe(false)
+      expect(w.get('[data-test="place-back"]').text()).toBe('Back to the map')
+      await press(w)
+      expect(w.find('[data-test="place-details"]').exists()).toBe(false)
+      expect(map(w).props('scene')).toMatchObject({ selected: null, pin: null })
+      expect(hidden(w)).toBe(true)
+      await press(w)
+      expect(map(w).props('scene').pin).toEqual({ lat: 2, lon: 2 })
+      expect(hidden(w)).toBe(false)
+      expect(w.get('[data-test="places-side"]').get('[data-test="places-centre"]').element.closest('[style*="display: none"]')).not.toBeNull()
+    })
+
+    it('goes back to the list when the place was chosen there, and a press on the map closes both', async () => {
+      const w = await board()
+      await w.get('[data-test="places-results"]').trigger('click')
+      await w.get('[data-key="n2#1"] button').trigger('click')
+      await flushPromises()
+      expect(w.get('[data-test="place-back"]').text()).toBe('Back to the list')
+      await w.get('[data-test="place-back"]').trigger('click')
+      expect(hidden(w)).toBe(false)
+      expect(w.get('[data-key="n2#1"]').classes()).toContain('bg-surface-active')
+      await choose(w)
+      await press(w)
+      expect(hidden(w)).toBe(true)
+    })
+
+    it('still pins the middle of the map while a place is open', async () => {
+      const w = await board()
+      await choose(w)
+      await w.get('[data-test="pin-middle"]').trigger('click')
+      expect(map(w).props('scene').pin).toEqual({ lat: 9, lon: 9 })
+    })
+
+    it('shows without a press what stands in the way of a search', async () => {
+      api.find.mockRejectedValueOnce(new Error('the map service did not answer')).mockResolvedValueOnce(result({ places: [], total: 0 }))
+      const w = await board()
+      expect(hidden(w)).toBe(false)
+      expect(w.find('[data-test="places-results"]').exists()).toBe(false)
+      await w.findAll('button').find((b) => b.text() === 'Try again')!.trigger('click')
+      await flushPromises()
+      expect(w.text()).toContain('Nothing found here')
+      expect(hidden(w)).toBe(false)
+    })
+
+    it('opens the list by itself where the map cannot be drawn', async () => {
+      const w = await board()
+      mapStatus.value = 'unsupported'
+      await nextTick()
+      expect(hidden(w)).toBe(false)
+    })
   })
 
   it('opens the map a chat linked to', async () => {

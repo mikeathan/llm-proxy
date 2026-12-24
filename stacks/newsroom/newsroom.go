@@ -56,6 +56,12 @@ const (
 // TickEvery is how often the loop looks for watches that are due; each watch keeps its own interval (at least watches.MinInterval).
 const TickEvery = time.Minute
 
+// retryAfter is how long a source that did not answer is left before it is asked once more.
+const retryAfter = 3 * time.Second
+
+// MaxFetchBody is the most of one answer the stack reads, so the core can allow it: a feed that carries whole articles is over the usual ceiling.
+const MaxFetchBody = sources.MaxFeedBody
+
 // feedDays is how many days one feed answer carries.
 const feedDays = 30
 
@@ -80,7 +86,9 @@ type Stack struct {
 	collector *brief.Collector
 	publisher *brief.Publisher
 	// jobs are the editions being written by hand, each in its own goroutine (briefroutes.go).
-	jobs   brief.Jobs
+	jobs brief.Jobs
+	// checks are the watches being checked by hand, and how the last such checks ended (watchchecks.go).
+	checks map[int64]check
 	cancel context.CancelFunc
 	// run is the stack's lifecycle context while it runs; bg counts every goroutine started under it (the two loops and the writes by hand), so Stop
 	// waits for all of them. A goroutine is started only under s.mu while cancel is set, so none is added after Stop began waiting.
@@ -210,7 +218,7 @@ func (s *Stack) Start(ctx context.Context, h stacksdk.Host) error {
 	run, cancel := context.WithCancel(ctx)
 	s.h, s.store, s.briefs = h, store, briefs
 	// One registry of readers for the whole stack: a reader's politeness floor holds however many modules read through it.
-	readers := &sources.Registry{Fetch: h.Fetch}
+	readers := &sources.Registry{Fetch: h.Fetch, RetryAfter: retryAfter}
 	// A watch with a channel hands its notice to the core, which words and sends it; the feed records every change either way.
 	s.runner = &watches.Runner{Store: store, Readers: readers, Notify: noticeSender(h.Notice)}
 	// One gate for every model call of the stack: a watch and an edition take turns instead of one being refused.
@@ -224,7 +232,7 @@ func (s *Stack) Start(ctx context.Context, h stacksdk.Host) error {
 	if h.Schedule != nil {
 		timing := brief.Timing{Schedule: h.Schedule, Location: func() *time.Location { return s.feedZone(run, "") }}
 		s.collector = &brief.Collector{Timing: timing, Store: briefs, Readers: readers}
-		s.publisher = &brief.Publisher{Timing: timing, Store: briefs, Model: model, Watches: func(since, until time.Time) []brief.WatchLine { return watchLines(store, since, until) }, Home: homeLines(h.Home), Day: dayReader(h.Day), Weather: weatherReader(h.Weather), Send: briefSender(h.Notice)}
+		s.publisher = &brief.Publisher{Timing: timing, Store: briefs, Model: model, Watches: func(since, until time.Time) []brief.WatchLine { return watchLines(store, since, until) }, Home: homeLines(h.Home), Day: dayReader(h.Day), Weather: weatherReader(h.Weather), Send: briefSender(h.Notice), Refresh: s.refreshBefore(s.collector)}
 	}
 	s.cancel, s.run, s.bg = cancel, run, &sync.WaitGroup{}
 	// The watches and the briefs each have their own loop, so writing an edition (minutes on a local model) never holds up a watch's check.
@@ -289,7 +297,7 @@ func (s *Stack) watchLoop(ctx context.Context, r *watches.Runner) {
 			return
 		}
 		for _, o := range r.Tick(ctx) {
-			s.logLine(stacksdk.LevelInfo, "watch read", "watch", strconv.FormatInt(o.WatchID, 10), "status", string(o.Status), "new", strconv.Itoa(o.New))
+			s.logCheck(o)
 		}
 		s.mu.Lock()
 		s.lastRun = time.Now().UTC()
@@ -343,7 +351,7 @@ func (s *Stack) publish(ctx context.Context, p *brief.Publisher) {
 func (s *Stack) Stop(context.Context) error {
 	s.mu.Lock()
 	cancel, bg := s.cancel, s.bg
-	s.cancel, s.run, s.bg, s.store, s.runner, s.briefs, s.collector, s.publisher = nil, nil, nil, nil, nil, nil, nil, nil
+	s.cancel, s.run, s.bg, s.store, s.runner, s.briefs, s.collector, s.publisher, s.checks = nil, nil, nil, nil, nil, nil, nil, nil, nil
 	s.mu.Unlock()
 	if cancel == nil {
 		return nil
@@ -398,13 +406,13 @@ func (s *Stack) logLine(level stacksdk.Level, msg string, fields ...string) {
 	}
 }
 
-func (s *Stack) running() (*watches.Store, *watches.Runner, error) {
+func (s *Stack) running() (*watches.Store, error) {
 	s.mu.Lock()
 	defer s.mu.Unlock()
 	if s.store == nil {
-		return nil, nil, stacksdk.Errorf(stacksdk.CodeUnavailable, "the newsroom stack is not running")
+		return nil, stacksdk.Errorf(stacksdk.CodeUnavailable, "the newsroom stack is not running")
 	}
-	return s.store, s.runner, nil
+	return s.store, nil
 }
 
 type ownerWaitsKey struct{}
@@ -432,19 +440,30 @@ type watchView struct {
 	Interval string `json:"interval"`
 	// MaxAge is how old a post may be and still be news, as a duration; a watch saved before the setting existed reads as the default.
 	MaxAge string `json:"max_age"`
+	// QuietEnd is how long the watch may find nothing before it switches itself off, as a duration; empty means never.
+	QuietEnd string `json:"quiet_end,omitempty"`
+	// Check is the owner's "Check now" under way, or how the last one ended a moment ago.
+	Check *check `json:"check,omitempty"`
 }
 
-func view(t watches.Watch) watchView {
+func view(t watches.Watch, checks map[int64]check) watchView {
 	if t.MaxAge == 0 {
 		t.MaxAge = watches.DefaultMaxAge
 	}
-	return watchView{Watch: t, Interval: t.Interval.String(), MaxAge: t.MaxAge.String()}
+	v := watchView{Watch: t, Interval: t.Interval.String(), MaxAge: t.MaxAge.String()}
+	if t.QuietEnd > 0 {
+		v.QuietEnd = t.QuietEnd.String()
+	}
+	if c, ok := checks[t.ID]; ok {
+		v.Check = &c
+	}
+	return v
 }
 
-func views(list []watches.Watch) []watchView {
+func views(list []watches.Watch, checks map[int64]check) []watchView {
 	out := make([]watchView, 0, len(list))
 	for _, t := range list {
-		out = append(out, view(t))
+		out = append(out, view(t, checks))
 	}
 	return out
 }
@@ -454,23 +473,23 @@ type watchIn struct {
 	watches.Watch
 	Interval string `json:"interval"`
 	MaxAge   string `json:"max_age"`
+	QuietEnd string `json:"quiet_end"`
 }
 
 func (in watchIn) watch() (watches.Watch, error) {
 	t := in.Watch
-	if in.Interval != "" {
-		d, err := time.ParseDuration(in.Interval)
-		if err != nil {
-			return watches.Watch{}, fmt.Errorf("%w: the interval %q is not a duration such as 1h", watches.ErrInvalid, in.Interval)
+	for _, f := range []struct {
+		text, what string
+		to         *time.Duration
+	}{{in.Interval, "the interval", &t.Interval}, {in.MaxAge, "the news window", &t.MaxAge}, {in.QuietEnd, "the quiet time", &t.QuietEnd}} {
+		if f.text == "" {
+			continue
 		}
-		t.Interval = d
-	}
-	if in.MaxAge != "" {
-		d, err := time.ParseDuration(in.MaxAge)
+		d, err := time.ParseDuration(f.text)
 		if err != nil {
-			return watches.Watch{}, fmt.Errorf("%w: the news window %q is not a duration such as 72h", watches.ErrInvalid, in.MaxAge)
+			return watches.Watch{}, fmt.Errorf("%w: %s %q is not a duration such as 72h", watches.ErrInvalid, f.what, f.text)
 		}
-		t.MaxAge = d
+		*f.to = d
 	}
 	return t, nil
 }
@@ -493,13 +512,13 @@ func jsonResponse(status int, v any) (stacksdk.Response, error) {
 
 // CallTool runs one of the declared tools.
 func (s *Stack) CallTool(_ context.Context, name string, args json.RawMessage) (json.RawMessage, error) {
-	store, _, err := s.running()
+	store, err := s.running()
 	if err != nil {
 		return nil, err
 	}
 	switch name {
 	case ToolList:
-		return json.Marshal(views(store.List()))
+		return json.Marshal(views(store.List(), nil))
 	case ToolFollow:
 		var in watchIn
 		if err := stacksdk.DecodeArgs(args, &in); err != nil {
@@ -515,7 +534,7 @@ func (s *Stack) CallTool(_ context.Context, name string, args json.RawMessage) (
 		if err != nil {
 			return nil, fail(err)
 		}
-		return json.Marshal(view(made))
+		return json.Marshal(view(made, nil))
 	}
 	return nil, stacksdk.Errorf(stacksdk.CodeNotFound, "no tool "+name)
 }
@@ -525,7 +544,7 @@ func (s *Stack) Handle(ctx context.Context, req stacksdk.Request) (stacksdk.Resp
 	if strings.HasPrefix(req.Path, RouteBriefs) {
 		return s.handleBriefs(ctx, req)
 	}
-	store, runner, err := s.running()
+	store, err := s.running()
 	if err != nil {
 		return stacksdk.Response{}, err
 	}
@@ -534,7 +553,7 @@ func (s *Stack) Handle(ctx context.Context, req stacksdk.Request) (stacksdk.Resp
 	}
 	switch req.Method + " " + req.Path {
 	case "GET " + RouteWatches:
-		return jsonResponse(http.StatusOK, views(store.List()))
+		return jsonResponse(http.StatusOK, views(store.List(), s.checksNow()))
 	case "POST " + RouteWatches:
 		return save(req, func(t watches.Watch) (watches.Watch, error) { return store.Create(t, time.Now()) }, http.StatusCreated)
 	case "GET " + RouteFeed:
@@ -547,7 +566,7 @@ func (s *Stack) Handle(ctx context.Context, req stacksdk.Request) (stacksdk.Resp
 	case "GET " + RouteSourceLookup, "GET " + RouteSourceSuggest:
 		return s.handleSources(ctx, req)
 	}
-	return s.handleWatch(ctx, store, runner, req)
+	return s.handleWatch(ctx, store, req)
 }
 
 // handleFeedActions answers the routes that act on the feed and its read list: mark read, clear, keep, skip and "Read today". ok is false for any
@@ -574,7 +593,7 @@ func (s *Stack) handleFeedActions(ctx context.Context, store *watches.Store, req
 }
 
 // handleWatch answers the routes that name one watch.
-func (s *Stack) handleWatch(ctx context.Context, store *watches.Store, runner *watches.Runner, req stacksdk.Request) (stacksdk.Response, error) {
+func (s *Stack) handleWatch(ctx context.Context, store *watches.Store, req stacksdk.Request) (stacksdk.Response, error) {
 	id, err := strconv.ParseInt(req.Params["id"], 10, 64)
 	if err != nil {
 		return stacksdk.Response{}, stacksdk.Errorf(stacksdk.CodeNotFound, "no route "+req.Method+" "+req.Path)
@@ -591,7 +610,7 @@ func (s *Stack) handleWatch(ctx context.Context, store *watches.Store, runner *w
 	}
 	switch req.Method + " " + route {
 	case "PUT " + RouteWatch:
-		return save(req, func(t watches.Watch) (watches.Watch, error) { return store.Update(id, t) }, http.StatusOK)
+		return save(req, func(t watches.Watch) (watches.Watch, error) { return store.Update(id, t, time.Now()) }, http.StatusOK)
 	case "DELETE " + RouteWatch:
 		if err := store.Delete(id); err != nil {
 			return stacksdk.Response{}, fail(err)
@@ -605,7 +624,7 @@ func (s *Stack) handleWatch(ctx context.Context, store *watches.Store, runner *w
 		if err != nil {
 			return stacksdk.Response{}, fail(err)
 		}
-		return jsonResponse(http.StatusOK, runner.Run(withOwnerWaiting(ctx), t))
+		return s.startCheck(t)
 	}
 	return stacksdk.Response{}, stacksdk.Errorf(stacksdk.CodeNotFound, "no route "+req.Method+" "+req.Path)
 }
@@ -623,7 +642,7 @@ func save(req stacksdk.Request, write func(watches.Watch) (watches.Watch, error)
 	if err != nil {
 		return stacksdk.Response{}, fail(err)
 	}
-	return jsonResponse(status, view(saved))
+	return jsonResponse(status, view(saved, nil))
 }
 
 func (s *Stack) feed(ctx context.Context, store *watches.Store, query string) (stacksdk.Response, error) {
@@ -687,15 +706,22 @@ func clearFeed(store *watches.Store, body []byte) (stacksdk.Response, error) {
 }
 
 // teach records the owner's verdict on entries: want puts items the model left out into the feed ("Should have matched"), !want takes alerts out of it
-// ("Not for me"); each becomes an example the watch's model sees (watches.Store.Teach).
+// ("Not for me"); each becomes an example the watch's model sees (watches.Store.Teach). With undo, "Not for me" is taken back.
 func teach(store *watches.Store, body []byte, want bool) (stacksdk.Response, error) {
 	var in struct {
-		IDs []int64 `json:"ids"`
+		IDs  []int64 `json:"ids"`
+		Undo bool    `json:"undo"`
 	}
 	if err := json.Unmarshal(body, &in); err != nil || len(in.IDs) == 0 {
 		return stacksdk.Response{}, stacksdk.Errorf(stacksdk.CodeInvalid, "ids is a list of entry ids")
 	}
-	if err := store.Teach(in.IDs, want); err != nil {
+	var err error
+	if in.Undo && !want {
+		err = store.TakeBack(in.IDs)
+	} else {
+		err = store.Teach(in.IDs, want)
+	}
+	if err != nil {
 		return stacksdk.Response{}, err
 	}
 	return stacksdk.Response{Status: http.StatusNoContent}, nil

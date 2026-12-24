@@ -14,7 +14,7 @@ import (
 )
 
 // Notifier delivers one watch's notice (the new items and changed facts, as data: the core words and sends it). An
-// error means nothing was delivered, and the items stay unrecorded so the next run tries again.
+// error means nothing was delivered: the entries wait in the feed (Entry.Waiting) and the next run tries again.
 type Notifier func(ctx context.Context, t Watch, n Notice) error
 
 // ErrNoChannel is what a Notifier returns when there is nowhere to send: the watch's row shows "no channel" instead of a quiet success.
@@ -27,6 +27,8 @@ type Outcome struct {
 	Detail  string `json:"detail"`
 	// New is the number of unseen items found.
 	New int `json:"new"`
+	// Cause says in fixed words why the model step failed, for the log: never a title or anything the model wrote.
+	Cause string `json:"-"`
 }
 
 // Runner reads the watches that are due and hands each one's new items to Notify. Tick does one pass and returns; a loop in the stack's Start
@@ -44,6 +46,28 @@ type Runner struct {
 	// running serialises Run: the read, record and deliver sequence of one watch is not atomic, so two runs at once (the timer's pass and a manual
 	// run from the screen) could both find the same items unseen and, with a notice, send them twice.
 	running sync.Mutex
+
+	// pauses holds back a watch whose sources were all still inside their politeness floor, so the timer does not ask again every minute.
+	pausesMu sync.Mutex
+	pauses   map[int64]time.Time
+}
+
+// waitingPause is how long the timer leaves a watch alone after every source of it answered "too soon".
+const waitingPause = 5 * time.Minute
+
+func (r *Runner) paused(id int64, now time.Time) bool {
+	r.pausesMu.Lock()
+	defer r.pausesMu.Unlock()
+	return now.Before(r.pauses[id])
+}
+
+func (r *Runner) pause(id int64, until time.Time) {
+	r.pausesMu.Lock()
+	defer r.pausesMu.Unlock()
+	if r.pauses == nil {
+		r.pauses = map[int64]time.Time{}
+	}
+	r.pauses[id] = until
 }
 
 func (r *Runner) now() time.Time {
@@ -60,7 +84,7 @@ func (r *Runner) Tick(ctx context.Context) []Outcome {
 		if ctx.Err() != nil {
 			break
 		}
-		if t.Due(r.now()) {
+		if now := r.now(); t.Due(now) && !r.paused(t.ID, now) {
 			out = append(out, r.Run(ctx, t))
 		}
 	}
@@ -84,6 +108,7 @@ func (r *Runner) Run(ctx context.Context, t Watch) Outcome {
 	items, failures, answered, waiting := r.read(ctx, t)
 	if answered == 0 && len(failures) == 0 && waiting > 0 {
 		// Every source is only waiting out its politeness floor: nothing was read, so nothing is recorded and the last result stands.
+		r.pause(t.ID, at.Add(waitingPause))
 		return Outcome{WatchID: t.ID, Status: StatusWaiting, Detail: "this was read a moment ago; try again in a few minutes"}
 	}
 	cov := Coverage{Sources: len(t.Sources), Read: answered, Waiting: waiting, Failed: len(failures)}
@@ -112,7 +137,7 @@ func (r *Runner) Run(ctx context.Context, t Watch) Outcome {
 		return r.baseline(ctx, t, at, fresh, detail)
 	}
 	if len(fresh) == 0 {
-		return r.finish(t, at, StatusNothingNew, detail, 0, false)
+		return r.send(ctx, t, at, StatusNothingNew, detail, 0)
 	}
 	return r.deliver(ctx, t, at, fresh, detail)
 }
@@ -140,7 +165,7 @@ func (r *Runner) logRead(watchID int64, at time.Time, groups ...ReadGroup) {
 }
 
 // logVerdicts logs a judged batch: the items in the notice under shown (sent, or in the feed when nothing is sent), the ones the model called repeats,
-// and the ones it left out. It is called only once the notice is delivered or when no delivery was needed, as settle is.
+// and the ones it left out. It is called once the run has settled.
 func (r *Runner) logVerdicts(watchID int64, at time.Time, in Input, n Notice, repeated, unmatched []int, shown ReadReason) {
 	pick := func(idx []int) []sources.Item {
 		out := make([]sources.Item, 0, len(idx))
@@ -159,7 +184,7 @@ func (r *Runner) keepProblems(id int64, problems []string) {
 }
 
 func (r *Runner) baseline(ctx context.Context, t Watch, at time.Time, fresh []sources.Item, detail string) Outcome {
-	if err := r.Store.Record(t.ID, fresh, at); err != nil {
+	if err := r.Store.RecordKnown(t.ID, fresh, at); err != nil {
 		return r.finish(t, at, StatusFailing, "could not save the baseline: "+err.Error(), 0, false)
 	}
 	r.logRead(t.ID, at, ReadGroup{Reason: ReasonFirstLook, Items: fresh})
@@ -218,20 +243,23 @@ func (r *Runner) input(t Watch, batch []sources.Item) Input {
 }
 
 func (r *Runner) deliver(ctx context.Context, t Watch, at time.Time, fresh []sources.Item, detail string) Outcome {
-	if t.Channel != "" && r.Notify == nil {
-		return r.finish(t, at, StatusNoChannel, "no way to send was set up", len(fresh), false)
-	}
 	// One call sees at most MaxAnalysed items; the rest are not recorded and are taken by the next run.
 	if len(fresh) > MaxAnalysed {
 		fresh = fresh[:MaxAnalysed]
 	}
 	in := r.input(t, fresh)
 	a, note, err := r.analyze(ctx, in)
+	if errors.Is(err, ErrUnusableAnswer) && len(fresh) > 1 {
+		// A long answer is the likeliest to be cut off or go wrong: ask once more about half of the items; the others are taken by the next run.
+		fresh = fresh[:(len(fresh)+1)/2]
+		in = r.input(t, fresh)
+		a, note, err = r.analyze(ctx, in)
+	}
 	if err != nil {
-		return r.finish(t, at, StatusAnalysisFailed, err.Error(), len(fresh), false)
+		return r.failed(t, at, err.Error(), causeOf(err), len(fresh))
 	}
 	if t.Judges() && !a.Judged {
-		return r.finish(t, at, StatusAnalysisFailed, unjudged(note), len(fresh), false)
+		return r.failed(t, at, unjudged(note), "not judged", len(fresh))
 	}
 	detail = joinDetail(detail, note)
 	notice, repeated, unmatched := buildNotice(t.Name, in, a)
@@ -240,25 +268,79 @@ func (r *Runner) deliver(ctx context.Context, t Watch, at time.Time, fresh []sou
 	detail = joinDetail(detail, r.keepAside(t.ID, at, in, a, unmatched))
 	if len(notice.Items) == 0 {
 		r.logVerdicts(t.ID, at, in, notice, repeated, unmatched, ReasonInFeed)
-		return r.settle(t, at, fresh, a, StatusNothingNew, detail, 0)
+		return r.settle(ctx, t, at, fresh, a, StatusNothingNew, detail, 0)
 	}
 	// The feed always records a change, so the owner sees it even when no message could be sent.
-	if err := r.Store.AddEntries(t.ID, notice.Items, noticeMarks(notice, false), at); err != nil {
+	marks := noticeMarks(notice, false)
+	marks.Waiting = t.Channel != ""
+	if err := r.Store.AddEntries(t.ID, notice.Items, marks, at); err != nil {
 		return r.finish(t, at, StatusFailing, "could not save to the feed: "+err.Error(), len(notice.Items), false)
 	}
+	o := r.settle(ctx, t, at, fresh, a, StatusInFeed, detail, len(notice.Items))
+	shown := ReasonInFeed
+	if o.Status == StatusSent {
+		shown = ReasonSent
+	}
+	r.logVerdicts(t.ID, at, in, notice, repeated, unmatched, shown)
+	return o
+}
+
+// failed ends a run whose model step gave nothing to act on: nothing is recorded, so the next run takes the same items.
+func (r *Runner) failed(t Watch, at time.Time, detail, cause string, n int) Outcome {
+	o := r.finish(t, at, StatusAnalysisFailed, detail, n, false)
+	o.Cause = cause
+	return o
+}
+
+// causeOf says why the model step failed in fixed words: the reason this package gives an unusable answer, or the port's code.
+func causeOf(err error) string {
+	if errors.Is(err, ErrUnusableAnswer) {
+		return err.Error()
+	}
+	return "the model call failed: " + string(stacksdk.CodeOf(err))
+}
+
+// send delivers what waits to be sent through the watch's channel, the run's own findings and those of a run whose delivery failed, and ends the run. No
+// model is asked again for them. With nothing waiting, or no channel, the run ends with the status it came with.
+func (r *Runner) send(ctx context.Context, t Watch, at time.Time, status Status, detail string, found int) Outcome {
 	if t.Channel == "" {
-		r.logVerdicts(t.ID, at, in, notice, repeated, unmatched, ReasonInFeed)
-		return r.settle(t, at, fresh, a, StatusInFeed, detail, len(notice.Items))
+		return r.finish(t, at, status, detail, found, false)
 	}
-	switch err := r.Notify(ctx, t, notice); {
+	waiting := r.Store.WaitingToSend(t.ID, at, stacksdk.MaxNoticeItems)
+	if len(waiting) == 0 {
+		return r.finish(t, at, status, detail, found, false)
+	}
+	if r.Notify == nil {
+		return r.finish(t, at, StatusNoChannel, "no way to send was set up", found, false)
+	}
+	switch err := r.Notify(ctx, t, noticeOf(t.Name, waiting)); {
 	case errors.Is(err, ErrNoChannel):
-		return r.finish(t, at, StatusNoChannel, err.Error(), len(notice.Items), false)
+		return r.finish(t, at, StatusNoChannel, err.Error(), found, false)
 	case err != nil:
-		return r.finish(t, at, StatusSendFailed, err.Error(), len(notice.Items), false)
+		return r.finish(t, at, StatusSendFailed, err.Error(), found, false)
 	}
-	_ = r.Store.MarkSent(t.ID, identities(notice.Items))
-	r.logVerdicts(t.ID, at, in, notice, repeated, unmatched, ReasonSent)
-	return r.settle(t, at, fresh, a, StatusSent, detail, len(notice.Items))
+	if err := r.Store.MarkSent(t.ID, waiting); err != nil {
+		detail = joinDetail(detail, "it was sent, but that could not be saved")
+	}
+	return r.finish(t, at, StatusSent, detail, len(waiting), false)
+}
+
+// noticeOf builds the notice for entries of the feed.
+func noticeOf(name string, entries []Entry) Notice {
+	n := Notice{Watch: name, Whys: map[int]string{}, Digests: map[int]Digest{}}
+	for i, e := range entries {
+		n.Items = append(n.Items, sources.Item{Source: e.Source, Title: e.Title, Link: e.Link, Text: e.Text, At: e.Posted})
+		if e.Changed() {
+			n.Changes = append(n.Changes, Change{Item: i + 1, Was: e.Was, Now: e.Now})
+		}
+		if e.Why != "" {
+			n.Whys[i+1] = e.Why
+		}
+		if e.Headline != "" || e.Summary != "" {
+			n.Digests[i+1] = Digest{Headline: e.Headline, Summary: e.Summary}
+		}
+	}
+	return n
 }
 
 // unjudged is the row's words when a watch with what-to-look-for text could not have its items judged (no model, a refused call): nothing is shown or
@@ -335,26 +417,18 @@ func noticeMarks(n Notice, first bool) Marks {
 	return m
 }
 
-func identities(items []sources.Item) []string {
-	out := make([]string, len(items))
-	for i, it := range items {
-		out[i] = it.Identity()
-	}
-	return out
-}
-
-// settle records a batch as seen (items judged repeats included, so they do not come back) and keeps the new state note. It is called only after the
-// notice was delivered, or when nothing needed delivering.
-func (r *Runner) settle(t Watch, at time.Time, batch []sources.Item, a Analysis, status Status, detail string, sent int) Outcome {
+// settle records a batch as seen (items judged repeats included, so they do not come back), keeps the new state note and sends what waits. It is called
+// once the findings are in the feed: a delivery that fails is tried again from there, never by judging the items again.
+func (r *Runner) settle(ctx context.Context, t Watch, at time.Time, batch []sources.Item, a Analysis, status Status, detail string, sent int) Outcome {
 	if err := r.Store.Record(t.ID, batch, at); err != nil {
-		return r.finish(t, at, StatusSendFailed, "could not be recorded: "+err.Error(), len(batch), false)
+		return r.finish(t, at, StatusFailing, "could not be recorded: "+err.Error(), len(batch), false)
 	}
 	if r.Analyzer != nil {
 		if err := r.Store.SetState(t.ID, a.State); err != nil {
 			detail = joinDetail(detail, "the state note could not be saved")
 		}
 	}
-	return r.finish(t, at, status, detail, sent, false)
+	return r.send(ctx, t, at, status, detail, sent)
 }
 
 // buildNotice drops the items the model judged repeats (a citation the framework checked) and, when it judged relevance, the items it did not call
@@ -435,16 +509,15 @@ func joinDetail(a, b string) string {
 // read fetches every source of a watch and returns the merged items, one line per failing source and how many sources answered. A source that is
 // only waiting out its politeness floor is neither failing nor answered; it is counted in waiting.
 func (r *Runner) read(ctx context.Context, t Watch) (items []sources.Item, failures []string, answered, waiting int) {
-	for _, spec := range t.Sources {
-		got, err := r.Readers.Reader(spec).Fetch(ctx)
+	for _, got := range r.Readers.ReadAll(ctx, t.Sources) {
 		switch {
-		case errors.Is(err, sources.ErrTooSoon):
+		case errors.Is(got.Err, sources.ErrTooSoon):
 			waiting++
-		case err != nil:
-			failures = append(failures, err.Error()) // every reader already names itself in its error
+		case got.Err != nil:
+			failures = append(failures, got.Err.Error()) // every reader already names itself in its error
 		default:
 			answered++
-			items = append(items, got...)
+			items = append(items, got.Items...)
 		}
 	}
 	return items, failures, answered, waiting

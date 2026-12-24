@@ -15,6 +15,7 @@ import PlacesMap from "./PlacesMap.vue"
 import PlacesPinPanel from "./PlacesPinPanel.vue"
 import PlacesTools from "./PlacesTools.vue"
 import RoutePanel from "./RoutePanel.vue"
+import Icon from "../icons/Icon.vue"
 import { useDirections } from "../../composables/places/useDirections"
 import { useMapLook } from "../../composables/places/useMapLook"
 import { usePlaces } from "../../composables/places/usePlaces"
@@ -26,14 +27,14 @@ import { placeKey, worthSearching } from "../../utils/places/geo"
 import { formatDistance } from "../../utils/format/distance"
 import { toPlaces, toSettings } from "../../router/routes"
 import {
-  PLACES_FAILED, PLACES_FAILED_NEXT, PLACES_FORGET_LOCATION, PLACES_FROM_WORDS, PLACES_HERE, PLACES_HTTPS_LINK, PLACES_LOADING,
+  PLACE_BACK, PLACE_BACK_MAP, PLACES_FAILED, PLACES_FAILED_NEXT, PLACES_FORGET_LOCATION, PLACES_FROM_WORDS, PLACES_HERE, PLACES_HTTPS_LINK, PLACES_LOADING,
   PLACES_NOTHING_BODY, PLACES_NOTHING_TITLE, PLACES_NOWHERE_BODY, PLACES_NOWHERE_TITLE, PLACES_OFF_BODY, PLACES_OFF_LINK, PLACES_OFF_TITLE, PLACES_PIN, PLACES_PIN_MIDDLE,
   PLACES_REMOVED, PLACES_RETRY, PLACES_SAVED, PLACES_START, PLACES_START_SAVED, PLACES_USE_LOCATION, PLACES_WHAT_HINT, PLACES_WHAT_LABEL, POSITION_PROBLEMS, ROUTE_MAP_POINT, STORAGE_TITLE, placesFoundLine,
 } from "../../constants/places"
 import type { GeoPoint, MapScene, MapSight, PinWords, PlacesPin, RouteEnd } from "../../types/places"
 
 // Around me, the Places stack's page on the dashboard: where to look, what for, and how far above; the map and the same places as a list below, side by side on
-// a wide screen and one above the other on a phone. A place that is
+// a wide screen and one above the other on a tablet. A phone gives the space to the map: what was found is one line that opens the list. A place that is
 // opened takes the list's space, with the way back on top. A click on the map drops a pin to look around, keep or start from. A link from the chat opens a kept map.
 const route = useRoute()
 const toast = useToast()
@@ -49,6 +50,9 @@ const look = useMapLook()
 const sight = shallowRef<MapSight | null>(null)
 const last = ref<string | null>(null)
 const side = ref<HTMLElement | null>(null)
+const card = ref<HTMLElement | null>(null)
+/** On a phone: the list of what was found is open under the map. */
+const listOpen = ref(false)
 
 const wanted = computed(() => (typeof route.query.result === "string" ? route.query.result : undefined))
 onMounted(() => p.load(wanted.value))
@@ -73,9 +77,17 @@ const foundLine = computed(() => {
   const r = p.result.value
   return r ? placesFoundLine(r.what, r.total, r.places.length, formatDistance(r.meters)) : ""
 })
-const offer = computed(() => !way.active.value && !!sight.value && !p.busy.value && worthSearching(p.centre.value?.point ?? null, p.meters.value, sight.value))
+const offer = computed(() => !way.active.value && !(phone.value && (panelOpen.value || listOpen.value)) && !!sight.value && !p.busy.value && worthSearching(p.centre.value?.point ?? null, p.meters.value, sight.value))
 const groups = computed(() => [...new Set(p.saved.value.map((s) => s.group ?? "").filter(Boolean))])
 const problem = computed(() => (p.problem.value ? POSITION_PROBLEMS[p.problem.value] : null))
+
+/** What stands in the list's place and has to be read: no place to look around, a search that failed, or nothing found. */
+const mustRead = computed(() => !p.busy.value && (!!p.error.value || !p.centre.value || p.result.value?.places.length === 0))
+const panelOpen = computed(() => way.active.value || !!p.subject.value || !!p.pin.value)
+const listShown = computed(() => !phone.value || listOpen.value || mustRead.value)
+const resultsLine = computed(() => phone.value && !panelOpen.value && !mustRead.value)
+// The list holds the same places, so it takes over where the map cannot be drawn.
+watch(() => map.value?.status, (status) => { if (status === "unsupported") listOpen.value = true })
 
 function pickKind(what: string) {
   words.value = ""
@@ -95,6 +107,13 @@ function openFound(key: string) {
 function dropPin(at: GeoPoint | null) {
   if (at && way.active.value) way.press({ name: ROUTE_MAP_POINT, ...at })
   else p.dropPin(at)
+}
+/** A phone has little room beside an open place or list, so there the first press on the empty map clears them and only the next one drops a pin. */
+function pressMap(at: GeoPoint) {
+  if (phone.value && !way.active.value && (p.subject.value || listOpen.value)) {
+    p.closePlace()
+    listOpen.value = false
+  } else dropPin(at)
 }
 /** Where a route starts without being told: where the browser last said the owner is, or their start point. */
 function knownStart(): RouteEnd | null {
@@ -130,9 +149,16 @@ watch([() => p.subject.value, () => way.active.value], async ([s, onTheWay]) => 
   const el = side.value
   if (!el) return
   el.scrollTo?.({ top: 0 })
+  if (phone.value) return
   // Below the map the page itself scrolls, and "nearest" may line up the end of a long panel and leave its way back under the map.
   const block = getComputedStyle(el).overflowY === "auto" ? "nearest" : "start"
   el.firstElementChild?.scrollIntoView?.({ block, behavior: motionScroll("smooth") })
+})
+// On a phone the map and what opens under it fit the screen together, once the page stands at their end.
+watch(() => panelOpen.value || listOpen.value, async (open) => {
+  if (!open || !phone.value) return
+  await nextTick()
+  card.value?.scrollIntoView?.({ block: "end", behavior: motionScroll("smooth") })
 })
 function openSaved(id: number) {
   const pin = p.saved.value.find((s) => s.id === id)
@@ -221,39 +247,48 @@ const forget = () => change(p.forgetLocation)
         </template>
       </Callout>
 
-      <!-- On a phone the map stays under the page's header (h-12) while the list moves below it, so a place chosen in the list is seen on the map. -->
-      <div class="grid grid-cols-[minmax(0,1fr)] rounded-[var(--radius-md)] border border-hairline max-sm:-mx-4 max-sm:rounded-none max-sm:border-x-0 lg:overflow-hidden lg:h-[max(460px,calc(100dvh-330px))] lg:grid-cols-[minmax(0,1fr)_360px]">
+      <!-- On a tablet the map stays under the page's header (h-12) while the list moves below it, so a place chosen in the list is seen on the map. On a phone
+           the whole card fits the screen: the map takes what its foot leaves, and the foot stays above the bottom tabs before the page is scrolled. -->
+      <div ref="card" class="places-card grid grid-cols-[minmax(0,1fr)] max-sm:flex max-sm:flex-col rounded-[var(--radius-md)] border border-hairline max-sm:-mx-4 max-sm:rounded-none max-sm:border-x-0 lg:overflow-hidden lg:h-[max(460px,calc(100dvh-330px))] lg:grid-cols-[minmax(0,1fr)_360px]">
         <PlacesMap
-          ref="map" class="h-[var(--map-height)] max-lg:sticky max-lg:top-12 max-lg:z-10 max-lg:border-b max-lg:border-hairline lg:h-full" :scene="scene" :look="look" :offer="offer"
-          @select="openFound" @drop="dropPin" @saved="openSaved" @sight="sight = $event" @search="p.lookInSight(sight!)" @update:look="look = $event"
+          ref="map" class="max-sm:flex-1 sm:h-[var(--map-height)] sm:max-lg:sticky sm:max-lg:top-12 sm:max-lg:z-10 max-lg:border-b max-lg:border-hairline lg:h-full" :scene="scene" :look="look" :offer="offer"
+          @select="openFound" @drop="pressMap" @saved="openSaved" @sight="sight = $event" @search="p.lookInSight(sight!)" @update:look="look = $event"
         />
+        <div class="places-foot bg-surface sm:contents" data-test="places-foot">
         <PlacesTools
-          v-if="phone" ref="tools" flat class="bg-surface max-lg:scroll-mb-20 max-lg:scroll-mt-[calc(var(--map-height)+3.5rem)]" v-bind="toolsShown" @directions="toggleWay" @update:chosen="p.setNeeds($event)" @update:check="p.setCheck($event)" @update:meters="p.setMeters($event)"
+          v-if="phone" ref="tools" flat v-bind="toolsShown" @directions="toggleWay" @update:chosen="p.setNeeds($event)" @update:check="p.setCheck($event)" @update:meters="p.setMeters($event)"
           @go="goToSaved" @around="p.lookAround($event)" @point="goToPoint"
         />
-        <div ref="side" class="flex min-h-0 flex-col bg-surface lg:overflow-y-auto lg:border-l lg:border-hairline" data-test="places-side">
+        <button
+          v-if="resultsLine" type="button" :aria-expanded="listOpen" aria-controls="places-side" :disabled="p.busy.value" data-test="places-results"
+          class="flex min-h-12 w-full items-center justify-between gap-3 px-3 py-1.5 text-left text-[length:var(--text-small)] font-medium text-primary focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-inset" @click="listOpen = !listOpen"
+        >
+          <span role="status" class="min-w-0" data-test="places-found">{{ p.busy.value ? PLACES_LOADING : foundLine }}</span>
+          <Icon :name="listOpen ? 'chevron-down' : 'chevron-up'" size="sm" class-name="flex-none text-muted" />
+        </button>
+        <div id="places-side" ref="side" v-show="panelOpen || listShown" :class="['places-side', { 'places-side--short': !way.active.value && !p.subject.value && !listOpen }]" class="flex min-h-0 flex-col bg-surface lg:overflow-y-auto lg:border-l lg:border-hairline max-sm:border-t max-sm:border-hairline" data-test="places-side">
           <PlacesPinPanel
             v-if="p.pin.value && !way.active.value" :pin="p.pin.value" :from="p.centre.value?.point ?? null" :busy="saving"
             @look="p.lookAroundPin()" @save="save(p.pin.value!, $event)" @start="startHere(p.pin.value!, $event)" @remove="p.dropPin(null)" @directions="openWayToPin"
           />
           <RoutePanel
-            v-if="way.active.value" class="max-lg:scroll-mb-20 max-lg:scroll-mt-[calc(var(--map-height)+3.5rem)]" :from="way.from.value" :to="way.to.value" :by="way.by.value" :editing="way.editing.value"
+            v-if="way.active.value" class="sm:max-lg:scroll-mb-20 sm:max-lg:scroll-mt-[calc(var(--map-height)+3.5rem)]" :from="way.from.value" :to="way.to.value" :by="way.by.value" :editing="way.editing.value"
             :route="way.route.value" :busy="way.busy.value" :error="way.error.value" :problem="way.problem.value" :locating="way.locating.value"
             :start="p.state.value?.start" :saved="p.saved.value" :near="p.centre.value?.point ?? null"
             @close="backFromWay" @edit="way.editing.value = $event" @pick="way.setEnd" @locate="way.locate($event)" @swap="way.swap()" @travel="way.setBy($event)" @retry="way.read()" @show="map?.goTo($event)"
           />
           <PlaceDetails
-            v-else-if="p.subject.value" class="max-lg:scroll-mb-20 max-lg:scroll-mt-[calc(var(--map-height)+3.5rem)]" :subject="p.subject.value" :saved="p.savedSubject.value" :saving="saving" :groups="groups"
+            v-else-if="p.subject.value" class="sm:max-lg:scroll-mb-20 sm:max-lg:scroll-mt-[calc(var(--map-height)+3.5rem)]" :subject="p.subject.value" :back="phone && !listOpen ? PLACE_BACK_MAP : PLACE_BACK" :saved="p.savedSubject.value" :saving="saving" :groups="groups"
             @close="p.closePlace()" @save="savePlace" @change="changeSaved(p.savedSubject.value!, $event)" @remove="removeSaved(p.savedSubject.value!)" @look="p.lookAround(p.subject.value)" @directions="openWay"
           />
-          <template v-else>
+          <div v-else v-show="listShown" class="flex flex-col">
           <header v-if="p.centre.value" class="flex flex-col gap-0.5 border-b border-hairline px-3 py-2.5">
             <h2 class="m-0 text-[15px] font-semibold text-primary" data-test="places-centre">{{ p.centre.value.name }}</h2>
             <p class="m-0 text-[length:var(--text-small)] text-muted">
               {{ PLACES_FROM_WORDS[p.centre.value.from] }}
               <button v-if="p.centre.value.from === 'here'" type="button" class="text-accent-info-text hover:underline focus-visible:outline-none focus-visible:ring-2 max-sm:min-h-11" @click="forget">{{ PLACES_FORGET_LOCATION }}</button>
             </p>
-            <p v-if="foundLine" role="status" class="m-0 mt-1 text-[length:var(--text-small)] text-secondary" data-test="places-found">{{ foundLine }}</p>
+            <p v-if="foundLine && !resultsLine" role="status" class="m-0 mt-1 text-[length:var(--text-small)] text-secondary" data-test="places-found">{{ foundLine }}</p>
             <p v-for="n in p.result.value?.notes ?? []" :key="n" class="m-0 text-[length:var(--text-small)] text-muted">{{ n }}</p>
           </header>
 
@@ -264,7 +299,8 @@ const forget = () => change(p.forgetLocation)
           <EmptyState v-else-if="!p.centre.value" class="px-3" :title="PLACES_NOWHERE_TITLE" :body="PLACES_NOWHERE_BODY" />
           <EmptyState v-else-if="p.result.value && !p.result.value.places.length" class="px-3" :title="PLACES_NOTHING_TITLE" :body="PLACES_NOTHING_BODY" />
           <PlacesList v-else-if="p.result.value" :result="p.result.value" :last="last" @select="openFound" />
-          </template>
+          </div>
+        </div>
         </div>
       </div>
 
@@ -277,9 +313,23 @@ const forget = () => change(p.forgetLocation)
 </template>
 
 <style scoped>
-/* How much of a phone's screen the map keeps while its list moves under it; everything that is scrolled into view stops below it. */
+/* How much of a tablet's screen the map keeps while its list moves under it; everything that is scrolled into view stops below it. */
 .places-board { --map-height: 42dvh; }
 @media (max-width: 639px) {
+  /* The screen without the page's header (3rem), the bottom tabs, and the field and the row of categories above the map (7rem). `svh`, so that the map keeps
+     its size while the browser's own bar comes and goes. */
+  .places-card {
+    --tabs: calc(3.5rem + env(safe-area-inset-bottom));
+    --card-height: max(22rem, calc(100svh - 10rem - var(--tabs)));
+    height: var(--card-height);
+    scroll-margin-bottom: var(--tabs);
+  }
+  .places-foot { position: sticky; bottom: var(--tabs); z-index: 10; }
+  /* A sticky box is a layer of its own; the sheets opened from the tools have to cover the bottom tabs. */
+  .places-foot:has([role="dialog"]) { z-index: 40; }
+  .places-side { height: calc(var(--card-height) * 0.45); overflow-y: auto; overscroll-behavior: contain; }
+  /* A pin's form or a few words take what they need and leave the rest to the map. */
+  .places-side--short { height: auto; max-height: calc(var(--card-height) * 0.5); }
   .places-board :deep(input),
   .places-board :deep(button) { font-family: var(--font-sans); }
 }

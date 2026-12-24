@@ -58,7 +58,7 @@ describe('briefForm', () => {
   })
 
   it('reads an edition\'s reading settings in hours, and the defaults for a new one', () => {
-    expect(readingOf(null)).toEqual({ stories: 5, top: 4, repeatHours: 24, ageHours: 48 })
+    expect(readingOf(null)).toEqual({ stories: 5, top: 4, repeatHours: 72, ageHours: 48 })
     const e = { id: 1, name: 'M', ready_by: '07:00', days: [1], collect_every: '2h0m0s', collect_for: '12h0m0s', sections: [], enabled: true, stories_per_section: 3, top_stories: 6, repeat_after: '168h0m0s', max_story_age: '12h0m0s' }
     expect(readingOf(e)).toEqual({ stories: 3, top: 6, repeatHours: 168, ageHours: 12 })
   })

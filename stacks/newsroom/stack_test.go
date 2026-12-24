@@ -221,9 +221,8 @@ func TestManualRunBaselinesThenFeedShowsTheFirstFindingsMarkedAsSuch(t *testing.
 	s := startEvery(t, "", &rssFetch{}, time.Hour)
 	ctx := context.Background()
 	s.Handle(ctx, stacksdk.Request{Method: "POST", Path: RouteWatches, Body: []byte(feedWatch)})
-	got, err := s.Handle(ctx, stacksdk.Request{Method: "POST", Path: watchPath("1", "/run"), Params: map[string]string{"id": "1"}})
-	if err != nil || !strings.Contains(string(got.Body), "baseline") {
-		t.Fatalf("first run = %s, %v", got.Body, err)
+	if got := checkNow(t, s, "1"); got.Status != "baseline" {
+		t.Fatalf("first run = %+v", got)
 	}
 	feed, _ := s.Handle(ctx, stacksdk.Request{Method: "GET", Path: RouteFeed})
 	if !strings.Contains(string(feed.Body), "\"first\":true") {
@@ -270,7 +269,7 @@ func TestUnreadCountAndLeftOutRoutes(t *testing.T) {
 	s := start(t, "", &rssFetch{})
 	ctx := context.Background()
 	s.Handle(ctx, stacksdk.Request{Method: "POST", Path: RouteWatches, Body: []byte(feedWatch)})
-	store, _, _ := s.running()
+	store, _ := s.running()
 	_ = store.AddEntries(1, []sources.Item{{Source: "x", Title: "found", Link: "https://e.example/a"}}, watches.Marks{}, time.Now())
 	_ = store.AddEntries(1, []sources.Item{{Source: "x", Title: "off topic", Link: "https://e.example/b"}}, watches.Marks{LeftOut: true}, time.Now())
 	got, err := s.Handle(ctx, stacksdk.Request{Method: "GET", Path: RouteUnread})
@@ -388,7 +387,7 @@ func TestClearingTheFeedDeletesEntries(t *testing.T) {
 		return strings.Count(string(out.Body), "\"ident\"")
 	}
 	post(RouteWatches, feedWatch)
-	s.Handle(ctx, stacksdk.Request{Method: "POST", Path: watchPath("1", "/run"), Params: map[string]string{"id": "1"}})
+	checkNow(t, s, "1")
 	if count() != 1 {
 		t.Fatalf("the first check should show one entry, got %d", count())
 	}
@@ -406,7 +405,7 @@ func TestClearingTheFeedDeletesEntries(t *testing.T) {
 	if count() != 0 {
 		t.Error("a read entry is cleared")
 	}
-	s.Handle(ctx, stacksdk.Request{Method: "POST", Path: watchPath("1", "/run"), Params: map[string]string{"id": "1"}})
+	checkNow(t, s, "1")
 	if count() != 0 {
 		t.Error("a cleared item is not found again from the same source")
 	}

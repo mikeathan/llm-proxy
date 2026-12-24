@@ -5,18 +5,18 @@ import { createMemoryHistory, createRouter } from 'vue-router'
 import { ROUTE_NAMES } from '../../types/routes'
 import type { NewsroomDay, NewsroomWatch } from '../../types/newsroom'
 
-const { countsMock, watchesMock, feedMock, createMock, removeMock, markReadMock, clearMock, runMock, confirmMock, briefTopicsMock, deleteAllMock, createTopicMock, saveEditionMock, editionsMock, lookupMock } = vi.hoisted(() => ({
-  countsMock: vi.fn(), briefTopicsMock: vi.fn(), deleteAllMock: vi.fn(), createTopicMock: vi.fn(), saveEditionMock: vi.fn(), editionsMock: vi.fn(), lookupMock: vi.fn(), watchesMock: vi.fn(), feedMock: vi.fn(), createMock: vi.fn(), removeMock: vi.fn(), markReadMock: vi.fn(), clearMock: vi.fn(), runMock: vi.fn(), confirmMock: vi.fn(),
+const { saveMock, countsMock, watchesMock, feedMock, createMock, removeMock, markReadMock, clearMock, runMock, confirmMock, briefTopicsMock, deleteAllMock, createTopicMock, saveEditionMock, editionsMock, lookupMock } = vi.hoisted(() => ({
+  saveMock: vi.fn(), countsMock: vi.fn(), briefTopicsMock: vi.fn(), deleteAllMock: vi.fn(), createTopicMock: vi.fn(), saveEditionMock: vi.fn(), editionsMock: vi.fn(), lookupMock: vi.fn(), watchesMock: vi.fn(), feedMock: vi.fn(), createMock: vi.fn(), removeMock: vi.fn(), markReadMock: vi.fn(), clearMock: vi.fn(), runMock: vi.fn(), confirmMock: vi.fn(),
 }))
 vi.mock('../../services/newsroom/newsroomService', () => ({
-  NewsroomService: { watches: watchesMock, feed: feedMock, create: createMock, save: vi.fn(), remove: removeMock, markRead: markReadMock, clear: clearMock, run: runMock, lookup: lookupMock, keep: vi.fn().mockResolvedValue(undefined), skip: vi.fn().mockResolvedValue(undefined), alertCounts: countsMock },
+  NewsroomService: { watches: watchesMock, feed: feedMock, create: createMock, save: saveMock, remove: removeMock, markRead: markReadMock, clear: clearMock, run: runMock, lookup: lookupMock, keep: vi.fn().mockResolvedValue(undefined), skip: vi.fn().mockResolvedValue(undefined), alertCounts: countsMock },
 }))
 vi.mock('../../services/newsroom/briefService', () => ({
   BriefService: { editions: editionsMock, createTopic: createTopicMock, saveEdition: saveEditionMock, topics: briefTopicsMock, deleteAll: deleteAllMock, issues: vi.fn().mockResolvedValue([]), jobs: vi.fn().mockResolvedValue([]), latest: vi.fn().mockResolvedValue([]), sources: vi.fn().mockResolvedValue([]), settings: vi.fn().mockResolvedValue({ model_calls_per_day: 0, default: 200, max: 2000 }) },
 }))
 vi.mock('../../composables/ui/useConfirm', () => ({ useConfirm: () => ({ confirm: confirmMock }) }))
-const { toastSuccess } = vi.hoisted(() => ({ toastSuccess: vi.fn() }))
-vi.mock('../../composables/useToast', () => ({ useToast: () => ({ success: toastSuccess, error: vi.fn(), info: vi.fn(), warning: vi.fn() }) }))
+const { toastSuccess, toastError, toastUndoable } = vi.hoisted(() => ({ toastSuccess: vi.fn(), toastError: vi.fn(), toastUndoable: vi.fn() }))
+vi.mock('../../composables/useToast', () => ({ useToast: () => ({ success: toastSuccess, error: toastError, undoable: toastUndoable, info: vi.fn(), warning: vi.fn() }) }))
 // The brief's side column reads Model use and the chips; quiet answers keep the test off the network.
 vi.mock('../../services/modelStatsService', () => ({ ModelStatsService: { get: vi.fn().mockResolvedValue({ days: [], today: [] }) } }))
 vi.mock('../../services/automation/dispatcherService', () => ({ DispatcherService: { getActivitySummary: vi.fn().mockResolvedValue([]) } }))
@@ -186,8 +186,38 @@ describe('NewsroomView', () => {
     const { w } = await mountView()
     await w.get('section[aria-label="Today"] [data-test="not-for-me"]').trigger('click')
     await flushPromises()
-    expect(NewsroomService.skip).toHaveBeenCalledWith([2])
-    expect(toastSuccess).toHaveBeenCalledWith(expect.stringContaining('The watch will learn from it'))
+    expect(NewsroomService.skip).toHaveBeenCalledWith([2], false)
+    expect(toastUndoable).toHaveBeenCalledWith(expect.stringContaining('The watch will learn from it'), expect.any(Function))
+    toastUndoable.mock.calls[0]![1]()
+    await flushPromises()
+    expect(NewsroomService.skip).toHaveBeenLastCalledWith([2], true)
+  })
+
+  it('keeps the feed on screen when a refresh fails, and says it may be behind', async () => {
+    vi.useFakeTimers()
+    try {
+      const { w } = await mountView()
+      feedMock.mockRejectedValue(new Error('down'))
+      await vi.advanceTimersByTimeAsync(10_100)
+      expect(w.text()).toContain('Go 1.26 released')
+      expect(w.find('[data-test="feed-stale"]').exists()).toBe(true)
+    } finally {
+      vi.useRealTimers()
+    }
+  })
+
+  it('keeps the finding being read in the list under "Unread only"', async () => {
+    const { w } = await mountView()
+    await w.findAll('label').find((l) => l.text() === 'Unread only')!.get('input').setValue(true)
+    await flushPromises()
+    feedMock.mockResolvedValue([])
+    const link = w.get('section[aria-label="Today"] ul a')
+    link.element.addEventListener('click', (e) => e.preventDefault())
+    await link.trigger('click')
+    await flushPromises()
+    expect(markReadMock).toHaveBeenCalledWith([2], true)
+    expect(w.text()).toContain('Go 1.26 released')
+    expect(w.text()).not.toContain('Go 1.26 RC2')
   })
 
   it('stays quiet while every watch works, and names the one that needs a look', async () => {
@@ -318,7 +348,7 @@ describe('NewsroomView', () => {
     await w.get('form').trigger('submit')
     await flushPromises()
     expect(createMock).toHaveBeenCalledWith({
-      name: 'LLM news', interval: '1h', max_age: '72h', channel: '', enabled: true, look_for: '', keywords: [], skip: [], sources: [{ kind: 'feed', target: 'https://example.com/feed.xml' }],
+      name: 'LLM news', interval: '1h', max_age: '72h', channel: '', enabled: true, look_for: '', keywords: [], skip: [], quiet_end: '', sources: [{ kind: 'feed', target: 'https://example.com/feed.xml' }],
     })
   })
 
@@ -369,7 +399,7 @@ describe('NewsroomView', () => {
   })
 
   it('lists the watches with their last result and checks one now', async () => {
-    runMock.mockResolvedValue({ watch_id: 1, status: 'nothing_new', detail: '', new: 0 })
+    runMock.mockResolvedValue(watch({ check: { running: true, new: 0 } }))
     const { w } = await mountWatches([watch({ last_detail: 'source failing: timeout' })])
     expect(w.text()).toContain('Go releases')
     expect(w.text()).toContain('Every hour')
@@ -380,18 +410,49 @@ describe('NewsroomView', () => {
     expect(runMock).toHaveBeenCalledWith(1)
   })
 
-  it('says the check is running on that watch while it works, then goes back', async () => {
-    let finish: (v: unknown) => void = () => {}
-    runMock.mockReturnValue(new Promise((r) => { finish = r }))
-    const { w } = await mountWatches([watch()])
-    await buttonByName(w, /Check now/)!.trigger('click')
+  it('says the check is running on that watch until the server says how it ended', async () => {
+    vi.useFakeTimers()
+    try {
+      runMock.mockResolvedValue(watch({ check: { running: true, new: 0 } }))
+      const { w } = await mountWatches([watch()])
+      watchesMock.mockResolvedValue([watch({ check: { running: true, new: 0 } })])
+      await buttonByName(w, /Check now/)!.trigger('click')
+      await flushPromises()
+      expect(buttonByName(w, /Checking/)).toBeTruthy()
+      expect(w.text()).toContain('Reading the sources')
+      watchesMock.mockResolvedValue([watch({ check: { running: false, status: 'in_feed', new: 2 } })])
+      await vi.advanceTimersByTimeAsync(2100)
+      expect(buttonByName(w, /Check now/)).toBeTruthy()
+      expect(w.text()).not.toContain('Reading the sources')
+      await vi.advanceTimersByTimeAsync(4200)
+      expect(toastSuccess.mock.calls).toEqual([['Go releases: 2 new']])
+    } finally {
+      vi.useRealTimers()
+    }
+  })
+
+  it('tells why a check failed', async () => {
+    vi.useFakeTimers()
+    try {
+      runMock.mockResolvedValue(watch({ check: { running: true, new: 0 } }))
+      const { w } = await mountWatches([watch()])
+      watchesMock.mockResolvedValue([watch({ check: { running: false, status: 'failing', detail: 'timeout', new: 0 } })])
+      await buttonByName(w, /Check now/)!.trigger('click')
+      await vi.advanceTimersByTimeAsync(2100)
+      expect(toastError).toHaveBeenCalledWith('Go releases: timeout')
+    } finally {
+      vi.useRealTimers()
+    }
+  })
+
+  it('follows a watch again that switched itself off, with the rest of it unchanged', async () => {
+    saveMock.mockResolvedValue(watch())
+    const { w } = await mountWatches([watch({ enabled: false, ended: '2026-11-19T10:00:00Z', quiet_end: '168h0m0s', keywords: ['go'] })])
+    expect(w.get('[data-test="watch-ended"]').text()).toContain('Switched itself off')
+    expect(buttonByName(w, /Check now/)).toBeUndefined()
+    await w.get('[data-test="watch-resume"]').trigger('click')
     await flushPromises()
-    expect(buttonByName(w, /Checking/)).toBeTruthy()
-    expect(w.text()).toContain('Reading the sources')
-    finish({ watch_id: 1, status: 'nothing_new', detail: '', new: 0 })
-    await flushPromises()
-    expect(buttonByName(w, /Check now/)).toBeTruthy()
-    expect(w.text()).not.toContain('Reading the sources')
+    expect(saveMock).toHaveBeenCalledWith(1, expect.objectContaining({ enabled: true, quiet_end: '168h', keywords: ['go'], interval: '1h' }))
   })
 
   it('asks before it deletes a watch, and does nothing when declined', async () => {
@@ -438,6 +499,9 @@ describe('NewsroomView', () => {
     const { w } = await mountView('/newsroom/following?kind=alerts&follow=fed%20rates')
     expect((w.get('[data-test="follow-text"]').element as HTMLInputElement).value).toBe('fed rates')
     expect(w.get('[data-mode="alerts"]').attributes('aria-checked')).toBe('true')
+    await w.get('[data-test="follow-form"]').trigger('submit')
+    await flushPromises()
+    expect(createMock).toHaveBeenCalledWith(expect.objectContaining({ quiet_end: '168h' })) // a story ends
     expect(lookupMock).toHaveBeenCalledWith({ kind: 'newssearch', target: 'fed rates' }, expect.anything())
   })
 })

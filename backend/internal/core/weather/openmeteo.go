@@ -20,12 +20,13 @@ const (
 const (
 	// maxResponseBytes bounds a decoded answer so a broken or hostile endpoint cannot stream unbounded data into memory.
 	maxResponseBytes = 1 << 20
-	// forecastDays is the horizon asked for: today and tomorrow cover the next hours of a morning or an evening edition.
-	forecastDays = 2
+	// forecastDays is the horizon asked for: today and the days a card or a brief looks ahead to.
+	forecastDays = MaxDays
 	searchCount  = 8
 	// maxHours and maxDays bound what is kept from an answer.
-	maxHours = 24 * forecastDays
-	maxDays  = forecastDays
+	// Two days of hours cover the next hours of any reader; one day more than is shown is kept, because a list may start with yesterday.
+	maxHours = 48
+	maxDays  = forecastDays + 1
 )
 
 // The physical limits a value must be inside to be believed; one outside is unknown, not clamped.
@@ -81,6 +82,7 @@ type openMeteoForecast struct {
 	Hourly    struct {
 		Time        []int64    `json:"time"`
 		Temperature []*float64 `json:"temperature_2m"`
+		FeelsLike   []*float64 `json:"apparent_temperature"`
 		Code        []*float64 `json:"weather_code"`
 		Rain        []*float64 `json:"precipitation_probability"`
 		Wind        []*float64 `json:"wind_speed_10m"`
@@ -111,7 +113,7 @@ func (o *OpenMeteo) Forecast(ctx context.Context, p Place) (Forecast, error) {
 	q.Set("forecast_days", strconv.Itoa(forecastDays))
 	q.Set("wind_speed_unit", "kmh")
 	q.Set("temperature_unit", "celsius")
-	q.Set("hourly", "temperature_2m,weather_code,precipitation_probability,wind_speed_10m,is_day")
+	q.Set("hourly", "temperature_2m,apparent_temperature,weather_code,precipitation_probability,wind_speed_10m,is_day")
 	q.Set("daily", "temperature_2m_max,temperature_2m_min,weather_code,precipitation_probability_max,sunrise,sunset")
 	var raw openMeteoForecast
 	if err := o.get(ctx, o.forecastBase()+"/v1/forecast?"+q.Encode(), &raw); err != nil {
@@ -124,20 +126,21 @@ func (o *OpenMeteo) Forecast(ctx context.Context, p Place) (Forecast, error) {
 // because a misaligned column would put one hour's value on another.
 func buildForecast(p Place, raw openMeteoForecast) (Forecast, error) {
 	h, d := raw.Hourly, raw.Daily
-	if len(h.Time) == 0 || len(h.Time) > maxHours*2 {
+	if len(h.Time) == 0 || len(h.Time) > 24*maxDays*2 {
 		return Forecast{}, fmt.Errorf("%w: the answer has no usable hours", ErrUnavailable)
 	}
 	if _, err := time.LoadLocation(raw.Timezone); err != nil || raw.Timezone == "" {
 		return Forecast{}, fmt.Errorf("%w: the answer names no known time zone", ErrUnavailable)
 	}
-	if !aligned(len(h.Time), len(h.Temperature), len(h.Code), len(h.Rain), len(h.Wind), len(h.IsDay)) || !aligned(len(d.Time), len(d.High), len(d.Low), len(d.Code), len(d.Rain), len(d.Sunrise), len(d.Sunset)) {
+	if !aligned(len(h.Time), len(h.Temperature), len(h.FeelsLike), len(h.Code), len(h.Rain), len(h.Wind), len(h.IsDay)) || !aligned(len(d.Time), len(d.High), len(d.Low), len(d.Code), len(d.Rain), len(d.Sunrise), len(d.Sunset)) {
 		return Forecast{}, fmt.Errorf("%w: the columns do not line up with their times", ErrUnavailable)
 	}
 	f := Forecast{Place: p, Timezone: raw.Timezone, FetchedAt: time.Now().UTC(), Attribution: OpenMeteoAttribution}
 	for i, ts := range h.Time[:min(len(h.Time), maxHours)] {
 		f.Hours = append(f.Hours, Hour{
 			Time: time.Unix(ts, 0).UTC(), Condition: conditionAt(h.Code, i),
-			Temperature: within(at(h.Temperature, i), minTemperature, maxTemperature), PrecipitationProbability: within(at(h.Rain, i), 0, 100), Wind: within(at(h.Wind, i), 0, maxWind),
+			Temperature: within(at(h.Temperature, i), minTemperature, maxTemperature), FeelsLike: within(at(h.FeelsLike, i), minTemperature, maxTemperature),
+			PrecipitationProbability: within(at(h.Rain, i), 0, 100), Wind: within(at(h.Wind, i), 0, maxWind),
 			Night: isNight(at(h.IsDay, i)),
 		})
 	}
