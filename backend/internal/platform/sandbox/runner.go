@@ -188,23 +188,28 @@ func RunChildIfRequested() bool {
 		fmt.Fprintf(os.Stderr, "sandbox-runner: %v\n", err)
 		os.Exit(1)
 	}
-	realArgv := os.Args[2:]
-	bin, err := exec.LookPath(realArgv[0])
+	bin, realArgv, err := commandToExec(os.Args[2:])
 	if err != nil {
-		fmt.Fprintf(os.Stderr, "sandbox-runner: cannot resolve %s: %v\n", realArgv[0], err)
+		fmt.Fprintf(os.Stderr, "sandbox-runner: %v\n", err)
 		os.Exit(1)
-	}
-	if confinedExec != nil {
-		if bin, realArgv, err = confinedExec(bin, realArgv); err != nil {
-			fmt.Fprintf(os.Stderr, "sandbox-runner: %v\n", err)
-			os.Exit(1)
-		}
 	}
 	if err := syscall.Exec(bin, realArgv, envWithoutRunnerMarkers()); err != nil {
 		fmt.Fprintf(os.Stderr, "sandbox-runner: exec failed: %v\n", err)
 		os.Exit(1)
 	}
 	return false // unreachable
+}
+
+// commandToExec resolves argv's program and, where another program applies the confinement (confinedExec), puts that one in front.
+func commandToExec(argv []string) (string, []string, error) {
+	bin, err := exec.LookPath(argv[0])
+	if err != nil {
+		return "", nil, fmt.Errorf("cannot resolve %s: %w", argv[0], err)
+	}
+	if confinedExec == nil {
+		return bin, argv, nil
+	}
+	return confinedExec(bin, argv)
 }
 
 // confineSelf applies, in this order, the resource limits the parent asked for, the filesystem jail (and the TCP denial when asked)

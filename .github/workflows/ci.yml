@@ -347,7 +347,7 @@ jobs:
         run: |
           brew install --quiet nmap testssl
           openssl req -x509 -newkey rsa:2048 -nodes -days 1 -subj /CN=localhost -keyout "$RUNNER_TEMP/k.pem" -out "$RUNNER_TEMP/c.pem" 2>/dev/null
-          openssl s_server -accept 8443 -key "$RUNNER_TEMP/k.pem" -cert "$RUNNER_TEMP/c.pem" -quiet > /dev/null 2>&1 &
+          openssl s_server -accept 8443 -key "$RUNNER_TEMP/k.pem" -cert "$RUNNER_TEMP/c.pem" -www > /dev/null 2>&1 &
           go test -count=1 -run 'RunsRealNmap|RealNmapFinds|Live' ./internal/core/netaudit/nmap/ ./internal/core/netaudit/testssl/ -v
 
   # Vitest puts every test file in exactly one part. Each part writes a report file, and the `frontend` job puts them together

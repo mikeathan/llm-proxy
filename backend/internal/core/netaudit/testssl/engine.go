@@ -7,7 +7,9 @@ import (
 	"net/netip"
 	"os"
 	"path/filepath"
+	"runtime"
 	"slices"
+	"strings"
 	"time"
 
 	"llm-proxy/internal/platform/isolation"
@@ -97,6 +99,11 @@ func (e *Engine) Look(ctx context.Context, t Target) (Result, error) {
 	profile.ReadPaths = readPathsFor(installed.Path)
 	profile.Timeout = lookTimeout
 	profile.MaxOutput = maxOutputFile
+	if runtime.GOOS == "darwin" {
+		if err := addPS(root, &profile); err != nil {
+			return Result{}, err
+		}
+	}
 	if _, err := e.runner.Run(ctx, Program, profile, args...); err != nil {
 		return Result{}, err
 	}
@@ -107,8 +114,33 @@ func (e *Engine) Look(ctx context.Context, t Target) (Result, error) {
 	return Parse(data)
 }
 
+// psScript answers the one question testssl.sh asks ps: is this process still running?
+const psScript = "#!/bin/sh\nkill -0 \"$1\" 2>/dev/null\n"
+
+// addPS puts psScript first on the program's PATH, inside the look's own folder. macOS's ps is a setuid program, which its jail never starts, and
+// testssl.sh takes a ps that fails for "my helper has finished": it then reads results that are not there yet.
+func addPS(root string, profile *isolation.Profile) error {
+	dir := filepath.Join(root, "bin")
+	if err := os.Mkdir(dir, 0o700); err != nil {
+		return fmt.Errorf("failed to create the look's program folder: %w", err)
+	}
+	if err := os.WriteFile(filepath.Join(dir, "ps"), []byte(psScript), 0o700); err != nil {
+		return fmt.Errorf("failed to write the look's ps: %w", err)
+	}
+	for i, kv := range profile.Env {
+		if path, ok := strings.CutPrefix(kv, "PATH="); ok {
+			profile.Env[i] = "PATH=" + dir + ":" + path
+		}
+	}
+	return nil
+}
+
+// dataDir is where Debian's and Ubuntu's package keeps the program's data files. Without them the program sends a broken greeting and waits for an
+// answer until the time limit. A variable so tests can name their own.
+var dataDir = "/etc/testssl"
+
 // readPathsFor names what the jail must let the program read: the folder it was found in and, when that is a link, the folder the link points to
-// (Debian links /usr/bin/testssl to a script in /usr/share/testssl.sh that reads its own data files there). Folders are resolved so the grant
+// (a package may link /usr/bin/testssl to a script in /usr/share/testssl.sh that reads its own data files there), and dataDir where it exists. Folders are resolved so the grant
 // names the real place.
 func readPathsFor(program string) []string {
 	var out []string
@@ -123,6 +155,9 @@ func readPathsFor(program string) []string {
 	add(filepath.Dir(program))
 	if real, err := filepath.EvalSymlinks(program); err == nil {
 		add(filepath.Dir(real))
+	}
+	if info, err := os.Stat(dataDir); err == nil && info.IsDir() {
+		add(dataDir)
 	}
 	return out
 }

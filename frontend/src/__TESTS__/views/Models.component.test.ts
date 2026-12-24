@@ -1,5 +1,5 @@
 import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest'
-import { flushPromises, mount } from '@vue/test-utils'
+import { enableAutoUnmount, flushPromises, mount } from '@vue/test-utils'
 import { defineComponent, h, ref } from 'vue'
 import { createMemoryHistory, RouterView } from 'vue-router'
 import { createAppRouter } from '../../router'
@@ -74,6 +74,9 @@ type Mounted = Awaited<ReturnType<typeof mountModels>>['w']
 const button = (w: Mounted, label: string | RegExp) =>
   w.findAll('button').find((b) => (typeof label === 'string' ? b.attributes('aria-label') === label || b.text() === label : label.test(b.text()) || label.test(b.attributes('aria-label') ?? '')))!
 const cardNames = (w: Mounted) => w.get('[data-test="model-cards"]').findAll('article').map((a) => a.attributes('data-model'))
+
+// The page polls: one left mounted runs its timer after the file has ended.
+enableAutoUnmount(afterEach)
 
 describe('Models page', () => {
   beforeEach(() => {

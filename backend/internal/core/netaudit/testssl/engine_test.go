@@ -5,7 +5,9 @@ import (
 	"errors"
 	"net/netip"
 	"os"
+	"os/exec"
 	"path/filepath"
+	"reflect"
 	"runtime"
 	"slices"
 	"strconv"
@@ -171,7 +173,78 @@ func TestLook_Live(t *testing.T) {
 	if err != nil {
 		t.Fatalf("live look: %v", err)
 	}
+	// The same program outside the jail must say the same: a jail that breaks one of its helpers shows as a wrong verdict, not as an error.
+	if free := lookOutsideTheJail(t, Target{Addr: ap.Addr(), Port: ap.Port()}); !reflect.DeepEqual(res, free) {
+		t.Errorf("in the jail: %+v\noutside it:  %+v", res, free)
+	}
 	t.Logf("port %s: %+v", strconv.Itoa(int(ap.Port())), res)
+}
+
+func lookOutsideTheJail(t *testing.T, target Target) Result {
+	t.Helper()
+	installed, err := isolation.Detect(t.Context(), Program)
+	if err != nil {
+		t.Fatal(err)
+	}
+	file := filepath.Join(t.TempDir(), resultFile)
+	args, err := Args(target, file)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if out, err := exec.CommandContext(t.Context(), installed.Path, args...).CombinedOutput(); err != nil {
+		t.Fatalf("outside the jail: %v\n%s", err, out)
+	}
+	data, err := os.ReadFile(file)
+	if err != nil {
+		t.Fatal(err)
+	}
+	res, err := Parse(data)
+	if err != nil {
+		t.Fatal(err)
+	}
+	return res
+}
+
+func TestAddPS_AnswersWhetherAProcessRuns(t *testing.T) {
+	root := t.TempDir()
+	profile := isolation.ProfileFor(root)
+	if err := addPS(root, &profile); err != nil {
+		t.Fatal(err)
+	}
+	if !slices.Contains(profile.Env, "PATH="+root+"/bin:/usr/bin:/bin") {
+		t.Fatalf("the look's ps is not first on the PATH: %v", profile.Env)
+	}
+	ps := func(pid int) error { return exec.Command(filepath.Join(root, "bin", "ps"), strconv.Itoa(pid)).Run() }
+	child := exec.Command("sleep", "60")
+	if err := child.Start(); err != nil {
+		t.Fatal(err)
+	}
+	if err := ps(child.Process.Pid); err != nil {
+		t.Errorf("a running process is reported as gone: %v", err)
+	}
+	_ = child.Process.Kill()
+	_ = child.Wait()
+	if ps(child.Process.Pid) == nil {
+		t.Error("a process that ended is reported as running")
+	}
+}
+
+func TestReadPathsFor_NamesThePackagesDataFolderWhereItExists(t *testing.T) {
+	setDataDir(t, t.TempDir())
+	want, err := filepath.EvalSymlinks(dataDir)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if got := readPathsFor("/usr/bin/testssl"); !slices.Contains(got, want) {
+		t.Errorf("readPathsFor = %v, want %s in it", got, want)
+	}
+}
+
+func setDataDir(t *testing.T, dir string) {
+	t.Helper()
+	old := dataDir
+	dataDir = dir
+	t.Cleanup(func() { dataDir = old })
 }
 
 func TestPresent_AMissingProgramCarriesTheInstallCommandForThisOS(t *testing.T) {
@@ -208,6 +281,7 @@ func TestPresent_AnInstalledProgramIsNilAndNothingIsStarted(t *testing.T) {
 // Cellar. The jail grants only what is named, so both the link's folder and the folder it resolves to are named (seen on Linux 2026-11-10: with
 // only /usr/bin the program stalled after its first line and read nothing).
 func TestReadPathsFor_NamesTheFolderOfTheLinkAndOfWhereItPoints(t *testing.T) {
+	setDataDir(t, filepath.Join(t.TempDir(), "absent"))
 	root := t.TempDir()
 	share, bin := filepath.Join(root, "share", "testssl.sh"), filepath.Join(root, "bin")
 	for _, d := range []string{share, bin} {
