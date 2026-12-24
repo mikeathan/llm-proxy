@@ -77,7 +77,7 @@ watch(
     :role="isMobile ? 'dialog' : 'complementary'"
     :aria-modal="isMobile ? 'true' : undefined"
     aria-label="Assistant"
-    :class="isMobile ? 'fixed inset-0 z-50 bg-canvas' : 'sticky top-0 h-screen w-[28rem] max-w-[45vw] flex-none bg-surface-raised'"
+    :class="isMobile ? 'fixed inset-0 z-50 bg-canvas' : 'sticky top-0 h-screen w-[28rem] max-w-[45vw] flex-none pane'"
     @keydown.escape="hide"
     @keydown.tab="onTab"
   >

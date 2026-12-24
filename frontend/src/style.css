@@ -9,7 +9,12 @@
    from the preset block in tokens.css, so scrollbars, <select> popups, date
    pickers and autofill match it. */
 body {
-  @apply bg-canvas text-secondary font-sans;
+  @apply text-secondary font-sans;
+}
+/* Under the wash, and all that is seen in the scrollbar's room, which no layer of the page can reach: halfway into the second colour, so a blended
+   theme does not end in a strip of plain canvas. In a plain theme the two are one colour. */
+html {
+  background-color: color-mix(in srgb, rgb(var(--canvas)), rgb(var(--wash-2)));
 }
 
 /* The page's wash: two corner colours fading into the canvas. In a plain theme both are the canvas itself, so nothing shows. This is the only
@@ -87,9 +92,14 @@ html {
   .wash {
     background-color: rgb(var(--canvas));
     background-image:
-      radial-gradient(75% 65% at 0% 0%, rgb(var(--wash-1)), rgb(var(--wash-1) / 0)),
-      radial-gradient(70% 75% at 100% 100%, rgb(var(--wash-2)), rgb(var(--wash-2) / 0));
+      radial-gradient(110% 90% at 0% 0%, rgb(var(--wash-1)), rgb(var(--wash-1) / 0)),
+      radial-gradient(110% 100% at 100% 100%, rgb(var(--wash-2)), rgb(var(--wash-2) / 0));
   }
+  /* What lies on the page (a panel, the sidebar, a model's card). In a blended theme the wash shows through it (--pane-alpha). Only for what nothing
+     scrolls under: a popover, a sheet or a sticky bar stays solid (bg-surface-raised). */
+  .pane { background-color: rgb(var(--surface-raised) / var(--pane-alpha)); }
+  .pane-local { background-color: rgb(var(--surface-local) / var(--pane-alpha)); }
+  .pane-cloud { background-color: rgb(var(--surface-cloud) / var(--pane-alpha)); }
   /* A bar the page scrolls under: the same wash, lined up with the window. */
   .wash-page {
     @apply wash;

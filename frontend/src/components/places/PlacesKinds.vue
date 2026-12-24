@@ -60,9 +60,9 @@ function keep() {
 
 <template>
   <div class="flex min-w-0 items-center gap-2">
-    <div class="min-w-0"><SegmentedControl :model-value="chosen" :options="options" :label="PLACES_KINDS_LABEL" strip data-test="quick-row" @update:model-value="emit('pick', $event)" /></div>
+    <div class="min-w-0 max-sm:flex-1"><SegmentedControl :model-value="chosen" :options="options" :label="PLACES_KINDS_LABEL" variant="pills" data-test="quick-row" @update:model-value="emit('pick', $event)" /></div>
     <div ref="root" class="relative flex-none">
-      <BaseButton variant="secondary" icon="chevron-down" :aria-expanded="open" aria-haspopup="dialog" data-test="kinds-more" @click="open = !open">{{ KINDS_MORE }}</BaseButton>
+      <BaseButton variant="ghost" icon="chevron-down" class-name="!font-sans" :aria-expanded="open" aria-haspopup="dialog" data-test="kinds-more" @click="open = !open">{{ KINDS_MORE }}</BaseButton>
       <PopoverPanel v-if="open" id="places-kinds" :title="KINDS_TITLE" width="sm:w-[440px]" align="right" class="sm:!max-h-[min(560px,70dvh)]" @close="open = false">
         <form class="flex flex-col gap-2 border-b border-hairline p-3" @submit.prevent="find">
           <SearchInput v-model="text" :label="KINDS_FIND" :placeholder="KINDS_HINT" />

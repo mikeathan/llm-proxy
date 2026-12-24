@@ -38,7 +38,7 @@ const ROW = "flex min-h-9 w-full min-w-0 items-baseline gap-2 rounded-[var(--rad
 </script>
 
 <template>
-  <div ref="root" class="min-w-0 max-lg:scroll-mb-20 max-lg:scroll-mt-[calc(38dvh+3.5rem)]">
+  <div ref="root" class="min-w-0 max-lg:scroll-mb-20 max-lg:scroll-mt-[calc(var(--map-height)+3.5rem)]">
     <button
       v-if="end && !editing" type="button" :aria-label="ROUTE_CHANGE(label, end.name)"
       class="flex h-8 w-full min-w-0 items-center gap-2 rounded-[var(--radius-md)] border border-control bg-canvas px-2.5 text-left text-[length:var(--text-small)] hover:bg-surface-hover focus-visible:outline-none focus-visible:ring-2 max-sm:h-11"

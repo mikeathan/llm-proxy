@@ -7,19 +7,18 @@ import EmptyState from "../common/feedback/EmptyState.vue"
 import ErrorState from "../common/feedback/ErrorState.vue"
 import LoadingState from "../common/feedback/LoadingState.vue"
 import SearchInput from "../common/forms/SearchInput.vue"
-import SelectInput from "../common/forms/SelectInput.vue"
 import PlaceDetails from "./PlaceDetails.vue"
 import PlaceSearch from "./PlaceSearch.vue"
-import PlacesFilters from "./PlacesFilters.vue"
 import PlacesKinds from "./PlacesKinds.vue"
 import PlacesList from "./PlacesList.vue"
 import PlacesMap from "./PlacesMap.vue"
 import PlacesPinPanel from "./PlacesPinPanel.vue"
-import PlacesSaved from "./PlacesSaved.vue"
+import PlacesTools from "./PlacesTools.vue"
 import RoutePanel from "./RoutePanel.vue"
 import { useDirections } from "../../composables/places/useDirections"
 import { useMapLook } from "../../composables/places/useMapLook"
 import { usePlaces } from "../../composables/places/usePlaces"
+import { useResponsiveLayout } from "../../composables/ui/useResponsiveLayout"
 import { useToast } from "../../composables/useToast"
 import { errorMessage } from "../../utils/errors"
 import { motionScroll } from "../../utils/motion"
@@ -27,9 +26,9 @@ import { placeKey, worthSearching } from "../../utils/places/geo"
 import { formatDistance } from "../../utils/format/distance"
 import { toPlaces, toSettings } from "../../router/routes"
 import {
-  PLACES_DISTANCE_LABEL, PLACES_DISTANCES, PLACES_FAILED, PLACES_FAILED_NEXT, PLACES_FORGET_LOCATION, PLACES_FROM_WORDS, PLACES_HERE, PLACES_HTTPS_LINK, PLACES_LOADING,
+  PLACES_FAILED, PLACES_FAILED_NEXT, PLACES_FORGET_LOCATION, PLACES_FROM_WORDS, PLACES_HERE, PLACES_HTTPS_LINK, PLACES_LOADING,
   PLACES_NOTHING_BODY, PLACES_NOTHING_TITLE, PLACES_NOWHERE_BODY, PLACES_NOWHERE_TITLE, PLACES_OFF_BODY, PLACES_OFF_LINK, PLACES_OFF_TITLE, PLACES_PIN, PLACES_PIN_MIDDLE,
-  PLACES_REMOVED, PLACES_RETRY, PLACES_SAVED, PLACES_START, PLACES_START_SAVED, PLACES_USE_LOCATION, PLACES_WHAT_HINT, PLACES_WHAT_LABEL, POSITION_PROBLEMS, ROUTE_MAP_POINT, ROUTE_TITLE, STORAGE_TITLE, placesFoundLine,
+  PLACES_REMOVED, PLACES_RETRY, PLACES_SAVED, PLACES_START, PLACES_START_SAVED, PLACES_USE_LOCATION, PLACES_WHAT_HINT, PLACES_WHAT_LABEL, POSITION_PROBLEMS, ROUTE_MAP_POINT, STORAGE_TITLE, placesFoundLine,
 } from "../../constants/places"
 import type { GeoPoint, MapScene, MapSight, PinWords, PlacesPin, RouteEnd } from "../../types/places"
 
@@ -40,7 +39,9 @@ const route = useRoute()
 const toast = useToast()
 const p = usePlaces()
 const way = useDirections()
-const wayButton = ref<InstanceType<typeof BaseButton> | null>(null)
+const tools = ref<InstanceType<typeof PlacesTools> | null>(null)
+const { breakpoint } = useResponsiveLayout()
+const phone = computed(() => breakpoint.value === "base")
 const map = ref<InstanceType<typeof PlacesMap> | null>(null)
 const words = ref("")
 const saving = ref(false)
@@ -53,7 +54,9 @@ const wanted = computed(() => (typeof route.query.result === "string" ? route.qu
 onMounted(() => p.load(wanted.value))
 watch(wanted, (id) => { if (id) void p.load(id) })
 
-const distanceOptions = computed(() => [...new Set([...PLACES_DISTANCES, p.meters.value])].sort((a, b) => a - b).map((m) => ({ value: String(m), label: formatDistance(m) })))
+const toolsShown = computed(() => ({
+  underway: way.active.value, needs: p.state.value?.needs ?? [], chosen: p.needs.value, check: p.check.value, saved: p.saved.value, start: p.state.value?.start, meters: p.meters.value,
+}))
 const scene = computed<MapScene>(() => ({
   centre: p.centre.value?.point ?? null, meters: p.meters.value, places: underway.value ? NONE : p.result.value?.places ?? NONE, saved: p.saved.value, pin: way.active.value ? null : p.pin.value, selected: p.selected.value,
   focus: way.active.value ? null : focus.value, trip: way.trip.value,
@@ -115,7 +118,7 @@ function toggleWay() {
 async function backFromWay() {
   way.close()
   await nextTick()
-  if (document.activeElement === document.body) wayButton.value?.$el.focus({ preventScroll: true })
+  if (document.activeElement === document.body) tools.value?.focusDirections()
 }
 // A new look around takes the place of the route, as it does of an open place.
 watch(() => p.busy.value, (busy) => { if (busy) way.close() })
@@ -184,7 +187,7 @@ const forget = () => change(p.forgetLocation)
 </script>
 
 <template>
-  <div class="flex min-w-0 flex-col gap-3">
+  <div class="places-board flex min-w-0 flex-col gap-3 max-sm:gap-2">
     <LoadingState v-if="p.loading.value" :label="PLACES_LOADING" :rows="4" />
     <ErrorState v-else-if="p.loadError.value" :title="PLACES_FAILED" :cause="p.loadError.value" :next="PLACES_FAILED_NEXT">
       <template #action><BaseButton @click="p.load(wanted)">{{ PLACES_RETRY }}</BaseButton></template>
@@ -194,22 +197,21 @@ const forget = () => change(p.forgetLocation)
     </EmptyState>
 
     <template v-else>
-      <div class="grid grid-cols-[minmax(0,1fr)_auto] gap-2 lg:grid-cols-[auto_minmax(220px,1fr)_minmax(200px,1fr)_auto]">
-        <BaseButton icon="pin" class-name="sm:!h-8" :loading="p.locating.value" data-test="use-location" @click="p.useLocation()">{{ PLACES_USE_LOCATION }}</BaseButton>
-        <PlaceSearch class="max-lg:order-1 max-lg:col-span-2" :near="p.centre.value?.point ?? null" @pick="p.pickNamed($event)" />
-        <form class="flex min-w-0 gap-1.5 max-lg:order-2 max-lg:col-span-2" @submit.prevent="p.setWhat(words)">
+      <!-- A phone has one field and one row of categories above the map: the words for "what" are in More, which searches any. -->
+      <div class="grid grid-cols-[minmax(0,1fr)_auto] gap-2 lg:grid-cols-[minmax(220px,1fr)_minmax(200px,1fr)_auto]">
+        <PlaceSearch :near="p.centre.value?.point ?? null" @pick="p.pickNamed($event)" />
+        <form class="flex min-w-0 gap-1.5 max-lg:order-1 max-lg:col-span-2 max-sm:hidden" @submit.prevent="p.setWhat(words)">
           <SearchInput v-model="words" class="flex-1" :label="PLACES_WHAT_LABEL" :placeholder="PLACES_WHAT_HINT" />
           <BaseButton type="submit" variant="secondary" class-name="sm:!h-8" :disabled="!words.trim() || !p.centre.value">Find</BaseButton>
         </form>
-        <SelectInput :model-value="String(p.meters.value)" :options="distanceOptions" :label="PLACES_DISTANCE_LABEL" @update:model-value="p.setMeters(Number($event))" />
+        <BaseButton icon="locate" variant="secondary" :icon-only="phone" :label="PLACES_USE_LOCATION" :class-name="phone ? '!text-accent-info-text' : '!h-8'" :loading="p.locating.value" data-test="use-location" @click="p.useLocation()">{{ PLACES_USE_LOCATION }}</BaseButton>
       </div>
       <div class="flex min-w-0 flex-wrap items-center gap-2">
         <PlacesKinds class="max-sm:w-full" :kinds="p.kinds.value" :quick="p.state.value?.quick ?? []" :what="p.what.value" :busy="saving" @pick="pickKind" @toggle="change(() => p.toggleQuick($event))" @reset="change(p.resetQuick)" />
-        <div class="ml-auto flex flex-wrap gap-2 max-sm:ml-0">
-          <BaseButton ref="wayButton" variant="secondary" icon="route" :aria-expanded="way.active.value" data-test="places-directions" @click="toggleWay">{{ ROUTE_TITLE }}</BaseButton>
-          <PlacesFilters :needs="p.state.value?.needs ?? []" :chosen="p.needs.value" :check="p.check.value" @update:chosen="p.setNeeds($event)" @update:check="p.setCheck($event)" />
-          <PlacesSaved :saved="p.saved.value" :start="p.state.value?.start" @go="goToSaved" @around="p.lookAround($event)" @point="goToPoint" />
-        </div>
+        <PlacesTools
+          v-if="!phone" ref="tools" class="ml-auto" v-bind="toolsShown" @directions="toggleWay" @update:chosen="p.setNeeds($event)" @update:check="p.setCheck($event)" @update:meters="p.setMeters($event)"
+          @go="goToSaved" @around="p.lookAround($event)" @point="goToPoint"
+        />
       </div>
 
       <Callout v-if="problem" tone="warning" :title="problem.title" data-test="position-problem">
@@ -220,24 +222,28 @@ const forget = () => change(p.forgetLocation)
       </Callout>
 
       <!-- On a phone the map stays under the page's header (h-12) while the list moves below it, so a place chosen in the list is seen on the map. -->
-      <div class="grid grid-cols-[minmax(0,1fr)] rounded-[var(--radius-md)] border border-strong lg:overflow-hidden lg:h-[max(460px,calc(100dvh-330px))] lg:grid-cols-[minmax(0,1fr)_360px]">
+      <div class="grid grid-cols-[minmax(0,1fr)] rounded-[var(--radius-md)] border border-hairline max-sm:-mx-4 max-sm:rounded-none max-sm:border-x-0 lg:overflow-hidden lg:h-[max(460px,calc(100dvh-330px))] lg:grid-cols-[minmax(0,1fr)_360px]">
         <PlacesMap
-          ref="map" class="h-[38dvh] max-lg:sticky max-lg:top-12 max-lg:z-10 max-lg:border-b max-lg:border-strong lg:h-full" :scene="scene" :look="look" :offer="offer"
+          ref="map" class="h-[var(--map-height)] max-lg:sticky max-lg:top-12 max-lg:z-10 max-lg:border-b max-lg:border-hairline lg:h-full" :scene="scene" :look="look" :offer="offer"
           @select="openFound" @drop="dropPin" @saved="openSaved" @sight="sight = $event" @search="p.lookInSight(sight!)" @update:look="look = $event"
         />
-        <div ref="side" class="flex min-h-0 flex-col bg-surface lg:overflow-y-auto lg:border-l lg:border-strong" data-test="places-side">
+        <PlacesTools
+          v-if="phone" ref="tools" flat class="bg-surface max-lg:scroll-mb-20 max-lg:scroll-mt-[calc(var(--map-height)+3.5rem)]" v-bind="toolsShown" @directions="toggleWay" @update:chosen="p.setNeeds($event)" @update:check="p.setCheck($event)" @update:meters="p.setMeters($event)"
+          @go="goToSaved" @around="p.lookAround($event)" @point="goToPoint"
+        />
+        <div ref="side" class="flex min-h-0 flex-col bg-surface lg:overflow-y-auto lg:border-l lg:border-hairline" data-test="places-side">
           <PlacesPinPanel
             v-if="p.pin.value && !way.active.value" :pin="p.pin.value" :from="p.centre.value?.point ?? null" :busy="saving"
             @look="p.lookAroundPin()" @save="save(p.pin.value!, $event)" @start="startHere(p.pin.value!, $event)" @remove="p.dropPin(null)" @directions="openWayToPin"
           />
           <RoutePanel
-            v-if="way.active.value" class="max-lg:scroll-mb-20 max-lg:scroll-mt-[calc(38dvh+3.5rem)]" :from="way.from.value" :to="way.to.value" :by="way.by.value" :editing="way.editing.value"
+            v-if="way.active.value" class="max-lg:scroll-mb-20 max-lg:scroll-mt-[calc(var(--map-height)+3.5rem)]" :from="way.from.value" :to="way.to.value" :by="way.by.value" :editing="way.editing.value"
             :route="way.route.value" :busy="way.busy.value" :error="way.error.value" :problem="way.problem.value" :locating="way.locating.value"
             :start="p.state.value?.start" :saved="p.saved.value" :near="p.centre.value?.point ?? null"
             @close="backFromWay" @edit="way.editing.value = $event" @pick="way.setEnd" @locate="way.locate($event)" @swap="way.swap()" @travel="way.setBy($event)" @retry="way.read()" @show="map?.goTo($event)"
           />
           <PlaceDetails
-            v-else-if="p.subject.value" class="max-lg:scroll-mb-20 max-lg:scroll-mt-[calc(38dvh+3.5rem)]" :subject="p.subject.value" :saved="p.savedSubject.value" :saving="saving" :groups="groups"
+            v-else-if="p.subject.value" class="max-lg:scroll-mb-20 max-lg:scroll-mt-[calc(var(--map-height)+3.5rem)]" :subject="p.subject.value" :saved="p.savedSubject.value" :saving="saving" :groups="groups"
             @close="p.closePlace()" @save="savePlace" @change="changeSaved(p.savedSubject.value!, $event)" @remove="removeSaved(p.savedSubject.value!)" @look="p.lookAround(p.subject.value)" @directions="openWay"
           />
           <template v-else>
@@ -269,3 +275,12 @@ const forget = () => change(p.forgetLocation)
     </template>
   </div>
 </template>
+
+<style scoped>
+/* How much of a phone's screen the map keeps while its list moves under it; everything that is scrolled into view stops below it. */
+.places-board { --map-height: 42dvh; }
+@media (max-width: 639px) {
+  .places-board :deep(input),
+  .places-board :deep(button) { font-family: var(--font-sans); }
+}
+</style>

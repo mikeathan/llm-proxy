@@ -29,10 +29,10 @@ export function modelStatus(m: Model): { state: StatusState; label: string } {
 }
 
 /** Where a model runs, as its card and row show it: a tint, a picture and words, so the colour never says it alone. */
-export function modelPlace(m: Model, providerLabel: string): { id: "local" | "cloud"; surface: string; icon: string; label: string } {
-  if (isLocalModel(m)) return { id: "local", surface: "bg-surface-local", icon: "computer", label: `This computer${m.port ? ` · port ${m.port}` : ""}` };
+export function modelPlace(m: Model, providerLabel: string): { id: "local" | "cloud"; surface: string; mark: string; icon: string; label: string } {
+  if (isLocalModel(m)) return { id: "local", surface: "pane-local", mark: "bg-data-2/15 text-data-2", icon: "computer", label: `This computer${m.port ? ` · port ${m.port}` : ""}` };
   const key = m.provider_config?.api_key_name;
-  return { id: "cloud", surface: "bg-surface-cloud", icon: "globe", label: `${providerLabel}${key ? ` · key ${key}` : ""}` };
+  return { id: "cloud", surface: "pane-cloud", mark: "bg-data-1/15 text-data-1", icon: "globe", label: `${providerLabel}${key ? ` · key ${key}` : ""}` };
 }
 
 /** What a model is, in a few chips: its size, its context window and how it is packed. What is not known is left out. */

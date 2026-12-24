@@ -32,19 +32,24 @@ const mix = (a: Rgb, b: Rgb, share: number): Rgb => a.map((v, i) => Math.round(v
 const css = (c: Rgb): string => `rgb(${c.join(',')})`
 const brightness = (c: Rgb): number => 0.299 * c[0] + 0.587 * c[1] + 0.114 * c[2]
 
+const WHITE: Rgb = [255, 255, 255]
+
 /** The map in the colours of the theme that is on: every one is a token, or two tokens mixed. */
 export function paletteFrom(style: CSSStyleDeclaration): MapPalette {
   const land = channels(style, '--surface-raised')
   const canvas = channels(style, '--canvas')
   const ink = channels(style, '--text-primary')
-  const [dark, light] = brightness(ink) < brightness(canvas) ? [ink, canvas] : [canvas, ink]
+  const paper = brightness(ink) < brightness(canvas)
+  const [dark, light] = paper ? [ink, canvas] : [canvas, ink]
+  // Streets stay quiet, so that the places are what stands out: lighter than the ground in every theme, white on a light one.
+  const road = (share: number) => css(paper ? mix(land, WHITE, 0.6 + share) : mix(land, ink, share))
   return {
     land: css(land),
     green: css(mix(land, channels(style, '--state-success'), 0.16)),
-    water: css(mix(land, channels(style, '--accent-info'), 0.3)),
-    building: css(mix(land, ink, 0.07)),
-    road: css(mix(land, ink, 0.2)),
-    roadMajor: css(mix(land, ink, 0.34)),
+    water: css(mix(land, channels(style, '--accent-info'), 0.2)),
+    building: css(mix(land, ink, 0.05)),
+    road: road(0.11),
+    roadMajor: road(0.2),
     rail: css(mix(land, ink, 0.26)),
     line: css(mix(land, ink, 0.4)),
     text: css(channels(style, '--text-muted')),
@@ -184,8 +189,8 @@ export function placesStyle(p: MapPalette, tiles: TileAddress, look: MapLook, ce
       ...(photo ? photoLayers(p) : groundLayers(p, look)),
       { id: 'border', type: 'line', ...from('boundary'), filter: ['<=', ['get', 'admin_level'], 4], paint: { 'line-color': photo ? p.photoText : p.line, 'line-width': 0.8, 'line-dasharray': [4, 3] } },
       ...(look.view === 'transit' ? transitLayers(p) : []),
-      { id: 'outside', type: 'fill', source: REACH, filter: ['==', ['get', 'part'], 'outside'], paint: { 'fill-color': p.shade, 'fill-opacity': photo ? 0.35 : 0.55 } },
-      { id: 'edge', type: 'line', source: REACH, filter: ['==', ['get', 'part'], 'edge'], paint: { 'line-color': p.ring, 'line-width': 1.5 } },
+      { id: 'outside', type: 'fill', source: REACH, filter: ['==', ['get', 'part'], 'outside'], paint: { 'fill-color': p.shade, 'fill-opacity': 0.35 } },
+      { id: 'edge', type: 'line', source: REACH, filter: ['==', ['get', 'part'], 'edge'], paint: { 'line-color': p.ring, 'line-width': 1.2, 'line-opacity': 0.6 } },
       ...(way.length ? wayLayers(p, photo) : []),
       ...(look.threeD && !photo ? [buildingsUp(p, way.length ? SEEN_THROUGH : SOLID)] : []),
       ...nameLayers(p, look),

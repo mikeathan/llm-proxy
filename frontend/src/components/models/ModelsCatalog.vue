@@ -94,7 +94,7 @@ const COLUMNS: DataTableColumn<Model>[] = [
         />
       </div>
       <div v-if="view === 'list'" class="max-sm:hidden" data-test="model-list">
-        <DataTable :columns="COLUMNS" :rows="shown" :row-key="modelKey" :row-class="(m: Model) => placeOf(m).surface" caption="Models">
+        <DataTable :columns="COLUMNS" :rows="shown" :row-key="modelKey" caption="Models">
           <template #cell-name="{ row }">
             <span class="font-medium text-primary">{{ row.name }}</span>
             <FactChip v-if="row.metadata?.quantization" class="ml-2" :label="row.metadata.quantization" />
@@ -102,7 +102,7 @@ const COLUMNS: DataTableColumn<Model>[] = [
             <StatusTag v-if="role(row)" class="ml-2" state="neutral" :label="role(row)!" />
           </template>
           <template #cell-where="{ row }">
-            <span class="inline-flex items-center gap-2 whitespace-nowrap text-[length:var(--text-small)]"><Icon :name="placeOf(row).icon" size="sm" class-name="flex-none text-muted" />{{ isLocalModel(row) ? "This computer" : providerLabel(row.provider) }}</span>
+            <span class="inline-flex items-center gap-2 whitespace-nowrap text-[length:var(--text-small)]"><span :class="['grid size-6 flex-none place-items-center rounded-[var(--radius-sm)]', placeOf(row).mark]"><Icon :name="placeOf(row).icon" size="xs" /></span>{{ isLocalModel(row) ? "This computer" : providerLabel(row.provider) }}</span>
           </template>
           <template #cell-status="{ row }">
             <StatusTag v-bind="modelStatus(row)" />

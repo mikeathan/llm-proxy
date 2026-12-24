@@ -6,10 +6,10 @@ import { PRESETS } from './presets'
 // A custom theme says only what differs from its preset. Some tokens follow from others: a new page colour under the preset's own wash, or a
 // new brand colour blending into the preset's old one, would mix two themes. What the theme did not say is worked out from what it did.
 
-const TINT = 0.12
+const TINT = 0.1
 const CHART_COLOURS: readonly TokenName[] = ['data-1', 'data-2', 'data-3', 'data-4', 'data-5', 'data-6', 'data-7', 'data-8']
-const LOCAL_HUE: Channels = [232, 170, 60]
-const CLOUD_HUE: Channels = [90, 120, 255]
+const LOCAL_HUE: Channels = [110, 205, 180]
+const CLOUD_HUE: Channels = [150, 165, 255]
 
 export function completeOverrides(base: PresetId, overrides: ThemeTokens): ThemeTokens {
   const out: ThemeTokens = { ...overrides }
