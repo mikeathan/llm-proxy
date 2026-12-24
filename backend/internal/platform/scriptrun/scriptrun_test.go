@@ -22,7 +22,7 @@ func confinedRunner(t *testing.T) Runner {
 	t.Helper()
 	r := New()
 	if !r.Confined() {
-		t.Skip("no OS file jail on this host")
+		t.Skip("this host cannot hold a script to every limit (macOS caps no memory)")
 	}
 	return r
 }

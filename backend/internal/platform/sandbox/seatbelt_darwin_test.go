@@ -85,6 +85,22 @@ func TestSeatbelt_InstalledToolsStart(t *testing.T) {
 	}
 }
 
+// A Go toolchain builds and runs a program: many small programs, the cache folder and a big linker.
+func TestSeatbelt_GoBuildsAProgram(t *testing.T) {
+	requireSeatbelt(t)
+	out, err := exec.Command("go", "env", "GOROOT").Output()
+	if err != nil {
+		t.Skip("no go")
+	}
+	goroot := strings.TrimSpace(string(out))
+	got, err := inJail(t, t.TempDir(), WorkspaceView{ReadPaths: []string{goroot}}, `export GOCACHE=$PWD/cache GOPATH=$PWD/go GOTOOLCHAIN=local
+printf 'package main\nimport ("fmt"; "os/user")\nfunc main() { u, err := user.Current(); fmt.Println("built", u != nil, err) }\n' > main.go
+'`+goroot+`/bin/go' run main.go`)
+	if err != nil || !strings.Contains(got, "built true <nil>") {
+		t.Errorf("%v\n%s", err, got)
+	}
+}
+
 func findTool(name string) string {
 	for _, dir := range []string{"/opt/homebrew/bin", "/usr/local/bin", "/usr/bin"} {
 		if _, err := os.Stat(filepath.Join(dir, name)); err == nil {
@@ -154,6 +170,11 @@ func TestSeatbelt_WaysOutAreClosed(t *testing.T) {
 		t.Fatal(err)
 	}
 	// A shell waits for the mark: launchd and System Events act after the command has ended.
+	sleeper := exec.Command("sleep", "60")
+	if err := sleeper.Start(); err != nil {
+		t.Fatal(err)
+	}
+	defer func() { _ = sleeper.Process.Kill(); _ = sleeper.Wait() }()
 	const wait = `; for i in $(seq 20); do [ -e '%s' ] && exit 0; sleep 0.1; done; exit 1`
 	marked := func(script string) string { return script + strings.Replace(wait, "%s", mark, 1) }
 	for name, w := range map[string]wayOut{
@@ -173,7 +194,7 @@ open -g ./T.app`), mayLack: "no screen session to open an app in"},
 		"mount a device folder": {script: `mkdir m && mount -t devfs devfs m && umount m`, mayLack: "this macOS lets no ordinary user mount one"},
 		"launchd's records":     {script: `launchctl print gui/$(id -u)`, mayLack: "no screen session"},
 		"a second looser jail":  {script: `/usr/bin/sandbox-exec -p '(version 1)(allow default)' cat '` + secret + `'`},
-		"list programs":         {script: `pgrep -x launchd`},
+		"list programs":         {script: `pgrep -x sleep`},
 		"saved passwords":       {script: `security find-generic-password -s llmproxy.test -w '` + keychainForTest(t) + `'`},
 		"clipboard":             {script: `echo s3cret | pbcopy; pbpaste | grep s3cret`, mayLack: "no clipboard"},
 		"settings of apps":      {script: `defaults read com.apple.dock`, mayLack: "a new account has none"},

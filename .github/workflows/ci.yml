@@ -337,6 +337,18 @@ jobs:
       - name: Agents' shell and guarded programs in the jail
         if: ${{ !cancelled() }}
         run: go test -count=1 ./internal/shell/... ./internal/platform/process/... ./internal/platform/progexec/... ./internal/platform/scriptrun/... -v
+      # The network audit's programs come from Homebrew on a Mac, and run in the jail there.
+      - name: nmap and testssl in the jail
+        if: ${{ !cancelled() }}
+        env:
+          HOMEBREW_NO_AUTO_UPDATE: "1"
+          HOMEBREW_NO_INSTALL_CLEANUP: "1"
+          TESTSSL_LIVE_TARGET: 127.0.0.1:8443
+        run: |
+          brew install --quiet nmap testssl
+          openssl req -x509 -newkey rsa:2048 -nodes -days 1 -subj /CN=localhost -keyout "$RUNNER_TEMP/k.pem" -out "$RUNNER_TEMP/c.pem" 2>/dev/null
+          openssl s_server -accept 8443 -key "$RUNNER_TEMP/k.pem" -cert "$RUNNER_TEMP/c.pem" -quiet > /dev/null 2>&1 &
+          go test -count=1 -run 'RunsRealNmap|RealNmapFinds|Live' ./internal/core/netaudit/nmap/ ./internal/core/netaudit/testssl/ -v
 
   # Vitest puts every test file in exactly one part. Each part writes a report file, and the `frontend` job puts them together
   # for one coverage number, so that job passes only when every part has.
