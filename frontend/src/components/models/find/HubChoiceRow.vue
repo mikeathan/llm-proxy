@@ -3,6 +3,7 @@ import { computed } from "vue";
 import BaseButton from "../../common/buttons/BaseButton.vue";
 import StatusTag from "../../common/display/StatusTag.vue";
 import { QUALITY_WORDS, canResume, downloadPercent, fitTag, isUnfinished } from "../../../domain/modelHub";
+import ModelMemoryBar from "./ModelMemoryBar.vue";
 import { formatBytes } from "../../../utils/format/formatters";
 import type { HubChoice, ModelDownload, ModelMemory } from "../../../types/modelHub";
 
@@ -27,6 +28,7 @@ const parts = computed(() => (props.choice.files.length > 1 ? `${props.choice.fi
         <StatusTag v-if="choice.recommended" state="success" label="Suggested" />
       </span>
       <span class="block text-[length:var(--text-small)] text-muted">{{ [choice.quality ? QUALITY_WORDS[choice.quality] : "", parts].filter(Boolean).join(" · ") }}</span>
+      <ModelMemoryBar v-if="choice.need_bytes && memory?.shared_bytes" :need="choice.need_bytes" :memory="memory" :fit="choice.fit" class="mt-1.5 max-w-60" />
     </span>
     <span class="text-[length:var(--text-small)] tabular-nums text-secondary">{{ formatBytes(choice.size_bytes) }}</span>
     <span class="flex"><StatusTag v-if="fit" v-bind="fit" /></span>

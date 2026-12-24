@@ -61,9 +61,13 @@ const (
 	workingShareRatio = 0.05
 )
 
+func needBytes(size int64) int64 {
+	return size + int64(float64(size)*workingShareRatio) + contextReserve
+}
+
 // Fit judges a model file of this size. It is a hint and never refuses anything: the context size and the arguments decide the rest.
 func (m Memory) Fit(size int64) Fit {
-	need := size + int64(float64(size)*workingShareRatio) + contextReserve
+	need := needBytes(size)
 	switch {
 	case m.SharedBytes <= 0:
 		return FitUnknown
@@ -78,13 +82,15 @@ func (m Memory) Fit(size int64) Fit {
 // Choice is one thing to download from a repository: a model file, or a model split over several files that belong together.
 type Choice struct {
 	// ID is the path of its first file; a download asks for the choice by it.
-	ID          string                     `json:"id"`
-	Label       string                     `json:"label"`
-	Files       []models.ModelDownloadFile `json:"files"`
-	SizeBytes   int64                      `json:"size_bytes"`
-	Quality     Quality                    `json:"quality,omitempty"`
-	Fit         Fit                        `json:"fit,omitempty"`
-	Recommended bool                       `json:"recommended,omitempty"`
+	ID        string                     `json:"id"`
+	Label     string                     `json:"label"`
+	Files     []models.ModelDownloadFile `json:"files"`
+	SizeBytes int64                      `json:"size_bytes"`
+	// NeedBytes is about how much memory it takes when it runs.
+	NeedBytes   int64   `json:"need_bytes,omitempty"`
+	Quality     Quality `json:"quality,omitempty"`
+	Fit         Fit     `json:"fit,omitempty"`
+	Recommended bool    `json:"recommended,omitempty"`
 	// Helper is a part another model uses (vision, draft, calibration), not a model by itself.
 	Helper bool `json:"helper,omitempty"`
 	// Downloaded says the model folder already holds a file of this name.
@@ -129,7 +135,7 @@ func buildChoices(files []models.ModelDownloadFile, parameters int64, mem Memory
 		bits := bitsPerParameter(c.SizeBytes, parameters)
 		c.Helper = isHelper(c.ID, bits)
 		if !c.Helper {
-			c.Quality, c.Fit = qualityOf(bits), mem.Fit(c.SizeBytes)
+			c.Quality, c.Fit, c.NeedBytes = qualityOf(bits), mem.Fit(c.SizeBytes), needBytes(c.SizeBytes)
 		}
 		out = append(out, *c)
 	}

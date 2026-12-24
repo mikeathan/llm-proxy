@@ -2,13 +2,16 @@
 import { computed, ref } from "vue";
 import BaseButton from "../common/buttons/BaseButton.vue";
 import DataTable from "../common/display/DataTable.vue";
+import FactChip from "../common/display/FactChip.vue";
+import Icon from "../icons/Icon.vue";
 import StatusTag from "../common/display/StatusTag.vue";
 import SearchInput from "../common/forms/SearchInput.vue";
 import SegmentedControl from "../common/forms/SegmentedControl.vue";
 import EmptyState from "../common/feedback/EmptyState.vue";
 import ModelCard from "./ModelCard.vue";
 import { usePersistedState } from "../../composables/ui/usePersistedState";
-import { filterModels, isLocalModel, modelContext, modelStatus, orderModels, routingRole } from "../../domain/models";
+import { filterModels, isLocalModel, modelContext, modelPlace, modelStatus, orderModels, routingRole } from "../../domain/models";
+import { formatParameters } from "../../utils/format/formatters";
 import { formatTokenCount } from "../../utils/format/units";
 import { MODEL_SCOPES, MODEL_VIEWS } from "../../types/model";
 import type { GlobalConfig, ProviderType } from "../../types/admin";
@@ -52,10 +55,12 @@ const shown = computed(() => orderModels(filterModels(props.models, scope.value,
 const role = (m: Model) => routingRole(m, props.config);
 const activeOf = (m: Model) => (props.active?.name === m.name ? props.active : undefined);
 
+const placeOf = (m: Model) => modelPlace(m, props.providerLabel(m.provider));
 const modelKey = (m: Model) => `${m.provider}/${m.name}`;
 const COLUMNS: DataTableColumn<Model>[] = [
   { key: "name", label: "Model" },
-  { key: "where", label: "Where", value: (m) => props.providerLabel(m.provider) },
+  { key: "where", label: "Where" },
+  { key: "size", label: "Size", numeric: true, value: (m) => formatParameters(m.metadata?.parameters ?? 0) || NO_VALUE },
   { key: "context", label: "Context", numeric: true, value: (m) => (modelContext(m) ? formatTokenCount(modelContext(m)) : NO_VALUE) },
   { key: "port", label: "Port", numeric: true, value: (m) => (m.port ? `:${m.port}` : NO_VALUE) },
   { key: "status", label: "State" },
@@ -89,11 +94,15 @@ const COLUMNS: DataTableColumn<Model>[] = [
         />
       </div>
       <div v-if="view === 'list'" class="max-sm:hidden" data-test="model-list">
-        <DataTable :columns="COLUMNS" :rows="shown" :row-key="modelKey" caption="Models">
+        <DataTable :columns="COLUMNS" :rows="shown" :row-key="modelKey" :row-class="(m: Model) => placeOf(m).surface" caption="Models">
           <template #cell-name="{ row }">
             <span class="font-medium text-primary">{{ row.name }}</span>
-            <span v-if="row.metadata?.quantization" class="ml-2 font-mono text-[length:var(--text-small)] text-faint">{{ row.metadata.quantization }}</span>
+            <FactChip v-if="row.metadata?.quantization" class="ml-2" :label="row.metadata.quantization" />
+            <FactChip v-if="row.small_window" class="ml-2" label="Small window" tone="warn" />
             <StatusTag v-if="role(row)" class="ml-2" state="neutral" :label="role(row)!" />
+          </template>
+          <template #cell-where="{ row }">
+            <span class="inline-flex items-center gap-2 whitespace-nowrap text-[length:var(--text-small)]"><Icon :name="placeOf(row).icon" size="sm" class-name="flex-none text-muted" />{{ isLocalModel(row) ? "This computer" : providerLabel(row.provider) }}</span>
           </template>
           <template #cell-status="{ row }">
             <StatusTag v-bind="modelStatus(row)" />

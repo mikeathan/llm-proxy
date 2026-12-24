@@ -13,9 +13,19 @@ function mountCard(model: Model) {
 }
 
 describe('ModelCard', () => {
-  it('says what a small window means and how to lift it', () => {
+  it('says where a model runs in words, beside the tint', () => {
+    const here = mountCard(BASE).get('article')
+    expect(here.attributes('data-place')).toBe('local')
+    expect(here.text()).toContain('This computer · port 8089')
+    const cloud = mountCard({ ...BASE, provider: 'nvidia', port: undefined, provider_config: { api_key_name: 'team' } } as Model).get('article')
+    expect(cloud.attributes('data-place')).toBe('cloud')
+    expect(cloud.text()).toContain('key team')
+  })
+
+  it('marks a small window, and says on request what it means and how to lift it', async () => {
     const note = mountCard({ ...BASE, small_window: true }).find('[data-test="small-window"]')
-    expect(note.exists()).toBe(true)
+    expect(note.text()).toBe('Small window')
+    await note.get('button').trigger('click')
     expect(note.text()).toContain('core tools')
     expect(note.text()).toContain('--ctx-size 16384')
   })

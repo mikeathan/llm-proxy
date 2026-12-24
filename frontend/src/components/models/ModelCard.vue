@@ -1,13 +1,15 @@
 <script setup lang="ts">
 import { computed } from "vue";
 import BaseButton from "../common/buttons/BaseButton.vue";
+import FactChip from "../common/display/FactChip.vue";
+import InfoTip from "../common/display/InfoTip.vue";
 import StatusTag from "../common/display/StatusTag.vue";
-import { isLocalModel, modelContext, modelStatus } from "../../domain/models";
-import { formatTokenCount } from "../../utils/format/units";
+import Icon from "../icons/Icon.vue";
+import { isLocalModel, modelChips, modelPlace, modelStatus } from "../../domain/models";
 import { formatElapsedSeconds, formatRelativeTime, isRecorded } from "../../utils/format/time";
 import type { ActiveModel, Model } from "../../types/model";
 
-// One model as a card on the Models page: its state, what it is, and for the running model how long it has run and when it last
+// One model as a card on the Models page, tinted by where it runs (warm on this computer, cool in a cloud): its state, what it is, and for the running model how long it has run and when it last
 // answered. Start / Stop for a local model (one runs at a time: the page asks before it stops the running one), Edit opens the side panel.
 
 const props = defineProps<{
@@ -23,16 +25,9 @@ const MS_PER_SECOND = 1000;
 const SMALL_WINDOW_NOTE =
   "Small context window: chats get the core tools only (files, search, fetch, memory), and automations may fail as too large. For every tool, start it with --ctx-size 16384 or more and keep the default output cap.";
 const status = computed(() => modelStatus(props.model));
+const place = computed(() => modelPlace(props.model, props.providerLabel));
+const chips = computed(() => modelChips(props.model));
 const local = computed(() => isLocalModel(props.model));
-const meta = computed(() => {
-  const m = props.model;
-  if (!local.value) return [props.providerLabel, m.provider_config?.api_key_name ? `key ${m.provider_config.api_key_name}` : ""].filter(Boolean);
-  return [
-    m.metadata?.quantization ?? "",
-    modelContext(m) ? `${formatTokenCount(modelContext(m))} context` : "",
-    m.port ? `:${m.port}` : "",
-  ].filter(Boolean);
-});
 const live = computed(() => {
   const a = props.active;
   if (!a) return "";
@@ -45,17 +40,22 @@ const live = computed(() => {
 
 <template>
   <article
-    :class="['flex min-w-0 flex-col gap-2 rounded-[var(--radius-md)] border bg-surface p-3', model.active ? 'border-state-success' : 'border-hairline']"
+    :class="['flex min-w-0 flex-col gap-2 rounded-[var(--radius-md)] border p-3', place.surface, model.active ? 'border-state-success' : 'border-hairline']"
     :data-model="model.name"
+    :data-place="place.id"
   >
     <div class="flex min-w-0 items-start gap-2">
+      <Icon :name="place.icon" size="sm" class-name="mt-0.5 flex-none text-muted" />
       <h3 class="m-0 min-w-0 flex-1 break-words text-[length:var(--text-body)] font-semibold text-primary">{{ model.name }}</h3>
-      <StatusTag v-if="model.active || !local" v-bind="status" />
+      <StatusTag v-if="model.active" v-bind="status" />
       <StatusTag v-if="role" state="neutral" :label="role" />
     </div>
-    <p class="m-0 font-mono text-[length:var(--text-small)] text-muted">{{ meta.join(" · ") }}</p>
+    <p class="m-0 text-[length:var(--text-small)] text-muted">{{ place.label }}</p>
+    <div v-if="chips.length || model.small_window" class="flex flex-wrap items-center gap-1.5">
+      <FactChip v-for="c in chips" :key="c.label" v-bind="c" />
+      <span v-if="model.small_window" class="inline-flex items-center" data-test="small-window"><FactChip label="Small window" tone="warn" /><InfoTip label="What a small window means" :text="SMALL_WINDOW_NOTE" /></span>
+    </div>
     <p v-if="live" class="m-0 font-mono text-[length:var(--text-small)] text-secondary" data-test="live">{{ live }}</p>
-    <p v-if="model.small_window" class="m-0 text-[length:var(--text-small)] text-secondary" data-test="small-window">{{ SMALL_WINDOW_NOTE }}</p>
     <div class="mt-auto flex flex-wrap gap-2 pt-1">
       <template v-if="local">
         <BaseButton v-if="model.active" variant="secondary" size="sm" icon="stop" @click="emit('stop')">Stop<span class="sr-only">{{ " " + model.name }}</span></BaseButton>

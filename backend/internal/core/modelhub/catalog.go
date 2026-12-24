@@ -9,7 +9,6 @@ import (
 	"net/http"
 	"net/url"
 	"regexp"
-	"strconv"
 	"strings"
 	"time"
 
@@ -60,6 +59,13 @@ type Repo struct {
 	Task    string `json:"task,omitempty"`
 	License string `json:"license,omitempty"`
 	URL     string `json:"url"`
+	Kind    Kind   `json:"kind,omitempty"`
+	// Tools and Thinking: its chat template has a place for tools, or for thinking before the answer.
+	Tools    bool `json:"tools,omitempty"`
+	Thinking bool `json:"thinking,omitempty"`
+	// AboutBytes estimates the usual 4-bit file, and Fit whether that runs on this computer; a search fills them in.
+	AboutBytes int64 `json:"about_bytes,omitempty"`
+	Fit        Fit   `json:"fit,omitempty"`
 }
 
 // RepoDetails is one repository with what can be downloaded from it.
@@ -91,7 +97,7 @@ type Catalog struct {
 
 func NewCatalog(open Opener) *Catalog { return &Catalog{open: open, base: hubBase} }
 
-// wireRepo is the hub's answer. The chat template it also sends (often 10 KB a model) is not read.
+// wireRepo is the hub's answer.
 type wireRepo struct {
 	ID           string          `json:"id"`
 	SHA          string          `json:"sha"`
@@ -105,6 +111,8 @@ type wireRepo struct {
 		Total         int64  `json:"total"` // the parameter count, not bytes
 		Architecture  string `json:"architecture"`
 		ContextLength int64  `json:"context_length"`
+		// Often 10 KB, and text or a list of texts, so it is kept as it came.
+		ChatTemplate json.RawMessage `json:"chat_template"`
 	} `json:"gguf"`
 }
 
@@ -114,7 +122,13 @@ func (w wireRepo) repo() Repo {
 		ID: w.ID, Downloads: w.Downloads, Likes: w.Likes, UpdatedAt: w.LastModified, Task: w.PipelineTag,
 		Gated:      gated != "" && gated != "false" && gated != "null",
 		Parameters: w.GGUF.Total, Architecture: w.GGUF.Architecture, ContextLength: w.GGUF.ContextLength,
-		URL: hubBase + "/" + w.ID,
+		URL: hubBase + "/" + w.ID, Kind: kindOf(w.PipelineTag, w.Tags),
+		Tools: templateNames(w.GGUF.ChatTemplate, "tools"), Thinking: templateNames(w.GGUF.ChatTemplate, "think", "reasoning"),
+	}
+	// The hub measures one file of the repository. Without a context length that was no chat model but a part of one (a vision or draft
+	// part, a piece of a split model): a 35B model was listed as 26.8M parameters.
+	if r.ContextLength == 0 && (r.Kind.chats() || r.Kind == KindUnknown) {
+		r.Parameters = 0
 	}
 	for _, t := range w.Tags {
 		if name, ok := strings.CutPrefix(t, licenseTag); ok {
@@ -128,55 +142,6 @@ func (w wireRepo) repo() Repo {
 var repoFields = []string{"gguf", "downloads", "likes", "gated", "lastModified", "pipeline_tag", "tags"}
 
 func expand(fields ...string) url.Values { return url.Values{"expand[]": fields} }
-
-// Query is what to look for. The zero value lists the whole hub, the most downloaded first.
-type Query struct {
-	// Words are a name or a pasted link to a model.
-	Words string
-	Sort  Sort
-	Limit int
-	// Open leaves out the models whose publisher asks for an account and accepted terms.
-	Open bool
-}
-
-// Search lists GGUF repositories. No words lists the whole hub in the order asked for; a pasted link finds the model it points at.
-func (c *Catalog) Search(ctx context.Context, ask Query) ([]Repo, error) {
-	sort, limit := ask.Sort, ask.Limit
-	if !sort.Valid() {
-		sort = SortDownloads
-	}
-	if limit <= 0 {
-		limit = defaultResults
-	}
-	query := strings.TrimSpace(ask.Words)
-	if len(query) > maxQueryLen {
-		query = strings.ToValidUTF8(query[:maxQueryLen], "")
-	}
-	if id, ok := repoFromLink(query); ok {
-		query = id.String()
-	}
-	q := expand(repoFields...)
-	q.Set("filter", "gguf")
-	q.Set("sort", hubSort[sort])
-	q.Set("limit", strconv.Itoa(min(limit, maxResults)))
-	if query != "" {
-		q.Set("search", query)
-	}
-	if ask.Open {
-		q.Set("gated", "false")
-	}
-	var wire []wireRepo
-	if _, err := c.get(ctx, c.base+"/api/models?"+q.Encode(), &wire); err != nil {
-		return nil, err
-	}
-	out := make([]Repo, 0, len(wire))
-	for _, w := range wire {
-		if _, err := ParseRepoID(w.ID); err == nil {
-			out = append(out, w.repo())
-		}
-	}
-	return out, nil
-}
 
 var commitID = regexp.MustCompile(`^[0-9a-f]{40}$`)
 

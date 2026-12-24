@@ -1,9 +1,10 @@
 import { PRODUCT_NAME } from '../config/brand'
-import type { HubChoice, HubModel, ModelDownload, ModelDownloadState, ModelFit, ModelFolder, ModelMemory, ModelQuality } from '../types/modelHub'
-import type { StatusState } from '../types/ui'
+import { HUB_KINDS, HUB_SIZES } from '../types/modelHub'
+import type { HubChoice, HubKind, HubModel, HubSize, ModelDownload, ModelDownloadState, ModelFit, ModelFolder, ModelHubOverview, ModelMemory, ModelQuality } from '../types/modelHub'
+import type { ChoiceOption, Fact, FactTone, StatusState } from '../types/ui'
 import { formatBytes, formatParameters } from '../utils/format/formatters'
 import { formatElapsedSeconds } from '../utils/format/time'
-import { formatTokenCount } from '../utils/format/units'
+import { formatShortCount } from '../utils/format/units'
 
 // The words of Models · Find models: what a file's quality and fit mean to a person, and how a download is doing.
 
@@ -23,13 +24,6 @@ export function fitTag(fit: ModelFit | undefined, memory: ModelMemory | undefine
   return null
 }
 
-/** What the fit is judged against. */
-export function memoryWords(memory: ModelMemory | undefined): string {
-  if (!memory?.shared_bytes) return ''
-  if (!memory.gpu_bytes) return `This computer can run models up to about ${formatBytes(memory.shared_bytes)}.`
-  return `Judged for this computer: ${formatBytes(memory.gpu_bytes)} of graphics memory, ${formatBytes(memory.shared_bytes)} together with the main memory.`
-}
-
 export const ownerOf = (id: string): string => id.slice(0, id.indexOf('/'))
 /** The model's name without the "-GGUF" most repositories end in: every model listed here is one. */
 export const nameOf = (id: string): string => id.slice(id.indexOf('/') + 1).replace(/[-_.]gguf$/i, '')
@@ -39,15 +33,57 @@ const PACKING = /(?:[-_.](?:gguf|qat|i?q\d\w*|b?f(?:16|32)))+$/i
 /** What to search for to find other publishers' copies of the same model. */
 export const copiesOf = (id: string): string => id.slice(id.indexOf('/') + 1).replace(PACKING, '')
 
-/** The size and window of a model in a few words: "8.2B parameters · 41.0K context". */
-export const modelFacts = (m: Pick<HubModel, 'parameters' | 'context_length'>): string =>
-  [m.parameters ? `${formatParameters(m.parameters)} parameters` : '', m.context_length ? `${formatTokenCount(m.context_length)} context` : ''].filter(Boolean).join(' · ')
+export const KIND_LABELS: Record<HubKind, string> = {
+  chat: 'Chat',
+  vision: 'Reads images',
+  transcribe: 'Speech to text',
+  speak: 'Text to speech',
+  image: 'Makes images',
+  video: 'Makes video',
+  embed: 'Search & embeddings',
+}
+const KIND_ICONS: Record<HubKind, string> = { chat: 'chat', vision: 'camera', transcribe: 'message', speak: 'speaker', image: 'edit', video: 'tv', embed: 'search' }
 
-// What a publisher may say a model does that a chat can use. Many say nothing, which is no reason to warn.
-const CHAT_TASKS: readonly string[] = ['text-generation', 'image-text-to-text', 'any-to-any', 'conversational', 'text2text-generation', 'video-text-to-text', 'audio-text-to-text']
+export const isHubKind = (v: unknown): v is HubKind => (HUB_KINDS as readonly unknown[]).includes(v)
+export const isHubSize = (v: unknown): v is HubSize => (HUB_SIZES as readonly unknown[]).includes(v)
 
-/** What the model is for, when it is not for chatting ("text to image"); '' when it is, or when nothing is said. */
-export const otherTask = (task: string | undefined): string => (task && !CHAT_TASKS.includes(task) ? task.replace(/-/g, ' ') : '')
+/** What it is for when llama.cpp's chat server does not run it ("makes images"); '' when it does, or when nothing is said. */
+export function otherTask({ kind, task }: Pick<HubModel, 'kind' | 'task'>): string {
+  if (kind) return kind === 'chat' || kind === 'vision' ? '' : KIND_LABELS[kind].toLowerCase()
+  return task ? task.replace(/-/g, ' ') : ''
+}
+
+/** A model in a few chips: what it does, how large it is and whether it runs here. What is not known is left out. */
+export function hubFacts(m: HubModel, memory: ModelMemory | undefined): Fact[] {
+  const other = m.kind ? '' : otherTask(m)
+  const about = m.about_bytes ? formatBytes(m.about_bytes) : ''
+  const fit = fitTag(m.fit, memory)
+  const facts: (Fact | false)[] = [
+    !!m.kind && m.kind !== 'chat' && { label: KIND_LABELS[m.kind], icon: KIND_ICONS[m.kind], tone: 'info' },
+    !!other && { label: other, tone: 'info' },
+    !!m.parameters && { label: formatShortCount(m.parameters), title: `${formatParameters(m.parameters)} parameters` },
+    !!m.context_length && { label: `${formatShortCount(m.context_length)} context`, title: 'The longest conversation it can hold, in tokens' },
+    !!m.tools && { label: 'Tools', icon: 'tool', title: 'Can use tools' },
+    !!m.thinking && { label: 'Thinks', icon: 'thought', title: 'Can think before it answers' },
+    !!fit && !!about && { label: `${fit.label} · ~${about}`, tone: FIT_TONE[m.fit!], title: `The usual 4-bit file is about ${about}` },
+  ]
+  return facts.filter((f) => f !== false)
+}
+const FIT_TONE: Record<ModelFit, FactTone> = { gpu: 'good', shared: 'warn', too_big: 'bad' }
+
+const SIZE_BANDS: [HubSize, string][] = [['small', 'Small · under 4B'], ['medium', 'Medium · 4B to 15B'], ['large', 'Large · 15B to 40B'], ['huge', 'Very large · over 40B']]
+
+/** The sizes to choose from. What this computer holds is offered only when its memory is known. */
+export function sizeOptions(overview: ModelHubOverview | null): ChoiceOption[] {
+  const { gpu_parameters: gpu = 0, shared_parameters: all = 0 } = overview?.limits ?? {}
+  const upTo = (n: number) => `up to ${Math.floor(n / 1e9)}B`
+  return [
+    { value: '', label: 'Any size' },
+    ...(gpu >= 1e9 ? [{ value: 'gpu', label: `Fits the GPU · ${upTo(gpu)}`, group: 'This computer' }] : []),
+    ...(all >= 1e9 ? [{ value: 'memory', label: `Fits at all · ${upTo(all)}`, group: 'This computer' }] : []),
+    ...SIZE_BANDS.map(([value, label]) => ({ value, label, group: 'Parameters' })),
+  ]
+}
 
 const BUSY: readonly ModelDownloadState[] = ['queued', 'running', 'checking']
 export const isUnfinished = (d: Pick<ModelDownload, 'state'>): boolean => BUSY.includes(d.state)

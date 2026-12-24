@@ -2,6 +2,8 @@
 import { computed, ref, watch } from "vue";
 import ContextDrawer from "../../layout/ContextDrawer.vue";
 import BaseButton from "../../common/buttons/BaseButton.vue";
+import FactChip from "../../common/display/FactChip.vue";
+import InfoTip from "../../common/display/InfoTip.vue";
 import MicroLabel from "../../common/display/MicroLabel.vue";
 import Callout from "../../common/feedback/Callout.vue";
 import ErrorState from "../../common/feedback/ErrorState.vue";
@@ -11,7 +13,7 @@ import HubAccountForm from "./HubAccountForm.vue";
 import HubChoiceRow from "./HubChoiceRow.vue";
 import ModelFolderNotice from "./ModelFolderNotice.vue";
 import { choiceKey } from "../../../composables/models/useModelDownloads";
-import { downloadOf, memoryWords, modelFacts, nameOf, otherTask, ownerOf } from "../../../domain/modelHub";
+import { downloadOf, hubFacts, nameOf, otherTask, ownerOf } from "../../../domain/modelHub";
 import { formatBytes } from "../../../utils/format/formatters";
 import { formatRelativeTime } from "../../../utils/format/time";
 import type { HubChoice, HubModelDetails, ModelDownload, ModelHubOverview } from "../../../types/modelHub";
@@ -37,12 +39,14 @@ const othersOpen = ref(false);
 const models = computed(() => props.details?.choices.filter((c) => !c.helper) ?? []);
 const helpers = computed(() => props.details?.choices.filter((c) => c.helper) ?? []);
 const blocked = computed(() => props.details?.access !== "open" || props.overview?.folder.state !== "ready");
-const task = computed(() => otherTask(props.details?.task));
+const task = computed(() => (props.details ? otherTask(props.details) : ""));
 const facts = computed(() => {
   const d = props.details;
   if (!d) return "";
-  return [`by ${ownerOf(d.id)}`, modelFacts(d), d.license ? `licence ${d.license}` : "", `updated ${formatRelativeTime(d.updated_at)}`].filter(Boolean).join(" · ");
+  return [`by ${ownerOf(d.id)}`, d.license ? `licence ${d.license}` : "", `updated ${formatRelativeTime(d.updated_at)}`].filter(Boolean).join(" · ");
 });
+const chips = computed(() => (props.details ? hubFacts(props.details, props.overview?.memory) : []));
+const memory = computed(() => (props.overview?.memory.shared_bytes ? props.overview.memory : null));
 const free = computed(() => (props.overview?.folder.state === "ready" ? `${formatBytes(props.overview.folder.free_bytes)} free in ${props.overview.folder.path}.` : ""));
 const downloadFor = (choice: HubChoice) => (props.id ? downloadOf(props.downloads, props.id, choice) : undefined);
 const isAdded = (choice: HubChoice) => props.addedPaths.has(downloadFor(choice)?.path ?? "");
@@ -65,6 +69,7 @@ watch(() => props.id, () => { helpersOpen.value = othersOpen.value = false; });
       <LoadingState v-else-if="!details" label="Reading the model's files" />
       <div v-else class="flex flex-col gap-4" data-test="hub-model">
         <div class="flex flex-col gap-1 text-[length:var(--text-small)] text-muted">
+          <div v-if="chips.length" class="mb-1 flex flex-wrap gap-1.5"><FactChip v-for="f in chips" :key="f.label" v-bind="f" /></div>
           <p class="m-0">{{ facts }}</p>
           <a :href="details.url" target="_blank" rel="noopener noreferrer" class="inline-flex min-h-8 items-center self-start text-accent-info-text hover:underline">Read about it on Hugging Face<span class="sr-only"> (opens in a new tab)</span></a>
         </div>
@@ -83,11 +88,14 @@ watch(() => props.id, () => { helpersOpen.value = othersOpen.value = false; });
           <HubAccountForm @changed="emit('retry')" />
         </section>
         <ModelFolderNotice v-else :overview="overview" @recheck="emit('recheck')" />
-        <Callout v-if="task" tone="info" :title="`This model is for ${task}`">It may not work as a chat model here.</Callout>
+        <Callout v-if="task" tone="info" :title="`This model is for ${task}`">It needs a program made for that; it will not chat here.</Callout>
 
         <section v-if="models.length" aria-label="Files to choose from" class="flex flex-col gap-2">
-          <MicroLabel>Choose one</MicroLabel>
-          <p class="m-0 text-[length:var(--text-small)] text-muted">They are the same model in different sizes. A larger file gives better answers, and needs more memory.</p>
+          <span class="flex items-center gap-1"><MicroLabel>Choose one</MicroLabel><InfoTip text="They are the same model in different sizes. A larger file gives better answers and needs more memory. The bar under each shows how much of this computer's memory it takes; the mark on it is where the graphics memory ends." /></span>
+          <div v-if="memory" class="flex flex-wrap gap-1.5" data-test="memory-legend">
+            <FactChip v-if="memory.gpu_bytes" icon="lightning" :label="`${formatBytes(memory.gpu_bytes)} graphics memory`" />
+            <FactChip icon="memory" :label="`${formatBytes(memory.shared_bytes)} ${memory.gpu_bytes ? 'with main memory' : 'memory'}`" />
+          </div>
           <ul class="m-0 list-none divide-y divide-hairline/60 rounded-[var(--radius-md)] bg-surface-raised p-0" data-test="first-choices">
             <HubChoiceRow v-for="c in first" :key="c.id" v-bind="rowOf(c)" @add="emit('add', $event)" @download="emit('download', $event)" />
           </ul>
@@ -96,7 +104,7 @@ watch(() => props.id, () => { helpersOpen.value = othersOpen.value = false; });
               <HubChoiceRow v-for="c in others" :key="c.id" v-bind="rowOf(c)" @add="emit('add', $event)" @download="emit('download', $event)" />
             </ul>
           </Disclosure>
-          <p class="m-0 text-[length:var(--text-small)] text-muted">{{ [memoryWords(overview?.memory), free].filter(Boolean).join(" ") }}</p>
+          <p v-if="free" class="m-0 text-[length:var(--text-small)] text-muted">{{ free }}</p>
         </section>
         <Callout v-else tone="info" title="No model file to download">This repository holds no complete GGUF model.</Callout>
 

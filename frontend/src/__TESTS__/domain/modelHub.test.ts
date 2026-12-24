@@ -1,8 +1,9 @@
 import { describe, expect, it } from 'vitest'
-import { asSentence, copiesOf, isHere, nameOf, downloadOf, downloadPercent, downloadWords, fitTag, folderProblem, memoryWords, modelFacts, otherTask } from '../../domain/modelHub'
+import { asSentence, copiesOf, isHere, nameOf, downloadOf, downloadPercent, downloadWords, fitTag, folderProblem, hubFacts, otherTask, sizeOptions } from '../../domain/modelHub'
 import type { ModelDownload } from '../../types/modelHub'
 
 const GB = 1024 ** 3
+const MODEL = { id: 'a/b', downloads: 1, likes: 1, updated_at: '', url: '' }
 const download = (d: Partial<ModelDownload> = {}): ModelDownload => ({
   id: 'd1', repo: 'unsloth/Qwen3-8B-GGUF', label: 'Q4_K_M', state: 'running', path: '/models/unsloth/Qwen3-8B-GGUF/q/Qwen3-8B-Q4_K_M.gguf',
   size_bytes: 4 * GB, held_bytes: GB, added_at: '2026-12-22T10:00:00Z', ...d,
@@ -16,19 +17,26 @@ describe('model hub words', () => {
     expect(fitTag('too_big', undefined)?.label).toBe('Too big')
     expect(fitTag(undefined, undefined)).toBeNull()
   })
-  it('says nothing about a memory it does not know', () => {
-    expect(memoryWords(undefined)).toBe('')
-    expect(memoryWords({ gpu_bytes: 0, shared_bytes: 0 })).toBe('')
-    expect(memoryWords({ gpu_bytes: 0, shared_bytes: 32 * GB })).not.toContain('graphics')
+  it('leaves out facts the hub did not give', () => {
+    expect(hubFacts(MODEL, undefined)).toEqual([])
+    expect(hubFacts({ ...MODEL, kind: 'chat', parameters: 8e9 }, undefined).map((f) => f.label)).toEqual(['8B'])
   })
-  it('leaves out facts the publisher did not give', () => {
-    expect(modelFacts({})).toBe('')
-    expect(modelFacts({ parameters: 8e9 })).toMatch(/parameters$/)
+  it('puts what it does, its size and whether it runs here into chips', () => {
+    const m = { ...MODEL, kind: 'vision' as const, parameters: 8.2e9, context_length: 40960, tools: true, thinking: true, about_bytes: 5 * GB, fit: 'gpu' as const }
+    expect(hubFacts(m, { gpu_bytes: 16 * GB, shared_bytes: 60 * GB }).map((f) => f.label)).toEqual(['Reads images', '8.2B', '41K context', 'Tools', 'Thinks', 'Fits the GPU · ~5 GB'])
   })
   it('names a task only when it is not chatting', () => {
-    expect(otherTask('text-to-image')).toBe('text to image')
-    expect(otherTask('image-text-to-text')).toBe('')
-    expect(otherTask(undefined)).toBe('')
+    expect(otherTask({ kind: 'image', task: 'text-to-image' })).toBe('makes images')
+    expect(otherTask({ kind: 'vision', task: 'image-text-to-text' })).toBe('')
+    expect(otherTask({ task: 'text-classification' })).toBe('text classification')
+    expect(otherTask({})).toBe('')
+  })
+  it('offers what fits this computer only when its memory is known', () => {
+    const values = (o: Parameters<typeof sizeOptions>[0]) => sizeOptions(o).map((x) => x.value)
+    expect(values(null)).toEqual(['', 'small', 'medium', 'large', 'huge'])
+    const known = { folder: { path: '', state: 'ready' as const, free_bytes: 0 }, memory: { gpu_bytes: 0, shared_bytes: 32 * GB }, limits: { gpu_parameters: 0, shared_parameters: 48.9e9 } }
+    expect(values(known)).toEqual(['', 'memory', 'small', 'medium', 'large', 'huge'])
+    expect(sizeOptions(known)[1]!.label).toContain('up to 48B')
   })
   it('tells speed and time left only while the speed is known', () => {
     expect(downloadWords(download({ bytes_per_second: GB / 8 }))).toMatch(/\/s · .*24s.* left$/)

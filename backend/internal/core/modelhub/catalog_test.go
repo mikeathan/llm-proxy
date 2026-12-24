@@ -66,10 +66,11 @@ func TestCatalog_Search(t *testing.T) {
 			"tags":["gguf","license:apache-2.0"],"gguf":{"total":8190735360,"architecture":"qwen3","context_length":40960,"chat_template":"long"}},
 			{"id":"meta/llama","gated":"manual"},{"id":"no-owner"}]`)
 	})
-	repos, err := c.Search(context.Background(), Query{Words: "https://huggingface.co/unsloth/Qwen3-8B-GGUF", Sort: SortTrending, Limit: 1000})
+	found, err := c.Search(context.Background(), Query{Words: "https://huggingface.co/unsloth/Qwen3-8B-GGUF", Sort: SortTrending, Limit: 1000})
 	if err != nil {
 		t.Fatal(err)
 	}
+	repos := found.Models
 	for _, want := range []string{"search=unsloth%2FQwen3-8B-GGUF", "sort=trendingScore", "limit=96", "filter=gguf"} {
 		if !strings.Contains(got, want) {
 			t.Errorf("asked %q, want %s in it", got, want)

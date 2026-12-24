@@ -90,7 +90,7 @@ describe('Models page', () => {
     models.fetchProviderModels.mockResolvedValue([])
     vi.mocked(ModelHubService.downloads).mockResolvedValue([])
     vi.mocked(ModelHubService.account).mockResolvedValue({ connected: false })
-    vi.mocked(ModelHubService.search).mockResolvedValue([])
+    vi.mocked(ModelHubService.search).mockResolvedValue({ models: [], more: false })
     vi.mocked(ModelHubService.overview).mockResolvedValue({ folder: { path: '/models', state: 'ready', free_bytes: 1e12 }, memory: { gpu_bytes: 16e9, shared_bytes: 60e9 } })
     confirm.mockResolvedValue(true)
     mobile.value = false
