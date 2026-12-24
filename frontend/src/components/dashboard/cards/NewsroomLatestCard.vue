@@ -1,14 +1,16 @@
 <script setup lang="ts">
 import { computed, onMounted, ref, watch as onChange } from "vue"
+import { RouterLink } from "vue-router"
 import NewsroomWatchChips from "../../newsroom/NewsroomWatchChips.vue"
 import LoadingState from "../../common/feedback/LoadingState.vue"
 import ErrorState from "../../common/feedback/ErrorState.vue"
 import SegmentedControl from "../../common/forms/SegmentedControl.vue"
 import StatusTag from "../../common/display/StatusTag.vue"
 import { CARD_LIST_SCROLL } from "../../../constants/dashboard"
-import { CARD_FAILING_WORDS, CARD_HEADLINES_EMPTY, CARD_NO_WATCHES, FEED_FILTER_EMPTY, FILTER_PERIOD_LABEL, MIN_WATCHES_FOR_CHIPS, NEWSROOM_CARD_RELOAD, NEWSROOM_LOAD_FAILED, PERIOD_OPTIONS, postedWords } from "../../../constants/newsroom"
+import { CARD_FAILING_WORDS, CARD_HEADLINES_EMPTY, CARD_NO_WATCHES, CARD_OPEN_FEED, CHIP_UNREAD, FEED_FILTER_EMPTY, FEED_STALE, FILTER_PERIOD_LABEL, MIN_WATCHES_FOR_CHIPS, NEWSROOM_CARD_RELOAD, NEWSROOM_LOAD_FAILED, PERIOD_OPTIONS, postedWords } from "../../../constants/newsroom"
 import { useCardSize } from "../../../composables/dashboard/useCardSize"
 import { usePolling } from "../../../composables/ui/usePolling"
+import { toNewsroom } from "../../../router/routes"
 import { NewsroomService } from "../../../services/newsroom/newsroomService"
 import { browserTimeZone } from "../../../utils/format/timezone"
 import { formatRelativeTime } from "../../../utils/format/time"
@@ -29,15 +31,20 @@ const error = ref<string | null>(null)
 const chosen = ref<number | null>(null)
 // The period the card shows, as the feed's days ("" is everything the feed keeps); kept like the watch.
 const period = ref("")
+// Answers can come back out of order when the choice changes quickly: only the newest question may fill the card.
+let asked = 0
 
 async function load() {
+  const mine = ++asked
   try {
     const [t, d] = await Promise.all([NewsroomService.watches(), NewsroomService.feed({ watch: chosen.value, unreadOnly: false, days: period.value === "" ? null : Number(period.value) }, browserTimeZone())])
+    if (mine !== asked) return
     watches.value = t
     if (chosen.value !== null && !t.some((w) => w.id === chosen.value)) chosen.value = null // the chosen watch was deleted
     days.value = d
     error.value = null
   } catch (e) {
+    if (mine !== asked) return
     error.value = e instanceof Error && e.message ? e.message : NEWSROOM_LOAD_FAILED
   }
 }
@@ -56,9 +63,10 @@ const failing = computed(() => failingWatches(watches.value ?? []))
     <LoadingState v-else-if="!watches" label="Reading the Newsroom" :rows="2" />
     <template v-else>
       <p v-if="failing.length" class="m-0 flex flex-wrap items-center gap-2 text-primary" data-test="newsroom-failing">
-        <StatusTag state="error" label="Source failing" /> {{ CARD_FAILING_WORDS(failing.map((t) => t.name)) }}
+        <StatusTag state="error" label="Source failing" /> <RouterLink :to="toNewsroom('following')" class="text-primary hover:underline">{{ CARD_FAILING_WORDS(failing.map((t) => t.name)) }}</RouterLink>
       </p>
-      <SegmentedControl v-if="size !== 'xs'" v-model="period" :options="PERIOD_OPTIONS" :label="FILTER_PERIOD_LABEL" variant="compact" />
+      <p v-if="error" role="status" class="m-0 text-[length:var(--text-small)] text-state-running" data-test="newsroom-stale">{{ FEED_STALE }}</p>
+      <SegmentedControl v-if="size !== 'xs' && watches.length" v-model="period" :options="PERIOD_OPTIONS" :label="FILTER_PERIOD_LABEL" variant="compact" />
       <NewsroomWatchChips v-if="showChips" :watches="watches" :model-value="chosen" @update:model-value="chosen = $event" />
       <p v-if="!watches.length" class="m-0 text-muted" data-test="newsroom-empty">{{ CARD_NO_WATCHES }}</p>
       <p v-else-if="!headlines.length" class="m-0 text-muted" data-test="newsroom-empty">{{ chosen === null && period === "" ? CARD_HEADLINES_EMPTY : FEED_FILTER_EMPTY }}</p>
@@ -67,11 +75,13 @@ const failing = computed(() => failingWatches(watches.value ?? []))
           <a v-if="safeWebLink(h.entry.link)" :href="safeWebLink(h.entry.link) ?? undefined" target="_blank" rel="noopener noreferrer" class="break-words text-primary hover:underline focus-visible:outline-none focus-visible:ring-2">{{ entryHeadline(h.entry) }}</a>
           <span v-else class="break-words text-primary">{{ entryHeadline(h.entry) }}</span>
           <span class="flex flex-wrap gap-x-2 text-[length:var(--text-small)] text-muted">
+            <span v-if="!h.entry.read" class="font-medium text-accent-info-text" data-test="newsroom-new">{{ CHIP_UNREAD }}</span>
             <span class="break-words">{{ h.watch }}</span>
             <time :datetime="h.entry.posted ?? h.entry.at">{{ h.entry.posted ? postedWords(formatRelativeTime(h.entry.posted)) : formatRelativeTime(h.entry.at) }}</time>
           </span>
         </li>
       </ul>
+      <RouterLink v-if="headlines.length" :to="toNewsroom()" class="inline-flex min-h-11 items-center self-end text-[length:var(--text-small)] text-accent-brand hover:underline sm:min-h-8" data-test="newsroom-open">{{ CARD_OPEN_FEED }} →</RouterLink>
     </template>
   </div>
 </template>

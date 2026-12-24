@@ -8,19 +8,20 @@ import NewsroomBriefAttention from "../../newsroom/NewsroomBriefAttention.vue"
 import NewsroomBriefChips from "../../newsroom/NewsroomBriefChips.vue"
 import NewsroomBriefHeadline from "../../newsroom/NewsroomBriefHeadline.vue"
 import NewsroomBriefIndex from "../../newsroom/NewsroomBriefIndex.vue"
+import WeatherLine from "../../weather/WeatherLine.vue"
 import {
-  BRIEF_ATTENTION_LABEL, BRIEF_CARD_NONE, BRIEF_CARD_RELOAD, BRIEF_CARD_SET_UP, BRIEF_CARD_WAITING, DAY_NONE, NEW_BRIEF_LABEL, TODAY_CARD_READ, briefMadeWords,
+  BRIEF_CARD_NONE, BRIEF_CARD_RELOAD, BRIEF_CARD_SET_UP, BRIEF_CARD_WAITING, DAY_NONE, NEW_BRIEF_LABEL, TODAY_CARD_READ, briefMadeWords,
 } from "../../../constants/newsroom"
 import { useCardSize } from "../../../composables/dashboard/useCardSize"
 import { useBriefCard } from "../../../composables/newsroom/useBriefCard"
 import { toBrief, toNewsroom } from "../../../router/routes"
 import { formatRelativeTime } from "../../../utils/format/time"
 
-// Dashboard card · Today (Home): the short version of the newest brief for a Home that mixes everything: what needs a look first, your next reminders, the lead
+// Dashboard card · Today (Home): the short version of the newest brief for a Home that mixes everything: what needs a look first, the weather ahead, your next reminders, the lead
 // headline and one more, and the sections as links. Each opens the brief at that place (ADR-0064, ADR-0086); this card never marks it read.
 const REMINDERS_SHOWN = 3
 const size = useCardSize()
-const { editions, issue, error, edition, latestOf, isNew, critical, needsAttention, lead, otherTop, sectionOf, sections } = useBriefCard()
+const { editions, issue, error, edition, latestOf, isNew, critical, lead, otherTop, sectionOf, sections, outlook } = useBriefCard()
 const items = computed(() => issue.value?.day?.items.slice(0, REMINDERS_SHOWN) ?? [])
 const second = computed(() => otherTop.value[0])
 </script>
@@ -38,7 +39,7 @@ const second = computed(() => otherTop.value[0])
     <template v-else>
       <header class="flex flex-wrap items-start justify-between gap-x-4 gap-y-1">
         <div class="flex min-w-0 flex-col">
-          <span class="flex flex-wrap items-center gap-2 font-semibold text-primary" data-test="today-name">{{ issue.name }}<StatusTag v-if="isNew" state="info" :label="NEW_BRIEF_LABEL" /><StatusTag v-if="needsAttention" state="error" :label="BRIEF_ATTENTION_LABEL" /></span>
+          <span class="flex flex-wrap items-center gap-2 font-semibold text-primary" data-test="today-name">{{ issue.name }}<StatusTag v-if="isNew" state="info" :label="NEW_BRIEF_LABEL" /></span>
           <span class="text-[length:var(--text-small)] text-faint">{{ briefMadeWords(formatRelativeTime(issue.made_at), issue.model_calls) }}</span>
         </div>
         <RouterLink :to="toBrief({ edition: edition.id })" class="inline-flex min-h-11 items-center text-[length:var(--text-small)] text-accent-brand hover:underline sm:min-h-8" data-test="today-open">{{ TODAY_CARD_READ }} →</RouterLink>
@@ -46,6 +47,7 @@ const second = computed(() => otherTop.value[0])
       <NewsroomBriefAttention :lines="critical" />
       <template v-if="size !== 'xs'">
         <NewsroomBriefChips />
+        <WeatherLine v-if="outlook" :hours="outlook.hours" :days="outlook.days" />
         <ul v-if="items.length" class="m-0 flex list-none flex-col p-0" data-test="today-day">
           <li v-for="(item, i) in items" :key="i" class="flex min-w-0 items-baseline gap-3 py-1 text-[length:var(--text-small)]">
             <span class="min-w-12 flex-none font-mono font-medium tabular-nums text-accent-brand">{{ item.clock }}</span><span class="min-w-0 break-words text-secondary">{{ item.title }}</span>

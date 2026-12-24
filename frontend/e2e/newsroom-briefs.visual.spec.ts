@@ -156,10 +156,45 @@ const EDITION_ANSWERS = {
   }],
 }
 
+// A brief with everything in it: the weather ahead, the day, a story that changed since the last brief and who else reported the lead. Fixed clock times, so the
+// drawing does not depend on when the check runs.
+const at = (i: number): string => new Date(Date.UTC(2026, 10, 26, 7 + i)).toISOString()
+const HOURS = ['partly_cloudy', 'cloudy', 'rain', 'rain', 'showers', 'cloudy', 'partly_cloudy', 'clear', 'clear', 'cloudy', 'cloudy', 'clear'].map((condition, i) => ({
+  time: at(i), condition, night: i > 9, has_temperature: true, temperature: [4, 5, 6, 6, 7, 8, 9, 9, 8, 7, 5, 4][i], has_feels_like: true, feels_like: [0, 1, 2, 2, 4, 5, 6, 6, 5, 4, 2, 1][i],
+  has_rain_chance: true, rain_chance: [5, 20, 70, 85, 55, 20, 10, 0, 0, 5, 10, 5][i], has_wind: true, wind_kmh: 12 + i,
+}))
+const WEATHER_DAYS = ['cloudy', 'rain', 'clear', 'snow', 'fog'].map((condition, i) => ({ date: `2026-11-${26 + i}`, condition, has_high: true, high: 9 - i, has_low: true, low: 3 - i, sunrise: '2026-11-26T07:50:00Z', sunset: '2026-11-26T16:10:00Z' }))
+const FULL_ISSUE = {
+  ...EDITION_ANSWERS['/briefs/issues'][0]!,
+  weather: { view: { place: 'Bristol, England, United Kingdom', attribution: 'Weather data by Open-Meteo', hours: HOURS, days: WEATHER_DAYS } },
+  day: { items: [{ clock: '09:30', title: 'Dentist' }, { clock: '14:00', title: 'Call the garage' }] },
+  top: [
+    { ...EDITION_ANSWERS['/briefs/issues'][0]!.top[0]!, reports: [{ outlet: 'WSJ', title: 'Stock futures rally', link: 'https://example.com/w' }, { outlet: "Barron's", title: 'Markets steady after a rout', link: 'https://example.com/b' }] },
+    { ...ECONOMY[2]!, update: true, headline_only: false, summary: 'Ministers met to agree a response.', before: { headline: 'Asia markets open lower', at: new Date(Date.now() - 24 * 3_600_000).toISOString() } },
+  ],
+}
+
 // The page asks for the brief it shows by id.
 Object.assign(EDITION_ANSWERS, { '/briefs/issues/5': EDITION_ANSWERS['/briefs/issues'][0] })
 
-test('the edition page: news beside Home and Your watches on a wide screen, between the top stories and the sections on a phone, and cards that stay short', async ({ page }, testInfo) => {
+test('a full brief: the minute first, then the weather as one sky, then the news', async ({ page }, testInfo) => {
+  await mockAdminApi(page, { answers: { ...EDITION_ANSWERS, '/briefs/issues': [FULL_ISSUE], '/briefs/issues/5': FULL_ISSUE } })
+  await page.goto(READER)
+  const [minute, sky, lead] = [page.locator('[data-test="minute"]'), page.locator('[data-test="weather-sky"]'), page.locator('[data-test="lead-story"]')]
+  await expect(minute.locator('a')).toHaveCount(3)
+  await expect(sky).toBeVisible()
+  const tops = await Promise.all([minute, sky, lead].map(async (l) => (await l.boundingBox())!.y))
+  expect(tops).toEqual([...tops].sort((a, b) => a - b))
+  await expect(page.locator('[data-test="story-before"]')).toContainText('Asia markets open lower')
+  await page.locator('[data-test="story-reports"] summary').first().click()
+  await expect(page.locator('[data-test="story-reports"]').first()).toContainText('Markets steady after a rout')
+  await expectNoSidewaysScroll(page)
+  await lookAt(page, testInfo, 'edition-full', true)
+  await page.evaluate(() => { document.documentElement.setAttribute('data-theme', 'retro-paper'); document.documentElement.classList.remove('dark') })
+  await lookAt(page, testInfo, 'edition-full-paper', true)
+})
+
+test('the edition page: news beside Home and Your watches on a wide screen and after it on a phone, what needs a look first at both, and sections that stay short', async ({ page }, testInfo) => {
   await mockAdminApi(page, { answers: EDITION_ANSWERS })
   await page.goto(READER)
   const main = page.locator('[data-test="edition-main"]')
@@ -167,46 +202,41 @@ test('the edition page: news beside Home and Your watches on a wide screen, betw
   await expect(main).toBeVisible()
   await expect(side.locator('[data-test="home-block"]')).toBeVisible()
   await expect(side.locator('[data-test="watches-block"]')).toBeVisible()
-  // On a phone the news column has no box of its own (it dissolves into the page's grid), so the width is compared with the whole body.
   const mobile = testInfo.project.name === 'mobile'
-  const [m, s] = [await (mobile ? page.locator('[data-test="edition-body"]') : main).boundingBox(), await side.boundingBox()]
+  const [m, s] = [await main.boundingBox(), await side.boundingBox()]
   expect(m && s).toBeTruthy()
   if (mobile) {
-    // What needs a look is near the top of a phone: after the top stories, before the first section card.
-    const [top, first] = [await page.locator('section[aria-label="Top stories"]').boundingBox(), await page.locator('section[aria-label="Economy and markets"]').boundingBox()]
-    expect(top && first).toBeTruthy()
-    expect(s!.y, 'the side column follows the top stories').toBeGreaterThan(top!.y + top!.height - 1)
-    expect(s!.y + s!.height, 'and comes before the first section').toBeLessThanOrEqual(first!.y + 1)
+    expect(s!.y, 'the side column follows the news').toBeGreaterThan(m!.y + m!.height - 1)
     expect(Math.abs(s!.width - m!.width)).toBeLessThanOrEqual(1)
     // The head is short: the dashboard's title, its tabs and the Brief and Feed sub-tabs, then the masthead (ADR-0089; the Newsroom page's head was 270 px).
     await page.evaluate(() => window.scrollTo(0, 0))
     await expect(page.locator('.route-enter-active')).toHaveCount(0) // measured after the page has slid in
     await expectTapArea(page.locator('[data-test="brief-more"]'))
-    const [title, headline] = [await page.getByRole('heading', { name: 'Dashboard', level: 1 }).boundingBox(), await page.locator('[data-test="lead-story"]').boundingBox()]
+    const [title, headline] = [await page.getByRole('heading', { name: 'Dashboard', level: 1 }).boundingBox(), await page.locator('[data-test="brief-attention"]').boundingBox()]
     expect(headline!.y - title!.y).toBeLessThan(360)
   } else {
     expect(s!.x, 'the side column sits to the right').toBeGreaterThan(m!.x + m!.width - 1)
     expect(Math.abs(s!.y - m!.y)).toBeLessThanOrEqual(2)
     expect(s!.width).toBeGreaterThan(280)
   }
-  // The two top stories are not repeated in their card; the card keeps its other five and shows three.
+  // What needs a look is above the news at both widths.
+  expect((await page.locator('[data-test="brief-attention"]').boundingBox())!.y).toBeLessThan(m!.y)
+  // The two top stories are not repeated in their section; it keeps its other five, all headlines only, and shows four in a list.
   const economy = page.locator('section[aria-label="Economy and markets"]')
-  await expect(economy.locator('article')).toHaveCount(3)
-  await economy.getByRole('button', { name: 'Show 2 more' }).click()
-  await expect(economy.locator('article')).toHaveCount(5)
+  await expect(economy.locator('[data-test="headline-row"]')).toHaveCount(4)
+  await economy.getByRole('button', { name: 'Show 1 more' }).click()
+  await expect(economy.locator('[data-test="headline-row"]')).toHaveCount(5)
   await expect(economy).not.toContainText('Asia AI rout puts governments in a bind')
-  await expect(economy.locator('[data-test="headlines-only"]')).toHaveCount(1)
   await expect(economy).not.toContainText('Headline only')
   await expectNoSidewaysScroll(page)
   await lookAt(page, testInfo, 'edition', true)
 })
 
-// The band at night: an hour the service says is dark draws a crescent moon where the day draws a sun (clear, partly cloudy, showers), and a rainy or cloudy
-// hour is the same scene by day and night. The zone and locale are fixed so the clock labels do not move with the machine running the check.
+// The sky at night: the dark hours are drawn dark with one moon among them, the light ones light, and rain falls in the hours that have it. The zone and locale are fixed so the clock labels do not move with the machine running the check.
 test.describe('the weather band after dark', () => {
   test.use({ timezoneId: 'Europe/London', locale: 'en-GB' })
   const hour = (t: string, condition: string, over: Record<string, unknown> = {}) => ({ time: `2026-11-26T${t}:00Z`, condition, has_temperature: true, temperature: 6, has_rain_chance: true, rain_chance: 10, ...over })
-  test('draws the moon for a dark clear hour, in the large scene and in its slot, and keeps rain as it was', async ({ page }) => {
+  test('draws one moon over the dark hours and rain in the hours that have it', async ({ page }) => {
     const issue = { ...(EDITION_ANSWERS['/briefs/issues'][0] as object), weather: { view: { place: 'Bristol, England, United Kingdom', attribution: 'Weather data by Open-Meteo', hours: [
       hour('22:00', 'clear', { night: true }), hour('23:00', 'partly_cloudy', { night: true }), hour('00:00', 'showers', { night: true, rain_chance: 50 }), hour('01:00', 'rain', { night: true, rain_chance: 80 }), hour('07:00', 'clear'), hour('08:00', 'partly_cloudy'),
     ] } } }
@@ -214,8 +244,10 @@ test.describe('the weather band after dark', () => {
     await page.goto(READER)
     const band = page.locator('[data-test="weather-block"]')
     await expect(band).toBeVisible()
-    await expect(band.locator('[data-test="moon"]')).toHaveCount(4)
+    await expect(band.locator('[data-test="moon"]')).toHaveCount(1)
+    await expect(band.locator('[data-test="weather-hour"]')).toHaveCount(6)
     await page.evaluate(() => document.fonts.ready)
+    await band.evaluate((el) => el.scrollIntoView({ block: 'center' })) // clear of the bar at the foot of a phone
     await expect(band).toHaveScreenshot('newsroom-weather-night.png')
   })
 })
@@ -247,7 +279,7 @@ test('the model use block opens into the week and today by model, and stays insi
 })
 
 // The edition page in every theme and in print: nothing scrolls sideways, the masthead counts outlets, a source problem shows its fix, and printing hides the buttons.
-const PRESETS = ['retro-dark', 'retro-dark-soft', 'retro-dark-lifted', 'retro-midnight', 'retro-forest', 'retro-plum', 'retro-paper', 'retro-paper-cool', 'retro-sand', 'slate', 'aurora', 'dusk', 'ember', 'abyss', 'porcelain', 'sage', 'dawn', 'lagoon']
+const PRESETS = ['retro-dark', 'retro-dark-soft', 'retro-dark-lifted', 'retro-midnight', 'retro-forest', 'retro-plum', 'retro-paper', 'retro-paper-cool', 'retro-sand', 'slate', 'aurora', 'dusk', 'ember', 'abyss', 'porcelain', 'sage', 'dawn', 'lagoon', 'blueprint', 'phosphor', 'hothouse', 'claret', 'fig', 'neon', 'riso', 'butter', 'pool']
 const PROBLEM_ISSUE = {
   ...EDITION_ANSWERS['/briefs/issues'][0]!, outlets_read: 38,
   sections: EDITION_ANSWERS['/briefs/issues'][0]!.sections.map((sec, i) => (i === 0 ? { ...sec, problems: ['News: Greece: internal: the server did not answer with HTTP 200'] } : sec)),
@@ -314,6 +346,23 @@ test('the dashboard: Home carries a short Today card and the Newsroom tab a dot 
   await lookAt(page, testInfo, 'dashboard-reader', true)
 })
 
+test('the dashboard cards: the weather as one sky, the brief as a front page and the newest finds, side by side', async ({ page }, testInfo) => {
+  const reading = {
+    state: 'ok', place: 'Bristol, England', attribution: 'Weather data by Open-Meteo',
+    hours: HOURS.map((h) => ({ time: h.time, condition: h.condition, night: h.night, temperature: h.temperature, feels_like: h.feels_like, rain_chance: h.rain_chance, wind_kmh: h.wind_kmh })),
+    days: WEATHER_DAYS.map((d) => ({ date: d.date, condition: d.condition, high: d.high, low: d.low, sunrise: d.sunrise, sunset: d.sunset })),
+  }
+  const board = { id: 'home', name: 'Home', cards: [{ id: 'weather', cols: 12, rows: 1 }, { id: 'newsroom-today', cols: 6, rows: 1 }, { id: 'newsroom-latest', cols: 6, rows: 1 }, { id: 'newsroom-brief', cols: 12, rows: 1 }] }
+  await mockAdminApi(page, { answers: { ...dashboardAnswers(false), ...ALERT_ANSWERS, '/dashboard': { boards: [board] }, '/weather/reading': reading, '/weather': reading, '/briefs/issues/5': FULL_ISSUE } })
+  await page.goto('dashboard')
+  await expect(page.locator('[data-test="weather-card"] [data-test="weather-sky"]')).toBeVisible()
+  await expect(page.locator('[data-test="today-card"] [data-test="weather-line"]')).toBeVisible()
+  await expect(page.locator('[data-test="newsroom-card"] [data-test="newsroom-headline"]')).toHaveCount(2)
+  await expect(page.locator('[data-test="brief-card-lead"]')).toBeVisible()
+  await expectNoSidewaysScroll(page)
+  await lookAt(page, testInfo, 'dashboard-cards', true)
+})
+
 test('the dashboard: no dot once the brief is read', async ({ page }) => {
   await mockAdminApi(page, { answers: dashboardAnswers(true) })
   await page.goto('dashboard')
@@ -326,30 +375,25 @@ test('a story can be tuned or followed, and the Follow form fits the screen', as
   await mockAdminApi(page, { answers: { ...EDITION_ANSWERS, '/briefs/topics': TOPICS.map((t) => ({ ...t, id: t.id })), '/newsroom/sources/lookup': { found: true, sample: [{ title: 'Futures rise again' }], choices: [] } } })
   await page.goto(READER)
   const lead = page.locator('[data-test="lead-story"]')
-  // A wide screen shows the three actions in words under the story; a phone has one ⋯ at the end of the "Reported by" line, a finger-sized target.
+  // One ⋯ beside the story at every width; a finger-sized target on a phone.
   const phone = testInfo.project.name === 'mobile'
   const pick = async (label: string) => {
     await lead.locator('[data-test="story-menu"]').click()
     await page.getByRole('dialog', { name: 'More for this story' }).getByRole('button', { name: label }).click()
   }
   if (phone) {
-    await expect(lead.locator('[data-test="story-actions"]')).toBeHidden()
+    await lead.locator('[data-test="story-menu"]').evaluate((el) => el.scrollIntoView({ block: 'center' })) // clear of the bar at the foot of the page
     await expectTapArea(lead.locator('[data-test="story-menu"]'))
     // The ⋯ never rises above its own line, so it cannot cover the headline link, even on a story with no summary.
     const menuTop = (await lead.locator('[data-test="story-menu"]').boundingBox())!.y
     const lineTop = (await lead.locator('[data-test="coverage"]').locator('xpath=..').boundingBox())!.y
     expect(menuTop).toBeGreaterThanOrEqual(lineTop - 1)
-    await pick('Less like this')
-  } else {
-    await expect(lead.locator('[data-test="story-actions"]')).toBeVisible()
-    await expect(lead.locator('[data-test="story-menu"]')).toBeHidden()
-    await lead.locator('[data-test="story-less"]').click()
   }
+  await pick('Less like this')
   await expect(lead.locator('[data-test="story-tune"]')).toBeVisible()
   await expectNoSidewaysScroll(page)
   await lookAt(page, testInfo, 'story-tune')
-  if (phone) await pick('Follow this story')
-  else await lead.locator('[data-test="story-follow"]').click()
+  await pick('Follow this story')
   await expect(page).toHaveURL(/newsroom\/following\?kind=alerts&follow=/)
   await expect(page.locator('[data-test="follow-form"]')).toBeVisible()
   await expect(page.locator('[data-test="follow-preview-list"]')).toContainText('Futures rise again')
@@ -437,4 +481,47 @@ test('Following on a phone: the topic placeholder fits, and a watch holds Delete
   await row.click()
   await expect(page.locator('[data-test="watch-delete"]')).toBeVisible()
   await expectNoSidewaysScroll(page)
+})
+
+const LIGHT = ['retro-paper', 'retro-paper-cool', 'retro-sand', 'porcelain', 'sage', 'dawn', 'lagoon', 'riso', 'butter', 'pool']
+// The drawing takes its colours from the theme in use: no two families of theme share a night, what is drawn on it is seen, and a chosen accent counts too.
+test('the sky is painted in the colours of every theme', async ({ page }, testInfo) => {
+  test.skip(testInfo.project.name !== 'desktop', 'colours do not depend on the width')
+  await mockAdminApi(page, { answers: { ...EDITION_ANSWERS, '/briefs/issues': [FULL_ISSUE], '/briefs/issues/5': FULL_ISSUE } })
+  await page.goto(READER)
+  await expect(page.locator('[data-test="weather-sky"]')).toBeVisible()
+  const themes = [...PRESETS.map((id) => ({ name: id, id, dark: !LIGHT.includes(id), brand: '' })), { name: 'a green accent', id: 'retro-dark-soft', dark: true, brand: '90 200 120' }]
+  const seen = await page.evaluate((list) => {
+    const root = document.documentElement
+    const sky = document.querySelector('[data-test="weather-sky"]')!
+    const brush = document.createElement('canvas').getContext('2d', { willReadFrequently: true })!
+    const probe = document.createElement('i')
+    sky.append(probe)
+    const light = (colour: string): number => {
+      probe.style.color = colour
+      brush.fillStyle = getComputedStyle(probe).color
+      brush.fillRect(0, 0, 1, 1)
+      const [r, g, b] = [...brush.getImageData(0, 0, 1, 1).data].map((c) => (c / 255 <= 0.03928 ? c / 255 / 12.92 : ((c / 255 + 0.055) / 1.055) ** 2.4))
+      return 0.2126 * r! + 0.7152 * g! + 0.0722 * b!
+    }
+    const contrast = (a: string, b: string): number => {
+      const [x, y] = [light(a), light(b)]
+      return (Math.max(x, y) + 0.05) / (Math.min(x, y) + 0.05)
+    }
+    return list.map(({ name, id, dark, brand }) => {
+      root.dataset.theme = id
+      root.classList.toggle('dark', dark)
+      if (brand) root.style.setProperty('--accent-brand', brand)
+      probe.style.color = 'var(--night)'
+      const night = getComputedStyle(probe).color
+      return { name, night, moon: contrast('var(--pale)', 'var(--night)'), rainAtNight: contrast('var(--wet)', 'var(--night)'), rainByDay: contrast('var(--wet)', 'var(--day)'), dayAndNight: contrast('var(--day)', 'var(--night)') }
+    })
+  }, themes)
+  for (const s of seen) {
+    expect(s.moon, `${s.name}: the moon on the night`).toBeGreaterThan(7)
+    expect(s.rainAtNight, `${s.name}: rain at night`).toBeGreaterThan(2)
+    expect(s.rainByDay, `${s.name}: rain by day`).toBeGreaterThan(2)
+    expect(s.dayAndNight, `${s.name}: day against night`).toBeGreaterThan(1.3)
+  }
+  expect(new Set(seen.map((s) => s.night)).size).toBe(seen.length)
 })

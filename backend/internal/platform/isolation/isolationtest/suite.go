@@ -303,16 +303,30 @@ func (s *suite) reported(t *testing.T) {
 }
 
 // procDenial: /proc is readable by default (Go and git need it), so a child can read any visible process's command line; a profile with NoProc
-// refuses it (ADR-0152). The control proves the default really reads it, so the refusal is not a probe that always fails.
+// refuses it (ADR-0152). The control proves the default really reads it, so the refusal is not a probe that always fails. macOS has no /proc and never lets a
+// child read another program's arguments; there the control is the suite, which is outside the jail and reads them.
 func (s *suite) procDenial(t *testing.T) {
 	s.requireEnforced(s.state.Filesystem)
 	p := s.profile()
-	if ok, d := s.probe(s.runner, p, actionRead, "/proc/self/cmdline"); !ok {
-		t.Fatalf("control: the default profile cannot read /proc/self/cmdline: %s", d)
+	self := strconv.Itoa(os.Getpid())
+	if _, err := os.Stat("/proc/self/cmdline"); err == nil {
+		if ok, d := s.probe(s.runner, p, actionRead, "/proc/self/cmdline"); !ok {
+			t.Fatalf("control: the default profile cannot read /proc/self/cmdline: %s", d)
+		}
+	} else {
+		if _, err := processArgs(os.Getpid()); err != nil {
+			t.Fatalf("control: the suite cannot read its own arguments: %v", err)
+		}
+		if ok, d := s.probe(s.runner, p, actionArgs, self); ok {
+			t.Errorf("a program read the arguments of a process outside its jail: %s", d)
+		}
 	}
 	p.NoProc = true
 	if ok, _ := s.probe(s.runner, p, actionRead, "/proc/self/cmdline"); ok {
 		t.Error("a NoProc program read /proc")
+	}
+	if ok, d := s.probe(s.runner, p, actionArgs, self); ok {
+		t.Errorf("a NoProc program read another program's arguments: %s", d)
 	}
 }
 
@@ -325,6 +339,7 @@ func (s *suite) signals(t *testing.T) {
 	} else if !strings.Contains(d, syscall.EPERM.Error()) {
 		t.Errorf("the signal failed for another reason than the refusal: %s", d)
 	}
+	s.sibling(t)
 	p := s.profile()
 	p.Timeout = time.Second
 	p.Env = append(append([]string{}, p.Env...), actionVar+"="+actionHang)
@@ -332,5 +347,34 @@ func (s *suite) signals(t *testing.T) {
 	_, err := s.runner.Run(context.Background(), isolation.Program{Name: "probe", Binary: s.exe}, p)
 	if !errors.Is(err, isolation.ErrTimedOut) || time.Since(start) > hangTime/2 {
 		t.Errorf("a hung program was not stopped from outside: %v after %s", err, time.Since(start))
+	}
+}
+
+// siblingTime is how long the other jailed program lives: long enough for a probe to start and try, short enough not to hold the suite.
+const siblingTime = 5 * time.Second
+
+// sibling checks that a program cannot signal one in another jail, even when both jails are the same in every word. The other program prints its
+// process id into its folder, which both may read.
+func (s *suite) sibling(t *testing.T) {
+	p := s.profile()
+	p.Timeout = siblingTime
+	done := make(chan struct{})
+	ctx, cancel := context.WithCancel(context.Background())
+	defer func() { cancel(); <-done }()
+	go func() {
+		defer close(done)
+		_, _ = s.runner.Run(ctx, isolation.Program{Name: "bash", Binary: "bash"}, p, "-c", "echo $$ > pid.tmp && mv pid.tmp pid && sleep 30")
+	}()
+	var pid string
+	for end := time.Now().Add(siblingTime); pid == "" && time.Now().Before(end); time.Sleep(20 * time.Millisecond) {
+		b, _ := os.ReadFile(filepath.Join(p.Root, "pid"))
+		pid = strings.TrimSpace(string(b))
+	}
+	n, err := strconv.Atoi(pid)
+	if err != nil || syscall.Kill(n, 0) != nil {
+		t.Fatalf("control: the other program is not running (pid %q)", pid)
+	}
+	if ok, _ := s.probe(s.runner, p, actionSignal, pid); ok {
+		t.Error("the program could signal a program in another jail")
 	}
 }

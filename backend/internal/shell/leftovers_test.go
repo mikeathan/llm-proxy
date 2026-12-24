@@ -9,12 +9,25 @@ import (
 	"syscall"
 	"testing"
 	"time"
+
+	"llm-proxy/internal/platform/isolation"
 )
+
+// TestMain lets the test binary be the sandbox runner of a jailed shell, as the service's own binary is.
+func TestMain(m *testing.M) {
+	isolation.RunChildIfRequested()
+	os.Exit(m.Run())
+}
+
+// jailed is the policy of an agent's shell on this computer: the file jail on, as it is by default.
+func jailed() WorkspacePolicy {
+	return WorkspacePolicy{Sandbox: isolation.New(isolation.Config{Filesystem: true, MaxStorageGB: 1})}
+}
 
 // startLeftover runs script in the workspace's shell, which must print the pid of a program it left in the background.
 func startLeftover(t *testing.T, hm *HostShellManager, dir, script string) int {
 	t.Helper()
-	ts, err := hm.GetOrCreate(context.Background(), "ws", dir, WorkspacePolicy{})
+	ts, err := hm.GetOrCreate(context.Background(), "ws", dir, jailed())
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -107,5 +120,34 @@ func TestClosingAShell_StopsAProgramThatIgnoresTheFirstSignal(t *testing.T) {
 	hm.Recycle(context.Background(), "ws")
 	if !waitStopped(pid, time.Second) {
 		t.Error("a program that ignores SIGTERM is still running after its shell closed")
+	}
+}
+
+// On a computer that refuses signals between jails, one workspace's shell cannot stop what another one started; its own shell can.
+func TestAShellCannotStopAnotherShellsProgram(t *testing.T) {
+	policy := jailed()
+	if state := policy.Sandbox.Effective().Signals; state.Mechanism == isolation.EnforcementNone {
+		t.Skipf("signals are not refused on this computer: %s", state.Reason)
+	}
+	hm, err := NewHostShellManager()
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer hm.Shutdown(context.Background())
+	pid := startLeftover(t, hm, t.TempDir(), "sleep 60 >/dev/null 2>&1 & echo $!")
+	kill := []string{"bash", "-c", "kill " + strconv.Itoa(pid)}
+	other, err := hm.GetOrCreate(context.Background(), "other", t.TempDir(), policy)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if _, _, err := other.Execute(context.Background(), kill); err == nil || !running(pid) {
+		t.Errorf("another workspace's shell stopped the program (%v)", err)
+	}
+	own, err := hm.GetOrCreate(context.Background(), "ws", t.TempDir(), policy)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if _, _, err := own.Execute(context.Background(), kill); err != nil || !waitStopped(pid, time.Second) {
+		t.Errorf("the shell that started the program could not stop it (%v)", err)
 	}
 }

@@ -7,6 +7,7 @@ import (
 	"fmt"
 	"maps"
 	"slices"
+	"strconv"
 	"strings"
 
 	"llm-proxy-stacks/newsroom/sources"
@@ -169,27 +170,117 @@ func examplesBlock(b *strings.Builder, name string, titles []string) {
 // rawChange is one changed fact as the model wrote it. Of cites where the earlier fact was written: 0 is the last known state, M is recently reported
 // title number M; a pointer, so a change that cites nothing is told apart from one that cites the state.
 type rawChange struct {
-	Item int    `json:"item"`
-	Of   *int   `json:"of"`
-	Was  string `json:"was"`
-	Now  string `json:"now"`
+	Item int
+	Of   *int
+	Was  string
+	Now  string
 }
 
 type rawDigest struct {
-	Item     int    `json:"item"`
-	Headline string `json:"headline"`
-	Summary  string `json:"summary"`
+	Item     int
+	Headline string
+	Summary  string
 }
 
 type rawAnalysis struct {
-	Changes []rawChange `json:"changes"`
-	Repeats []struct {
-		Item int `json:"item"`
-		Of   int `json:"of"`
-	} `json:"repeats"`
-	Verdicts *[]verdict  `json:"verdicts"`
-	Digests  []rawDigest `json:"digests"`
-	State    string      `json:"state"`
+	Changes  []rawChange
+	Repeats  []rawRepeat
+	Verdicts *[]verdict
+	Digests  []rawDigest
+	State    string
+}
+
+// rawRepeat is one judged repeat as the model wrote it.
+type rawRepeat struct {
+	Item int
+	Of   int
+}
+
+// readAnalysis reads the answer part by part and entry by entry, so one entry of the wrong shape costs that entry and not the whole answer: a number
+// or a yes/no written as text is taken for what it says, and what still does not fit is left out.
+func readAnalysis(obj string) (rawAnalysis, error) {
+	var parts map[string]json.RawMessage
+	if err := json.Unmarshal([]byte(obj), &parts); err != nil {
+		return rawAnalysis{}, fmt.Errorf("%w: it was not valid JSON", ErrUnusableAnswer)
+	}
+	var out rawAnalysis
+	for _, e := range entries(parts["changes"]) {
+		c := rawChange{Item: e.number("item"), Was: e.text("was"), Now: e.text("now")}
+		if _, ok := e["of"]; ok {
+			of := e.number("of")
+			c.Of = &of
+		}
+		out.Changes = append(out.Changes, c)
+	}
+	for _, e := range entries(parts["repeats"]) {
+		out.Repeats = append(out.Repeats, rawRepeat{Item: e.number("item"), Of: e.number("of")})
+	}
+	for _, e := range entries(parts["digests"]) {
+		out.Digests = append(out.Digests, rawDigest{Item: e.number("item"), Headline: e.text("headline"), Summary: e.text("summary")})
+	}
+	if list := entries(parts["verdicts"]); list != nil {
+		vs := make([]verdict, 0, len(list))
+		for _, e := range list {
+			vs = append(vs, verdict{Item: e.number("item"), Why: e.text("why"), Relevant: e.yes("relevant")})
+		}
+		out.Verdicts = &vs
+	}
+	out.State = entry(parts).text("state")
+	return out, nil
+}
+
+// entry is one object of the answer, its values not read yet.
+type entry map[string]json.RawMessage
+
+// entries reads a list of objects, or one object given without its list, and leaves out what is neither. It is nil when there is no list at all.
+func entries(raw json.RawMessage) []entry {
+	var list []json.RawMessage
+	if json.Unmarshal(raw, &list) != nil {
+		var one entry
+		if json.Unmarshal(raw, &one) != nil || one == nil {
+			return nil
+		}
+		return []entry{one}
+	}
+	if list == nil {
+		return nil
+	}
+	out := make([]entry, 0, len(list))
+	for _, r := range list {
+		var e entry
+		if json.Unmarshal(r, &e) == nil && e != nil {
+			out = append(out, e)
+		}
+	}
+	return out
+}
+
+func (e entry) text(key string) string {
+	var s string
+	_ = json.Unmarshal(e[key], &s)
+	return s
+}
+
+// number reads a whole number, written as a number or as text; anything else is -1, which names no item.
+func (e entry) number(key string) int {
+	raw, ok := e[key]
+	if !ok {
+		return 0
+	}
+	n, err := strconv.Atoi(strings.TrimSpace(strings.Trim(string(raw), `"`)))
+	if err != nil {
+		return -1
+	}
+	return n
+}
+
+// yes reads a yes or no, written as true or as "true"; anything else is not said.
+func (e entry) yes(key string) *bool {
+	b, err := strconv.ParseBool(strings.ToLower(strings.Trim(string(e[key]), `"`)))
+	if err != nil {
+		return nil
+	}
+	return &b
 }
 
 // parseAnalysis reads the model's answer and keeps only what the framework can check against what it showed: a change must name a shown item, carry both
@@ -200,16 +291,17 @@ func parseAnalysis(raw string, s shown) (Analysis, error) {
 	items, recent, asked := s.Items, s.Recent, s.Asked
 	obj, ok := sources.JSONObject(raw)
 	if !ok {
-		return Analysis{}, ErrUnusableAnswer
+		return Analysis{}, fmt.Errorf("%w: it was cut off or was not JSON", ErrUnusableAnswer)
 	}
-	var r rawAnalysis
-	if err := json.Unmarshal([]byte(obj), &r); err != nil {
-		return Analysis{}, ErrUnusableAnswer
+	r, err := readAnalysis(obj)
+	if err != nil {
+		return Analysis{}, err
 	}
 	out := Analysis{Repeats: map[int]int{}, Matches: map[int]string{}, State: sources.Plain(r.State, MaxStateRunes)}
 	if asked {
 		if r.Verdicts == nil {
-			return Analysis{}, ErrUnusableAnswer // a look-for text was shown and no verdicts came back: nothing can be judged
+			// a look-for text was shown and no verdicts came back: nothing can be judged
+			return Analysis{}, fmt.Errorf("%w: it judged no item", ErrUnusableAnswer)
 		}
 		out.Judged = true
 		out.Matches, out.Rejects = judged(numberedByPosition(*r.Verdicts, items), items)
@@ -303,9 +395,9 @@ func (c rawChange) cites(s shown) bool {
 
 // verdict is the model's call on one item. Relevant is a pointer so an entry that does not say is told apart from one that says false.
 type verdict struct {
-	Item     int    `json:"item"`
-	Why      string `json:"why"`
-	Relevant *bool  `json:"relevant"`
+	Item     int
+	Why      string
+	Relevant *bool
 }
 
 // judged returns the items to keep and the items called not relevant, by 1-based index, each with the model's reason. Only an explicit "relevant": true

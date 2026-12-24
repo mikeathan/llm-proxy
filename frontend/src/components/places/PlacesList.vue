@@ -26,7 +26,7 @@ watch(() => props.last, async (key) => {
 
 <template>
   <ul ref="list" class="m-0 flex list-none flex-col p-0" :aria-label="PLACES_LIST_LABEL" data-test="places-list">
-    <li v-for="r in rows" :key="r.key" :data-key="r.key" :class="['border-b border-hairline last:border-b-0 max-lg:scroll-mb-20 max-lg:scroll-mt-[calc(var(--map-height)+3.5rem)]', r.key === last ? 'bg-surface-active' : '']">
+    <li v-for="r in rows" :key="r.key" :data-key="r.key" :class="['border-b border-hairline last:border-b-0 sm:max-lg:scroll-mb-20 sm:max-lg:scroll-mt-[calc(var(--map-height)+3.5rem)]', r.key === last ? 'bg-surface-active' : '']">
       <button
         type="button"
         class="grid w-full grid-cols-[minmax(0,1fr)_auto] items-center gap-3 px-3 py-2 text-left hover:bg-surface-hover focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-inset max-sm:min-h-11"

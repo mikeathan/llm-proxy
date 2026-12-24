@@ -32,29 +32,37 @@ beforeEach(() => {
 })
 
 describe('WeatherCard', () => {
-  it('shows the next hour large, the hours after it and the days, with the source', async () => {
+  it('shows the next hour large with the outlook, the hours as a sky and the days after, with the source', async () => {
     const w = await mountCard()
     expect(w.get('[data-test="weather-card-place"]').text()).toBe('Cardiff, Wales')
     expect(w.get('[data-test="weather-card-now"]').text()).toContain('7°')
-    expect(w.get('[data-test="weather-card-now"]').text()).toContain('Showers · 60% rain')
-    expect(w.get('[data-test="weather-card-hours"]').findAll('li')).toHaveLength(2)
-    expect(w.get('[data-test="weather-card-days"]').text()).toContain('9°')
+    expect(w.get('[data-test="weather-card-now"]').text()).toContain('Showers')
+    expect(w.get('[data-test="weather-card-outlook"]').text()).not.toBe('')
+    expect(w.get('[data-test="weather-sky"]').findAll('[data-test="weather-hour"]')).toHaveLength(3)
+    expect(w.get('[data-test="weather-days"]').text()).toContain('8°')
     expect(w.get('[data-test="weather-card-attribution"]').text()).toBe('Open-Meteo')
   })
 
   it('draws the moon for the next hour when the service says it is dark', async () => {
     service.weather.mockResolvedValue(reading({ hours: [hour(22, { condition: 'clear', night: true })] }))
     const w = await mountCard()
-    expect(w.get('[data-test="weather-card-now"]').find('[data-test="moon"]').exists()).toBe(true)
+    expect(w.get('[data-test="weather-sky"]').find('[data-test="moon"]').exists()).toBe(true)
   })
 
   it('leaves out what the size cannot hold, and never a value the service did not give', async () => {
     service.weather.mockResolvedValue(reading({ hours: [hour(8, { temperature: undefined, rain_chance: undefined })] }))
     const w = await mountCard('sm')
-    expect(w.find('[data-test="weather-card-hours"]').exists()).toBe(false)
-    expect(w.find('[data-test="weather-card-days"]').exists()).toBe(false)
+    expect(w.find('[data-test="weather-facts"]').exists()).toBe(false)
+    expect((await mountCard('xs')).find('[data-test="weather-sky"]').exists()).toBe(false)
     expect(w.get('[data-test="weather-card-now"]').text()).not.toContain('0°')
     expect(w.get('[data-test="weather-card-now"]').text()).not.toContain('rain')
+  })
+
+  it('says how cold it feels only when that differs', async () => {
+    service.weather.mockResolvedValue(reading({ hours: [hour(8, { feels_like: 3 })] }))
+    expect((await mountCard()).get('[data-test="weather-card-feels"]').text()).toBe('feels like 3°')
+    service.weather.mockResolvedValue(reading({ hours: [hour(8, { feels_like: 7 })] }))
+    expect((await mountCard()).find('[data-test="weather-card-feels"]').exists()).toBe(false)
   })
 
   it('keeps a measured zero', async () => {

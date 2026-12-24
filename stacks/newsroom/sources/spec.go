@@ -6,6 +6,7 @@ import (
 	"fmt"
 	"strings"
 	"sync"
+	"time"
 
 	"llm-proxy-stacks/sdk"
 )
@@ -112,7 +113,7 @@ func Build(spec Spec, f stacksdk.Fetch) Source {
 	name := spec.Name()
 	switch spec.Kind {
 	case KindFeed:
-		return Feed{Label: name, URL: spec.Target, Fetcher: f}
+		return &Feed{Label: name, URL: spec.Target, Fetcher: f}
 	case KindHN:
 		return HackerNews{Label: name, Query: spec.Target, Fetcher: f}
 	case KindMastodon:
@@ -143,6 +144,8 @@ func (f failing) Fetch(context.Context) ([]Item, error) {
 type Registry struct {
 	// Fetch is the guarded fetch the readers are built over.
 	Fetch stacksdk.Fetch
+	// RetryAfter is how long ReadAll waits before it asks a source that failed once more; zero never asks again.
+	RetryAfter time.Duration
 
 	mu    sync.Mutex
 	cache map[string]Source

@@ -56,7 +56,7 @@ func TestStore_TopicsAndEditionsSurviveARestart(t *testing.T) {
 	if err != nil || ed.ID == topic.ID {
 		t.Fatalf("topics and editions share one id counter: %+v, %v", ed, err)
 	}
-	if _, err := s.RecordCollection(topic.ID, []sources.Item{item("BBC", "", "A story", "https://e/1", t0)}, []string{"x: down"}, t0); err != nil {
+	if _, err := s.RecordCollection(topic.ID, Collection{Items: []sources.Item{item("BBC", "", "A story", "https://e/1", t0)}, Problems: []string{"x: down"}}, t0); err != nil {
 		t.Fatal(err)
 	}
 	again, err := NewStore(dir)
@@ -72,7 +72,7 @@ func TestStore_TopicsAndEditionsSurviveARestart(t *testing.T) {
 func TestStore_UpdateKeepsTheCollectionRecord(t *testing.T) {
 	s, _ := newStore(t)
 	topic, _ := s.CreateTopic(worldTopic, t0)
-	_, _ = s.RecordCollection(topic.ID, []sources.Item{item("BBC", "", "A story", "https://e/1", t0)}, nil, t0)
+	_, _ = s.RecordCollection(topic.ID, Collection{Items: []sources.Item{item("BBC", "", "A story", "https://e/1", t0)}}, t0)
 	updated, err := s.UpdateTopic(topic.ID, Topic{Name: "World news", Queries: []string{"Ukraine", "Gaza"}})
 	if err != nil || updated.Name != "World news" || updated.LastNew != 1 || updated.LastCollected.IsZero() || !updated.CreatedAt.Equal(t0) {
 		t.Errorf("an edit changes what the owner may edit and nothing else: %+v, %v", updated, err)
@@ -92,7 +92,7 @@ func TestStore_ATopicAnEditionListsCannotBeDeleted(t *testing.T) {
 	if err := s.DeleteEdition(ed.ID); err != nil {
 		t.Fatal(err)
 	}
-	_, _ = s.RecordCollection(topic.ID, []sources.Item{item("BBC", "", "A story", "https://e/1", t0)}, nil, t0)
+	_, _ = s.RecordCollection(topic.ID, Collection{Items: []sources.Item{item("BBC", "", "A story", "https://e/1", t0)}}, t0)
 	if err := s.DeleteTopic(topic.ID); err != nil {
 		t.Fatal(err)
 	}
@@ -114,7 +114,7 @@ func TestStore_BoundsAndMissingTopic(t *testing.T) {
 	if _, err := s.CreateEdition(Edition{Name: "x", ReadyBy: "07:00", Sections: []Section{{Kind: SectionNews, TopicID: 9999}}}, t0); !errors.Is(err, ErrInvalid) {
 		t.Errorf("an edition of a topic that does not exist is refused: %v", err)
 	}
-	if _, err := s.RecordCollection(9999, nil, nil, t0); !errors.Is(err, ErrNotFound) {
+	if _, err := s.RecordCollection(9999, Collection{}, t0); !errors.Is(err, ErrNotFound) {
 		t.Errorf("err = %v", err)
 	}
 }
@@ -122,8 +122,8 @@ func TestStore_BoundsAndMissingTopic(t *testing.T) {
 func TestStore_PoolIsNewestFirstWhateverTheFileOrder(t *testing.T) {
 	s, _ := newStore(t)
 	topic, _ := s.CreateTopic(worldTopic, t0)
-	_, _ = s.RecordCollection(topic.ID, []sources.Item{item("a", "", "First one", "https://e/1", time.Time{})}, nil, t0)
-	_, _ = s.RecordCollection(topic.ID, []sources.Item{item("a", "", "Second one", "https://e/2", time.Time{}), item("a", "", "Third one", "https://e/3", time.Time{})}, nil, t0.Add(time.Hour))
+	_, _ = s.RecordCollection(topic.ID, Collection{Items: []sources.Item{item("a", "", "First one", "https://e/1", time.Time{})}}, t0)
+	_, _ = s.RecordCollection(topic.ID, Collection{Items: []sources.Item{item("a", "", "Second one", "https://e/2", time.Time{}), item("a", "", "Third one", "https://e/3", time.Time{})}}, t0.Add(time.Hour))
 	got := s.Pool()
 	if len(got) != 3 || got[0].Title != "Third one" || got[1].Title != "Second one" || got[2].Title != "First one" {
 		t.Errorf("newest first, then by id: %v %v %v", got[0].Title, got[1].Title, got[2].Title)
@@ -149,7 +149,7 @@ func TestStore_ThePoolIsItsOwnFile(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if _, err := s.RecordCollection(tp.ID, []sources.Item{{Title: "Central bank holds rates", Link: "https://example.com/a"}}, nil, time.Now()); err != nil {
+	if _, err := s.RecordCollection(tp.ID, Collection{Items: []sources.Item{{Title: "Central bank holds rates", Link: "https://example.com/a"}}}, time.Now()); err != nil {
 		t.Fatal(err)
 	}
 	if _, ok := dir.files[PoolFileName]; !ok {
@@ -163,7 +163,7 @@ func TestStore_ThePoolIsItsOwnFile(t *testing.T) {
 	if _, ok := dir.files[PoolFileName]; ok {
 		t.Fatal("reading a brief does not rewrite the pool")
 	}
-	if _, err := s.RecordCollection(tp.ID, nil, nil, time.Now()); err != nil {
+	if _, err := s.RecordCollection(tp.ID, Collection{}, time.Now()); err != nil {
 		t.Fatal(err)
 	}
 	again, err := NewStore(dir)
@@ -181,7 +181,7 @@ func TestStore_ThePoolIsItsOwnFile(t *testing.T) {
 func TestStore_NoPoolFileMakesEveryTopicDue(t *testing.T) {
 	s, dir := newStore(t)
 	tp, _ := s.CreateTopic(Topic{Name: "Economy", Queries: []string{"rates"}}, time.Now())
-	if _, err := s.RecordCollection(tp.ID, nil, nil, time.Now()); err != nil {
+	if _, err := s.RecordCollection(tp.ID, Collection{}, time.Now()); err != nil {
 		t.Fatal(err)
 	}
 	if kept, _ := NewStore(dir); kept.Topics()[0].LastCollected.IsZero() {

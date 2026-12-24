@@ -28,6 +28,7 @@ const (
 	actionEnv    = "env"    // list the names of the environment variables
 	actionFSize  = "fsize"  // report the per-file size limit
 	actionSignal = "signal" // send signal 0 (a permission check, nothing is delivered) to the process id named by the argument
+	actionArgs   = "args"   // read the arguments of the process id named by the argument
 	actionHang   = "hang"   // stay running until stopped
 	probeTimeout = 2 * time.Second
 )
@@ -47,7 +48,7 @@ func probe(action, arg string) string {
 	handlers := map[string]func(string) (string, error){
 		actionRead: probeRead, actionWrite: probeWrite, actionTCP: probeTCP, actionUDP: probeUDP,
 		actionUnix: probeUnix, actionEnv: probeEnv, actionFSize: probeFSize,
-		actionSignal: probeSignal, actionHang: probeHang,
+		actionSignal: probeSignal, actionArgs: probeArgs, actionHang: probeHang,
 	}
 	h, ok := handlers[action]
 	if !ok {
@@ -119,6 +120,15 @@ func probeSignal(pid string) (string, error) {
 		return "", err
 	}
 	return "", syscall.Kill(n, 0)
+}
+
+func probeArgs(pid string) (string, error) {
+	n, err := strconv.Atoi(pid)
+	if err != nil {
+		return "", err
+	}
+	b, err := processArgs(n)
+	return fmt.Sprintf("%d bytes", len(b)), err
 }
 
 // hangTime outlives every timeout the suite sets, so a probe that hangs ends only because it was stopped.

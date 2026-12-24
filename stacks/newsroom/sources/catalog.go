@@ -3,11 +3,12 @@ package sources
 // The built-in list of well-known sources the Briefs topic form offers while the owner types or browses. It is plain data: the form copies the chosen
 // entry into the topic ({kind, label, target}), so a topic never depends on this list and a later change here cannot alter what a topic reads.
 //
-// Every feed address was fetched and parsed as RSS or Atom when the list was written (2026-11-22). Publishers that have no public feed are searches
+// Every feed address was fetched and parsed as RSS or Atom when it was added (2026-11-22 and 2026-12-24). A region's
+// weather warnings are picked by the owner and never guessed from where they live. Publishers that have no public feed are searches
 // (Reuters and the Associated Press stopped offering RSS), which the topic form keeps with its other searches.
 
 // Categories are the groups of the built-in list, in the order the form shows them.
-var Categories = []string{"News", "Technology", "Business and finance", "Science and health", "Sport", "Search a publisher"}
+var Categories = []string{"News", "Technology", "AI", "Business and finance", "Science and health", "Sport", "Greece", "Weather warnings (UK)", "Search a publisher"}
 
 // Entry is one well-known source: what the owner sees (Label, Category) and what a topic reads (Kind and Target).
 type Entry struct {
@@ -40,6 +41,7 @@ var catalog = []Entry{
 	{"Sky News", "News", KindFeed, "https://feeds.skynews.com/feeds/rss/world.xml"},
 	{"ABC News Australia", "News", KindFeed, "https://www.abc.net.au/news/feed/51120/rss.xml"},
 	{"CBC News", "News", KindFeed, "https://www.cbc.ca/webfeed/rss/rss-topstories"},
+	{"The Independent World", "News", KindFeed, "https://www.independent.co.uk/news/world/rss"},
 	{"The Verge", "Technology", KindFeed, "https://www.theverge.com/rss/index.xml"},
 	{"Ars Technica", "Technology", KindFeed, "https://feeds.arstechnica.com/arstechnica/index"},
 	{"TechCrunch", "Technology", KindFeed, "https://techcrunch.com/feed/"},
@@ -51,6 +53,15 @@ var catalog = []Entry{
 	{"The Register", "Technology", KindFeed, "https://www.theregister.com/headlines.atom"},
 	{"Krebs on Security", "Technology", KindFeed, "https://krebsonsecurity.com/feed/"},
 	{"The Hacker News", "Technology", KindFeed, "https://feeds.feedburner.com/TheHackersNews"},
+	{"Techmeme", "Technology", KindFeed, "https://www.techmeme.com/feed.xml"},
+	{"Tom's Hardware", "Technology", KindFeed, "https://www.tomshardware.com/feeds/all"},
+	{"OpenAI news", "AI", KindFeed, "https://openai.com/news/rss.xml"},
+	{"Google DeepMind", "AI", KindFeed, "https://deepmind.google/blog/rss.xml"},
+	{"Google AI", "AI", KindFeed, "https://blog.google/technology/ai/rss/"},
+	{"Hugging Face", "AI", KindFeed, "https://huggingface.co/blog/feed.xml"},
+	{"llama.cpp releases", "AI", KindFeed, "https://github.com/ggml-org/llama.cpp/releases.atom"},
+	{"The Decoder", "AI", KindFeed, "https://the-decoder.com/feed/"},
+	{"TechCrunch AI", "AI", KindFeed, "https://techcrunch.com/category/artificial-intelligence/feed/"},
 	{"BBC Business", "Business and finance", KindFeed, "https://feeds.bbci.co.uk/news/business/rss.xml"},
 	{"CNBC Top News", "Business and finance", KindFeed, "https://www.cnbc.com/id/100003114/device/rss/rss.html"},
 	{"MarketWatch Top Stories", "Business and finance", KindFeed, "https://feeds.content.dowjones.io/public/rss/mw_topstories"},
@@ -68,6 +79,28 @@ var catalog = []Entry{
 	{"WHO news", "Science and health", KindFeed, "https://www.who.int/rss-feeds/news-english.xml"},
 	{"BBC Sport", "Sport", KindFeed, "https://feeds.bbci.co.uk/sport/rss.xml"},
 	{"ESPN", "Sport", KindFeed, "https://www.espn.com/espn/rss/news"},
+	{"The Guardian Greece", "Greece", KindFeed, "https://www.theguardian.com/world/greece/rss"},
+	{"in.gr", "Greece", KindFeed, "https://www.in.gr/feed/"},
+	{"Naftemporiki", "Greece", KindFeed, "https://www.naftemporiki.gr/feed/"},
+	{"Proto Thema", "Greece", KindFeed, "https://www.protothema.gr/rss/"},
+	{"Zougla", "Greece", KindFeed, "https://www.zougla.gr/feed/"},
+	{"Weather warnings: UK", "Weather warnings (UK)", KindFeed, "https://www.metoffice.gov.uk/public/data/PWSCache/WarningsRSS/Region/UK"},
+	{"Weather warnings: Orkney and Shetland", "Weather warnings (UK)", KindFeed, "https://www.metoffice.gov.uk/public/data/PWSCache/WarningsRSS/Region/os"},
+	{"Weather warnings: Highlands and Eilean Siar", "Weather warnings (UK)", KindFeed, "https://www.metoffice.gov.uk/public/data/PWSCache/WarningsRSS/Region/he"},
+	{"Weather warnings: Grampian", "Weather warnings (UK)", KindFeed, "https://www.metoffice.gov.uk/public/data/PWSCache/WarningsRSS/Region/gr"},
+	{"Weather warnings: Strathclyde", "Weather warnings (UK)", KindFeed, "https://www.metoffice.gov.uk/public/data/PWSCache/WarningsRSS/Region/st"},
+	{"Weather warnings: Central, Tayside and Fife", "Weather warnings (UK)", KindFeed, "https://www.metoffice.gov.uk/public/data/PWSCache/WarningsRSS/Region/ta"},
+	{"Weather warnings: Dumfries, Galloway, Lothian and Borders", "Weather warnings (UK)", KindFeed, "https://www.metoffice.gov.uk/public/data/PWSCache/WarningsRSS/Region/dg"},
+	{"Weather warnings: Northern Ireland", "Weather warnings (UK)", KindFeed, "https://www.metoffice.gov.uk/public/data/PWSCache/WarningsRSS/Region/ni"},
+	{"Weather warnings: Wales", "Weather warnings (UK)", KindFeed, "https://www.metoffice.gov.uk/public/data/PWSCache/WarningsRSS/Region/wl"},
+	{"Weather warnings: North West England", "Weather warnings (UK)", KindFeed, "https://www.metoffice.gov.uk/public/data/PWSCache/WarningsRSS/Region/nw"},
+	{"Weather warnings: North East England", "Weather warnings (UK)", KindFeed, "https://www.metoffice.gov.uk/public/data/PWSCache/WarningsRSS/Region/ne"},
+	{"Weather warnings: Yorkshire and Humber", "Weather warnings (UK)", KindFeed, "https://www.metoffice.gov.uk/public/data/PWSCache/WarningsRSS/Region/yh"},
+	{"Weather warnings: West Midlands", "Weather warnings (UK)", KindFeed, "https://www.metoffice.gov.uk/public/data/PWSCache/WarningsRSS/Region/wm"},
+	{"Weather warnings: East Midlands", "Weather warnings (UK)", KindFeed, "https://www.metoffice.gov.uk/public/data/PWSCache/WarningsRSS/Region/em"},
+	{"Weather warnings: East of England", "Weather warnings (UK)", KindFeed, "https://www.metoffice.gov.uk/public/data/PWSCache/WarningsRSS/Region/ee"},
+	{"Weather warnings: South West England", "Weather warnings (UK)", KindFeed, "https://www.metoffice.gov.uk/public/data/PWSCache/WarningsRSS/Region/sw"},
+	{"Weather warnings: London and South East England", "Weather warnings (UK)", KindFeed, "https://www.metoffice.gov.uk/public/data/PWSCache/WarningsRSS/Region/se"},
 	{"Reuters", "Search a publisher", KindNews, "site:reuters.com"},
 	{"Associated Press", "Search a publisher", KindNews, "site:apnews.com"},
 	{"Bloomberg", "Search a publisher", KindNews, "site:bloomberg.com"},

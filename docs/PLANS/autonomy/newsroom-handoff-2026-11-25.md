@@ -1,7 +1,7 @@
 ---
 status: partial
 date: 2026-11-25
-last_reviewed: 2026-11-26
+last_reviewed: 2026-12-24
 related_specs: [SPEC-013, SPEC-003]
 constitution_references: [IV.6, V.2]
 related_plans: [../ARCHIVE/autonomy/morning-paper.md, ../ARCHIVE/autonomy/topic-watch.md, ../ARCHIVE/autonomy/newsroom-review-2026-11-25.md, ../ARCHIVE/cross-cutting/email-connector.md, attention-policy.md]
@@ -40,6 +40,14 @@ review (`../ARCHIVE/autonomy/`). SPEC-013 is the contract. This page holds only 
 - **Do the watch's verdicts steer it? (ADR-0088)** The owner's verdicts were given on watch 1 for the test (Not for me on alerts 23, 26 and
   27; Should have matched on left-out post 38); "Check now" found nothing new, so the stack's own `watches.Analyst` was run on six made-up
   posts against vertex's Qwen3.6 35B A3B, with and without the verdicts. Over 10 rounds each (one call with the verdicts lost to a 502), the verdicts made no measurable difference: a post like the skipped animation film was shown in 2 of 9 runs with them and 3 of 10 without; a post like the wanted "Opus 5.6??" one in 8 of 9 with and 8 of 10 without; the chess-like post 0 of 9 and 1 of 10; the controls (an open-weights release, a meme) were right every time. The look-for text already decides these posts for this model, so ADR-0088 stays proposed: steering is not shown. If it is wanted, the verdicts need a stronger place in the prompt, measured the same way (harness: `watches.Analyst` with a `/v1` model, inputs with and without `Want`/`Skip`).
+
+## Left after the review of 2026-12-24 (built, SPEC-013 1.47)
+
+1. **Measure again once it has run for a week**, the same way as section 1 of `../ARCHIVE/autonomy/newsroom-review-2026-12-24.md`: share of stories over
+   24 h old (was 30%), unmarked repeats (62 in 30 briefs), headline-only share (268 of 300), checks that failed after the model answered (30 of 277).
+2. **`Retry-After` and a back-off per source.** A passing failure is asked once more after 3 seconds and then waits for the next collection; a server's own
+   wait is not read (the Fetch port does not carry it). Worth doing only if source health shows a feed answering 429 again and again.
+3. **Official weather warnings** come only from a followed "Weather warnings" section; the Weather port has none.
 
 ## Left, in order
 

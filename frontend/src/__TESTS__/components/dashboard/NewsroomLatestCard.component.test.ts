@@ -1,5 +1,5 @@
 import { beforeEach, describe, expect, it, vi } from 'vitest'
-import { flushPromises, mount } from '@vue/test-utils'
+import { RouterLinkStub, flushPromises, mount } from '@vue/test-utils'
 
 const service = vi.hoisted(() => ({ watches: vi.fn(), feed: vi.fn() }))
 vi.mock('../../../services/newsroom/newsroomService', () => ({ NewsroomService: service }))
@@ -9,7 +9,7 @@ import NewsroomLatestCard from '../../../components/dashboard/cards/NewsroomLate
 const entry = (id: number, title: string, link: string) => ({ id, watch_id: 1, at: new Date().toISOString(), source: 's', title, link })
 const day = (current: ReturnType<typeof entry>) => ({ day: 'd', label: 'Today', updates: 1, unread: 1, watches: [{ watch_id: 1, watch: 'Go', updates: 1, unread: 1, last_at: '', current }] })
 const watch = (over = {}) => ({ id: 1, name: 'Go', interval: '1h0m0s', max_age: '72h0m0s', enabled: true, sources: [], ...over })
-const mountCard = async () => { const w = mount(NewsroomLatestCard); await flushPromises(); return w }
+const mountCard = async () => { const w = mount(NewsroomLatestCard, { global: { stubs: { RouterLink: RouterLinkStub } } }); await flushPromises(); return w }
 
 beforeEach(() => { vi.clearAllMocks() })
 
@@ -67,6 +67,41 @@ describe('NewsroomLatestCard', () => {
     expect(w.get('[data-test="newsroom-failing"]').text()).toContain('Go cannot read a source')
     service.watches.mockResolvedValue([])
     expect((await mountCard()).find('[data-test="newsroom-empty"]').text()).toContain('You follow nothing yet')
+  })
+})
+
+describe('NewsroomLatestCard refresh', () => {
+  it('marks what is unread, and links to the feed', async () => {
+    service.watches.mockResolvedValue([watch()])
+    service.feed.mockResolvedValue([day(entry(1, 'Go 1.26 released', 'https://go.dev/x'))])
+    const w = await mountCard()
+    expect(w.find('[data-test="newsroom-new"]').exists()).toBe(true)
+    expect(w.get('[data-test="newsroom-open"]').text()).toContain('Open the feed')
+  })
+
+  it('keeps the list and says so when a later read fails', async () => {
+    service.watches.mockResolvedValue([watch()])
+    service.feed.mockResolvedValueOnce([day(entry(1, 'Go 1.26 released', 'https://go.dev/x'))]).mockRejectedValueOnce(new Error('down'))
+    const w = await mountCard()
+    await w.findAll('button').find((b) => b.text() === '7 days')!.trigger('click')
+    await flushPromises()
+    expect(w.text()).toContain('Go 1.26 released')
+    expect(w.find('[data-test="newsroom-stale"]').exists()).toBe(true)
+  })
+
+  it('shows the answer to the newest choice when an older one comes back last', async () => {
+    service.watches.mockResolvedValue([watch()])
+    let late: (v: unknown) => void = () => {}
+    service.feed.mockResolvedValueOnce([]).mockReturnValueOnce(new Promise((r) => { late = r })).mockResolvedValueOnce([day(entry(2, 'Newest choice', 'https://go.dev/x'))])
+    const w = await mountCard()
+    const press = (t: string) => w.findAll('button').find((b) => b.text() === t)!.trigger('click')
+    await press('7 days')
+    await press('14 days')
+    await flushPromises()
+    late([day(entry(1, 'Old choice', 'https://go.dev/x'))])
+    await flushPromises()
+    expect(w.text()).toContain('Newest choice')
+    expect(w.text()).not.toContain('Old choice')
   })
 })
 

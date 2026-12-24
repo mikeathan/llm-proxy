@@ -1,6 +1,7 @@
 <script setup lang="ts">
 import { RouterLink } from "vue-router"
-import { leadOutletsWords } from "../../constants/newsroom"
+import StatusTag from "../common/display/StatusTag.vue"
+import { UPDATE_LABEL, leadOutletsWords } from "../../constants/newsroom"
 import { toBrief } from "../../router/routes"
 import type { BriefStory } from "../../types/newsroom"
 
@@ -19,6 +20,7 @@ const LABEL = "font-mono text-[length:var(--text-small)] uppercase tracking-wide
       :class="['min-w-0 break-words font-semibold text-primary hover:underline focus-visible:outline-none focus-visible:ring-2', lead ? 'text-[length:var(--text-h3,1.25rem)] leading-snug' : '']"
       data-test="brief-headline"
     >{{ story.headline }}</RouterLink>
+    <StatusTag v-if="story.update" state="info" :label="UPDATE_LABEL" class="self-start" data-test="brief-headline-update" />
     <span v-if="lead && story.outlets.length" class="text-[length:var(--text-small)] text-faint" data-test="brief-headline-outlets">{{ leadOutletsWords(story.outlets) }}</span>
   </div>
 </template>

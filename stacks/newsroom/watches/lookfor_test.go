@@ -123,7 +123,7 @@ func TestTheModelKeepsOnlyRelevantItemsAndSaysWhy(t *testing.T) {
 // With what-to-look-for text, an answer that holds no verdicts cannot say what matches, so nothing is shown and nothing is recorded: the next run asks
 // again. Showing every item instead put random posts in the feed (2026-11-21).
 func TestAnAnswerWithoutAJudgementShowsNothingAndRetries(t *testing.T) {
-	m := &scriptedModel{answers: []string{`{}`, `{"state":"nothing"}`, `{"verdicts":[{"item":1,"why":"x","relevant":true},{"item":2,"why":"y","relevant":false}]}`}}
+	m := &scriptedModel{answers: []string{`{}`, `{"state":"nothing"}`, `{"state":"still nothing"}`, `{"verdicts":[{"item":1,"why":"x","relevant":true},{"item":2,"why":"y","relevant":false}]}`}}
 	h := relevanceHarness(t, "new AI model releases", m)
 	h.fetch.bodies[feedURL] = itemsRSS("seed")
 	h.tick(t, 0)

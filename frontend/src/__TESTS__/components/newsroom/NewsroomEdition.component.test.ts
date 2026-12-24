@@ -92,7 +92,8 @@ describe('NewsroomEdition', () => {
   it('keeps a section to a few stories and lets the reader show the rest', async () => {
     const stories = [1, 2, 3, 4, 5].map((n) => story({ pool_id: n, headline: `Story ${n}` }))
     const w = mountIt(issue({ sections: [section({ stories })] }))
-    expect(w.text()).not.toContain('Story 4')
+    expect(w.text()).toContain('Story 4')
+    expect(w.text()).not.toContain('Story 5')
     await w.get('[data-test="show-more"]').trigger('click')
     expect(w.text()).toContain('Story 5')
     expect(w.get('[data-test="show-more"]').text()).toBe('Show fewer')
@@ -104,7 +105,10 @@ describe('NewsroomEdition', () => {
       watches: [{ watch: 'AI news', new: 1, headline: 'A model shipped' }],
     }))
     const side = w.get('[data-test="edition-side"]')
-    expect(side.get('[data-test="brief-attention"]').text()).toContain('An open access point of yours.')
+    const main = w.get('[data-test="edition-main"]').element
+    const attention = w.get('[data-test="brief-attention"]')
+    expect(attention.element.compareDocumentPosition(main) & Node.DOCUMENT_POSITION_PRECEDING).toBeFalsy()
+    expect(attention.text()).toContain('An open access point of yours.')
     expect(side.get('[data-test="home-block"]').text()).not.toContain('An open access point')
     expect(side.get('[data-test="watches-block"]').text()).toContain('Feed')
     expect(side.find('[data-test="model-use-block"]').exists()).toBe(true)
@@ -144,7 +148,7 @@ describe('NewsroomEdition', () => {
   it('says once that a section is headlines only instead of tagging every story', () => {
     const only = [1, 2, 3].map((n) => story({ pool_id: n, headline: `H${n}`, headline_only: true, update: n === 1 }))
     const w = mountIt(issue({ sections: [section({ stories: only })] }))
-    expect(w.findAll('[data-test="headlines-only"]')).toHaveLength(1)
+    expect(w.findAll('[data-test="headline-row"]')).toHaveLength(3)
     expect(w.text()).not.toContain('Headline only')
     expect(w.text()).toContain('Update')
   })
@@ -198,37 +202,42 @@ describe('NewsroomEdition', () => {
     w.unmount()
   })
 
-  it('tunes a story only where its topic is known: more or less like it with the words picked, or follows it', async () => {
-    const plain = mountIt(issue())
-    expect(plain.find('[data-test="story-actions"]').exists()).toBe(false)
+  it('sums the brief up in a minute, each line a link to its place, and makes none when there is little to sum up', () => {
+    const day = { items: [{ clock: '09:30', title: 'Dentist' }] } as BriefIssue['day']
+    const w = mountIt(issue({ day }))
+    const lines = w.get('[data-test="minute"]').findAll('a')
+    expect(lines.map((a) => a.attributes('href'))).toEqual(['#brief-story-1', '#brief-day'])
+    expect(lines[1]!.text()).toContain('Dentist')
+    expect(mountIt(issue()).find('[data-test="minute"]').exists()).toBe(false)
+  })
+
+  it('names who else reported a story, each with its own headline and link', () => {
+    const reports = [{ outlet: 'BBC', title: 'Ban grows', link: 'https://example.com/b' }, { outlet: 'Reuters', title: 'Chips curbed', link: 'javascript:alert(1)' }] as BriefStory['reports']
+    const box = mountIt(issue({ sections: [section({ stories: [story({ summary: 'S', reports })] })] })).get('[data-test="story-reports"]')
+    expect(box.text()).toContain('Ban grows')
+    expect(box.text()).toContain('Chips curbed')
+    expect(box.findAll('a').map((a) => a.attributes('href'))).toEqual(['https://example.com/b'])
+  })
+
+  it('tunes a story only where its topic is known, from one ⋯ button: less like it with the words picked, or follows it', async () => {
+    expect(mountIt(issue()).find('[data-test="story-menu"]').exists()).toBe(false)
     const s = story({ pool_id: 3, headline: 'Central bank holds rates as inflation cools' })
-    const w = mount(NewsroomEdition, { props: { issue: issue({ sections: [section({ stories: [s] })] }), status: STATUS, topics: { 7: 'Economy' } }, global })
-    await w.get('[data-test="story-more"]').trigger('click')
+    const w = mount(NewsroomEdition, { props: { issue: issue({ sections: [section({ stories: [s] })] }), status: STATUS, topics: { 7: 'Economy' } }, global, attachTo: document.body })
+    const pick = async (label: string) => {
+      await w.get('[data-test="story-menu"]').trigger('click')
+      await w.findAll('[role="dialog"] button').find((b) => b.text() === label)!.trigger('click')
+    }
+    expect(w.get('[data-test="story-menu"]').attributes('aria-label')).toBe('More for this story')
+    await pick('More like this')
     expect(w.get('[data-test="story-tune"]').text()).toContain('one more search of Economy')
     const words = w.findAll('[data-test="tune-word"]')
     expect(words.map((b) => b.text())).toEqual(['central', 'bank', 'holds', 'rates', 'inflation', 'cools'])
     await words[3]!.trigger('click')
     await w.get('[data-test="tune-apply"]').trigger('click')
     expect(w.emitted('tune')?.[0]).toEqual([7, true, ['central', 'bank', 'rates']])
-    await w.get('[data-test="story-less"]').trigger('click')
+    await pick('Less like this')
     expect(w.get('[data-test="story-tune"]').text()).toContain('skipped in Economy')
-    await w.get('[data-test="story-follow"]').trigger('click')
-    expect(w.emitted('follow')?.[0]).toEqual([['central', 'bank', 'holds']])
-  })
-
-  it("on a phone a story's actions are one ⋯ button beside who reported it, not a row of words under every story", async () => {
-    const s = story({ pool_id: 3, headline: 'Central bank holds rates as inflation cools' })
-    const w = mount(NewsroomEdition, { props: { issue: issue({ sections: [section({ stories: [s] })] }), status: STATUS, topics: { 7: 'Economy' } }, global, attachTo: document.body })
-    expect(w.get('[data-test="story-actions"]').classes()).toContain('max-sm:hidden')
-    const more = w.get('[data-test="story-menu"]')
-    expect(more.attributes('aria-label')).toBe('More for this story')
-    expect(more.element.parentElement?.className).toContain('sm:hidden')
-    await more.trigger('click')
-    expect(w.findAll('[role="dialog"] button').map((b) => b.text()).filter(Boolean)).toEqual(['More like this', 'Less like this', 'Follow this story'])
-    await w.findAll('[role="dialog"] button').find((b) => b.text() === 'Less like this')!.trigger('click')
-    expect(w.get('[data-test="story-tune"]').text()).toContain('skipped in Economy')
-    await w.get('[data-test="story-menu"]').trigger('click')
-    await w.findAll('[role="dialog"] button').find((b) => b.text() === 'Follow this story')!.trigger('click')
+    await pick('Follow this story')
     expect(w.emitted('follow')?.[0]).toEqual([['central', 'bank', 'holds']])
     w.unmount()
   })

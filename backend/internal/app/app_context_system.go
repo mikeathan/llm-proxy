@@ -411,3 +411,8 @@ func (s *AppContext) SetAuthSettings(a models.AuthSettings) error {
 		return nil
 	})
 }
+
+// filesConfined says whether this computer's kernel holds the programs agents run to their granted folders.
+func (s *AppContext) filesConfined() bool {
+	return s.sandboxProv != nil && s.sandboxProv.Effective().Filesystem.Mechanism != isolation.EnforcementNone
+}

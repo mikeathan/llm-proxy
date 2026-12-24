@@ -14,7 +14,7 @@ import type { GeoPoint, PlacesPin } from "../../types/places"
 
 // The saved places, one press away from anywhere on the board: a name takes the map straight there, the glass looks around it. Favourites come first, then the
 // owner's groups. Coordinates can be typed too, which drops a pin there.
-const props = defineProps<{ saved: PlacesPin[]; start?: PlacesPin }>()
+const props = defineProps<{ flat?: boolean; saved: PlacesPin[]; start?: PlacesPin }>()
 const emit = defineEmits<{ go: [pin: PlacesPin]; around: [pin: PlacesPin]; point: [at: GeoPoint] }>()
 
 const FILTER_FROM = 7
@@ -25,6 +25,7 @@ const wrong = ref(false)
 const root = ref<HTMLElement | null>(null)
 useDismissable(root, open)
 
+const words = computed(() => (props.saved.length ? `${PLACES_SAVED_SHORT} (${props.saved.length})` : PLACES_SAVED_SHORT))
 const groups = computed(() => {
   const words = text.value.trim().toLowerCase()
   const fits = props.saved.filter((p) => `${p.name} ${p.group ?? ""} ${p.note ?? ""}`.toLowerCase().includes(words)).sort((a, b) => a.name.localeCompare(b.name))
@@ -56,8 +57,8 @@ function goToPoint() {
 
 <template>
   <div ref="root" class="relative flex-none">
-    <BaseButton variant="secondary" icon="pin" :aria-expanded="open" aria-haspopup="dialog" data-test="places-saved" @click="open = !open">
-      {{ saved.length ? `${PLACES_SAVED_SHORT} (${saved.length})` : PLACES_SAVED_SHORT }}
+    <BaseButton variant="secondary" icon="pin" :aria-label="flat ? words : undefined" :title="flat ? words : undefined" :aria-expanded="open" aria-haspopup="dialog" data-test="places-saved" @click="open = !open">
+      {{ flat ? "" : words }}
     </BaseButton>
     <PopoverPanel v-if="open" id="places-saved" :title="PLACES_SAVED_TITLE" width="sm:w-[340px]" @close="open = false">
       <div v-if="saved.length >= FILTER_FROM" class="border-b border-hairline p-2"><SearchInput v-model="text" :label="PLACES_SAVED_FIND" /></div>

@@ -14,7 +14,7 @@ import { useConfirm } from "../../composables/ui/useConfirm"
 import { useToast } from "../../composables/useToast"
 import {
   clearedWords, clearMessage, clearTitle, FEED_EMPTY_BODY, FEED_EMPTY_TITLE, MATCHED_LABEL, NEWSROOM_RELOAD_HINT, NO_WATCHES_ACTION, NO_WATCHES_BODY, NO_WATCHES_TITLE,
-  ALERTS_VIEW_LABEL, ALERT_PROBLEMS_LINK, ALERTS_SETUP_LINK, KEPT_TOAST, NOT_FOR_ME_TOAST, leftOutViewWords,
+  ALERTS_VIEW_LABEL, ALERT_PROBLEMS_LINK, ALERTS_SETUP_LINK, BACK_TOAST, FEED_STALE, KEPT_TOAST, NOT_FOR_ME_TOAST, leftOutViewWords,
 } from "../../constants/newsroom"
 import { toFollow, toFollowing } from "../../router/routes"
 import { dayEntries } from "../../utils/newsroom/dayEntries"
@@ -23,7 +23,7 @@ import { alertProblems } from "../../utils/newsroom/alertProblems"
 // The feed: what the watches found the moment they found it, on the dashboard's Newsroom tab (ADR-0089). Each alert carries its own decisions (read,
 // Not for me, put back), and Clear deletes what is on screen after a confirmation. The watches themselves are set up on the stack page's Following.
 const router = useRouter()
-const { watches, feed, filter, loading, error, actionError, saving, markRead, keep, skip, clear } = useNewsroom(() => true)
+const { watches, feed, filter, loading, error, stale, actionError, saving, load, markRead, keep, skip, clear } = useNewsroom(() => true)
 const { leftOut: leftOutCount } = useAlertsUnread()
 const { confirm } = useConfirm()
 const toast = useToast()
@@ -58,9 +58,15 @@ const feedView = computed({
 const feedViews = computed(() => [{ value: "alerts", label: MATCHED_LABEL }, { value: "left_out", label: leftOutViewWords(leftOutCount.value) }])
 // Only what needs a look: nothing is said while every watch reads, compares and sends.
 const problems = computed(() => alertProblems(watches.value))
-// "Not for me": the alert leaves the feed and the watch learns from it; it can be put back from "Left out by the model".
+// Something can be left out by the model, or by the owner's own "Not for me", which a watch with no words to look for has too.
+const canLeaveOut = computed(() => leftOutCount.value > 0 || filter.value.leftOut || watches.value.some((w) => w.look_for || w.examples?.want?.length || w.examples?.skip?.length))
+// "Not for me": the alert leaves the feed and the watch learns from it. Undo puts it back as it was, unread, and the example is forgotten.
 async function notForMe(id: number) {
-  if (await skip([id])) toast.success(NOT_FOR_ME_TOAST)
+  if (await skip([id])) toast.undoable(NOT_FOR_ME_TOAST, () => undoSkip(id))
+  else toast.error(actionError.value)
+}
+async function undoSkip(id: number) {
+  if (await skip([id], true)) toast.success(BACK_TOAST)
   else toast.error(actionError.value)
 }
 async function putBack(id: number) {
@@ -79,17 +85,20 @@ async function putBack(id: number) {
       </template>
     </EmptyState>
     <template v-else>
+      <p v-if="stale" role="status" class="m-0 flex flex-wrap items-center gap-x-2 text-[length:var(--text-small)] text-state-running" data-test="feed-stale">{{ FEED_STALE }}
+        <BaseButton size="sm" variant="ghost" @click="load">Try now</BaseButton>
+      </p>
       <p v-if="problems.length" role="status" class="m-0 flex flex-wrap items-center gap-x-2 text-[length:var(--text-small)] text-state-running" data-test="alert-problems">
         {{ problems.join(" · ") }}
         <RouterLink :to="toFollowing('alerts')" class="text-accent-info-text hover:underline">{{ ALERT_PROBLEMS_LINK }}</RouterLink>
       </p>
       <div class="flex flex-wrap items-center justify-between gap-2">
-        <SegmentedControl v-if="watches.some((w) => w.look_for)" v-model="feedView" :options="feedViews" :label="ALERTS_VIEW_LABEL" variant="compact" />
+        <SegmentedControl v-if="canLeaveOut" v-model="feedView" :options="feedViews" :label="ALERTS_VIEW_LABEL" variant="compact" />
         <RouterLink :to="toFollowing('alerts')" class="ml-auto text-[length:var(--text-small)] text-accent-info-text hover:underline" data-test="alerts-setup">{{ ALERTS_SETUP_LINK }} →</RouterLink>
       </div>
       <NewsroomLeftOut v-if="filter.leftOut" :days="feed" :watches="watches" :busy="saving" @keep="putBack" />
       <EmptyState v-else-if="!feed.length && !filter.unreadOnly && filter.watch === null && filter.days === null" :title="FEED_EMPTY_TITLE" :body="FEED_EMPTY_BODY" />
-      <NewsroomFeed v-else :days="feed" :watches="watches" :filter="filter" @update:filter="filter = $event" @mark-read="markRead($event, true)" @clear="askClear" @skip="notForMe" />
+      <NewsroomFeed v-else :days="feed" :watches="watches" :filter="filter" @update:filter="filter = $event" @mark-read="markRead($event, true)" @open="markRead([$event], true, true)" @clear="askClear" @skip="notForMe" />
     </template>
     <p v-if="actionError" role="alert" class="m-0 text-[length:var(--text-small)] text-state-error">{{ actionError }}</p>
   </div>

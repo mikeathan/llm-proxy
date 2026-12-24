@@ -54,17 +54,20 @@ type HourReading struct {
 	Time       time.Time `json:"time"`
 	Condition  Condition `json:"condition"`
 	Temp       *float64  `json:"temperature,omitempty"`
+	FeelsLike  *float64  `json:"feels_like,omitempty"`
 	RainChance *float64  `json:"rain_chance,omitempty"`
 	WindKmh    *float64  `json:"wind_kmh,omitempty"`
 	Night      bool      `json:"night,omitempty"`
 }
 
 type DayReading struct {
-	Date       string    `json:"date"`
-	Condition  Condition `json:"condition"`
-	High       *float64  `json:"high,omitempty"`
-	Low        *float64  `json:"low,omitempty"`
-	RainChance *float64  `json:"rain_chance,omitempty"`
+	Date       string     `json:"date"`
+	Condition  Condition  `json:"condition"`
+	High       *float64   `json:"high,omitempty"`
+	Low        *float64   `json:"low,omitempty"`
+	RainChance *float64   `json:"rain_chance,omitempty"`
+	Sunrise    *time.Time `json:"sunrise,omitempty"`
+	Sunset     *time.Time `json:"sunset,omitempty"`
 }
 
 // Reading is the forecast as a reader outside the brief sees it: the next few hours and the coming days, with how fresh it is, or the state and its
@@ -95,13 +98,13 @@ func Read(res Result, err error, now time.Time, hours int) Reading {
 		out.AgeMinutes = int(res.Age / time.Minute)
 	}
 	for _, h := range f.NextHours(now, hours) {
-		out.Hours = append(out.Hours, HourReading{Time: h.Time, Condition: h.Condition, Temp: h.Temperature, RainChance: h.PrecipitationProbability, WindKmh: h.Wind, Night: h.Night})
+		out.Hours = append(out.Hours, HourReading{Time: h.Time, Condition: h.Condition, Temp: h.Temperature, FeelsLike: h.FeelsLike, RainChance: h.PrecipitationProbability, WindKmh: h.Wind, Night: h.Night})
 	}
-	for _, d := range f.Days {
+	for _, d := range f.DaysFrom(now) {
 		if len(out.Days) == MaxDays {
 			break
 		}
-		out.Days = append(out.Days, DayReading{Date: d.Date, Condition: d.Condition, High: d.High, Low: d.Low, RainChance: d.PrecipitationProbability})
+		out.Days = append(out.Days, DayReading{Date: d.Date, Condition: d.Condition, High: d.High, Low: d.Low, RainChance: d.PrecipitationProbability, Sunrise: d.Sunrise, Sunset: d.Sunset})
 	}
 	return out
 }

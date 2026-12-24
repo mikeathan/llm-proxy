@@ -17,6 +17,8 @@ const (
 	// DefaultNewsLocale is the language and country of a search that names none: Google's edition for it.
 	DefaultNewsLocale = "en-US"
 	publisherSep      = " - "
+	newsLastDay       = " when:1d"
+	newsLastWeek      = " when:7d"
 )
 
 // NewsSearchURL is the address of a query's feed for a locale such as "en-GB" (language-COUNTRY). The query is encoded, never spliced in.
@@ -43,7 +45,20 @@ func (n NewsSearch) Name() string { return n.Label }
 
 // Fetch implements Source.
 func (n NewsSearch) Fetch(ctx context.Context) ([]Item, error) {
-	body, err := get(ctx, n.Fetcher, n.Label, NewsSearchURL(n.Query, n.Locale), "application/rss+xml, application/xml, text/xml")
+	// Ordered by relevance, the search gives stories days old among the new ones. Asked for the last day it gives only those; a subject with nothing that
+	// new is asked for the last week, so a quiet search is not an empty one.
+	if strings.Contains(n.Query, "when:") {
+		return n.read(ctx, n.Query)
+	}
+	items, err := n.read(ctx, n.Query+newsLastDay)
+	if err != nil || len(items) > 0 {
+		return items, err
+	}
+	return n.read(ctx, n.Query+newsLastWeek)
+}
+
+func (n NewsSearch) read(ctx context.Context, query string) ([]Item, error) {
+	body, err := get(ctx, n.Fetcher, n.Label, NewsSearchURL(query, n.Locale), feedTypes)
 	if err != nil {
 		return nil, err
 	}

@@ -6,8 +6,8 @@
 //
 // Mechanisms: Linux uses Landlock (filesystem jail on every supported kernel;
 // TCP bind/connect denial for network-off children on ABI v4+/kernel >= 6.7).
-// macOS has no shipped mechanism yet — containment there is uid-first (the
-// launchd dedicated-user deployment, plan D4); Seatbelt is not built.
+// macOS uses Seatbelt for files, the network, Unix sockets and signals
+// (ADR-0186). Neither needs an install or a setting.
 //
 // Downgrade contract (SPEC-006 §II.7): a Provider must never claim enforcement
 // it does not apply. When the requested surface has no mechanism on this host,
@@ -28,10 +28,12 @@ const (
 	EnforcementLandlock Enforcement = "landlock"
 	// EnforcementSeccomp is a seccomp filter: the Unix-socket denial.
 	EnforcementSeccomp Enforcement = "seccomp"
+	// EnforcementSeatbelt is the macOS sandbox, for every surface.
+	EnforcementSeatbelt Enforcement = "seatbelt"
 )
 
 // networkGapReason is the SINGLE reason string for a provider that applies no
-// OS network deny (no-op provider, macOS, or an architecture with no seccomp filter and a Landlock kernel below ABI v4):
+// OS network deny (no-op provider, or an architecture with no seccomp filter and a Landlock kernel below ABI v4):
 // network is then enforced at the Go layer (schema/grants) plus the egress
 // proxy. Used by the no-op provider and any OS provider's Effective() so
 // reporting never drifts.
@@ -39,6 +41,9 @@ const networkGapReason = "OS network deny not applied by this provider (host/ABI
 
 // unixGapReason is the reason of a provider that applies no Unix-socket denial (no-op provider, or no filter for this architecture).
 const unixGapReason = "no Unix-socket denial applied (no jail on this host, or no filter for this architecture)"
+
+// unixAllowedReason is the reason of a provider whose Unix-socket denial the operator lifted.
+const unixAllowedReason = "Unix sockets allowed for children by the operator (sandboxing.unix_sockets)"
 
 // signalGapReason is the reason of the no-op provider, which confines nothing.
 const signalGapReason = "no signal denial applied (the file jail is off or not available); a child can signal other processes of the service's user"
@@ -79,7 +84,7 @@ func surface(s SurfaceState) string {
 type WorkspaceView struct {
 	WorkspaceID string // "" for non-workspace one-shots (executeLocal)
 	RootPath    string // workspace absolute path (grant root)
-	NetworkOn   bool   // OS network state for this process (D8); false refuses every IP socket (seccomp) and TCP connects (Landlock ABI 4+)
+	NetworkOn   bool   // OS network state for this process (D8); false refuses every IP socket (seccomp, or Seatbelt on macOS) and TCP connects (Landlock ABI 4+)
 	Epoch       int64  // policy epoch the spawn was resolved under
 	// ReadPaths are extra directories the child may read (a guarded program's own data files), granted read-only on
 	// top of the default profile.
@@ -91,6 +96,7 @@ type WorkspaceView struct {
 	AllowUnixSockets bool
 	// NoProc takes /proc out of what the child may read. The default grants it (Go's runtime and git read it), which lets a child read the command
 	// line of every process the kernel shows it; a spawn site that runs untrusted code and needs none of that says so for itself, in code (ADR-0152).
+	// macOS has no /proc, and no child there may read another program's arguments, with or without this.
 	NoProc bool
 }
 
@@ -117,7 +123,7 @@ type Config struct {
 
 // New selects the Provider for the host from config + capability detection.
 // When the requested surface has a real mechanism it is returned (Linux:
-// Landlock); otherwise the no-op provider reports the downgrade honestly
+// Landlock; macOS: Seatbelt); otherwise the no-op provider reports the downgrade honestly
 // (SPEC-006 §II.7) — requested-but-unavailable surfaces say "none (reason)",
 // disabled surfaces say "disabled by config". Enforcement is never silent and
 // never assumed.

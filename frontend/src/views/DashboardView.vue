@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { computed, onMounted, provide, ref, watch } from "vue"
+import { computed, onBeforeUnmount, onMounted, provide, ref, watch } from "vue"
 import { useRoute } from "vue-router"
 import PageHeader from "../components/common/layout/PageHeader.vue"
 import LoadingState from "../components/common/feedback/LoadingState.vue"
@@ -17,13 +17,16 @@ import { canvasCardDef } from "../composables/canvas/useCanvasCards"
 import { canvasPinCount } from "../composables/canvas/usePinCanvas"
 import { useEnabledStacks } from "../composables/stacks/useEnabledStacks"
 import { useDashboard } from "../composables/dashboard/useDashboard"
-import { cardsToOffer, groupOf, newShippedCards, templateOf, viewOf } from "../domain/dashboard"
+import { boardTabs, cardsToOffer, groupOf, newShippedCards, templateOf, viewOf } from "../domain/dashboard"
 import { BOARD_VIEWS } from "../components/dashboard/boardViews"
-import { ARRANGE_DONE_LABEL, ARRANGE_LABEL, CARD_MISSING, CARD_REMOVED, CARD_MISSING_ADD, DASHBOARD_EYEBROW, DASHBOARD_PANEL_ACTIONS, DASHBOARD_TITLE, MAX_BOARDS, RESET_ALL_CONFIRM, NEW_CARDS_ADD, NEW_CARDS_DISMISS, NEW_CARDS_TITLE } from "../constants/dashboard"
+import { ARRANGE_DONE_LABEL, ARRANGE_LABEL, BOARD_CHOICE_LABEL, CARD_MISSING, CARD_REMOVED, CARD_MISSING_ADD, DASHBOARD_EYEBROW, DASHBOARD_PANEL_ACTIONS, DASHBOARD_TITLE, MAX_BOARDS, RESET_ALL_CONFIRM, NEW_CARDS_ADD, NEW_CARDS_DISMISS, NEW_CARDS_TITLE } from "../constants/dashboard"
 import { useConfirm } from "../composables/ui/useConfirm"
 import { useToast } from "../composables/useToast"
 import { usePersistedState } from "../composables/ui/usePersistedState"
+import { usePhoneFill } from "../composables/ui/usePhoneFill"
+import { useResponsiveLayout } from "../composables/ui/useResponsiveLayout"
 import BaseButton from "../components/common/buttons/BaseButton.vue"
+import SelectInput from "../components/common/forms/SelectInput.vue"
 import type { DashboardCardDef } from "../types/dashboard"
 
 // The dashboard: boards (tabs) of cards. Home mixes cards from every part of the system; a stack ships its own board from the same cards.
@@ -61,6 +64,17 @@ const view = computed(() => {
   const id = d.board.value ? viewOf(d.board.value.id) : undefined
   return id ? BOARD_VIEWS[id] : null
 })
+
+// A view that fills a phone (Around me's map) leaves no room for the title and the tabs: both boards and Edit move into the app's top strip. While the
+// board is edited the page is as on any other board.
+const { filled, place: stripPlace } = usePhoneFill()
+const { breakpoint } = useResponsiveLayout()
+const fills = computed(() => breakpoint.value === "base" && !!view.value?.fillsPhone && !d.arrange.value)
+watch(fills, (on) => { filled.value = on }, { immediate: true })
+onBeforeUnmount(() => { filled.value = false })
+const boardChoices = computed(() =>
+  boardTabs(d.boards.value, stacks.on.value).flatMap((t) => (t.subTabs.length ? t.subTabs.map((s) => ({ value: s.id, label: s.label, group: t.label })) : [{ value: t.id, label: t.label }])),
+)
 
 // A stack page can link to one card (`?card=`). The layout is the owner's, so the card may not be on their saved board (it was added after the board was
 // saved): say so, with the way to add it, instead of leaving a link that shows nothing.
@@ -132,9 +146,16 @@ function openFromAddress() {
 </script>
 
 <template>
-  <div class="flex flex-col gap-4">
+  <div :class="fills ? 'flex min-h-0 flex-1 flex-col' : 'flex flex-col gap-4'">
+    <template v-if="fills">
+      <h1 class="sr-only">{{ DASHBOARD_TITLE }}</h1>
+      <Teleport v-if="stripPlace" :to="stripPlace">
+        <SelectInput class="strip-boards" :model-value="d.board.value!.id" :options="boardChoices" :label="BOARD_CHOICE_LABEL" data-test="board-choice" @update:model-value="d.open" />
+        <BaseButton variant="ghost" icon="edit" icon-only :label="ARRANGE_LABEL" data-test="arrange" @click="d.arrange.value = true" />
+      </Teleport>
+    </template>
     <!-- Reading shows only Edit; it turns into Done while the edit bar under the tabs holds everything that changes the board. -->
-    <PageHeader class="print:hidden" :eyebrow="DASHBOARD_EYEBROW" :title="DASHBOARD_TITLE">
+    <PageHeader v-else class="print:hidden" :eyebrow="DASHBOARD_EYEBROW" :title="DASHBOARD_TITLE">
       <template v-if="d.board.value" #actions>
         <BaseButton
           :variant="d.arrange.value ? 'primary' : 'ghost'"
@@ -155,10 +176,11 @@ function openFromAddress() {
         <BaseButton variant="ghost" data-test="dismiss-new-cards" @click="settleNewCards(false)">{{ NEW_CARDS_DISMISS }}</BaseButton>
       </template>
     </Callout>
-    <Callout v-if="d.error.value" class="print:hidden" tone="warning" title="Showing the standard boards"><span data-test="dashboard-error">{{ d.error.value }}</span></Callout>
+    <Callout v-if="d.error.value" :class="['print:hidden', { 'flex-none': fills }]" tone="warning" title="Showing the standard boards"><span data-test="dashboard-error">{{ d.error.value }}</span></Callout>
     <LoadingState v-if="d.loading.value && !d.layout.value" label="Loading the dashboard" :rows="3" />
     <template v-else-if="d.board.value">
       <DashboardBoardTabs
+        v-if="!fills"
         class="print:hidden"
         :boards="d.boards.value"
         :active-id="d.board.value.id"
@@ -195,7 +217,7 @@ function openFromAddress() {
           <CardCatalogue :defs="offeredCards" :on-board="onBoard" @add="(def) => { addCard(def); close() }" @close="close" />
         </template>
       </DashboardToolbar>
-      <div v-if="view" :class="['flex min-w-0 flex-col', view.wide ? '' : 'max-w-[1072px]']" :data-test="`board-view-${d.board.value.id}`">
+      <div v-if="view" :class="['flex min-w-0 flex-col', view.wide ? '' : 'max-w-[1072px]', { 'min-h-0 flex-1': fills }]" :data-test="`board-view-${d.board.value.id}`">
         <component :is="view.component" />
       </div>
       <DashboardStackChrome v-if="!view" :board="d.board.value" :defs="defs" :toolbar="!groupOf(d.board.value.id)" />
@@ -216,3 +238,8 @@ function openFromAddress() {
     </template>
   </div>
 </template>
+
+<style scoped>
+/* The name of the board in the top strip: it reads as a title and opens the phone's own picker. */
+.strip-boards { @apply max-w-[60%] flex-initial truncate border-transparent bg-transparent px-1 font-sans text-[length:var(--text-body)] font-semibold; field-sizing: content; }
+</style>

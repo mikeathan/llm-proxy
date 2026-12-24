@@ -33,6 +33,7 @@ const (
 	EnforcementNone     = sandbox.EnforcementNone
 	EnforcementLandlock = sandbox.EnforcementLandlock
 	EnforcementSeccomp  = sandbox.EnforcementSeccomp
+	EnforcementSeatbelt = sandbox.EnforcementSeatbelt
 )
 
 // Typed refusals; match them with errors.Is or errors.As.
@@ -66,7 +67,7 @@ type Profile struct {
 	// ReadPaths are extra directories the program may read, such as its own data files.
 	ReadPaths []string
 	// NoNetwork refuses the program every IP socket (TCP, UDP and raw) where the host can: a seccomp filter on linux/amd64 and
-	// linux/arm64, plus Landlock's TCP rule on ABI 4+. Not the LAN-versus-internet split: the OS cannot tell them apart.
+	// linux/arm64, plus Landlock's TCP rule on ABI 4+; Seatbelt on macOS. Not the LAN-versus-internet split: the OS cannot tell them apart.
 	NoNetwork bool
 	// AllowUnixSockets is a relaxation: the program may make Unix sockets (a local daemon over D-Bus). Refused by default.
 	AllowUnixSockets bool

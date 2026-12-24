@@ -112,6 +112,8 @@ export type DashboardBoardView = 'newsroom-brief' | 'newsroom-feed' | 'places-ma
 export interface DashboardBoardViewDef {
   component: Component
   wide: boolean
+  /** On a phone the view has the whole screen under the top strip, which then holds the choice of board and Edit. */
+  fillsPhone?: boolean
 }
 
 /** A board that ships ready-made: a name and the cards it starts with. */

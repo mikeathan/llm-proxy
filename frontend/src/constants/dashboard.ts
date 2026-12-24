@@ -136,6 +136,7 @@ export const NEW_CARDS_TITLE = (titles: string[]): string => `New on this board:
 export const NEW_CARDS_ADD = 'Add them'
 export const NEW_CARDS_DISMISS = 'Not now'
 export const ARRANGE_LABEL = 'Edit'
+export const BOARD_CHOICE_LABEL = 'Dashboard board'
 export const EDITING_BOARD_LABEL = (board: string): string => `Editing ${board}`
 export const ARRANGE_DONE_LABEL = 'Done'
 export const ADD_CARD_LABEL = 'Add card'

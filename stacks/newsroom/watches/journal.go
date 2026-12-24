@@ -1,6 +1,7 @@
 package watches
 
 import (
+	"slices"
 	"sort"
 	"strings"
 	"time"
@@ -16,7 +17,9 @@ const (
 	// LeftOutRetention and MaxLeftOut bound the items the model left out (kept aside so the owner can check its calls): they come every run, so they
 	// have their own, smaller bound and never push a real finding out.
 	LeftOutRetention = 7 * 24 * time.Hour
-	MaxLeftOut       = 50 // per watch
+	// SendWithin is how long an entry whose delivery failed is still tried.
+	SendWithin = 24 * time.Hour
+	MaxLeftOut = 50 // per watch
 )
 
 // Entry is one finding in a watch's journal: what was found, when, and whether the owner has read it.
@@ -36,6 +39,8 @@ type Entry struct {
 	Now string `json:"now,omitempty"`
 	// Why is the model's short reason the entry matches what the watch looks for.
 	Why string `json:"why,omitempty"`
+	// WhyBefore is Why as it was until the owner said "Not for me", so that can be taken back.
+	WhyBefore string `json:"why_before,omitempty"`
 	// Headline and Summary are the model's own short headline and one-or-two-sentence summary. The row shows the headline in place of the original
 	// Title, which is kept (with Link and Text) and shown when the entry is opened.
 	Headline string `json:"headline,omitempty"`
@@ -47,6 +52,9 @@ type Entry struct {
 	// Sent is true once the notice carrying it was delivered through the watch's channel; a feed-only watch is never "sent".
 	Sent bool `json:"sent,omitempty"`
 	Read bool `json:"read,omitempty"`
+	// Waiting is true while the entry is still to be sent through the watch's channel: the last delivery failed, or there was nowhere to send it. An entry the
+	// owner cleared or took out of the feed is not sent.
+	Waiting bool `json:"waiting,omitempty"`
 	// LeftOut marks an item the model judged not to be what the watch looks for: kept aside (Why is the model's reason it was left out), out of the
 	// feed and its unread count, until the owner keeps it (Keep) or it ages out.
 	LeftOut bool `json:"left_out,omitempty"`
@@ -78,27 +86,37 @@ func (s *Store) AddEntries(watchID int64, items []sources.Item, marks Marks, now
 		}
 	}
 	for i, it := range items {
+		if !marks.LeftOut {
+			s.reported(watchID, it, now)
+		}
 		c, d := marks.Changes[i], marks.Digests[i]
 		if at, ok := have[it.Identity()]; ok {
-			s.doc.Entries[at].Was, s.doc.Entries[at].Now = c.Was, c.Now
-			if d.Headline != "" || d.Summary != "" {
-				s.doc.Entries[at].Headline, s.doc.Entries[at].Summary = d.Headline, d.Summary
-			}
-			// A retried run may judge relevant what an earlier try set aside: it joins the feed with the new reason.
-			if s.doc.Entries[at].LeftOut && !marks.LeftOut {
-				s.doc.Entries[at].LeftOut, s.doc.Entries[at].Why = false, marks.Whys[i]
-			}
+			s.doc.Entries[at].judgedAgain(c, d, marks.LeftOut, marks.Whys[i])
 			continue
 		}
 		s.doc.Entries = append(s.doc.Entries, Entry{
 			ID: s.doc.NextEntry, WatchID: watchID, At: now.UTC(), Posted: it.At.UTC(), Ident: it.Identity(), Source: it.Source,
 			Title: sources.Line(it.Title, MaxTitleRunes), Link: it.Link, Text: sources.Plain(it.Text, entryTextRunes), Was: c.Was, Now: c.Now,
-			Why: marks.Whys[i], Headline: d.Headline, Summary: d.Summary, First: marks.First, LeftOut: marks.LeftOut,
+			Why: marks.Whys[i], Headline: d.Headline, Summary: d.Summary, First: marks.First, LeftOut: marks.LeftOut, Waiting: marks.Waiting,
 		})
 		s.doc.NextEntry++
 	}
 	s.pruneEntries(watchID, now)
 	return s.saveLocked()
+}
+
+// judgedAgain takes what a later run says of an entry already in the journal; what it does not say stays.
+func (e *Entry) judgedAgain(c Change, d Digest, leftOut bool, why string) {
+	if c.Was != "" || c.Now != "" {
+		e.Was, e.Now = c.Was, c.Now
+	}
+	if d.Headline != "" || d.Summary != "" {
+		e.Headline, e.Summary = d.Headline, d.Summary
+	}
+	// A retried run may judge relevant what an earlier try set aside: it joins the feed with the new reason.
+	if e.LeftOut && !leftOut && e.Why != NotForMeWhy {
+		e.LeftOut, e.Why = false, why
+	}
 }
 
 // Marks is what a run knows about the items it adds, by index into the items: a changed fact, why one matched, and whether the run was the first
@@ -109,6 +127,34 @@ type Marks struct {
 	Digests map[int]Digest
 	First   bool
 	LeftOut bool
+	// Waiting says the entries are to be sent through the watch's channel (Entry.Waiting).
+	Waiting bool
+}
+
+// reported notes in the seen ledger that the owner was shown the item, so the model is told of it as recently reported and no later run takes it as new.
+func (s *Store) reported(watchID int64, it sources.Item, now time.Time) {
+	if s.doc.Seen[watchID] == nil {
+		s.doc.Seen[watchID] = map[string]SeenEntry{}
+	}
+	s.doc.Seen[watchID][it.Identity()] = SeenEntry{Title: sources.Line(it.Title, 100), At: now.UTC(), Reported: true}
+}
+
+// WaitingToSend are the entries of a watch still to be sent, oldest first, at most max (the newest ones when there are more). An entry older than
+// SendWithin is no longer worth a message and stays in the feed only.
+func (s *Store) WaitingToSend(watchID int64, now time.Time, max int) []Entry {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	var out []Entry
+	for _, e := range s.doc.Entries {
+		if e.WatchID == watchID && e.Waiting && !e.LeftOut && now.Sub(e.At) <= SendWithin {
+			out = append(out, e)
+		}
+	}
+	sort.SliceStable(out, func(i, j int) bool { return out[i].At.Before(out[j].At) })
+	if len(out) > max {
+		out = out[len(out)-max:]
+	}
+	return out
 }
 
 // MaxTitleRunes bounds an entry's title.
@@ -157,17 +203,18 @@ func (s *Store) capEntries(watchID int64, leftOut bool, max int) {
 	s.doc.Entries = out
 }
 
-// MarkSent flags the entries of the given identities as delivered through the watch's channel.
-func (s *Store) MarkSent(watchID int64, idents []string) error {
+// MarkSent flags the given entries as delivered through the watch's channel, and stops every other one of the watch waiting: what one message could not
+// hold is in the feed.
+func (s *Store) MarkSent(watchID int64, sent []Entry) error {
 	s.mu.Lock()
 	defer s.mu.Unlock()
-	want := map[string]bool{}
-	for _, id := range idents {
-		want[id] = true
+	want := map[int64]bool{}
+	for _, e := range sent {
+		want[e.ID] = true
 	}
 	for i, e := range s.doc.Entries {
-		if e.WatchID == watchID && want[e.Ident] {
-			s.doc.Entries[i].Sent = true
+		if e.WatchID == watchID {
+			s.doc.Entries[i].Sent, s.doc.Entries[i].Waiting = e.Sent || want[e.ID], false
 		}
 	}
 	return s.saveLocked()
@@ -180,7 +227,7 @@ func (s *Store) FoldRepeat(watchID int64, citedTitle string, also AlsoSeen) (boo
 	defer s.mu.Unlock()
 	target := -1
 	for i, e := range s.doc.Entries {
-		if e.WatchID == watchID && sources.Line(e.Title, 100) == citedTitle && (target < 0 || e.At.After(s.doc.Entries[target].At)) {
+		if e.WatchID == watchID && !e.LeftOut && sources.Line(e.Title, 100) == citedTitle && (target < 0 || e.At.After(s.doc.Entries[target].At)) {
 			target = i
 		}
 	}
@@ -233,12 +280,34 @@ func (s *Store) Teach(ids []int64, want bool) error {
 			continue
 		}
 		en := &s.doc.Entries[i]
-		en.LeftOut, en.Read = !want, true
+		en.LeftOut, en.Read, en.Waiting = !want, true, false
 		if !want {
-			en.Why = NotForMeWhy
+			en.WhyBefore, en.Why = en.Why, NotForMeWhy
+		} else if en.Why == NotForMeWhy {
+			en.WhyBefore, en.Why = "", en.WhyBefore
 		}
 		if w := s.index(e.WatchID); w >= 0 {
 			s.doc.Watches[w].Examples = s.doc.Watches[w].Examples.withExample(e.Title, want)
+		}
+	}
+	return s.saveLocked()
+}
+
+// TakeBack undoes "Not for me" on entries: each is in the feed again, unread, with the reason it matched, and its title is no longer an example of what
+// the watch does not want.
+func (s *Store) TakeBack(ids []int64) error {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	for i := range s.doc.Entries {
+		e := &s.doc.Entries[i]
+		if !e.LeftOut || e.Why != NotForMeWhy || !slices.Contains(ids, e.ID) {
+			continue
+		}
+		e.LeftOut, e.Read, e.Why, e.WhyBefore = false, false, e.WhyBefore, ""
+		if w := s.index(e.WatchID); w >= 0 {
+			title := sources.Line(e.Title, maxExampleRunes)
+			ex := &s.doc.Watches[w].Examples
+			ex.Skip = slices.DeleteFunc(slices.Clone(ex.Skip), func(t string) bool { return t == title })
 		}
 	}
 	return s.saveLocked()

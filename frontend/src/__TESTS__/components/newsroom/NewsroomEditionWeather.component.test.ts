@@ -23,7 +23,7 @@ describe('NewsroomEditionWeather', () => {
   it('leaves out a value the service did not give instead of showing zero', () => {
     const w = mountW({ view: { place: 'x', attribution: '', hours: [hour({ has_temperature: false, temperature: 0, condition: 'mystery' })] } })
     expect(w.get('[data-test="weather-hour"]').text()).not.toContain('0°')
-    expect(w.get('[data-test="weather-hour"]').text()).toContain('Not known')
+    expect(w.get('[data-test="weather-hour"]').text()).toContain('No reading')
   })
 
   it('says gently that it could not be read, with a link to the weather service and to the brief settings, never as fine weather', () => {
@@ -36,23 +36,23 @@ describe('NewsroomEditionWeather', () => {
     expect(links[1]!.props('to')).toMatchObject({ query: { kind: 'brief' } })
   })
 
-  it('is a band: the first hour large with its scene, then a slot with art for every hour', () => {
-    const w = mountW({ view: { place: 'Leeds', attribution: '', hours: [hour(), hour({ time: '2026-11-29T10:00:00Z', condition: 'clear' })] } })
-    expect(w.get('[data-test="weather-now"]').find('svg[data-scene="rain"]').exists()).toBe(true)
-    expect(w.findAll('[data-test="weather-hour"]')[1]!.find('svg[data-scene="clear"]').exists()).toBe(true)
+  it('says the hours in a sentence and draws them as one sky with what each hour brings', () => {
+    const w = mountW({ view: { place: 'Leeds', attribution: '', hours: [hour(), hour({ time: '2026-11-29T10:00:00Z', condition: 'clear', rain_chance: 0 })] } })
+    const sky = w.get('[data-test="weather-sky"]')
+    expect(sky.find('[data-test="cloud"]').exists()).toBe(true)
+    expect(sky.find('[data-test="rain-bar"]').exists()).toBe(true)
+    expect(w.text()).toContain('Rain until')
   })
 
-  it('draws the moon for an hour the service says is dark, in the large scene and in its slot, and the sun for the others', () => {
-    const w = mountW({ view: { place: 'Leeds', attribution: '', hours: [hour({ condition: 'clear', night: true }), hour({ time: '2026-11-29T10:00:00Z', condition: 'clear' })] } })
-    expect(w.get('[data-test="weather-now"]').find('[data-test="moon"]').exists()).toBe(true)
-    expect(w.findAll('[data-test="weather-hour"]')[0]!.find('[data-test="moon"]').exists()).toBe(true)
-    expect(w.findAll('[data-test="weather-hour"]')[1]!.find('[data-test="moon"]').exists()).toBe(false)
-    expect(w.findAll('[data-test="weather-hour"]')[1]!.find('circle').exists()).toBe(true)
+  it('draws the moon only when an hour is dark', () => {
+    const at = (night: boolean) => mountW({ view: { place: 'Leeds', attribution: '', hours: [hour({ condition: 'clear', night })] } }).find('[data-test="moon"]').exists()
+    expect(at(true)).toBe(true)
+    expect(at(false)).toBe(false)
   })
 
-  it('keeps the full place in a title so a phone can cut the label line short', () => {
+  it('shows the whole place, which wraps on a phone and is never cut', () => {
     const w = mountW({ view: { place: 'Sheffield, England, United Kingdom', attribution: '', hours: [hour()] } })
-    expect(w.get('[data-test="weather-place"]').attributes('title')).toBe('Sheffield, England, United Kingdom')
+    expect(w.get('[data-test="weather-place"]').text()).toBe('Sheffield, England, United Kingdom')
   })
 
   it('marks an old forecast', () => {

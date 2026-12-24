@@ -52,15 +52,50 @@ const (
 
 // SimilarKeys says whether two title keys are the same story worded a little differently (an added "- analysis", a changed verb).
 func SimilarKeys(a, b string) bool {
-	wa, wb := headlineWords(a), headlineWords(b)
-	shared := 0
-	for _, w := range wa {
-		if slices.Contains(wb, w) {
-			shared++
+	var ix similarIndex
+	ix.add(a)
+	return len(ix.find(b)) > 0
+}
+
+// similarIndex finds the keys that are similar to one, looking only at those that share a word with it: comparing every headline of a full pool with every
+// other took many seconds. The zero value is empty.
+type similarIndex struct {
+	sizes  []int
+	byWord map[string][]int
+}
+
+// add puts a key in and gives it the next number, from 0.
+func (ix *similarIndex) add(key string) {
+	if ix.byWord == nil {
+		ix.byWord = map[string][]int{}
+	}
+	words := headlineWords(key)
+	for _, w := range words {
+		ix.byWord[w] = append(ix.byWord[w], len(ix.sizes))
+	}
+	ix.sizes = append(ix.sizes, len(words))
+}
+
+// find returns the numbers of the keys similar to key, lowest first.
+func (ix *similarIndex) find(key string) []int {
+	words := headlineWords(key)
+	if len(words) < minSharedWords {
+		return nil
+	}
+	shared := map[int]int{}
+	for _, w := range words {
+		for _, i := range ix.byWord[w] {
+			shared[i]++
 		}
 	}
-	union := len(wa) + len(wb) - shared
-	return shared >= minSharedWords && union > 0 && float64(shared)/float64(union) >= similarShare
+	var out []int
+	for i, n := range shared {
+		if union := len(words) + ix.sizes[i] - n; n >= minSharedWords && float64(n)/float64(union) >= similarShare {
+			out = append(out, i)
+		}
+	}
+	slices.Sort(out)
+	return out
 }
 
 // fold adds another report of the same story to a candidate: its reports (once each, up to the bound) and the text a headline-only story lacked.
@@ -81,13 +116,14 @@ func (c *candidate) fold(o candidate) {
 // clustered merges candidates that are the same story reworded into the best-ranked one of each. The candidates must already be ranked.
 func clustered(ranked []candidate) []candidate {
 	var out []candidate
+	var ix similarIndex
 	for _, c := range ranked {
-		i := slices.IndexFunc(out, func(k candidate) bool { return SimilarKeys(k.item.Key, c.item.Key) })
-		if i < 0 {
-			out = append(out, c)
+		if like := ix.find(c.item.Key); len(like) > 0 {
+			out[like[0]].fold(c)
 			continue
 		}
-		out[i].fold(c)
+		ix.add(c.item.Key)
+		out = append(out, c)
 	}
 	return out
 }

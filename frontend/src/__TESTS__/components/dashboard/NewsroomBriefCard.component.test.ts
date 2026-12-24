@@ -131,11 +131,11 @@ describe('NewsroomBriefCard', () => {
     expect(service.editions).toHaveBeenCalledTimes(1)
   })
 
-  it('says what needs a look first, in the header at every size', async () => {
+  it('says what needs a look first, once, at every size', async () => {
     service.issue.mockResolvedValue(issue({ home: [{ id: 'radio_open_or_weak_ap', count: 1, words: 'An open access point.', level: 'critical' }] }))
     const w = await mountCard()
-    expect(w.get('[data-test="brief-card-name"]').text()).toContain('Needs attention')
     expect(w.get('[data-test="brief-attention"]').text()).toContain('An open access point.')
+    expect(w.text().match(/Needs attention/g)).toHaveLength(1)
     expect((await mountCard('xs')).get('[data-test="brief-card-line"]').text()).toContain('Needs attention')
   })
 

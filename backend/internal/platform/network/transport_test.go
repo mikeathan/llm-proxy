@@ -78,6 +78,7 @@ var execAllowlist = []string{
 	"internal/platform/metrics/gpu_providers.go",   // nvidia-smi / GPU sampling
 	"internal/core/llm/providers/llama_options.go", // the configured llama-server's --version and --help
 	"internal/platform/process/",                   // procwatch ps / rlimit probes
+	"internal/platform/sandbox/seatbelt_darwin.go", // the macOS jail's start-up self-test: /usr/bin/true, fixed arguments
 	"internal/testing/utils/",                      // ExecCommand test seam
 }
 

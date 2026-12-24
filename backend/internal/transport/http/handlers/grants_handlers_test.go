@@ -163,3 +163,15 @@ func mustReal(t *testing.T, p string) string {
 	}
 	return r
 }
+
+// The page says what this computer does: that the kernel confines the terminal only where the sandbox says so, whatever the system is.
+func TestGrants_TheNoteFollowsWhatTheSandboxEnforces(t *testing.T) {
+	const confined, open = "The kernel confines the terminal's shell", "the kernel does not confine the terminal"
+	h := &GrantHandlers{}
+	if note := h.platformNote(); !strings.Contains(note, open) {
+		t.Errorf("nothing said the terminal is confined, but the note claims it: %s", note)
+	}
+	if note := h.WithConfinement(func() bool { return true }).platformNote(); !strings.Contains(note, confined) || strings.Contains(note, open) {
+		t.Errorf("a confined terminal is not said to be one: %s", note)
+	}
+}

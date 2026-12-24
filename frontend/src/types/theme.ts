@@ -112,6 +112,15 @@ export const PRESET_IDS = [
   'sage',
   'dawn',
   'lagoon',
+  'blueprint',
+  'phosphor',
+  'hothouse',
+  'claret',
+  'fig',
+  'neon',
+  'riso',
+  'butter',
+  'pool',
 ] as const
 
 export type PresetId = (typeof PRESET_IDS)[number]
@@ -120,7 +129,7 @@ export type PresetId = (typeof PRESET_IDS)[number]
  * Presets the picker no longer offers: near copies of a better one. They stay valid, because a browser may have one chosen, or a custom
  * theme made from one, and both would otherwise be lost.
  */
-export const RETIRED_PRESET_IDS: readonly PresetId[] = ['retro-dark-lifted', 'retro-plum', 'retro-paper-cool', 'retro-sand']
+export const RETIRED_PRESET_IDS: readonly PresetId[] = ['retro-dark-lifted', 'retro-midnight', 'retro-forest', 'retro-plum', 'retro-paper-cool', 'retro-sand']
 
 /** Where the picker lists a preset: by its scheme, or on its own when two colours blend behind the page. */
 export const THEME_GROUPS = ['dark', 'light', 'blended'] as const

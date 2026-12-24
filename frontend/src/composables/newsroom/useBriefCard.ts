@@ -3,6 +3,7 @@ import { sharedPoll } from '../ui/useSharedPoll'
 import { useBriefUnread } from './useBriefUnread'
 import { BriefService } from '../../services/newsroom/briefService'
 import { BRIEF_CARD_LOAD_FAILED } from '../../constants/newsroom'
+import { outlookOfBrief } from '../../utils/weather/outlook'
 import { homeLevel } from '../../utils/newsroom/homeLines'
 import type { BriefEdition, BriefHomeLine, BriefIssue, BriefSection, BriefStory } from '../../types/newsroom'
 
@@ -64,7 +65,9 @@ export function useBriefCard() {
   const storyCount = computed(() => (issue.value?.sections ?? []).reduce((n, s) => n + s.stories.length, 0))
   const sections = computed<BriefSection[]>(() => (issue.value?.sections ?? []).filter((s) => s.stories.length))
 
-  return { unread, editions, issue, error, picked, edition, latestOf, isNew, critical, toCheck, needsAttention, lead, otherTop, sectionOf, storyCount, sections }
+  const outlook = computed(() => (issue.value?.weather?.view ? outlookOfBrief(issue.value.weather.view) : null))
+
+  return { unread, editions, issue, error, picked, edition, latestOf, isNew, critical, toCheck, needsAttention, lead, otherTop, sectionOf, storyCount, sections, outlook }
 }
 
 /** Test seam: forgets the editions and the issues read, and stops the timer. */

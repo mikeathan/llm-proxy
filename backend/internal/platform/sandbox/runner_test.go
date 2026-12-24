@@ -8,6 +8,12 @@ import (
 	"testing"
 )
 
+// TestMain lets the test binary be the runner of a confined child, as the service's own binary is.
+func TestMain(m *testing.M) {
+	RunChildIfRequested()
+	os.Exit(m.Run())
+}
+
 // TestRunnerChildExec verifies the self-exec runner end-to-end on any OS: the
 // parent spawns this test binary as a runner child (marker env), the child
 // applies confinement (stubbed — Landlock is Linux-only) and execs the real

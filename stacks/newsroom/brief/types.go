@@ -73,8 +73,10 @@ type Topic struct {
 	LastCollected time.Time `json:"last_collected,omitzero"`
 	LastNew       int       `json:"last_new,omitempty"`
 	// LastProblems names each source the last collection could not read and why, one sentence each.
-	LastProblems []string  `json:"last_problems,omitempty"`
-	CreatedAt    time.Time `json:"created_at,omitzero"`
+	LastProblems []string `json:"last_problems,omitempty"`
+	// Health is how each source did in the last collection.
+	Health    []SourceHealth `json:"health,omitempty"`
+	CreatedAt time.Time      `json:"created_at,omitzero"`
 }
 
 // Readers returns every source the topic reads, the searches first. Each carries the topic's name in its label so a failure names where it happened.

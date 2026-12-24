@@ -781,7 +781,7 @@ func newsroomStack() stacksdk.Stack { return newsroom.New() }
 
 // newNewsroomHost hosts the Newsroom stack over the core's own services, one adapter per port its manifest requires: the settings document, the log, the
 // data folder restricted to the one file the manifest lists, and the guarded fetch. A factory reset removes the watches file.
-func (s *AppServices) newNewsroomHost(policy newsroomPolicy, fetch stacksdk.Fetch, ownerZone func() string) (*stackHost, error) {
+func (s *AppServices) newNewsroomHost(policy newsroomPolicy, net stackport.Opener, ownerZone func() string) (*stackHost, error) {
 	st := newsroomStack()
 	files := st.Manifest().Storage
 	if _, err := claimedFiles(networkStack().Manifest(), agentsStack().Manifest(), radioStack().Manifest(), remindersStack().Manifest(), st.Manifest()); err != nil {
@@ -792,7 +792,7 @@ func (s *AppServices) newNewsroomHost(policy newsroomPolicy, fetch stacksdk.Fetc
 		Config:  stackport.Config[models.NewsroomConfig]{Store: policy},
 		Log:     stackport.Log{Stack: st.Manifest().ID},
 		DataDir: stackport.DataDir{Dir: dir, Files: files},
-		Fetch:   fetch,
+		Fetch:   stackport.Fetch{Opener: net, Ceiling: newsroom.MaxFetchBody},
 		// The Brief module reads an edition's ready time through the service's one cron grammar, as the Reminders stack does (ADR-0068).
 		Schedule: stackport.Schedule{Parse: func(expr string) (interface{ Next(time.Time) time.Time }, error) { return automation.ParseCron(expr) }},
 		// The owner's configured model answers one tool-free question, while either module is on (ADR-0071), up to the daily limit they set; watches and

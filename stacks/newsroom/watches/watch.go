@@ -24,9 +24,12 @@ const (
 	DefaultMaxAge = 72 * time.Hour
 	MinMaxAge     = time.Hour
 	MaxMaxAge     = 30 * 24 * time.Hour
-	MaxWatches    = 50
-	MaxSources    = 10
-	MaxNameRunes  = 80
+	// MinQuietEnd and MaxQuietEnd bound Watch.QuietEnd.
+	MinQuietEnd  = 24 * time.Hour
+	MaxQuietEnd  = 30 * 24 * time.Hour
+	MaxWatches   = 50
+	MaxSources   = 10
+	MaxNameRunes = 80
 	// MaxLookForRunes, MaxWords and MaxWordRunes bound what the owner types to say what the watch is for.
 	MaxLookForRunes = 300
 	MaxWords        = 10
@@ -63,7 +66,7 @@ type Watch struct {
 	// LookFor says in the owner's words what the watch is for ("new AI model releases, not ads"). When it is set, the model judges each new item against it
 	// (and says why one matched); empty means every new item counts.
 	LookFor string `json:"look_for,omitempty"`
-	// Keywords keeps only items that contain at least one of them; Skip drops items that contain any. Both are plain, case-insensitive text matches that
+	// Keywords keeps only items that contain at least one of them; Skip drops items that contain any. Both match whole words, case-insensitive, and
 	// need no model, and both are optional.
 	Keywords []string `json:"keywords,omitempty"`
 	Skip     []string `json:"skip,omitempty"`
@@ -73,9 +76,16 @@ type Watch struct {
 	// State is the short note of the last known state, rewritten by the framework each run (Phase 3); empty until then.
 	State string `json:"state,omitempty"`
 
+	// QuietEnd stops the watch by itself when it has found nothing for this long: a story followed for as long as it lives. Zero never stops it.
+	QuietEnd time.Duration `json:"quiet_end,omitempty"`
+	// Ended is when QuietEnd stopped it; switching it on again clears it.
+	Ended time.Time `json:"ended,omitzero"`
+
 	// Run record, written by the runner.
-	Baselined  bool      `json:"baselined,omitempty"`
-	LastRun    time.Time `json:"last_run,omitzero"`
+	Baselined bool      `json:"baselined,omitempty"`
+	LastRun   time.Time `json:"last_run,omitzero"`
+	// LastFound is when a run last put something new in the feed.
+	LastFound  time.Time `json:"last_found,omitzero"`
 	LastStatus Status    `json:"last_status,omitempty"`
 	LastDetail string    `json:"last_detail,omitempty"`
 	LastNew    int       `json:"last_new,omitempty"`
@@ -110,9 +120,9 @@ const (
 	StatusInFeed Status = "in_feed"
 	// StatusSent: new items were delivered.
 	StatusSent Status = "sent"
-	// StatusSendFailed: new items were found and the delivery failed; nothing was recorded, so the next run tries again.
+	// StatusSendFailed: new items are in the feed and the delivery failed; they wait to be sent (Entry.Waiting) and the next run tries again.
 	StatusSendFailed Status = "send_failed"
-	// StatusNoChannel: new items were found and there is nowhere to send them; nothing was recorded.
+	// StatusNoChannel: new items are in the feed and there is nowhere to send them; they wait to be sent like a failed delivery.
 	StatusNoChannel Status = "no_channel"
 	// StatusAnalysisFailed: new items were found and the model step failed or answered something unusable; nothing was recorded, so the next run
 	// tries again.
@@ -123,6 +133,11 @@ const (
 	// StatusFailing: no source could be read. The row must say so; it is never "nothing new".
 	StatusFailing Status = "failing"
 )
+
+// found says whether the status is one of a run that put new items in the feed.
+func (s Status) found() bool {
+	return s == StatusInFeed || s == StatusSent || s == StatusSendFailed || s == StatusNoChannel
+}
 
 // Normalize validates a watch the owner described and fills its defaults. It returns a copy; ID and the run record are the store's.
 func Normalize(t Watch) (Watch, error) {
@@ -165,7 +180,19 @@ func (t *Watch) normalizeTimes() error {
 	if t.MaxAge < MinMaxAge || t.MaxAge > MaxMaxAge {
 		return fmt.Errorf("%w: the news window must be from %s to %s", ErrInvalid, MinMaxAge, MaxMaxAge)
 	}
+	if t.QuietEnd != 0 && (t.QuietEnd < MinQuietEnd || t.QuietEnd > MaxQuietEnd) {
+		return fmt.Errorf("%w: a watch may stop after %s to %s with nothing new", ErrInvalid, MinQuietEnd, MaxQuietEnd)
+	}
 	return nil
+}
+
+// quietFor is how long the watch has found nothing: since its last finding, or since it was made (or switched on again).
+func (t Watch) quietFor(now time.Time) time.Duration {
+	since := t.CreatedAt
+	if t.LastFound.After(since) {
+		since = t.LastFound
+	}
+	return now.Sub(since)
 }
 
 var channelNameRe = regexp.MustCompile(`^[a-z][a-z0-9_]{1,31}$`)
@@ -260,29 +287,20 @@ func (t Watch) Fresh(items []sources.Item, now time.Time) (kept, stale []sources
 }
 
 // Gate splits items by the watch's keywords and skip words: kept ones go on to the model, dropped ones are only recorded as seen. A watch with neither
-// keeps everything. The match is on the title and text, case-insensitive.
+// keeps everything. The match is on whole words of the title and text (sources.HasWord), case-insensitive.
 func (t Watch) Gate(items []sources.Item) (kept, dropped []sources.Item) {
 	if len(t.Keywords) == 0 && len(t.Skip) == 0 {
 		return items, nil
 	}
 	for _, it := range items {
 		hay := strings.ToLower(it.Title + " " + it.Text)
-		if (len(t.Keywords) == 0 || containsAny(hay, t.Keywords)) && !containsAny(hay, t.Skip) {
+		if (len(t.Keywords) == 0 || sources.HasAnyWord(hay, t.Keywords)) && !sources.HasAnyWord(hay, t.Skip) {
 			kept = append(kept, it)
 		} else {
 			dropped = append(dropped, it)
 		}
 	}
 	return kept, dropped
-}
-
-func containsAny(hay string, words []string) bool {
-	for _, w := range words {
-		if strings.Contains(hay, w) {
-			return true
-		}
-	}
-	return false
 }
 
 // canonical reduces what the owner typed to the form the source reads: a bare channel name, a bare tag, a bare host, no stray spaces.

@@ -1,10 +1,11 @@
 <script setup lang="ts">
 import { computed, onMounted, ref, watch } from "vue"
 import BaseButton from "../common/buttons/BaseButton.vue"
+import BaseToggle from "../common/buttons/BaseToggle.vue"
 import FormField from "../common/forms/FormField.vue"
 import SelectInput from "../common/forms/SelectInput.vue"
 import {
-  FOLLOW_CHANNEL_LABEL, FOLLOW_FEED_LABEL, FOLLOW_HOW_LABEL, FOLLOW_LOOK_FOR_LABEL, FOLLOW_LOOK_FOR_PLACEHOLDER, FOLLOW_MODES, FOLLOW_PREVIEW_HEADING, FOLLOW_PREVIEW_LABEL, FOLLOW_PREVIEW_NONE, FOLLOW_SAVE_LABEL,
+  FOLLOW_CHANNEL_LABEL, FOLLOW_FEED_LABEL, FOLLOW_HOW_LABEL, FOLLOW_LOOK_FOR_LABEL, FOLLOW_LOOK_FOR_PLACEHOLDER, FOLLOW_MODES, FOLLOW_PREVIEW_HEADING, FOLLOW_PREVIEW_LABEL, FOLLOW_PREVIEW_NONE, FOLLOW_QUIET_LABEL, FOLLOW_SAVE_LABEL,
   FOLLOW_SECTION_HINT, FOLLOW_SECTION_LABEL, FOLLOW_WHAT_LABEL, FOLLOW_WHAT_PLACEHOLDER, MY_SOURCE_LINK_PLACEHOLDER, TOPIC_FEEDS_REJECTED, WATCH_LOOK_FOR_MAX, WATCH_NAME_MAX, isFeedAddress,
 } from "../../constants/newsroom"
 import type { ChoiceOption } from "../../types/ui"
@@ -25,6 +26,8 @@ const section = ref("")
 const feed = ref("")
 const lookFor = ref("")
 const channel = ref("")
+// A story ends; a subject typed here does not. So a follow that began at a story stops by itself unless the owner says otherwise.
+const untilQuiet = ref(props.initialText.trim() !== "")
 const MODES: FollowMode[] = ["brief", "alerts", "both"]
 const sectionsId = "follow-sections"
 onMounted(() => { if (text.value.trim()) emit("preview", text.value) })
@@ -35,7 +38,7 @@ const canSave = computed(() => !props.saving && text.value.trim() !== "" && !fee
 const samples = computed(() => props.preview?.sample.map((s) => s.title).filter(Boolean) ?? [])
 function submit() {
   if (!canSave.value) return
-  emit("save", { text: text.value, mode: mode.value, section: section.value, feed: feed.value, lookFor: lookFor.value, channel: channel.value })
+  emit("save", { text: text.value, mode: mode.value, section: section.value, feed: feed.value, lookFor: lookFor.value, channel: channel.value, untilQuiet: mode.value !== "brief" && untilQuiet.value })
 }
 </script>
 
@@ -91,6 +94,7 @@ function submit() {
         <SelectInput v-model="channel" :options="channels" :label="FOLLOW_CHANNEL_LABEL" />
       </div>
     </div>
+    <BaseToggle v-if="mode !== 'brief'" v-model="untilQuiet" :label="FOLLOW_QUIET_LABEL" data-test="follow-until-quiet" />
     <p v-if="error" role="alert" class="m-0 text-[length:var(--text-small)] text-state-error">{{ error }}</p>
     <div class="flex flex-wrap items-center gap-2">
       <BaseButton type="submit" size="sm" :disabled="!canSave" data-test="follow-save">{{ FOLLOW_SAVE_LABEL }}</BaseButton>

@@ -65,6 +65,9 @@ var linuxSupportPaths = []string{
 	"/etc/ssl/certs", "/etc/ssl", "/etc/resolv.conf", "/etc/hosts",
 	"/etc/ld.so.cache", "/dev/zero", "/dev/random", "/dev/urandom",
 	procPath,
+	// Public files that building and serving a page need, so no folder has to be granted for it: file types by name (python's web server
+	// stops without it), C headers and a Go installed from go.dev.
+	"/etc/mime.types", "/usr/include", "/usr/local/go",
 }
 
 // linuxWritableDevices are device nodes a jailed child may write: programs open /dev/null for their standard streams
@@ -121,29 +124,6 @@ func nulString(b []byte) string {
 		}
 	}
 	return string(b)
-}
-
-// toolchainDirs extracts PATH entries from the child's prepared env (falls
-// back to the process env) — the ro-exec grant set derives from the same PATH
-// the shell will use, so tools resolve inside the jail.
-func toolchainDirs(cmdEnv []string) []string {
-	pathVal := ""
-	for _, e := range cmdEnv {
-		if v, ok := strings.CutPrefix(e, "PATH="); ok {
-			pathVal = v
-			break
-		}
-	}
-	if pathVal == "" {
-		pathVal = os.Getenv("PATH")
-	}
-	var dirs []string
-	for _, d := range filepath.SplitList(pathVal) {
-		if d != "" {
-			dirs = append(dirs, d)
-		}
-	}
-	return dirs
 }
 
 // landlockProvider confines a child by rewriting it through the self-exec
@@ -263,7 +243,7 @@ func (lp landlockProvider) Effective() EffectiveState {
 	unixSockets := SurfaceState{Mechanism: EnforcementNone, Reason: unixGapReason}
 	switch {
 	case lp.allowUnixSockets:
-		unixSockets.Reason = "Unix sockets allowed for children by the operator (sandboxing.unix_sockets)"
+		unixSockets.Reason = unixAllowedReason
 	case socketDenySupported():
 		unixSockets = SurfaceState{Mechanism: EnforcementSeccomp, Reason: "socket(AF_UNIX) and io_uring_setup refused for children (seccomp); a spawn site that needs a Unix socket allows it for itself"}
 	}

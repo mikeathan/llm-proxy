@@ -113,8 +113,15 @@ export const placesFoundLine = (what: string, total: number, shown: number, dist
   return `${what}: ${count} within ${distance}`
 }
 
+/** The same on a phone's one row, where the whole line is for a screen reader and the open list. */
+export const placesFoundShort = (total: number): string => `${total} found`
+/** The panel under a phone's map, which opens low. */
+export const PANEL_MORE = 'Show more'
+export const PANEL_LESS = 'Show less'
+
 // The panel of one place.
 export const PLACE_BACK = 'Back to the list'
+export const PLACE_BACK_MAP = 'Back to the map'
 export const PLACE_LOADING = 'Reading about this place'
 export const PLACE_FAILED = 'What is known of it could not be read'
 export const PLACE_WEBSITE = 'Website'

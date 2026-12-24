@@ -5,6 +5,7 @@ import (
 	"fmt"
 	"strconv"
 	"strings"
+	"sync"
 	"testing"
 	"time"
 
@@ -14,11 +15,14 @@ import (
 
 // feedFetch serves one RSS body per URL; a missing URL fails like a guarded fetch would.
 type feedFetch struct {
+	mu     sync.Mutex
 	bodies map[string]string
 	calls  int
 }
 
 func (f *feedFetch) Get(_ context.Context, req stacksdk.FetchRequest) (stacksdk.FetchResponse, error) {
+	f.mu.Lock()
+	defer f.mu.Unlock()
 	f.calls++
 	b, ok := f.bodies[req.URL]
 	if !ok {
@@ -258,7 +262,7 @@ func TestCollector_CollectNowIgnoresTheSchedule(t *testing.T) {
 	}
 }
 
-func TestCollector_CollectStaleReadsOnlyTopicsNotReadWithinTheInterval(t *testing.T) {
+func TestCollector_CollectStaleReadsOnlyTopicsThatAreNotFresh(t *testing.T) {
 	r := newRig(t, nil)
 	eds := r.store.Editions()
 	// Outside the collection window, and never collected: write-now must still read it.
@@ -266,14 +270,14 @@ func TestCollector_CollectStaleReadsOnlyTopicsNotReadWithinTheInterval(t *testin
 	if err != nil || len(out) != 1 || out[0].New != 1 {
 		t.Fatalf("never-collected topic: %+v, err %v", out, err)
 	}
-	// Collected a moment ago (inside the edition's interval): left alone.
+	// Collected a moment ago (inside FreshFor): left alone.
 	calls := r.fetch.calls
 	out, err = r.col.CollectStale(context.Background(), eds[0].ID, nil)
 	if err != nil || len(out) != 0 || r.fetch.calls != calls {
 		t.Fatalf("fresh topic was read again: %+v, err %v", out, err)
 	}
-	// Past the interval: read again.
-	r.now = r.now.Add(eds[0].CollectEvery + time.Minute)
+	// No longer fresh, though the edition's own interval has not passed: read again.
+	r.now = r.now.Add(FreshFor)
 	if out, err = r.col.CollectStale(context.Background(), eds[0].ID, nil); err != nil || len(out) != 1 {
 		t.Fatalf("stale topic: %+v, err %v", out, err)
 	}

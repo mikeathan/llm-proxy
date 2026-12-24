@@ -22,6 +22,9 @@ const fileVersion = 1
 type SeenEntry struct {
 	Title string    `json:"title,omitempty"`
 	At    time.Time `json:"at"`
+	// Reported is true when the owner was shown the item or it was already there when the watch began, and false when a run only read past it (skipped, too
+	// old, left out): only the first kind is told to the model as recently reported, so nothing new is judged a repeat of something it hid.
+	Reported bool `json:"reported,omitempty"`
 }
 
 type document struct {
@@ -72,8 +75,19 @@ func NewStore(dir stacksdk.DataDir) (*Store, error) {
 	if doc.NextEntry < 1 {
 		doc.NextEntry = 1
 	}
+	markReported(&doc)
 	s.doc = doc
 	return s, nil
+}
+
+// markReported fills SeenEntry.Reported for a ledger written before it existed: what is in the feed was shown.
+func markReported(doc *document) {
+	for _, e := range doc.Entries {
+		if seen, ok := doc.Seen[e.WatchID][e.Ident]; ok && !e.LeftOut {
+			seen.Reported = true
+			doc.Seen[e.WatchID][e.Ident] = seen
+		}
+	}
 }
 
 // Erase forgets every watch, ledger entry and feed entry and saves the empty document, for a factory reset: the file alone cannot be removed from
@@ -117,6 +131,7 @@ func (s *Store) Create(t Watch, now time.Time) (Watch, error) {
 	}
 	t.ID, t.CreatedAt = s.doc.NextID, now.UTC()
 	t.Baselined, t.LastRun, t.LastStatus, t.LastDetail, t.LastNew, t.State = false, time.Time{}, "", "", 0, ""
+	t.LastFound, t.Ended, t.LastProblems, t.LastCoverage = time.Time{}, time.Time{}, nil, Coverage{}
 	s.doc.NextID++
 	s.doc.Watches = append(s.doc.Watches, t)
 	return t, s.saveLocked()
@@ -124,7 +139,7 @@ func (s *Store) Create(t Watch, now time.Time) (Watch, error) {
 
 // Update replaces what the owner may edit (name, sources, what to look for, interval, enabled) and keeps the run record and the ledger. A change of
 // sources keeps the ledger: items already reported stay reported.
-func (s *Store) Update(id int64, edit Watch) (Watch, error) {
+func (s *Store) Update(id int64, edit Watch, now time.Time) (Watch, error) {
 	edit, err := Normalize(edit)
 	if err != nil {
 		return Watch{}, err
@@ -138,6 +153,11 @@ func (s *Store) Update(id int64, edit Watch) (Watch, error) {
 	cur := s.doc.Watches[i]
 	edit.ID, edit.CreatedAt = cur.ID, cur.CreatedAt
 	edit.Baselined, edit.LastRun, edit.LastStatus, edit.LastDetail, edit.LastNew, edit.State = cur.Baselined, cur.LastRun, cur.LastStatus, cur.LastDetail, cur.LastNew, cur.State
+	edit.LastFound, edit.LastProblems, edit.LastCoverage, edit.Ended = cur.LastFound, cur.LastProblems, cur.LastCoverage, cur.Ended
+	if edit.Enabled && !cur.Enabled {
+		// Switched on again: the quiet time starts over, or the watch would stop at its next check.
+		edit.Ended, edit.LastFound = time.Time{}, now.UTC()
+	}
 	s.doc.Watches[i] = edit
 	return edit, s.saveLocked()
 }
@@ -188,9 +208,18 @@ func (s *Store) Unseen(id int64, items []sources.Item, now time.Time) []sources.
 	return out
 }
 
-// Record adds items to the watch's ledger at now, drops entries past the retention window and keeps the newest MaxSeen. Call it only after the items
-// were delivered (or deliberately baselined): an item recorded but never sent is an item the owner never hears about.
+// Record adds items to the watch's ledger at now, drops entries past the retention window and keeps the newest MaxSeen. Call it only once what the owner
+// should see is in the feed (a delivery still to come waits there, Entry.Waiting) or the items were deliberately baselined or skipped.
 func (s *Store) Record(id int64, items []sources.Item, now time.Time) error {
+	return s.record(id, items, now, false)
+}
+
+// RecordKnown is Record for the items a new watch found already there: old news to the owner, so the model is told of them like of what was reported.
+func (s *Store) RecordKnown(id int64, items []sources.Item, now time.Time) error {
+	return s.record(id, items, now, true)
+}
+
+func (s *Store) record(id int64, items []sources.Item, now time.Time, known bool) error {
 	s.mu.Lock()
 	defer s.mu.Unlock()
 	if s.index(id) < 0 {
@@ -207,7 +236,8 @@ func (s *Store) Record(id int64, items []sources.Item, now time.Time) error {
 		}
 	}
 	for _, it := range items {
-		ledger[it.Identity()] = SeenEntry{Title: sources.Line(it.Title, 100), At: now.UTC()}
+		id := it.Identity()
+		ledger[id] = SeenEntry{Title: sources.Line(it.Title, 100), At: now.UTC(), Reported: known || ledger[id].Reported}
 	}
 	s.doc.Seen[id] = capLedger(ledger)
 	return s.saveLocked()
@@ -224,6 +254,12 @@ func (s *Store) SetRun(id int64, at time.Time, status Status, detail string, new
 	t := &s.doc.Watches[i]
 	t.LastRun, t.LastStatus, t.LastDetail, t.LastNew = at.UTC(), status, sources.Line(detail, 300), newItems
 	t.Baselined = t.Baselined || baselined
+	if newItems > 0 && status.found() {
+		t.LastFound = at.UTC()
+	}
+	if t.QuietEnd > 0 && t.Enabled && t.Baselined && t.quietFor(at) >= t.QuietEnd {
+		t.Enabled, t.Ended = false, at.UTC()
+	}
 	return s.saveLocked()
 }
 
@@ -262,7 +298,7 @@ func (s *Store) Recent(id int64, n int) []string {
 	}
 	var all []kv
 	for _, e := range s.doc.Seen[id] {
-		if e.Title != "" {
+		if e.Title != "" && e.Reported {
 			all = append(all, kv{e.Title, e.At})
 		}
 	}
