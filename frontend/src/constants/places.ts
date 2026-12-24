@@ -155,6 +155,8 @@ export const MAP_SEARCH_AREA = 'Search this area'
 export const MAP_LABEL = 'Map of the places found. The same places are in the list.'
 export const MAP_NO_WEBGL = 'This browser cannot draw the map, because WebGL is off. The list still works.'
 export const MAP_TROUBLE = 'Some of the map could not be loaded. The list still works.'
+export const MAP_COARSE = 'No closer pictures here.'
+export const MAP_GOOGLE = 'Open in Google Maps'
 export const MAP_LOADING = 'Drawing the map'
 /** The credit the map's makers ask for; it is always in sight. */
 export const MAP_CREDITS: readonly { label: string; href: string }[] = [
@@ -203,6 +205,7 @@ export const PRIVACY_LINES: readonly { who: string; sees: string }[] = [
   { who: 'OpenFreeMap', sees: 'Which part of the map is shown or searched. It draws the map and knows what is on it.' },
   { who: 'Photon', sees: 'The names you search for and some categories, with a position rounded to about 100 m so that near results come first.' },
   { who: 'Mapterhorn', sees: 'Which part of the map is shown in the Terrain and Satellite views and in 3D.' },
+  { who: 'Google', sees: 'Nothing, unless you press Open in Google Maps in the Satellite view. That opens the spot you are looking at in a new tab.' },
   { who: 'Nominatim (OpenStreetMap)', sees: 'Which places you open, and which places a filter checks. It is free, with a limit of one request a second, which this service keeps.' },
   { who: 'Wikipedia and Wikimedia', sees: 'Which well-known places you open. This service fetches the text and the picture, not your browser.' },
   { who: 'Your model', sees: 'The names of places near you and how far they are, never coordinates. A cloud model’s provider sees those names, and they say roughly where you are.' },

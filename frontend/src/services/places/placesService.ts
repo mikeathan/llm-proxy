@@ -1,4 +1,4 @@
-import type { GeoPoint, MapArea, MapAreaRequest, MapLayer, MapStorage, NamedPlace, PinWords, PlaceDetails, PlacesPin, PlacesQuery, PlacesQuick, PlacesResult, PlacesState } from '../../types/places'
+import type { GeoPoint, MapArea, MapAreaRequest, MapLayer, MapStorage, MapTile, NamedPlace, PinWords, PlaceDetails, PlacesPin, PlacesQuery, PlacesQuick, PlacesResult, PlacesState } from '../../types/places'
 import { apiFetch } from '../httpClient'
 import { failureReason } from '../failureReason'
 
@@ -72,6 +72,11 @@ export class PlacesService {
 
   static storage(): Promise<MapStorage> {
     return send('/storage', 'read what the map takes', 'GET')
+  }
+
+  /** Whether there is a satellite picture this close. Only a plain "there is none" counts as no: a failure says nothing about the picture. */
+  static async hasPicture({ z, x, y }: MapTile): Promise<boolean> {
+    return (await apiFetch(`${BASE}/tiles/satellite/${z}/${x}/${y}`)).status !== 404
   }
 
   static async setLimit(limitMb: number): Promise<void> {

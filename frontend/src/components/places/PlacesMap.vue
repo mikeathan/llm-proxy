@@ -3,7 +3,8 @@ import { computed, ref } from "vue"
 import BaseButton from "../common/buttons/BaseButton.vue"
 import MapViews from "./MapViews.vue"
 import { usePlacesMap } from "../../composables/places/usePlacesMap"
-import { MAP_LABEL, MAP_LOADING, MAP_NO_WEBGL, MAP_SEARCH_AREA, MAP_TROUBLE, mapCredits } from "../../constants/places"
+import { MAP_COARSE, MAP_GOOGLE, MAP_LABEL, MAP_LOADING, MAP_NO_WEBGL, MAP_SEARCH_AREA, MAP_TROUBLE, mapCredits } from "../../constants/places"
+import { googleSatelliteLink } from "../../utils/places/geo"
 import type { GeoPoint, MapLook, MapScene, MapSight } from "../../types/places"
 
 // The map: the streets in the theme's own colours, the circle that was searched (everything outside it is shaded), and a dot for each place found. The list
@@ -16,7 +17,7 @@ const FLAT: MapLook = { view: "city", threeD: false }
 const seen = computed(() => props.look ?? FLAT)
 
 const host = ref<HTMLElement | null>(null)
-const { status, trouble, middle, goTo } = usePlacesMap(host, () => props.scene, {
+const { status, trouble, spot, coarse, middle, goTo } = usePlacesMap(host, () => props.scene, {
   select: (key) => emit("select", key), drop: (at) => emit("drop", at), saved: (id) => emit("saved", id), sight: (sight) => emit("sight", sight),
 }, { cooperative: props.cooperative, look: () => seen.value })
 defineExpose({ middle, goTo })
@@ -30,9 +31,15 @@ defineExpose({ middle, goTo })
     <div v-if="offer && status === 'ready'" class="pointer-events-none absolute inset-x-0 top-12 z-[5] flex justify-center">
       <BaseButton size="sm" icon="search" class-name="pointer-events-auto" data-test="search-area" @click="emit('search')">{{ MAP_SEARCH_AREA }}</BaseButton>
     </div>
-    <p v-if="status !== 'ready' || trouble" role="status" class="absolute inset-x-3 bottom-8 m-0 w-fit max-w-[36ch] rounded-[var(--radius-sm)] bg-canvas px-2.5 py-1.5 text-[length:var(--text-small)] text-secondary" data-test="map-note">
-      {{ status === "loading" ? MAP_LOADING : status === "unsupported" ? MAP_NO_WEBGL : MAP_TROUBLE }}
-    </p>
+    <div class="pointer-events-none absolute inset-x-3 bottom-8 flex flex-col items-start gap-1.5 text-[length:var(--text-small)] text-secondary max-sm:bottom-11">
+      <p v-if="status !== 'ready' || trouble" role="status" class="pointer-events-auto m-0 max-w-[36ch] rounded-[var(--radius-sm)] bg-canvas px-2.5 py-1.5" data-test="map-note">
+        {{ status === "loading" ? MAP_LOADING : status === "unsupported" ? MAP_NO_WEBGL : MAP_TROUBLE }}
+      </p>
+      <p v-if="look && spot" class="pointer-events-auto m-0 flex flex-wrap items-center gap-x-2 rounded-[var(--radius-sm)] bg-canvas px-2.5 max-sm:min-h-11 sm:min-h-8" data-test="map-picture">
+        <span role="status" :class="{ 'sr-only': !coarse }">{{ coarse ? MAP_COARSE : "" }}</span>
+        <a :href="googleSatelliteLink(spot)" target="_blank" rel="noopener noreferrer" class="inline-flex items-center text-accent-info-text hover:underline focus-visible:outline-none focus-visible:ring-2 max-sm:min-h-11 sm:min-h-8">{{ MAP_GOOGLE }}<span aria-hidden="true">&nbsp;↗</span><span class="sr-only"> (new tab)</span></a>
+      </p>
+    </div>
     <p class="absolute bottom-0 right-0 m-0 flex flex-wrap justify-end gap-x-2 bg-canvas/80 px-1.5 py-0.5 text-[10px] leading-4 text-muted" data-test="map-credit">
       <a v-for="c in mapCredits(seen)" :key="c.href" :href="c.href" target="_blank" rel="noopener noreferrer" class="hover:text-primary hover:underline focus-visible:outline-none focus-visible:ring-2">{{ c.label }}</a>
     </p>

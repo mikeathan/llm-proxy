@@ -25,6 +25,15 @@ describe('PlacesService', () => {
     }
   })
 
+  it('takes only a plain "there is none" for a missing picture', async () => {
+    const tile = { z: 14, x: 8125, y: 5308 }
+    for (const [status, there] of [[200, true], [404, false], [503, true]] as const) {
+      answers({}, status)
+      expect(await PlacesService.hasPicture(tile)).toBe(there)
+    }
+    expect(apiFetch).toHaveBeenCalledWith('/admin/api/places/tiles/satellite/14/8125/5308')
+  })
+
   it('reads no names as an empty list, and leaves the position out when there is none', async () => {
     answers({ places: null })
     expect(await PlacesService.names('x', null)).toEqual([])

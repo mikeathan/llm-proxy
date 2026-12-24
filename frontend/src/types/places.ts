@@ -225,6 +225,19 @@ export interface MapSight {
   meters: number
 }
 
+/** What stands in the middle of the map, and how close it is. */
+export interface MapSpot {
+  at: GeoPoint
+  zoom: number
+}
+
+/** One square of the map, as its servers number them. */
+export interface MapTile {
+  z: number
+  x: number
+  y: number
+}
+
 /** What the map draws besides the streets. */
 export interface MapScene {
   centre: GeoPoint | null
