@@ -9,6 +9,7 @@ import (
 	"slices"
 	"strings"
 
+	"llm-proxy-stacks/agents/mcpclient"
 	"llm-proxy-stacks/agents/panels"
 	"llm-proxy-stacks/agents/sources"
 	"llm-proxy-stacks/sdk"
@@ -34,15 +35,29 @@ type draftPanel struct {
 	Time any `json:"time,omitempty"`
 	// unread says the pieces were there and could not be read as pieces at all (withoutPieces).
 	unread bool
+	// renamed says which readings were given their own names (trueTitles).
+	renamed []string
+	// leftOut is the titles of drafted pieces that name no reading at all (dropDraftingPieces).
+	leftOut []string
+	// shows is what single pieces ask to show, by their titles (readPieceShows).
+	shows map[string][]string
 }
 
-// simpleForm ends the refusal of a draft with the call that works whatever was wrong with the pieces.
-func simpleForm(names map[string]bool, set settings) string {
+// simpleForm ends the refusal of a draft with the call that works whatever was wrong with the pieces. How to rank or add up is told only where a draft asked for
+// it: a model copies what it is shown.
+func simpleForm(names map[string]bool, set settings, drafts ...*draftPanel) string {
 	list := readableNames(slices.Collect(maps.Keys(names)))
+	call, rank := "", ""
+	for _, d := range drafts {
+		call += callFor(d, list)
+		if d.asksRank() {
+			rank = ` For a ranking add "sort":"-key" and "top":5; for a sum "total":"sum" and "show":["key"], where key is the name of one in the answer.`
+		}
+	}
 	for i, name := range list {
 		list[i] += readsNamed(name, set)
 	}
-	return fmt.Sprintf("\nThe simple way: leave pieces out and pass title and tool (args too if the tool needs them); the pieces are then built from the tool's answer. For a ranking add \"sort\":\"-key\" and \"top\":5; for a sum \"total\":\"sum\" and \"show\":[\"key\"]. Tools: %s.", strings.Join(list, ", "))
+	return fmt.Sprintf("%s\nThe simple way: leave pieces out and pass title and tool (args too if the tool needs them); the pieces are then built from the tool's answer.%s Tools: %s.", call, rank, strings.Join(list, ", "))
 }
 
 // maxReadsNamed bounds the reads named beside a source.
@@ -86,7 +101,14 @@ func placeBeside(ctx context.Context, caller panels.Caller, d *draftPanel, besid
 // refusal, or "". After it the draft has only what a saved panel has.
 func (s *Stack) complete(ctx context.Context, d *draftPanel, t *toolsState, set settings) (notes, msg string) {
 	settleTool(d, readable(panelData(t, set), set.MCPServers), set)
+	if d.namesNoTool() {
+		return "", msgNoTool
+	}
+	if msg := unkeptTitle(d); msg != "" {
+		return "", msg
+	}
 	show := d.Show
+	summed := slices.ContainsFunc(titlesOf(d), saysTotal)
 	rank := panels.Piece{Sort: strings.TrimSpace(d.Sort), Top: d.Top, Total: d.Total}
 	beside := besideTool(d)
 	d.Pieces = toolPieces(d)
@@ -101,7 +123,115 @@ func (s *Stack) complete(ctx context.Context, d *draftPanel, t *toolsState, set 
 	if msg := settlePieces(d.Panel, t, set); msg != "" {
 		return "", msg
 	}
-	return s.expand(ctx, d, show, rank, beside)
+	notes, msg = s.expand(ctx, d, show, rank, beside)
+	notes += nameTruly(d, set)
+	if msg == "" && summed && rank.Total == "" && rank.Sort == "" && rank.Top == 0 {
+		notes += s.addTotal(ctx, d)
+	}
+	return notes, msg
+}
+
+// titlesOf is what a draft calls itself and its pieces.
+func titlesOf(d *draftPanel) []string {
+	titles := []string{d.Title}
+	for _, pc := range d.Pieces {
+		titles = append(titles, pc.Title)
+	}
+	return titles
+}
+
+func saysTotal(title string) bool { return slices.Contains(titleWords(title), "total") }
+
+// addsUp are the units whose sum over a list means something without anybody saying so.
+var addsUp = []string{"B", "KB", "MB", "GB", "TB", "KiB", "MiB", "GiB", "TiB", "W", "kW", "Wh", "kWh", "mm", "s", "min", "h", "£", "$", "€"}
+
+// addTotal puts the sum first on a panel whose title says "total" and that shows one list with one number to add up, whatever single values stand beside it: LFM2.5 24B left the total out of its draft in
+// 4 of 5, and the card listed the sizes under "Total library size". Where there are two numbers, or none, or one that need not add up (a year, a percentage, a
+// temperature), nothing is guessed.
+func (s *Stack) addTotal(ctx context.Context, d *draftPanel) (note string) {
+	lists := slices.DeleteFunc(slices.Clone(d.Pieces), func(pc panels.Piece) bool { return pc.Kind != panels.KindTable && pc.Kind != panels.KindList })
+	if len(lists) != 1 || len(d.Pieces) == panels.MaxPieces {
+		return ""
+	}
+	pc := lists[0]
+	own := panels.Piece{Tool: pc.Tool, Args: pc.Args}
+	recipe := panels.Recipe{Piece: own, Skip: sources.HeaderKeys, Total: panels.TotalSum}
+	if key := oneThatAddsUp(pc.Columns); key != "" {
+		recipe.Show = []string{key} // a year beside the size is no second total
+	}
+	sum := panels.Compose(ctx, stackCaller{s: s}, recipe)
+	if sum.Problem != "" || len(sum.Pieces) != 1 || sum.Pieces[0].Path != pc.Path || !slices.Contains(addsUp, sum.Pieces[0].Unit) {
+		return ""
+	}
+	d.Pieces = append([]panels.Piece{sum.Pieces[0]}, d.Pieces...)
+	return " The total was added, as the title says."
+}
+
+// oneThatAddsUp is the only column of a table whose unit adds up, or "".
+func oneThatAddsUp(columns []panels.Column) (key string) {
+	for _, c := range columns {
+		if !slices.Contains(addsUp, c.Unit) {
+			continue
+		}
+		if key != "" {
+			return ""
+		}
+		key = c.Path
+	}
+	return key
+}
+
+const msgTitleLacks = "%s has no %s, which the title promises. If another tool here has it, draft the panel from that one; otherwise ask the owner what to show instead"
+
+// coreLacks are values that people look for in a core read and that it does not have.
+var coreLacks = map[string][]string{coreWeatherTool: {"humidity", "pressure", "pollen", "uv", "aqi"}}
+
+// unkeptTitle refuses a draft of a core read whose title names a value that the read does not have: "Garden humidity" of the weather, asked to show "humidity", came
+// out as a panel of all the weather, and the model said that the humidity was in it. Other tools' answers name their values in words of their own, so there
+// what is missing is said and all of it is shown.
+func unkeptTitle(d *draftPanel) string {
+	names, core := coreNames[d.Tool]
+	if !core {
+		return ""
+	}
+	title := wordsOf(d.Title)
+	if at := slices.IndexFunc(title, func(w string) bool { return slices.Contains(coreLacks[d.Tool], w) }); at >= 0 {
+		return fmt.Sprintf(msgTitleLacks, d.Tool, title[at])
+	}
+	for _, name := range d.Show {
+		words := wordsOf(strings.ReplaceAll(name, "_", " "))
+		ours := slices.ContainsFunc(words, func(w string) bool {
+			return w == d.Tool || slices.Contains(names, w) || coreValues[d.Tool][w] != "" || slices.Contains(coreExtras[d.Tool], w)
+		})
+		if promised := len(words) > 0 && !slices.ContainsFunc(words, func(w string) bool { return !slices.Contains(title, w) }); promised && !ours {
+			return fmt.Sprintf(msgTitleLacks, d.Tool, stacksdk.CleanText(name, 60))
+		}
+	}
+	return ""
+}
+
+// coreTold is what a panel of a core read says of itself on the card, and coreTitles the further words that a title of one may have.
+var (
+	coreTold = map[string]string{coreWeatherTool: "These are readings of the weather at your saved place.", coreMachineTool: "These are readings of this computer: its processor, memory and disks."}
+
+	coreTitles = map[string][]string{
+		coreWeatherTool: {"chart", "graph", "next", "rain", "coming"},
+		coreMachineTool: {"system", "server", "host", "load", "status", "health", "space", "storage", "size", "resource", "stat", "monitor", "percent", "percentage"},
+	}
+)
+
+// reallyShows tells the owner, on the card, what a panel shows where its title has words of something else: a "Bedroom temperature" made of the weather is the temperature
+// outside, and a "Total library size" made of the computer's readings is the size of its disks.
+func reallyShows(title string, pieces []panels.Piece) string {
+	if len(pieces) == 0 || coreTold[pieces[0].Tool] == "" || slices.ContainsFunc(pieces, func(pc panels.Piece) bool { return pc.Tool != pieces[0].Tool }) {
+		return ""
+	}
+	tool := pieces[0].Tool
+	known := slices.Concat([]string{tool}, coreTitles[tool], coreNames[tool], coreExtras[tool])
+	if !slices.ContainsFunc(wordsOf(title), func(w string) bool { return !slices.Contains(known, w) && coreValues[tool][w] == "" }) {
+		return ""
+	}
+	return coreTold[tool]
 }
 
 // settlePieces settles which tool and arguments each drafted piece means, in place, and says why one may not be read at all, or "". Nothing is read before it:
@@ -257,6 +387,7 @@ func (s *Stack) expand(ctx context.Context, d *draftPanel, show []string, rank, 
 		return "", msg
 	}
 	d.Pieces = pieces
+	notes += dropRankOfNoRows(ctx, caller, d.Pieces)
 	groups := make([][]panels.Piece, 0, len(d.Pieces))
 	done := map[string]bool{}
 	var faults []string
@@ -273,7 +404,8 @@ func (s *Stack) expand(ctx context.Context, d *draftPanel, show []string, rank, 
 		if pc.Tool == coreMachineTool {
 			pc.Args = nil // it takes none: invented ones made the same readings twice
 		}
-		key := fmt.Sprint(pc.Tool, "\x00", string(pc.Args), "\x00", pc.Sort, "\x00", pc.Top, "\x00", pc.Total)
+		wanted := d.showOf(pc, show)
+		key := fmt.Sprint(pc.Tool, "\x00", string(pc.Args), "\x00", pc.Sort, "\x00", pc.Top, "\x00", pc.Total, "\x00", wanted)
 		if pc.Total != "" {
 			key += "\x00" + pc.Value // without a total it is a typed reading, and says nothing
 		}
@@ -286,7 +418,7 @@ func (s *Stack) expand(ctx context.Context, d *draftPanel, show []string, rank, 
 			faults = append(faults, problem)
 			continue
 		}
-		built, note := composeAnswer(ctx, caller, pc, show)
+		built, note := composeAnswer(ctx, caller, pc, wanted)
 		if built.Problem != "" {
 			return "", fmt.Sprintf("%s could not be shown: %s", pc.Tool, built.Problem)
 		}
@@ -302,6 +434,14 @@ func (s *Stack) expand(ctx context.Context, d *draftPanel, show []string, rank, 
 	}
 	d.Pieces = out
 	return notes + unranked(out), ""
+}
+
+// showOf is what a piece asks to show, or what the whole draft does.
+func (d *draftPanel) showOf(pc panels.Piece, all []string) []string {
+	if own := d.shows[pc.Title]; len(own) > 0 {
+		return own
+	}
+	return all
 }
 
 // unranked tells the model of a top that nothing sorts: the owner's card says it too, but only the model can still put it right.
@@ -414,6 +554,9 @@ func composeAnswer(ctx context.Context, caller panels.Caller, pc panels.Piece, s
 		recipe.Known = weatherPieces(pc.Args)
 	case strings.HasPrefix(pc.Tool, sources.ToolPrefix):
 		recipe.Skip = sources.HeaderKeys
+	}
+	if res, err := caller.Call(ctx, pc.Tool, pc.Args); err == nil && mcpclient.IsToolName(pc.Tool) && isServerError(res.Text) {
+		return panels.Built{Problem: "it answered with an error and no reading: " + stacksdk.CleanText(res.Text, minSeenExcerpt)}, ""
 	}
 	built := panels.Compose(ctx, caller, recipe)
 	said := ""

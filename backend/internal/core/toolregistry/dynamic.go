@@ -116,14 +116,13 @@ func convertDynamic(t stacksdk.DynamicTool, seen map[string]bool) (proxy.Tool, s
 	case len(t.Schema) > stacksdk.MaxDynamicToolSchema:
 		return proxy.Tool{}, "the schema is too large"
 	}
-	var schema map[string]any
-	if err := json.Unmarshal(t.Schema, &schema); err != nil || schema == nil {
+	schema, err := models.OrderedSchema(t.Schema)
+	if err != nil {
 		return proxy.Tool{}, "the schema is not a JSON object"
 	}
 	if _, ok := schema["type"]; !ok {
 		schema["type"] = "object"
 	}
-	schemaRequiredFirst(schema)
 	return proxy.Tool{Type: "function", ReadOnly: t.ReadOnly && !t.Ask, Function: proxy.FunctionSchema{
 		Name: t.Name, Description: stacksdk.CleanText(t.Description, stacksdk.MaxDynamicToolDescription), Parameters: schema,
 	}}, ""
@@ -236,25 +235,6 @@ func structuredOrText(text string) any {
 		}
 	}
 	return text
-}
-
-// schemaRequiredFirst puts a tool schema's required arguments first in its properties (see models.OrderedByRequired), because the schema reaches us
-// already decoded into a map and a map has no order of its own. A schema without a properties object, or whose required list is not a list of names, is
-// left as it is.
-func schemaRequiredFirst(schema map[string]any) {
-	props, ok := schema["properties"].(map[string]any)
-	if !ok {
-		return
-	}
-	var required []string
-	if list, ok := schema["required"].([]any); ok {
-		for _, item := range list {
-			if name, ok := item.(string); ok {
-				required = append(required, name)
-			}
-		}
-	}
-	schema["properties"] = models.OrderedByRequired(props, required)
 }
 
 var _ DynamicTools = (*StackTools)(nil)

@@ -537,6 +537,36 @@ const UnfulfilledIntentNudge = "SYSTEM: Your last message said what you would do
 	"If you still need that information, respond with ONLY the tool call now.\n" +
 	"If you already have enough, write your final report now as a normal assistant message and stop — do not announce further steps."
 
+// NothingDraftedNudgePrefix opens the nudge of a run that would end with nothing drafted, whatever the tool.
+const NothingDraftedNudgePrefix = "SYSTEM: No card was made in this chat: "
+
+// NothingDraftedNudge answers a last message of a run whose drafting calls made no card, so nothing it claims to have made exists.
+func NothingDraftedNudge(tool string) string {
+	return NothingDraftedNudgePrefix + "no call of " + tool + " drafted anything, so the owner has nothing to add and nothing was saved.\n\n" +
+		"If you can correct what its last answer named, respond with ONLY that tool call now, in its simple form.\n" +
+		"Otherwise tell the owner plainly that it was not made, and what is missing. Do not say that it was created."
+}
+
+// PanelReady is our own last message when the code made the panel from the owner's words.
+const PanelReady = "Your panel is ready on the card in this chat, made from what your request names. It is not on your dashboard yet: add it with the button on the card, or tell me what to change."
+
+// ScriptBuilding is our own last message when what was asked for has to be worked out, and the code started the script for it.
+const ScriptBuilding = "What you asked for has to be worked out from more than one reading, so a script is being built for it. Follow it on the card in this chat: it takes a few minutes and may fail. Nothing is on your dashboard yet; once it is ready, add it from the card."
+
+// DraftIsNoFact answers a memory save of a panel that was only drafted in this chat.
+const DraftIsNoFact = "Not saved, and nothing to do: the panel is a draft on its card, the chat keeps it, and it is no lasting fact about the owner. Answer the owner now."
+
+// PanelAsLastDrafted is our own last message of a run that went on changing a panel it had drafted.
+const PanelAsLastDrafted = "What I drafted is on the card in this chat; the last card is the latest. It is not on your dashboard yet. I stopped there after several tries, so check that it shows what you asked for: something you named may not be set up here. Add it with the button on the card, or tell me what to change."
+
+// PanelOnCardNotice is our own line under a model's answer about a panel it drafted.
+const PanelOnCardNotice = "\n\n---\nThe panel is on the card in this chat. It is on your dashboard once you press the card's button."
+
+// NothingDraftedNotice is our own line for the owner under the answer of such a run.
+func NothingDraftedNotice(tool string) string {
+	return "\n\n---\n**Nothing was drafted.** No `" + tool + "` call worked, so there is no card to add and nothing was saved or changed, whatever the message above says."
+}
+
 // AutomationContentTooLongPrompt is sent when a write_file call fails because the
 // content argument was too large, causing the server JSON parser to reject it.
 const AutomationContentTooLongPrompt = "TOO LONG: The content you tried to save exceeded the response limit.\n\n" +

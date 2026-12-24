@@ -131,3 +131,94 @@ func OrderedByRequired(props map[string]any, required []string) OrderedPropertie
 	ordered.keys = append(ordered.keys, rest...)
 	return ordered
 }
+
+// OrderedSchema decodes a tool's JSON schema with the properties of every object in it in a fixed order: the required ones first, then the rest as the author
+// wrote them. A schema that passed through a map on its way (an MCP server's) has lost its author's order and arrives by name, so it comes out as
+// OrderedByRequired has it. An argument that is listed late is often not written at all: with propose_panel's tool after its actions and pieces a 24B
+// model left it out of every call, and right after the title it wrote it in every one (2026-12-23).
+func OrderedSchema(raw json.RawMessage) (map[string]any, error) {
+	var parts map[string]json.RawMessage
+	if err := json.Unmarshal(raw, &parts); err != nil {
+		return nil, fmt.Errorf("a schema must be a JSON object: %w", err)
+	}
+	if parts == nil {
+		return nil, fmt.Errorf("a schema must be a JSON object, not null")
+	}
+	return orderedParts(parts), nil
+}
+
+func orderedParts(parts map[string]json.RawMessage) map[string]any {
+	out := make(map[string]any, len(parts))
+	for key, raw := range parts {
+		switch key {
+		case "properties":
+			out[key] = orderedMembers(raw, parts["required"])
+		case "items", "additionalProperties", "not":
+			out[key] = orderedPart(raw)
+		case "anyOf", "oneOf", "allOf":
+			var list []json.RawMessage
+			if json.Unmarshal(raw, &list) != nil {
+				out[key] = plainJSON(raw)
+				continue
+			}
+			members := make([]any, len(list))
+			for i, m := range list {
+				members[i] = orderedPart(m)
+			}
+			out[key] = members
+		case "$defs", "definitions":
+			var defs map[string]json.RawMessage
+			if json.Unmarshal(raw, &defs) != nil || defs == nil {
+				out[key] = plainJSON(raw)
+				continue
+			}
+			named := make(map[string]any, len(defs))
+			for name, def := range defs {
+				named[name] = orderedPart(def)
+			}
+			out[key] = named
+		default:
+			out[key] = plainJSON(raw)
+		}
+	}
+	return out
+}
+
+// orderedPart is a schema inside a schema, or the value as it is where it is none (true, false, a list).
+func orderedPart(raw json.RawMessage) any {
+	var parts map[string]json.RawMessage
+	if json.Unmarshal(raw, &parts) != nil || parts == nil {
+		return plainJSON(raw)
+	}
+	return orderedParts(parts)
+}
+
+func orderedMembers(raw, required json.RawMessage) any {
+	written, err := ParseOrderedProperties(raw)
+	var members map[string]json.RawMessage
+	if err != nil || json.Unmarshal(raw, &members) != nil {
+		return plainJSON(raw)
+	}
+	var first []string
+	if json.Unmarshal(required, &first) != nil {
+		first = nil
+	}
+	ordered := OrderedProperties{values: make(map[string]any, len(members))}
+	for _, name := range append(first, written.keys...) {
+		member, ok := members[name]
+		if _, had := ordered.values[name]; !ok || had {
+			continue
+		}
+		ordered.keys = append(ordered.keys, name)
+		ordered.values[name] = orderedPart(member)
+	}
+	return ordered
+}
+
+func plainJSON(raw json.RawMessage) any {
+	var v any
+	if json.Unmarshal(raw, &v) != nil {
+		return nil
+	}
+	return v
+}

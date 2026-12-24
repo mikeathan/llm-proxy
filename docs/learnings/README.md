@@ -45,6 +45,7 @@ date: YYYY-MM-DD
 | Guardrails, sandbox, egress | [`guardrails.md`](guardrails.md) |
 | Automation and heartbeat | [`automation.md`](automation.md) |
 | MCP | [`mcp.md`](mcp.md) |
+| Places | [`places.md`](places.md) |
 | Communication connectors | [`communication.md`](communication.md) |
 | Autonomy and reminders | [`autonomy.md`](autonomy.md) |
 | Prompt profiles | [`prompt-profiles.md`](prompt-profiles.md) |

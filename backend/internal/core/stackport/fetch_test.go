@@ -120,3 +120,31 @@ func TestFetch_ASlowBodyRunsOutOfTimeInsteadOfHoldingTheCaller(t *testing.T) {
 		t.Fatalf("a body that never ends must time out, got %v", err)
 	}
 }
+
+// A stack that reads files known to be larger is given a ceiling of its own; every other stack keeps the usual one.
+func TestFetch_TheCoreMayRaiseTheCeilingForOneStack(t *testing.T) {
+	big := strings.Repeat("a", 2*maxBodyCeil)
+	got, err := Fetch{Opener: &opener{body: big}, Ceiling: 3 * maxBodyCeil}.Get(context.Background(), stacksdk.FetchRequest{URL: "https://example.org", MaxBytes: 4 * maxBodyCeil})
+	if err != nil || len(got.Body) != len(big) || got.Truncated {
+		t.Errorf("read %d bytes, truncated=%v, %v", len(got.Body), got.Truncated, err)
+	}
+	cut, _ := Fetch{Opener: &opener{body: big}, Ceiling: maxBodyCeil + 5}.Get(context.Background(), stacksdk.FetchRequest{URL: "https://example.org", MaxBytes: 4 * maxBodyCeil})
+	if len(cut.Body) != maxBodyCeil+5 || !cut.Truncated {
+		t.Errorf("a raised ceiling is still a ceiling: %d bytes, truncated=%v", len(cut.Body), cut.Truncated)
+	}
+}
+
+type quietOpener struct{ gotURL, gotAccept string }
+
+func (q *quietOpener) OpenUnlogged(_ context.Context, target, accept string) (*http.Response, error) {
+	q.gotURL, q.gotAccept = target, accept
+	return &http.Response{StatusCode: 200, Body: io.NopCloser(strings.NewReader("ok"))}, nil
+}
+
+func TestQuiet_AsksThroughTheUnloggedGet(t *testing.T) {
+	q := &quietOpener{}
+	got, err := Fetch{Opener: Quiet{q}}.Get(context.Background(), stacksdk.FetchRequest{URL: "https://example.org/14/1/2", Accept: "text/x"})
+	if err != nil || string(got.Body) != "ok" || q.gotURL != "https://example.org/14/1/2" || q.gotAccept != "text/x" {
+		t.Errorf("got %+v, %v, opener saw %+v", got, err, q)
+	}
+}

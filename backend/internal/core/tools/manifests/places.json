@@ -1,0 +1,31 @@
+{
+  "tool_name": "places",
+  "version": "1.0",
+  "description": "Places tools: find what is around the owner, on a map.",
+  "runtime": {
+    "places_nearby": {
+      "description": "Find real places around the user, or around a town or landmark they name, and show them on a map: sights, parks, food, shops, pharmacies. It already knows where the user is; never ask for or guess a position.",
+      "parameters": {
+        "type": "object",
+        "properties": {
+          "what": {
+            "type": "string",
+            "description": "What to look for, in a word or two: interesting, parks, museums, food, cafes, pubs, pharmacy, toilets, or a name."
+          },
+          "near": {
+            "type": "string",
+            "description": "Only when the user names a town or landmark to look around; leave out for around the user."
+          },
+          "within_km": {
+            "type": "number",
+            "description": "How far, 0.2 to 5. Default 1.5."
+          }
+        },
+        "required": ["what"]
+      }
+    }
+  },
+  "guardrails": {
+    "enabled": false
+  }
+}

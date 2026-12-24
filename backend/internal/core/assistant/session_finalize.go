@@ -67,6 +67,9 @@ func (s *runSession) completeWith(content string) (string, []proxy.Message, erro
 // appended as the finalization instruction (defaults to AutomationFinalizePrompt);
 // the caller seals the run via completeWith.
 func (s *runSession) finalizeReport(ctx context.Context, prompt ...string) (string, error) {
+	if reply, ok := s.finishDraft(); ok {
+		return reply, nil
+	}
 	finalizePrompt := prompts.AutomationFinalizePrompt
 	if len(prompt) > 0 && prompt[0] != "" {
 		finalizePrompt = prompt[0]
@@ -98,6 +101,9 @@ func (s *runSession) finalizeReport(ctx context.Context, prompt ...string) (stri
 		}
 	}
 
+	if len(strings.TrimSpace(stripThinkBlocks(turnMsg.Content))) > 0 && !hasToolCallMarker(turnMsg.Content) {
+		turnMsg.Content = s.agent.withDraftNotice(ctx, turnMsg.Content)
+	}
 	s.history = append(s.history, turnMsg)
 	s.agent.notify(EventMessage, turnMsg)
 

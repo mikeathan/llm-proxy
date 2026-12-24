@@ -43,7 +43,7 @@ func TestWidgetChange_AFixNamesTheErrorAndTheLineAndNothingElse(t *testing.T) {
 	}
 }
 
-// The frame's words for how a widget looks are four names; the builder is asked in the server's own sentences (ADR-0160).
+// The frame's words for how a widget looks are six names; the builder is asked in the server's own sentences (ADR-0160).
 func TestWidgetChange_ALookIsAskedForInFixedWords(t *testing.T) {
 	s, _, fs := startedWithWidget(t)
 	if status, out := call(t, s, http.MethodPost, RouteWidgetChange, `{"build":"b1","look":["faint","cut"]}`); status != http.StatusOK {

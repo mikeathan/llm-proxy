@@ -1,5 +1,5 @@
 import type { RouteLocationNamedRaw } from 'vue-router'
-import { toActivity, toAgents, toAutomations, toDashboard, toModels, toNetwork, toNewsroom, toRadio, toReminders, toSettings, toWorkspaceAssistant, toWorkspaceFile, toWorkspaces } from '../router/routes'
+import { toActivity, toAgents, toAutomations, toDashboard, toModels, toNetwork, toNewsroom, toPlaces, toRadio, toReminders, toSettings, toWorkspaceAssistant, toWorkspaceFile, toWorkspaces } from '../router/routes'
 import { ROUTE_NAMES } from '../types/routes'
 import { HOME_BOARD_ID } from '../constants/dashboard'
 import type { Destination, NavEntry, NavGroup, NavGroupId, NavId, NavItem } from '../types/routes'
@@ -64,6 +64,7 @@ const SPECS: readonly NavSpec[] = [
   { id: 'radio', label: 'Radio', icon: 'nav-radio', tab: false, group: 'stacks', stack: 'radio', to: () => toRadio(), current: onDestination('radio') },
   { id: 'reminders', label: 'Reminders', icon: 'nav-reminders', tab: false, group: 'stacks', stack: 'reminders', to: () => toReminders(), current: onDestination('reminders') },
   { id: 'newsroom', label: 'Newsroom', icon: 'nav-newsroom', tab: false, group: 'stacks', stack: 'newsroom', to: () => toNewsroom(), current: onDestination('newsroom') },
+  { id: 'places', label: 'Places', icon: 'nav-places', tab: false, group: 'stacks', stack: 'places', to: () => toPlaces(), current: onDestination('places') },
   { id: 'models', label: 'Models', icon: 'nav-models', tab: false, to: () => toModels(), current: onDestination('models') },
   { id: 'activity', label: 'Activity', icon: 'nav-activity', tab: false, to: () => toActivity(), current: onDestination('activity') },
   { id: 'settings', label: 'Settings', icon: 'nav-settings', tab: false, to: () => toSettings(), current: onDestination('settings') },

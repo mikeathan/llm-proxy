@@ -81,6 +81,8 @@ const rootClass = computed(() => ['markdown-body prose prose-invert max-w-none',
 .markdown-body--document :deep(h4) { @apply text-[length:var(--text-body)]; }
 .markdown-body--document :deep(ul),
 .markdown-body--document :deep(ol) { @apply my-3 pl-5; }
+/* "10." is wider than that, and the message clips what stands left of it. */
+.markdown-body--document :deep(ol:has(> li:nth-child(10))) { @apply pl-8; }
 .markdown-body--document :deep(li) { @apply my-1; }
 .markdown-body--document :deep(li > p) { @apply my-1; }
 .markdown-body--document :deep(blockquote) {

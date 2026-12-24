@@ -187,7 +187,7 @@ test('a phone has one menu: the pages, the chats and Settings', async ({ page },
   await page.getByRole('button', { name: /^Show conversations/ }).click()
   const menu = page.getByRole('dialog', { name: 'Menu' })
   await expect(menu.getByRole('link', { name: 'Dashboard' })).toBeVisible()
-  await expect.poll(async () => (await menu.boundingBox())!.x, 'the menu has slid in').toBe(0)
+  await expect.poll(async () => (await menu.boundingBox())?.x, 'the menu has slid in').toBe(0)
   await expect(menu.getByText('Chat number 1', { exact: true })).toBeVisible()
   await expectTapArea(menu.getByRole('link', { name: 'Settings' }))
   await menu.locator('[data-test="sidebar-more"]').click()

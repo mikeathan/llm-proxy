@@ -122,7 +122,7 @@ func TestChoices_RunningOutOfTimeBlamesNoOption(t *testing.T) {
 		t.Errorf("script: %+v", refused)
 	}
 	p := panels.Panel{Title: "Room", Choices: list, Pieces: []panels.Piece{{Kind: panels.KindNumber, Title: "Humidity", Tool: "mcp__files__query", Path: "v", Args: args}}}
-	if msg, corrective := s.dryRun(short(), p); !strings.Contains(msg, "ran out") || strings.Contains(msg, "Correct") || corrective {
+	if msg, corrective, _ := s.dryRun(short(), p); !strings.Contains(msg, "ran out") || strings.Contains(msg, "Correct") || corrective {
 		t.Errorf("panel: %q %v", msg, corrective)
 	}
 }

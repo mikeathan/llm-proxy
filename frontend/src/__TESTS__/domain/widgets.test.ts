@@ -2,7 +2,7 @@ import { describe, expect, it } from 'vitest'
 import { parseFrameMessage, readingsFor, widgetReadings } from '../../domain/widgets'
 import { reactive } from 'vue'
 import type { PieceView } from '../../types/panels'
-import { WIDGET_ERROR_MAX, WIDGET_MAX_HEIGHT, WIDGET_MEMORY_MAX, WIDGET_MIN_HEIGHT } from '../../constants/widgets'
+import { WIDGET_ERROR_MAX, WIDGET_MAX_HEIGHT, WIDGET_MEMORY_MAX, WIDGET_MIN_HEIGHT, widgetLooks } from '../../constants/widgets'
 
 describe('parseFrameMessage', () => {
   it('reads the three messages a frame may send', () => {
@@ -28,9 +28,14 @@ describe('parseFrameMessage', () => {
     for (const [name, line] of [['CPU is 42', 1.5], [{}, '12'], [undefined, -3], ['toString', 1e9]]) expect(at(name, line)).toEqual({ name: 'Error', line: 0 })
   })
 
-  it('takes only the four names for how a widget looks, so no value can ride along to the builder', () => {
+  it('takes only the six names for how a widget looks, so no value can ride along to the builder', () => {
     expect(parseFrameMessage({ type: 'widget-look', faults: ['faint', 'the CPU is 42', 'cut', 'cut', { a: 1 }] })).toEqual({ type: 'look', faults: ['cut', 'faint'] })
     expect(parseFrameMessage({ type: 'widget-look', faults: 'cut' })).toBeNull()
+  })
+
+  it('says what is wrong with the text and with a drawing, each in its own words', () => {
+    expect(widgetLooks(['cut', 'overlap', 'speck'])).toBe('Some text is cut off at the side and drawn over other parts. A drawing is only a speck in its corner.')
+    expect(widgetLooks(['speck'])).toBe('A drawing is only a speck in its corner.')
   })
 
   it('ignores everything else', () => {

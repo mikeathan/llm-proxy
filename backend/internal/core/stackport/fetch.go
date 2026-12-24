@@ -3,6 +3,7 @@
 package stackport
 
 import (
+	"cmp"
 	"context"
 	"errors"
 	"io"
@@ -39,9 +40,11 @@ type Opener interface {
 // Fetch is the SDK's Fetch port over the guarded GET. It reads the body once, as the callers did before the port existed.
 type Fetch struct {
 	Opener Opener
+	// Ceiling is the most of a body a stack may be given, for one that reads files known to be larger; zero is 1 MiB.
+	Ceiling int
 }
 
-// Get makes one guarded GET and returns at most the smaller of the request's MaxBytes and 1 MiB of the body.
+// Get makes one guarded GET and returns at most the smaller of the request's MaxBytes and the ceiling (1 MiB unless the core raised it).
 func (f Fetch) Get(ctx context.Context, req stacksdk.FetchRequest) (stacksdk.FetchResponse, error) {
 	if u, err := url.Parse(req.URL); err != nil || (u.Scheme != "http" && u.Scheme != "https") || u.Host == "" {
 		return stacksdk.FetchResponse{}, stacksdk.Errorf(stacksdk.CodeInvalid, msgInvalid)
@@ -53,7 +56,7 @@ func (f Fetch) Get(ctx context.Context, req stacksdk.FetchRequest) (stacksdk.Fet
 		return stacksdk.FetchResponse{}, refusal(ctx, err)
 	}
 	defer resp.Body.Close()
-	limit := maxBodyCeil
+	limit := cmp.Or(f.Ceiling, maxBodyCeil)
 	if req.MaxBytes > 0 && req.MaxBytes < limit {
 		limit = req.MaxBytes
 	}
@@ -81,4 +84,17 @@ func refusal(ctx context.Context, err error) error {
 		return stacksdk.Errorf(stacksdk.CodeInternal, msgNot200)
 	}
 	return stacksdk.Errorf(stacksdk.CodeInternal, msgFailed)
+}
+
+// QuietOpener makes the guarded GET and names only the server in a log line: *tools.NetworkTools.
+type QuietOpener interface {
+	OpenUnlogged(ctx context.Context, target, accept string) (*http.Response, error)
+}
+
+// Quiet is an Opener for a stack whose addresses say something about the owner: a map tile's says where they are looking.
+type Quiet struct{ QuietOpener }
+
+// OpenAccepting is the same guarded GET without the address in the log.
+func (q Quiet) OpenAccepting(ctx context.Context, target, accept string) (*http.Response, error) {
+	return q.OpenUnlogged(ctx, target, accept)
 }

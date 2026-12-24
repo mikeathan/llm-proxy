@@ -19,7 +19,10 @@ import (
 // one list in it means that list.
 func FillPath(ctx context.Context, call Caller, pc Piece) Piece {
 	pc.Path = pick.Writable(pc.Path)
-	if pc.Path == "" || validPath(pc.Path) != nil {
+	if pc.Path == "" {
+		return pathOfColumns(ctx, call, pc)
+	}
+	if validPath(pc.Path) != nil {
 		return pc
 	}
 	body := ask(ctx, call, pc).body
@@ -40,6 +43,31 @@ func FillPath(ctx context.Context, call Caller, pc Piece) Piece {
 		}
 	}
 	return pc
+}
+
+// pathOfColumns gives a table that names its columns and no path the list that has them.
+func pathOfColumns(ctx context.Context, call Caller, pc Piece) Piece {
+	if pc.Kind == KindTable && len(pc.Columns) > 0 {
+		pc.Path = listWithColumns(ask(ctx, call, pc).body, pc.Columns)
+	}
+	return pc
+}
+
+// listWithColumns is the path of the one list whose rows have every column, or "" where none or several do, or where the answer is itself a list.
+func listWithColumns(body any, cols []Column) string {
+	var found []string
+	for _, path := range listsIn(body, rootPath, 0) {
+		got, _ := get(path, body)
+		rows, _ := items(got)
+		lacks := func(c Column) bool { _, ok := rowKey(rows, c.Path, path); return !ok }
+		if len(rows) > 0 && !slices.ContainsFunc(cols, lacks) {
+			found = append(found, path)
+		}
+	}
+	if len(found) != 1 {
+		return rootPath
+	}
+	return found[0]
 }
 
 // OneValue is pc as the piece of the one plain value at its path, or whole when the answer has none there: a small model also writes the name of the tool or a

@@ -5,6 +5,8 @@ import (
 	"net/http"
 	"os"
 	"path/filepath"
+	"slices"
+	"strings"
 	"testing"
 	"time"
 
@@ -25,21 +27,38 @@ const (
 	widgetEvalOut = "WIDGET_EVAL_OUT"
 	// widgetEvalOnly names one case, for a check of a few minutes.
 	widgetEvalOnly = "WIDGET_EVAL_ONLY"
+	// widgetEvalChange is a widget to change instead, and widgetEvalAsk the request a card sends for it (stacks/agents, lookRequest).
+	widgetEvalChange, widgetEvalAsk = "WIDGET_EVAL_CHANGE", "WIDGET_EVAL_ASK"
 )
 
-var widgetEvalCases = []struct{ id, request string }{
-	{"timer", "A pomodoro timer: 25 minutes of work and 5 of rest, start, pause and reset buttons, a ring that empties as time passes, and a count of finished rounds that is kept."},
-	{"token", "An interactive widget where the user types text and sees it broken into tokens (with a token-bar chart of lengths), plus a matrix of deterministic pseudo-embedding " +
+type widgetEvalCase struct{ id, request, previous string }
+
+var widgetEvalCases = []widgetEvalCase{
+	{id: "timer", request: "A pomodoro timer: 25 minutes of work and 5 of rest, start, pause and reset buttons, a ring that empties as time passes, and a count of finished rounds that is kept."},
+	{id: "token", request: "An interactive widget where the user types text and sees it broken into tokens (with a token-bar chart of lengths), plus a matrix of deterministic pseudo-embedding " +
 		"numbers for each token so the idea of text becoming vectors the transformer can work with is visible. No real model needed: the point is to illustrate tokenisation."},
-	{"globe", "A slowly turning 3D wireframe globe that can be dragged round, with a slider for its speed."},
+	{id: "globe", request: "A slowly turning 3D wireframe globe that can be dragged round, with a slider for its speed."},
 	// conv_20261223111946: it came with a counter nobody asked for, its last box cut through and an error as it opened.
-	{"diagram", "A clean flow diagram showing how an LLM processes text: (1) Tokenizer splits input text into subword tokens, (2) Embeddings convert each token to a high-dimensional " +
+	{id: "diagram", request: "A clean flow diagram showing how an LLM processes text: (1) Tokenizer splits input text into subword tokens, (2) Embeddings convert each token to a high-dimensional " +
 		"vector representing its meaning, (3) Transformer layers apply self-attention to mix information across the sequence. Arrows connect the three stages in order. Node labels: " +
 		"'Tokenizer', 'Embeddings', 'Transformer'. The diagram should be educational and easy to read."},
 	// conv_20261223115156: its captions were single lines of SVG text, cut off at the edge, about 6 px tall and drawn over the boxes.
-	{"captions", "A diagram widget that visualizes how an LLM processes text: (1) Tokenizer — breaks input text into subword tokens; (2) Embedding layer — maps each token to a " +
+	{id: "captions", request: "A diagram widget that visualizes how an LLM processes text: (1) Tokenizer — breaks input text into subword tokens; (2) Embedding layer — maps each token to a " +
 		"high-dimensional vector; (3) Transformer blocks — applies self-attention and feed-forward layers to the sequence of embeddings. The diagram shows these three stages as boxes " +
 		"in a flowchart with arrows, plus a short plain-language label under each box explaining what it does."},
+}
+
+// widgetEvalWanted is the cases of this run.
+func widgetEvalWanted(t *testing.T) []widgetEvalCase {
+	file, only := os.Getenv(widgetEvalChange), os.Getenv(widgetEvalOnly)
+	if file == "" {
+		return slices.DeleteFunc(slices.Clone(widgetEvalCases), func(c widgetEvalCase) bool { return only != "" && c.id != only })
+	}
+	code, err := os.ReadFile(file) //nolint:gosec // the path is the one who runs the eval's own
+	if err != nil {
+		t.Fatal(err)
+	}
+	return []widgetEvalCase{{id: strings.TrimSuffix(filepath.Base(file), ".html"), request: os.Getenv(widgetEvalAsk), previous: string(code)}}
 }
 
 func TestWidgetEval(t *testing.T) {
@@ -54,12 +73,8 @@ func TestWidgetEval(t *testing.T) {
 	}
 	builds := scriptbuild.New(scriptbuild.Config{Ask: s.scriptBuildAsk, Trace: func(msg string, f ...string) { t.Log(msg, f) }})
 	defer builds.Close()
-	only := os.Getenv(widgetEvalOnly)
-	for _, c := range widgetEvalCases {
-		if only != "" && c.id != only {
-			continue
-		}
-		id, err := builds.StartWith(scriptbuild.Request{Kind: scriptbuild.KindWidget, Text: c.request, Model: "m"})
+	for _, c := range widgetEvalWanted(t) {
+		id, err := builds.StartWith(scriptbuild.Request{Kind: scriptbuild.KindWidget, Text: c.request, Previous: c.previous, Model: "m"})
 		if err != nil {
 			t.Fatal(err)
 		}

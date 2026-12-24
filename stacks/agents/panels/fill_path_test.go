@@ -43,3 +43,31 @@ func TestFillColumns_SaysWhyThereAreNone(t *testing.T) {
 		}
 	}
 }
+
+// conv_20261223201436: a table of condition, temperature and rain_chance with no path. Only the hours have all three.
+func TestFillPath_ATableWithoutAPathReadsTheOneListWithItsColumns(t *testing.T) {
+	const weather = `{"days":[{"date":"d","condition":"rain","high":9}],"hours":[{"time":"t","condition":"rain","temperature":8}]}`
+	table := func(cols ...string) Piece {
+		pc := Piece{Kind: KindTable, Tool: "x"}
+		for _, c := range cols {
+			pc.Columns = append(pc.Columns, Column{Label: c, Path: c})
+		}
+		return pc
+	}
+	for name, c := range map[string]struct {
+		answer string
+		pc     Piece
+		want   string
+	}{
+		"one list has them":     {weather, table("condition", "temperature"), "hours"},
+		"both lists have it":    {weather, table("condition"), ""},
+		"none has all of them":  {weather, table("high", "temperature"), ""},
+		"the answer is a list":  {`[{"condition":"rain"}]`, table("condition"), ""},
+		"a list with no rows":   {`{"hours":[]}`, table("condition"), ""},
+		"a table names nothing": {weather, table(), ""},
+	} {
+		if got := FillPath(t.Context(), says(c.answer), c.pc).Path; got != c.want {
+			t.Errorf("%s: %q, want %q", name, got, c.want)
+		}
+	}
+}

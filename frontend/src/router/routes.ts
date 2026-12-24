@@ -2,8 +2,9 @@ import type { RouteLocationNamedRaw } from 'vue-router'
 import { NETWORK_CARD_BOARD, NEWSROOM_BRIEF_BOARD, NEWSROOM_FEED_BOARD } from '../constants/dashboard'
 import { MODELS_PROVIDERS_SEGMENT, ROUTE_NAMES, WORKSPACE_SECTIONS } from '../types/routes'
 import type { RequirementFixSection } from '../types/netaudit'
+import { PLACES_BOARD } from '../constants/places'
 import type { BriefPlace } from '../types/newsroom'
-import type { ActivityFilters, AgentsTab, AgentsToolsSection, AutomationStart, ModelsTab, NetworkSettingsGroup, NetworkTab, RadioTab, NewsroomTab, RemindersTab, RouteSnapshot, SettingsSection, WorkspaceLocation, WorkspaceSection } from '../types/routes'
+import type { ActivityFilters, AgentsTab, AgentsToolsSection, AutomationStart, ModelsTab, NetworkSettingsGroup, NetworkTab, RadioTab, NewsroomTab, PlacesTab, RemindersTab, RouteSnapshot, SettingsSection, WorkspaceLocation, WorkspaceSection } from '../types/routes'
 
 // Typed navigation targets (plan D18): the only way the app builds a route.
 // Each returns a named location, so a path change touches the route table only.
@@ -128,6 +129,12 @@ export const toBrief = (place: BriefPlace = {}): RouteLocationNamedRaw => {
 
 /** The feed: what the watches found, on the dashboard's Newsroom tab. */
 export const toFeed = (): RouteLocationNamedRaw => toDashboard(NEWSROOM_FEED_BOARD)
+
+/** The Places page, where the start point is set and the module switched. The map is on the dashboard. */
+export const toPlaces = (tab?: PlacesTab): RouteLocationNamedRaw => ({ name: ROUTE_NAMES.places, params: tab ? { tab } : {} })
+
+/** The map of what is around the owner, on the dashboard; with a result it opens on what the assistant found. */
+export const toAroundMe = (result?: string): RouteLocationNamedRaw => (result ? withQuery(toDashboard(PLACES_BOARD), { result }) : toDashboard(PLACES_BOARD))
 
 /** The Reminders page; without a tab it is the list of reminders. */
 export const toReminders = (tab?: RemindersTab, goal?: string): RouteLocationNamedRaw => ({

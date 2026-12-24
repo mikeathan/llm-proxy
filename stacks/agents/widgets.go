@@ -405,7 +405,7 @@ func (s *Stack) checkReadings(ctx context.Context, t *toolsState, set settings, 
 		return fail(msg, false)
 	}
 	if fresh {
-		if msg, corrective := s.dryRun(ctx, p); msg != "" {
+		if msg, corrective, _ := s.dryRun(ctx, p); msg != "" {
 			return fail(msg, corrective)
 		}
 	}

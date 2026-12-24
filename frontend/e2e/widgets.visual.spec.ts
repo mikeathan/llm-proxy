@@ -562,8 +562,13 @@ for (const [what, code, said] of [
   ['a box wider than a phone', `<div style="width:2000px;text-align:right">${LONG}</div>`, 'cut off at the side'],
   ['a caption on another', drawing('<text x="10" y="40" font-size="12" fill="var(--text)">Tokenizer</text><text x="14" y="43" font-size="12" fill="var(--text)">Embeddings</text>'), 'drawn over other parts'],
   ['a caption over the edge of its box', drawing('<rect x="60" y="10" width="100" height="60" fill="var(--panel)"/><text x="110" y="35" text-anchor="middle" font-size="14" fill="var(--text)">Tokens</text><text x="110" y="62" text-anchor="middle" font-size="12" fill="var(--text)">wider than the box it is in</text>'), 'drawn over other parts'],
+  ['a card too low for its words', `<div style="border:1px solid var(--line);height:30px;width:140px">${LONG}</div>`, 'drawn over other parts'],
+  ['an arrow over the boxes it joins', `<div style="position:relative;width:220px"><p>${LONG}</p><svg style="position:absolute;inset:0;pointer-events:none" width="100%" height="100%"><line x1="0" y1="50%" x2="100%" y2="50%" stroke="var(--line)" stroke-width="2"/></svg></div>`, 'drawn over other parts'],
+  ['a globe of one pixel', '<canvas id="c" width="280" height="280"></canvas><script>const x=document.getElementById("c").getContext("2d");x.beginPath();x.moveTo(-1,0);x.lineTo(1,1);x.stroke()</script>', 'only a speck'],
   ['a wide drawing made small', drawing('<text x="10" y="80" font-size="12" fill="var(--text)">Tokenizer</text>', '0 0 900 360'), 'too small to read'],
   ['words in the colour of their box', '<div style="background:var(--accent);color:var(--accent)">Tokenizer</div>', 'hard to tell from the background'],
+  ['words broken into a column of letters', '<div style="width:24px;overflow-wrap:anywhere">Tokenizer splits the text</div>', 'squeezed into a narrow column'],
+  ['words that are nearly see-through', '<div style="background:var(--panel);color:rgba(0,128,0,.15)">0.127</div>', 'hard to tell from the background'],
 ] as const) {
   test(`the card says so of ${what}`, async ({ page }) => {
     await openCard(page, code)
@@ -572,11 +577,24 @@ for (const [what, code, said] of [
   })
 }
 
+test('what a widget draws as the owner types is looked at too', async ({ page }) => {
+  await openCard(page, '<input id="t"><p id="p" style="background:var(--panel)"></p><script>document.getElementById("t").addEventListener("input",e=>{const p=document.getElementById("p");p.textContent=e.target.value;p.style.color="rgba(255,0,0,.16)"})</script>')
+  await page.waitForTimeout(2000)
+  await expect(seenLooks(page)).toHaveCount(0)
+  await inFrame(page).locator('#t').fill('0.127')
+  await expect(seenLooks(page)).toContainText('hard to tell')
+})
+
 const FLOW = `<div class="flow">${['Tokenizer', 'Embeddings', 'Transformer'].map((s) => `<div class="card"><h3>${s}</h3><p>${LONG}</p></div>`).join('')}</div>`
 test('a sound widget is left alone: steps, a chart, a window over the rest, a hidden label', async ({ page }, info) => {
   await openCard(page, `${FLOW}<p><span style="background:var(--accent);color:var(--on-accent)">New</span> <span class="muted">quiet</span></p>
 ${drawing('<rect x="0" y="20" width="180" height="30" fill="var(--accent)"/><text x="170" y="40" font-size="12" fill="var(--text)">72 %</text><text x="0" y="80" font-size="12" fill="var(--muted)">Monday</text>')}
 <div style="overflow-x:auto;white-space:nowrap">${LONG.repeat(5)}</div><span style="position:absolute;left:-9999px">for a screen reader</span>
+<canvas width="120" height="90"></canvas><canvas id="dot" width="120" height="90"></canvas><script>document.getElementById('dot').getContext('2d').fillRect(60,40,4,4)</script>
+<div style="border:1px solid var(--line);position:relative;height:40px;width:90px">Inbox<span style="position:absolute;bottom:-9px;right:0">3 new</span></div>
+<div style="position:relative"><svg style="position:absolute;inset:0;pointer-events:none" width="100%" height="100%"><line x1="0" y1="50%" x2="100%" y2="50%" stroke="var(--line)"/></svg><p style="position:relative;background:var(--panel)">on its own ground over a line</p></div>
+<div style="width:70px;overflow-wrap:anywhere">documentation.example</div><div style="width:40px">a b c d e f g h i j k l m n</div>
+<p>before the line</p><svg width="200" height="10"><line x1="0" y1="5" x2="200" y2="5" stroke="var(--line)"/></svg><p>after it</p>
 <div style="position:relative"><p>under the window</p><div style="position:absolute;inset:0;background:var(--panel)">over it</div></div>`)
   await page.waitForTimeout(2500)
   await expect(seenLooks(page)).toHaveCount(0)
@@ -607,7 +625,7 @@ for (const file of EVAL_DIR && existsSync(EVAL_DIR) ? readdirSync(EVAL_DIR).filt
     const shut = shutDialogs(page)
     await openCard(page, readFileSync(`${EVAL_DIR}/${file}`, 'utf8'))
     await useWidget(page)
-    await page.waitForTimeout(1500)
+    await page.waitForTimeout(2500)
     await lookAt(page, info, `eval-${file}`, true)
     const looks = seenLooks(page)
     console.log(`LOOK ${info.project.name} ${file}: ${(await looks.count()) ? await looks.textContent() : 'nothing wrong seen'}`)

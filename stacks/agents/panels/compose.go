@@ -219,6 +219,9 @@ func (c *composer) addList(list []any, path, label string, depth int) {
 		}
 		return
 	}
+	if c.addNewest(list, path) {
+		return
+	}
 	if cols := RowColumns(list); len(cols) > 0 {
 		c.add(Piece{Kind: KindTable, Title: name, Path: path, Columns: cols})
 	}

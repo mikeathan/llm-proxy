@@ -74,7 +74,7 @@ const unknownHostMessage = "this name is not allowed to reach the admin interfac
 // adminCSP refuses framing, and limits images to this server (plus data: and blob: pictures the UI draws itself). A
 // model answer can name an image on another server; the browser must not fetch it, because a prompt injection could put
 // a secret in its address. The markdown renderer already shows such an image as a link; this is the second layer.
-// Scripts run only from this server's own files (the UI has no inline script, eval, WebAssembly or worker), so an injected
+// Scripts run only from this server's own files (the UI has no inline script, eval or WebAssembly, and its one worker, the map's, is such a file), so an injected
 // <script> or event handler does not run; no plugin, no <base> that re-points the UI's files, no form posted elsewhere.
 // The one page the UI frames is the widget frame (widgetframe.go): frame-src keeps a widget from sending its frame to another server, which is how a page
 // that may load nothing could still carry something out in an address.

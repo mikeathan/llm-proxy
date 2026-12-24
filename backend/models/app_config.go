@@ -22,6 +22,7 @@ type AppConfig struct {
 	Agents         *AgentsConfig            `yaml:"agents,omitempty" json:"agents,omitempty"`
 	Radio          *RadioConfig             `yaml:"radio,omitempty" json:"radio,omitempty"`
 	Newsroom       *NewsroomConfig          `yaml:"newsroom,omitempty" json:"newsroom,omitempty"`
+	Places         *PlacesConfig            `yaml:"places,omitempty" json:"places,omitempty"`
 }
 
 // AppServerConfig is the infrastructure-level server section of AppConfig

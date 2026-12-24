@@ -36,7 +36,7 @@ func (s *Stack) ListTools(ctx context.Context) ([]stacksdk.DynamicTool, error) {
 		return nil, nil
 	}
 	set := s.settingsNow(ctx)
-	out := chatTools(dataTools(t, set), set)
+	out := weatherIsOurs(chatTools(dataTools(t, set), set), t)
 	// propose_panel costs bytes on every request, so the weather alone (a core read the dashboard's Weather card already shows) never offers it: it
 	// appears once an MCP server or an HTTP source can be read, and the weather can then be combined with it (ADR-0118).
 	if !set.PanelsOff && len(readable(out, set.MCPServers)) > 0 && len(out) < stacksdk.MaxDynamicTools {
@@ -52,6 +52,25 @@ func (s *Stack) ListTools(ctx context.Context) ([]stacksdk.DynamicTool, error) {
 		out = append(out, proposeSourceTool())
 	}
 	return offerBuilders(out, t, set), nil
+}
+
+// otherWeather goes before the description of a server's weather tool, where the core has the weather of the owner's saved place.
+const otherWeather = "The weather that %s has: only when the owner names %s. For any other question about the weather use the weather tool, unless it is not set up. "
+
+// weatherIsOurs says of a server's tool that is called weather or forecast that it is not the one for a plain question. Asked what the weather is, LFM2.5 24B read a home
+// server's (2026-12-24); the owner's rule is that theirs is read when they name it (ADR-0177).
+func weatherIsOurs(tools []stacksdk.DynamicTool, t *toolsState) []stacksdk.DynamicTool {
+	if t.host.Weather == nil {
+		return tools
+	}
+	tools = slices.Clone(tools)
+	for i, tl := range tools {
+		own := splitWords(strings.ReplaceAll(bareTool(tl.Name), "_", " "))
+		if mcpclient.IsToolName(tl.Name) && (slices.Contains(own, coreWeatherTool) || slices.Contains(own, "forecast")) {
+			tools[i].Description = stacksdk.CleanText(fmt.Sprintf(otherWeather, tl.Source, tl.Source)+tl.Description, stacksdk.MaxDynamicToolDescription)
+		}
+	}
+	return tools
 }
 
 // offerBuilders adds propose_widget, and the draft tools that need a number to watch or a source to build on: propose_watch and propose_script_source,
@@ -375,7 +394,7 @@ func (s *Stack) callDraft(ctx context.Context, t *toolsState, set settings, name
 		case ProposeWidgetTool:
 			return s.proposeWidget(ctx, t, set, args), nil
 		}
-		return s.proposePanel(ctx, t, set, args), nil
+		return s.proposePanelOrScript(ctx, t, set, args), nil
 	case ProposeMCPReadTool:
 		return s.proposeMCPRead(ctx, t, set, args), nil
 	}

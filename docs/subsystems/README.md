@@ -18,6 +18,7 @@ When you add a SPEC, plan, ADR, ledger line or audit for a subsystem, check its 
 | [Automation and heartbeat](automation.md) | SPEC-007 | 4 |
 | [MCP integration](mcp.md) | SPEC-008 | 0 |
 | [Communication connectors](communication.md) | SPEC-009 | 2 |
+| [Places](places.md) | SPEC-017 | 1 |
 | [Autonomy and reminders](autonomy.md) | SPEC-011 | 7 |
 | [Prompt profiles and prompt text](prompt-profiles.md) | SPEC-012 | 2 |
 | [Network audit](network-audit.md) | — | 1 |

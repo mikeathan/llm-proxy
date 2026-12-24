@@ -37,7 +37,12 @@ type ownerQuestion struct {
 
 // text is the question as the conversation keeps it and a chat without buttons shows it. The web chat draws its buttons from this text, so
 // a change here needs the same change in frontend/src/utils/assistant/ownerQuestion.ts.
-func (q ownerQuestion) text() string { return q.question + "\n\n- " + strings.Join(q.choices, "\n- ") }
+func (q ownerQuestion) text() string {
+	if len(q.choices) == 0 { // a question of ours for the owner's own words (tellDraftReply)
+		return q.question
+	}
+	return q.question + "\n\n- " + strings.Join(q.choices, "\n- ")
+}
 
 // askOwnerSchema is the ask_owner tool's schema, read once from its embedded manifest.
 var askOwnerSchema = sync.OnceValues(func() (proxy.Tool, error) {

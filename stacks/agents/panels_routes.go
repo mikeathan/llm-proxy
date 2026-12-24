@@ -1,6 +1,7 @@
 package agents
 
 import (
+	"cmp"
 	"context"
 	"encoding/json"
 	"fmt"
@@ -433,6 +434,8 @@ type panelDraft struct {
 	ReplacesTitle string `json:"replaces_title,omitempty"`
 	// Note tells the owner, on the card, that the panel is not laid out as the assistant wrote it. It is ours, never the model's.
 	Note string `json:"note,omitempty"`
+	// numbers is what its single numbers showed when it was checked, for the model alone.
+	numbers []string
 }
 
 // proposePanel checks a draft, runs it once, and hands it to the chat as a card. A draft that fails a check, or has a piece that shows
@@ -452,16 +455,37 @@ func panelsOnlyRefusal(p panels.Panel, set settings) string {
 	return ""
 }
 
+// msgWorkedOut names the way to a value that no answer holds: LFM2.5 24B worked the shares of two answers out itself and wrote them into the piece.
+const msgWorkedOut = ". A value worked out from more than one answer needs a script: " + ProposeScriptTool
+
+// pieceShape says what a piece is, and what works a value out where scripts can be built.
+func pieceShape(t *toolsState, set settings) string {
+	const shape = "A piece holds paths into its tool's answer, never the readings themselves"
+	if scriptable(t, set) {
+		return shape + msgWorkedOut
+	}
+	return shape
+}
+
 func (s *Stack) proposePanel(ctx context.Context, t *toolsState, set settings, args json.RawMessage) stacksdk.ToolResult {
+	if words, ok := ownerWords(args); ok {
+		return s.draftForOwner(ctx, t, set, words)
+	}
+	args = readingsAsPieces(args)
 	var written, d panelDraft
 	names := readable(panelData(t, set), set.MCPServers)
 	var notes string
 	var refused *stacksdk.ToolResult
 	if err := stacksdk.DecodeArgs(args, &written); err != nil {
-		res := refuse(argsRefused+"%s", err, "A piece holds paths into its tool's answer, never the readings themselves", simpleForm(names, set))
-		written, refused = withoutPieces(args), &res
+		written = withoutPieces(args)
+		res := refuse(argsRefused+"%s", err, pieceShape(t, set), simpleForm(names, set, &written.draftPanel))
+		refused = &res
 	}
 	written.Note = "" // ours alone
+	if call := s.boardCallFor(args, names, set); call != "" {
+		return refuse("%s", fmt.Sprintf(msgIsBoard, call))
+	}
+	settled := s.settleDraft(ctx, &written.draftPanel, args, t, set)
 	if refused == nil {
 		d, notes, refused = s.checkPanel(ctx, t, set, names, written)
 	}
@@ -478,19 +502,29 @@ func (s *Stack) proposePanel(ctx context.Context, t *toolsState, set settings, a
 		}
 		d.Note = plainNote(tool, notes)
 		notes = tellPlain(d.Note)
+	} else if d.Note = cardNote(d.draftPanel, readFrom(d.Pieces, t, set)); d.Note != "" {
+		notes += " The card says: " + d.Note
 	}
 	data, err := json.Marshal(d)
 	if err != nil {
 		return stacksdk.ToolResult{IsError: true, Text: "the draft could not be written"}
 	}
-	text := fmt.Sprintf("The panel %q with %d pieces is checked and every piece showed a value. It is not saved.", d.Title, len(d.Pieces))
+	text := fmt.Sprintf("The panel %q with %d pieces is checked and every piece showed a value. It is not on the dashboard yet: the owner adds it with the button on its card, so say that.", d.Title, len(d.Pieces))
 	if len(d.Choices) > 0 {
-		text = fmt.Sprintf("The panel %q with %d pieces is checked and every piece showed a value with every option of its choices. It is not saved.", d.Title, len(d.Pieces))
+		text = fmt.Sprintf("The panel %q with %d pieces is checked and every piece showed a value with every option of its choices. It is not on the dashboard yet: the owner adds it with the button on its card, so say that.", d.Title, len(d.Pieces))
 	}
 	if d.Replaces != "" {
 		text += fmt.Sprintf(" Its card replaces the saved panel %q.", d.ReplacesTitle)
 	}
-	return stacksdk.ToolResult{Text: text + notes, Card: stacksdk.ToolCard{Kind: PanelCardKind, Data: data}}
+	return stacksdk.ToolResult{Text: text + numbersNow(d.numbers) + settled + notes, Card: stacksdk.ToolCard{Kind: PanelCardKind, Data: data}}
+}
+
+// numbersNow tells the model what the card shows, since it wrote figures of its own above it: "1,247 films, 2.8 TB" over a card that said 3 and 29.1 GB (LFM2.5 24B, 2026-12-24).
+func numbersNow(numbers []string) string {
+	if len(numbers) == 0 {
+		return ""
+	}
+	return " Its numbers now: " + strings.Join(numbers, "; ") + ". Name no other figures for it."
 }
 
 // checkPanel makes a draft ready for its card: completed, given its id, checked and run once. notes are for the model; refused says why it is not ready.
@@ -498,6 +532,8 @@ func (s *Stack) checkPanel(ctx context.Context, t *toolsState, set settings, nam
 	fail := func(text string, corrective bool) (panelDraft, string, *stacksdk.ToolResult) {
 		return panelDraft{}, "", &stacksdk.ToolResult{IsError: true, Corrective: corrective, Text: text}
 	}
+	undate(&d.draftPanel, s.now())
+	help := simpleForm(names, set, &d.draftPanel)
 	d.Replaces = strings.TrimSpace(d.Replaces)
 	d.ID = ""
 	if d.Widget != "" {
@@ -517,11 +553,16 @@ func (s *Stack) checkPanel(ctx context.Context, t *toolsState, set settings, nam
 	// tools leaves out a failing source and so would answer with a generic refusal the model cannot act on.
 	// complete makes that check, before it reads.
 	if msg := panelProblem(d.Panel, panelData(t, set), set.MCPServers); msg != "" {
-		return fail(msg+simpleForm(names, set), false)
+		return fail(msg+help, false)
 	}
-	if msg, corrective := s.dryRun(ctx, d.Panel); msg != "" {
-		return fail(msg+simpleForm(names, set), corrective)
+	if msg := cmp.Or(unworkedTitle(d.Panel, scriptable(t, set)), percentAsAmount(d.Panel)); msg != "" {
+		return fail(msg, false)
 	}
+	msg, corrective, view := s.dryRun(ctx, d.Panel)
+	if msg != "" {
+		return fail(msg+help, corrective)
+	}
+	d.numbers = view.Numbers()
 	return d, notes, nil
 }
 
@@ -554,25 +595,26 @@ func placeDraft(d *panelDraft, saved []panels.Panel) string {
 
 // dryRun resolves a draft once with the tools a panel may read. A piece that showed nothing goes back to the model with the start of what
 // its tool answered, labelled as the tool's own words.
-func (s *Stack) dryRun(ctx context.Context, p panels.Panel) (msg string, corrective bool) {
+func (s *Stack) dryRun(ctx context.Context, p panels.Panel) (msg string, corrective bool, view panels.View) {
 	ctx, cancel := context.WithTimeout(ctx, resolveTimeout)
 	defer cancel()
-	if failures := panels.Check(ctx, p, stackCaller{s: s}, s.now()); len(failures) > 0 {
-		return dryRunText(failures), allAnswered(failures)
+	failures, view := panels.CheckView(ctx, p, stackCaller{s: s}, s.now())
+	if len(failures) > 0 {
+		return dryRunText(failures), allAnswered(failures), view
 	}
 	failed := panels.CheckOptions(ctx, p, stackCaller{s: s}, s.now())
 	if len(failed) == 0 {
-		return "", false
+		return "", false, view
 	}
 	if ctx.Err() != nil {
-		return optionsTimeUp, false
+		return optionsTimeUp, false, view
 	}
 	// The names of all of them, then the whole account of the first: the others usually fail for the same reason.
 	names := make([]string, 0, len(failed))
 	for _, f := range failed {
 		names = append(names, fmt.Sprintf("%s = %q", f.Choice, f.Option))
 	}
-	return "These options showed nothing: " + strings.Join(names, ", ") + ". Correct their value or leave them out. For the first: " + dryRunText(failed[0].Failures), allAnswered(failed[0].Failures)
+	return "These options showed nothing: " + strings.Join(names, ", ") + ". Correct their value or leave them out. For the first: " + dryRunText(failed[0].Failures), allAnswered(failed[0].Failures), view
 }
 
 // allAnswered says whether every failed piece carries what its tool answered: only then is the refusal guidance the model can correct the draft from

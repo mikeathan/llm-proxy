@@ -44,13 +44,12 @@ var boardSchema = sync.OnceValue(func() json.RawMessage {
 	if err := json.Unmarshal([]byte(proposePanelSchema), &panel); err != nil {
 		panic("propose_panel's schema is not JSON: " + err.Error())
 	}
-	item, err := json.Marshal(map[string]any{
-		"type": "object", "required": []string{"title"},
-		"properties": map[string]json.RawMessage{"title": panel.Properties["title"], "tool": panel.Properties["tool"], "args": panel.Properties["args"], "show": panel.Properties["show"], "sort": panel.Properties["sort"], "top": panel.Properties["top"], "total": panel.Properties["total"], "every": panel.Properties["every"], "pieces": panel.Properties["pieces"]},
-	})
-	if err != nil {
-		panic(err)
+	// Written out in order, the tool right after the title: a map would sort them, and a model leaves out what it reads last (ADR-0177).
+	var members []string
+	for _, name := range []string{"title", "tool", "args", "show", "sort", "top", "total", "every", "pieces"} {
+		members = append(members, fmt.Sprintf("%q:%s", name, panel.Properties[name]))
 	}
+	item := `{"type":"object","required":["title"],"properties":{` + strings.Join(members, ",") + `}}`
 	out, err := json.Marshal(map[string]any{
 		"type": "object", "required": []string{"title", "sections"},
 		"properties": map[string]any{
@@ -124,13 +123,17 @@ const boardDryRuns = 3
 // model can correct it; it names the panel by its number in the board, counting across sections, and a board whose panels fail their dry run lists
 // every one of them, as a single panel's draft lists every piece.
 func (s *Stack) proposeBoard(ctx context.Context, t *toolsState, set settings, args json.RawMessage) stacksdk.ToolResult {
-	help := simpleForm(readable(panelData(t, set), set.MCPServers), set)
+	names := readable(panelData(t, set), set.MCPServers)
+	help := simpleForm(names, set)
 	refuse := func(text string) stacksdk.ToolResult { return stacksdk.ToolResult{IsError: true, Text: text + help} }
 	var d boardDraft
 	if err := stacksdk.DecodeArgs(args, &d); err != nil {
 		return refuse(fmt.Sprintf(argsRefused, err, "A board is a title and a list of sections, each with a list of panels"))
 	}
-	d.Title, d.Note = strings.TrimSpace(d.Title), ""
+	d.Title, d.Note = undated(d.Title, s.now()), ""
+	for _, p := range d.drafts() {
+		undate(p, s.now())
+	}
 	for i := range d.Sections { // a panel with nothing in it is no panel
 		d.Sections[i].Panels = slices.DeleteFunc(d.Sections[i].Panels, func(p draftPanel) bool { return p.Title == "" && p.Tool == "" && len(p.Pieces) == 0 && p.Widget == "" })
 	}
@@ -139,7 +142,9 @@ func (s *Stack) proposeBoard(ctx context.Context, t *toolsState, set settings, a
 	}
 	ctx, cancel := context.WithTimeout(ctx, boardTimeout)
 	defer cancel()
-	if res := s.unseenInDrafts(ctx, t, readable(panelData(t, set), set.MCPServers), d.drafts()...); res != nil {
+	settled := s.settleBoard(ctx, &d, t, set)
+	help = simpleForm(names, set, d.drafts()...)
+	if res := s.unseenInDrafts(ctx, t, names, d.drafts()...); res != nil {
 		return *res
 	}
 	flat, notes, plain, msg := s.readyBoard(ctx, &d, t, set)
@@ -154,9 +159,23 @@ func (s *Stack) proposeBoard(ctx context.Context, t *toolsState, set settings, a
 		return refuse("the draft could not be written")
 	}
 	return stacksdk.ToolResult{
-		Text: fmt.Sprintf("The board %q with %d panels in %d sections is checked and every piece showed a value. It is not saved.%s", d.Title, len(flat), len(d.Sections), notes),
+		Text: fmt.Sprintf("The board %q with %d panels in %d sections is checked and every piece showed a value. It is not on the dashboard yet: the owner adds it with the button on its card, so say that.%s", d.Title, len(flat), len(d.Sections), settled+notes),
 		Card: stacksdk.ToolCard{Kind: BoardCardKind, Data: card},
 	}
+}
+
+// settleBoard is settleDraft for every panel of a board; a note names the panel it is about.
+func (s *Stack) settleBoard(ctx context.Context, d *boardDraft, t *toolsState, set settings) (notes string) {
+	for i, p := range d.drafts() {
+		raw, err := json.Marshal(p)
+		if err != nil {
+			continue // it is checked as it was written
+		}
+		if note := s.settleDraft(ctx, p, raw, t, set); note != "" {
+			notes += fmt.Sprintf(" Panel %d:%s", i+1, note)
+		}
+	}
+	return notes
 }
 
 // drafts is every panel of the board, in reading order.
@@ -221,7 +240,7 @@ func (s *Stack) boardDryRuns(ctx context.Context, flat []panels.Panel) (faults [
 		go func() {
 			defer wg.Done()
 			defer func() { <-gate }()
-			failed[i], _ = s.dryRun(ctx, flat[i])
+			failed[i], _, _ = s.dryRun(ctx, flat[i])
 		}()
 	}
 	wg.Wait()

@@ -98,7 +98,8 @@
   }
 
   // What a model cannot see of its own drawing, measured on the card a widget is tried on: words cut off at the side, words over other words or over the edge
-  // of a box, words too small to read, and words in nearly the colour behind them. Only these four names are ever told, never a word of the widget's or where
+  // of a box or with a line through them, words too small to read, words in nearly the colour behind them, words broken into a column of letters, and a
+  // drawing that is a speck in the corner of its canvas. Only these six names are ever told, never a word of the widget's or where
   // it stands: one with readings could put a value in them. What cannot be told for certain (a picture or a gradient behind the words) is no fault.
   const LOOK_AFTER = 700
   const MOST_WORDS = 400
@@ -162,12 +163,12 @@
     const pile = document.elementsFromPoint((box.left + box.right) / 2, (box.top + box.bottom) / 2)
     const at = pile.indexOf(el)
     const ink = rgba(isSvg(el) ? getComputedStyle(el).fill : getComputedStyle(el).color)
-    if (at < 0 || !ink || ink[3] < 1) return false
+    if (at < 0 || !ink || !ink[3]) return false // words wholly see-through are hidden on purpose
     for (const under of pile.slice(at)) {
       const behind = paints(under)
       if (behind === undefined) return false
       if (!behind) continue
-      const [a, b] = [light(ink), light(behind)]
+      const [a, b] = [light(ink.slice(0, 3).map((v, i) => v * ink[3] + behind[i] * (1 - ink[3]))), light(behind)]
       return (Math.max(a, b) + 0.05) / (Math.min(a, b) + 0.05) < FAINTEST
     }
     return false
@@ -196,13 +197,77 @@
     }))
   }
 
+  /** Words of the page that stick out below the box they are in, which was given a height too small for them. What is placed by hand, as a badge is, is meant. */
+  function overBox(words) {
+    return words.some(({ el, box }) => {
+      if (isSvg(el)) return false
+      for (let at = el; at && at !== document.body; at = at.parentElement) {
+        const style = getComputedStyle(at)
+        if (/absolute|fixed/.test(style.position) || style.overflowY !== 'visible') return false
+        if (style.display !== 'inline' && parseFloat(style.borderBottomWidth) > 0 && !/^rgba\(.*, 0\)$/.test(style.borderBottomColor)) {
+          return letters(box).bottom > at.getBoundingClientRect().bottom + SLACK
+        }
+      }
+      return false
+    })
+  }
+
+  /** Words in so narrow a column that they are broken inside: more lines than words. A long name over two lines is none. */
+  function isSqueezed(words) {
+    const texts = new Map()
+    for (const w of words) if (!isSvg(w.el)) texts.set(w.el, [...(texts.get(w.el) || []), w])
+    return [...texts].some(([el, lines]) => lines.length > 2 && lines.length > el.textContent.trim().split(/\s+/).length && lines.every((w) => w.box.width < w.size * 4))
+  }
+
+  const STEPS = 60
+  /** A drawn line that runs through words of the page, or between two lines of one text: an arrow laid over the boxes it joins. */
+  function struckThrough(words) {
+    const lines = [...document.body.querySelectorAll('line, polyline, path')].filter((el) => !el.closest('defs, marker') && getComputedStyle(el).stroke !== 'none' && el.getTotalLength && el.getScreenCTM()).slice(0, 40)
+    const texts = new Map()
+    for (const { el, box } of words) {
+      const all = texts.get(el) || box
+      if (!isSvg(el)) texts.set(el, { left: Math.min(all.left, box.left), right: Math.max(all.right, box.right), top: Math.min(all.top, box.top), bottom: Math.max(all.bottom, box.bottom) })
+    }
+    const crossed = [...texts].map(([el, box]) => [el, { ...box, top: box.top + SLACK * 2, bottom: box.bottom - SLACK * 2 }])
+    return lines.some((line) => {
+      const [length, m] = [line.getTotalLength(), line.getScreenCTM()]
+      const points = Array.from({ length: STEPS + 1 }, (_, i) => line.getPointAtLength((length * i) / STEPS).matrixTransform(m))
+      const own = line.getAttribute('style')
+      line.style.pointerEvents = 'stroke' // a drawing that lets presses through is not found at a point; put back at once
+      const struck = crossed.some(([el, box]) => points.filter((p) => p.x > box.left && p.x < box.right && p.y > box.top && p.y < box.bottom &&
+        bothSeen(el, line, { left: p.x, right: p.x, top: p.y, bottom: p.y })).length > 1)
+      if (own === null) line.removeAttribute('style')
+      else line.setAttribute('style', own)
+      return struck
+    })
+  }
+
+  const SPECK = 12 // px
+  /** Whether all that a canvas shows is in its first few pixels: a shape of size 1 that was never made larger. It is copied, since asking for its context could spoil it. */
+  function isSpeck(canvas) {
+    const { width, height } = canvas
+    if (width < 80 || height < 80 || width * height > 2e6) return false
+    const copy = Object.assign(document.createElement('canvas'), { width, height }).getContext('2d')
+    copy.drawImage(canvas, 0, 0)
+    const seen = new Uint32Array(copy.getImageData(0, 0, width, height).data.buffer)
+    const ground = seen[Math.floor(height / 2) * width + Math.floor(width / 2)]
+    let marks = 0
+    for (let i = 0; i < seen.length; i++) {
+      if (seen[i] === ground) continue
+      if (i % width > SPECK || i / width > SPECK) return false
+      marks++
+    }
+    return marks > 0
+  }
+
   function look() {
     const wide = document.documentElement.clientWidth
     if (document.hidden || wide < 100) return []
     const words = shownWords()
     // Words wholly past the left side are put there on purpose, for a screen reader; past the right side they make the card scroll sideways.
     const cut = ({ el, box }) => (box.right > wide + SLACK || (box.left < -SLACK && box.right > 0)) && !runsOn(el)
-    const faults = { cut: words.some(cut), overlap: overWords(words) || overEdge(words), tiny: words.some((w) => w.size < SMALLEST), faint: words.some(isFaint) }
+    const faults = { cut: words.some(cut), overlap: overWords(words) || overEdge(words) || overBox(words) || struckThrough(words), tiny: words.some((w) => w.size < SMALLEST), faint: words.some(isFaint),
+      narrow: isSqueezed(words), speck: [...document.querySelectorAll('canvas')].some(isSpeck) }
     return Object.keys(faults).filter((name) => faults[name])
   }
 
@@ -230,7 +295,7 @@
   function keepLooking() {
     let width = window.innerWidth
     window.addEventListener('resize', () => { if (window.innerWidth !== width) { width = window.innerWidth; lookSoon() } })
-    for (const used of ['click', 'change', 'readings']) window.addEventListener(used, lookSoon)
+    for (const used of ['click', 'input', 'change', 'readings']) window.addEventListener(used, lookSoon)
     lookSoon()
   }
 

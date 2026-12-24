@@ -327,6 +327,10 @@ type Agent struct {
 
 	// steps is what this run leaves for the owner's next steps (noteFacts, StepsRun).
 	steps stepsState
+	// drafts is whether the run's drafting tools left the owner a card (draft_outcome.go).
+	drafts draftOutcome
+	// now is the clock a run's model time is read from.
+	now func() time.Time
 
 	// subagentsUsed counts the tasks this run has delegated (maxSubagentsPerRun bounds it). An agent runs one run.
 	subagentsUsed int
@@ -714,6 +718,7 @@ func NewAgent(client proxy.Client, provider ToolProvider, engine Engine, opts Ag
 	}
 
 	a := &Agent{
+		now: time.Now,
 		deps: AgentRuntimeDeps{
 			Client:       client,
 			Provider:     toolpolicy.ResolveForScope(withAskOwnerTool(withDelegateTool(provider, opts.SubRunner, opts.Profile.Delegates), opts.Channel), gr, opts.WorkspaceID, opts.RunNetworkScope, opts.AllowedTools, opts.excludedTools()),
@@ -809,6 +814,7 @@ func (a *Agent) Execute(ctx context.Context, history []proxy.Message) (string, [
 	a.toolFailure.reset()
 	a.resetSetupOffered()
 	a.steps.reset()
+	a.drafts.reset()
 	a.reasoningStepDown.Store(false) // a recovery armed by an earlier run must not leak into this one
 	execCtx = proxy.WithRetryObserver(execCtx, func(info proxy.RetryInfo) { a.notifyUpstream(info) })
 

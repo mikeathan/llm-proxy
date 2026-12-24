@@ -11,7 +11,7 @@ export type DashboardCols = number
 export type DashboardRows = -1 | 1 | 2 | 3
 
 /** Where a card's facts come from; shown as the chip in its header and used to group the catalogue. */
-export type DashboardSource = 'host' | 'assistant' | 'automations' | 'reminders' | 'network' | 'radio' | 'agents' | 'newsroom'
+export type DashboardSource = 'host' | 'assistant' | 'automations' | 'reminders' | 'network' | 'radio' | 'agents' | 'newsroom' | 'places'
 
 /** One card on a board, as the server stores it. */
 export interface DashboardPlacement {
@@ -105,8 +105,8 @@ export interface DashboardCardDef {
 /** A stack whose shipped boards are shown as one tab with a row of sub-tabs under it, not one tab each. */
 export type DashboardGroup = 'network' | 'newsroom'
 
-/** A shipped board that is one page to read rather than a grid of cards (ADR-0089): the Newsroom's brief and its feed. */
-export type DashboardBoardView = 'newsroom-brief' | 'newsroom-feed'
+/** A shipped board that is one page to read rather than a grid of cards (ADR-0089): the Newsroom's brief and its feed, and the map of what is around the owner. */
+export type DashboardBoardView = 'newsroom-brief' | 'newsroom-feed' | 'places-map'
 
 /** How a board view is drawn: its component, and whether it takes the whole width (a page to read) or the usual page width (lists). */
 export interface DashboardBoardViewDef {
@@ -146,7 +146,7 @@ export interface DashboardTab {
 export type DashboardCardSize = 'xs' | 'sm' | 'lg'
 
 /** The lines on stack pages that point to the dashboard: a stack's board, or one card of it. */
-export type BoardHintKey = 'network' | 'radio' | 'agents' | 'newsroom' | 'models'
+export type BoardHintKey = 'network' | 'radio' | 'agents' | 'newsroom' | 'places' | 'models'
 
 /** The layout choices that re-flow the cards of one board. */
 /** The room between a board's cards; normal is stored as nothing. */

@@ -30,10 +30,12 @@ var widgetErrors = []string{"Error", "TypeError", "ReferenceError", "RangeError"
 // lookFaults are what a page may report of how a widget looks (widgetframe/shell.js measures it), and what the builder is told of each. As with an error only
 // the names are taken, never where it is or what it says.
 var lookFaults = []struct{ name, ask string }{
-	{"cut", "some text is cut off at the side: let it wrap, and give no box a fixed width"},
-	{"overlap", "some text is drawn over other text or the edge of a box: give each its own place"},
-	{"tiny", "some text is too small to read: SVG text shrinks with the drawing, so make it HTML text"},
+	{"cut", "some text is cut off at the side: let it wrap, give no box a fixed width"},
+	{"overlap", "some text meets other text, its box's edge or a line: give each its own place, no box a fixed height"},
+	{"tiny", "some text is too small: make it HTML text, SVG text shrinks"},
 	{"faint", "some text has nearly the colour behind it: use var(--on-accent) on var(--accent), else var(--text)"},
+	{"narrow", "words are broken into columns of letters: stack the boxes"},
+	{"speck", "a drawing is a speck in its canvas's corner: scale it up and centre it"},
 }
 
 // maxFixLineRunes is the most of the failing line the builder is shown.
@@ -194,7 +196,7 @@ func lookRequest(names []string) (request, problem string) {
 	if len(asks) != len(names) {
 		return "", "that is not something a widget's look can have wrong"
 	}
-	return "fix how it looks, on a phone and on a wide card. When it is drawn, " + strings.Join(asks, "; ") + ". Steps with words in boxes are a flow of cards. Keep what it says and does.", ""
+	return "fix how it looks, on a phone and on a wide card. Now " + strings.Join(asks, "; ") + ". Steps with words in boxes are a flow of cards. Keep what it says and does.", ""
 }
 
 var (

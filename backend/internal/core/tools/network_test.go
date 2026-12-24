@@ -710,3 +710,43 @@ func TestNetworkTools_FetchURL_ARefusedPageSaysWhatToDo(t *testing.T) {
 		}
 	}
 }
+
+// recordingLogger keeps the values of every error line.
+type recordingLogger struct {
+	mockLogger
+	lines []string
+}
+
+func (r *recordingLogger) Error(msg string, args ...any) {
+	r.lines = append(r.lines, fmt.Sprint(append([]any{msg}, args...)...))
+}
+
+// A map address says where the owner is looking, so a failed read names the server only, in the log and in the error; the guard is the same.
+func TestNetworkTools_OpenUnlogged_NamesTheServerOnlyThroughTheSameGuard(t *testing.T) {
+	proxy := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) {
+		conn, _, err := w.(http.Hijacker).Hijack()
+		if err == nil {
+			conn.Close()
+		}
+	}))
+	defer proxy.Close()
+	cfg := models.NetworkGuardrailsConfig{Enabled: true, AllowInternetAccess: true}
+	log := &recordingLogger{}
+	n := NewNetworkTools(func(context.Context) models.NetworkGuardrailsConfig { return cfg }, log)
+	pu, _ := url.Parse(proxy.URL)
+	n.SetProxy(pu)
+
+	_, err := n.OpenUnlogged(context.Background(), "http://1.2.3.4/planet/14/8123/5432.pbf", "")
+	if err == nil || len(log.lines) != 1 {
+		t.Fatalf("err = %v, log = %v", err, log.lines)
+	}
+	for _, said := range append(log.lines, err.Error()) {
+		if strings.Contains(said, "8123") || !strings.Contains(said, "1.2.3.4") {
+			t.Errorf("names more or less than the server: %q", said)
+		}
+	}
+	cfg.AllowInternetAccess = false
+	if _, err := n.OpenUnlogged(context.Background(), "http://1.2.3.4/planet/14/8123/5432.pbf", ""); !errors.Is(err, ErrInternetBlocked) {
+		t.Errorf("the same guard must apply, got %v", err)
+	}
+}

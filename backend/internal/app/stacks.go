@@ -17,6 +17,7 @@ import (
 	"llm-proxy-stacks/network"
 	"llm-proxy-stacks/network/oui"
 	"llm-proxy-stacks/newsroom"
+	"llm-proxy-stacks/places"
 	"llm-proxy-stacks/radio"
 	"llm-proxy-stacks/reminders"
 	"llm-proxy-stacks/sdk"
@@ -81,6 +82,12 @@ type newsroomPolicy interface {
 	Update(func(*models.NewsroomConfig) error) error
 }
 
+// placesPolicy is the Places stack's stored switch: *storage's places view.
+type placesPolicy interface {
+	Get() models.PlacesConfig
+	Update(func(*models.PlacesConfig) error) error
+}
+
 // stackDeps are what the registry is built from.
 type stackDeps struct {
 	Network *netauditServices
@@ -94,6 +101,9 @@ type stackDeps struct {
 	// Newsroom is the stored switch and zone; NewsroomHost is told when the switch changes (nil when the stack could not be hosted).
 	Newsroom     newsroomPolicy
 	NewsroomHost *stackHost
+	// Places is the stored switch; PlacesHost is told when it changes, so a position is forgotten at once (nil when the stack could not be hosted).
+	Places     placesPolicy
+	PlacesHost *stackHost
 	// Guard reads the network Guardrails each time, so a change in Settings shows at once.
 	Guard func() models.NetworkGuardrailsConfig
 }
@@ -106,7 +116,7 @@ const (
 )
 
 func newStackRegistry(d stackDeps) (*stack.Registry, error) {
-	reg, err := stack.New(stackDefinitions(), described(slices.Concat(networkModules(d), agentModules(d), radioModules(d), remindersModules(d), newsroomModules(d))))
+	reg, err := stack.New(stackDefinitions(), described(slices.Concat(networkModules(d), agentModules(d), radioModules(d), remindersModules(d), newsroomModules(d), placesModules(d))))
 	if err != nil {
 		return nil, fmt.Errorf("failed to build the stack registry: %w", err)
 	}
@@ -149,6 +159,10 @@ func stackDefinitions() []stack.Stack {
 				{ID: "follow", Title: "Follow", Purpose: "What you follow and what changed"},
 				{ID: "brief", Title: "Brief", Purpose: "Editions of the news you choose, made on your schedule"},
 			},
+		},
+		{
+			ID: stack.Places, Title: "Places", Purpose: "Find what is around you, on a map.",
+			Layers: []stack.Layer{{ID: "map", Title: "Map", Purpose: "The map and what is on it"}},
 		},
 	}
 }
@@ -807,6 +821,79 @@ func (s *AppServices) newNewsroomHost(policy newsroomPolicy, fetch stacksdk.Fetc
 		return stackport.Remove(dir, files)
 	})
 	return h, nil
+}
+
+// placesModules is the Places stack's one switch. It is off until the owner opts in, because a map tells its server which part of the world is looked at, and it
+// is blocked while internet access is off in Guardrails.
+func placesModules(d stackDeps) []stack.Module {
+	guard := d.Guard
+	return []stack.Module{
+		{ID: places.ModuleID, Title: "Around me", Purpose: "Show a map and find what is near you.", Stack: stack.Places, Layer: "map", Sends: stack.SendsInternet,
+			Switch: placesSwitch{store: d.Places, host: d.PlacesHost}, Ready: func() (bool, string) { return networkReady(guard(), false, true) }},
+	}
+}
+
+// placesSwitch is the Places settings' switch. The stack is told of a change, so switching it off forgets the position at once.
+type placesSwitch struct {
+	store placesPolicy
+	host  *stackHost
+}
+
+func (p placesSwitch) Enabled() bool { return p.store.Get().Enabled }
+
+func (p placesSwitch) Set(enabled bool) error {
+	if err := p.store.Update(func(c *models.PlacesConfig) error {
+		c.Enabled = enabled
+		return nil
+	}); err != nil {
+		return fmt.Errorf("failed to save the places switch: %w", err)
+	}
+	if p.host != nil {
+		_ = p.host.stack.ConfigChanged(context.Background())
+	}
+	return nil
+}
+
+// placesStack is the Places stack: what is around the owner, on a map (stacks/places). Only this file imports a stack (Constitution IV.6).
+func placesStack() stacksdk.Stack { return places.New() }
+
+// newPlacesHost hosts the Places stack over the core's own services: the settings document, the log, the data folder restricted to the one file the manifest
+// lists, and the guarded fetch. The fetch names only the server in the log, because a map address says where the owner is looking, and it may read a whole
+// map tile, which in a city is larger than the usual ceiling. A factory reset removes the start point and the saved places.
+func (s *AppServices) newPlacesHost(policy placesPolicy, net stackport.QuietOpener) (*stackHost, error) {
+	st := placesStack()
+	files := st.Manifest().Storage
+	if _, err := claimedFiles(networkStack().Manifest(), agentsStack().Manifest(), radioStack().Manifest(), remindersStack().Manifest(), newsroomStack().Manifest(), st.Manifest()); err != nil {
+		return nil, err
+	}
+	dir := s.AppCtx.RootDir()
+	h, err := newStackHost(st, stacksdk.Host{
+		Config:  stackport.Config[models.PlacesConfig]{Store: policy},
+		Log:     stackport.Log{Stack: st.Manifest().ID},
+		DataDir: stackport.DataDir{Dir: dir, Files: files},
+		Fetch:   stackport.Fetch{Opener: stackport.Quiet{QuietOpener: net}, Ceiling: places.MaxTileBytes},
+	})
+	if err != nil {
+		return nil, err
+	}
+	s.AppCtx.AfterFactoryReset("Your start point and saved places", func() error {
+		if pl, ok := h.stack.(*places.Stack); ok {
+			if err := pl.EraseAll(); err != nil {
+				return err
+			}
+		}
+		return stackport.Remove(dir, files)
+	})
+	return h, nil
+}
+
+// placesAnswer is what the Places stack's tool gave back: the text for the model and the id of the map for the owner's card.
+func placesAnswer(raw json.RawMessage) (text, mapID string, err error) {
+	var a places.NearbyAnswer
+	if err := json.Unmarshal(raw, &a); err != nil {
+		return "", "", fmt.Errorf("failed to read the Places answer: %w", err)
+	}
+	return a.Text, a.Map, nil
 }
 
 // remindersStack is the Reminders stack: the reminders the owner asks for, kept and sent word for word (ADR-0068). Only this file imports a stack (Constitution IV.6).

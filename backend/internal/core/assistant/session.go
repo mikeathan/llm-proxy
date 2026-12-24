@@ -10,6 +10,7 @@ import (
 	"fmt"
 	"slices"
 	"strings"
+	"time"
 
 	"llm-proxy/internal/core/assistant/failures"
 	"llm-proxy/internal/core/assistant/progress"
@@ -79,12 +80,20 @@ type runSession struct {
 	turnTools []proxy.Tool
 
 	history []proxy.Message
+	// request is what the owner asked for in this chat and answers what they answered since (ownerWords), read before a sieve can cut them.
+	request string
+	answers []string
+	// narrows is the words behind the card of the chat's last turn, where request only asks for less of it (draftFirst).
+	narrows map[string]any
+	// silent says that this run's model failed before it said or did anything: then only a card is made for it, since a question would hide the failure.
+	silent bool
 	// record is what this run produced, copied out of history as it grew (see flush). history is the working copy the sieves
 	// compact and pad with their own notes; record is append-only and is what Execute returns after the caller's messages.
 	record []proxy.Message
 	// mark is how many leading messages of history are already accounted for: the caller's, the sieve's own, or copied to record.
 	mark             int
 	steps            int
+	modelTime        time.Duration // of the model's own turns after the first (timeTurn)
 	rd               repetition.Detector
 	hardCapTriggered bool
 
@@ -198,6 +207,7 @@ func newRunSession(agent *Agent, ctx context.Context, history []proxy.Message) *
 		ctx:     ctx,
 		history: append([]proxy.Message{}, history...),
 	}
+	s.request, s.answers = ownerWords(s.history, agent.jobMessage)
 	s.mark = len(s.history) // the caller's own messages are not the run's output
 	// Only a chat run is watched: an automation is unattended, and its behaviour is not changed by this monitor.
 	if agent.config.Channel == ChannelAssistant {
@@ -523,6 +533,11 @@ func isRepeatedCallNag(content string) bool {
 	return strings.HasPrefix(content, prompts.RepeatedCallNagPrefix) || content == prompts.RepeatedCallNagNoResult
 }
 
+// isWordedNag reports the nags whose text carries something of the run (a repeated call's result, the name of a tool), so only their start is fixed.
+func isWordedNag(content string) bool {
+	return isRepeatedCallNag(content) || strings.HasPrefix(content, prompts.NothingDraftedNudgePrefix)
+}
+
 // IsAgentControlMessage reports messages the agent injects for recovery, sieve,
 // or format correction. Closed allowlist only — never match real user/task text
 // by open-ended keyword heuristics. When adding a new inject site, register it here.
@@ -557,7 +572,7 @@ func IsAgentControlMessage(m proxy.Message) bool {
 		prompts.LengthContinuationPrompt:
 		return true
 	}
-	if isRepeatedCallNag(content) {
+	if isWordedNag(content) {
 		return true
 	}
 	if strings.HasPrefix(content, prompts.RetrySignal) || strings.HasPrefix(content, prompts.SieveLedgerHeader) ||
@@ -624,8 +639,19 @@ func (s *runSession) run() (string, []proxy.Message, error) {
 	// indicator); the loop body emits its own per-turn feedback.
 	s.agent.notifyAgentThinking()
 
+	if reply, ok := s.draftFirst(); ok {
+		return s.completeWith(reply)
+	}
+
 	strategy := resolveLoopStrategy(s.agent)
 	reply, history, err := strategy.Run(s.ctx, s)
+	if err != nil && s.ctx.Err() == nil { // the model stalled or failed; a panel it was asked for can still be made
+		s.silent = !s.agent.drafts.modelTried() && len(s.agent.drafts.toldCalls()) == 0
+		if done, made, endErr := s.endUnfinishedDraft(); done && endErr == nil {
+			s.agent.deps.Logger.Warn("the run failed, and its panel was finished without the model", "error", err)
+			reply, history, err = made, s.history, nil
+		}
+	}
 	if err == nil {
 		s.agent.creditIndexAnswer(reply)
 	}
@@ -660,6 +686,9 @@ func (s *runSession) checkForcedCompletion() (bool, string, error) {
 		return false, "", nil
 	}
 	s.hardCapTriggered = true
+	if done, reply, err := s.endUnfinishedDraft(); done || err != nil {
+		return true, reply, err
+	}
 	s.agent.deps.Logger.Warn("forced completion after excessive steps",
 		"maxSteps", s.agent.config.MaxSteps, "steps", s.steps)
 	if content := s.resolveFallbackAnswer(); content != "" {
@@ -730,6 +759,9 @@ func (s *runSession) noteContentWithTools(turnMsg proxy.Message) {
 // finalization that yields no answer from the model all keep the detector's error. It only ever replaces a failure, so a run that
 // would have succeeded is never changed.
 func (s *runSession) stopOnLoop(loopErr error) (done bool, reply string, err error) {
+	if done, reply, err := s.endUnfinishedDraft(); done || err != nil {
+		return done, reply, err
+	}
 	if s.agent.config.Channel != ChannelAssistant || s.finalize.finalizeAttempts > 0 || !s.hasToolResults() {
 		return true, "", loopErr
 	}
@@ -906,8 +938,63 @@ func (s *runSession) handleToolTurn(turnMsg proxy.Message, toolsList []proxy.Too
 	if q := s.agent.asked; q != nil {
 		return s.endWithQuestion(*q)
 	}
+	if reply, ok := s.tellDraftReply(); ok {
+		reply, _, err = s.completeWith(reply)
+		return true, reply, err
+	}
+	if s.draftingIsStuck() {
+		if done, reply, err := s.endUnfinishedDraft(); done || err != nil {
+			return done, reply, err
+		}
+	}
+	if done, reply, err := s.endOfRedrafts(); done || err != nil {
+		return done, reply, err
+	}
 	// Tool results emitted; completion is detected on the next text turn.
 	return false, "", nil
+}
+
+// nudgeAnnouncedAction catches a turn that ends by announcing an action it did not take ("Let me fetch the pricing page"), which is not a report:
+// it is kept, and the model is nudged to make the call, or to finish if it already has what it needs.
+func (s *runSession) nudgeAnnouncedAction(turnMsg proxy.Message) bool {
+	if !s.intentGuardApplies() || !endsWithUnfulfilledIntent(stripThinkBlocks(turnMsg.Content)) || len(turnMsg.ToolCalls) != 0 {
+		return false
+	}
+	s.recovery.intentNudges++
+	s.agent.deps.Logger.Warn("turn ended on an announced action with no tool call, nudging", "nudge", s.recovery.intentNudges)
+	s.history = append(s.history, turnMsg)
+	s.agent.notify(EventMessage, turnMsg)
+	s.history = append(s.history, proxy.Message{Role: proxy.UserRole, Content: prompts.UnfulfilledIntentNudge})
+	return true
+}
+
+// completeNaturally ends the run with the model's answer, unless something is still owed: a panel it was asked for, or what a stop guard wants.
+func (s *runSession) completeNaturally(turnMsg proxy.Message, content string) (done bool, reply string, err error) {
+	if s.nudgeMissingDraft(turnMsg) {
+		return false, "", nil
+	}
+	if done, reply, err := s.endUnfinishedDraft(); done || err != nil {
+		return done, reply, err // in the place of what the model says it made
+	}
+	turnMsg.Content = s.agent.withDraftNotice(s.ctx, turnMsg.Content)
+	s.history = append(s.history, turnMsg)
+	s.agent.notify(EventMessage, turnMsg)
+	// Stop-guard hook (evaluator-optimizer): a guard may refuse to let
+	// the run finalize, injecting a self-review nudge to continue the
+	// loop. Fires only on successful natural completion — never on
+	// forced completion, fallback answers, or error/stall returns.
+	// With no guards configured maybeNudge always allows finalization.
+	if nudge, guardNudged := s.maybeNudge(); guardNudged {
+		s.history = append(s.history, proxy.Message{Role: proxy.UserRole, Content: nudge})
+		return false, "", nil
+	}
+	// A truncated final answer was completed by one or more
+	// length-continuation turns — stitch the fragments so the report
+	// is the full text, not just the last fragment (Hermes
+	// _join_truncated_parts). Runs after the guard check so a
+	// guard-nudged continuation keeps the fragments for a later stitch.
+	reply, _, completeErr := s.completeWith(s.agent.withDraftNotice(s.ctx, s.stitchTruncated(s.keepReportOverSignOff(content))))
+	return true, reply, completeErr
 }
 
 // handleTextTurn handles natural completion or no-tool recovery feedback.
@@ -924,35 +1011,11 @@ func (s *runSession) handleTextTurn(turnMsg proxy.Message, parseErr *proxy.Parse
 	// When parseErr has XMLFound, the model attempted a tool call but failed —
 	// do not treat accompanying plan text as a final answer.
 	if parseErr == nil || !parseErr.XMLFound {
-		// A turn that ends by announcing an action it did not take ("Let me fetch the pricing page") is not a report:
-		// keep it, and nudge the model to make the call, or to finish if it already has what it needs.
-		if s.intentGuardApplies() && endsWithUnfulfilledIntent(stripThinkBlocks(turnMsg.Content)) && len(turnMsg.ToolCalls) == 0 {
-			s.recovery.intentNudges++
-			s.agent.deps.Logger.Warn("turn ended on an announced action with no tool call, nudging", "nudge", s.recovery.intentNudges)
-			s.history = append(s.history, turnMsg)
-			s.agent.notify(EventMessage, turnMsg)
-			s.history = append(s.history, proxy.Message{Role: proxy.UserRole, Content: prompts.UnfulfilledIntentNudge})
+		if s.nudgeAnnouncedAction(turnMsg) {
 			return false, "", nil
 		}
 		if content, ok := checkTaskCompletion(turnMsg, s.history, s.agent.config.Profile.AnswerFirst); ok {
-			s.history = append(s.history, turnMsg)
-			s.agent.notify(EventMessage, turnMsg)
-			// Stop-guard hook (evaluator-optimizer): a guard may refuse to let
-			// the run finalize, injecting a self-review nudge to continue the
-			// loop. Fires only on successful natural completion — never on
-			// forced completion, fallback answers, or error/stall returns.
-			// With no guards configured maybeNudge always allows finalization.
-			if nudge, guardNudged := s.maybeNudge(); guardNudged {
-				s.history = append(s.history, proxy.Message{Role: proxy.UserRole, Content: nudge})
-				return false, "", nil
-			}
-			// A truncated final answer was completed by one or more
-			// length-continuation turns — stitch the fragments so the report
-			// is the full text, not just the last fragment (Hermes
-			// _join_truncated_parts). Runs after the guard check so a
-			// guard-nudged continuation keeps the fragments for a later stitch.
-			reply, _, completeErr := s.completeWith(s.stitchTruncated(s.keepReportOverSignOff(content)))
-			return true, reply, completeErr
+			return s.completeNaturally(turnMsg, content)
 		}
 	}
 
@@ -965,6 +1028,9 @@ func (s *runSession) handleTextTurn(turnMsg proxy.Message, parseErr *proxy.Parse
 		return true, "", err
 	}
 	if shouldExit {
+		if done, finished, err := s.endUnfinishedDraft(); done || err != nil {
+			return done, finished, err
+		}
 		// Terminal paths return a real deliverable (finalization report,
 		// fallback answer, premature-termination text). Seal via the shared
 		// completion path so the "completed" lifecycle fires exactly once on

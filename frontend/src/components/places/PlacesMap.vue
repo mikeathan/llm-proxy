@@ -1,0 +1,58 @@
+<script setup lang="ts">
+import { ref } from "vue"
+import { usePlacesMap } from "../../composables/places/usePlacesMap"
+import { MAP_CREDITS, MAP_LABEL, MAP_LOADING, MAP_NO_WEBGL, MAP_TROUBLE } from "../../constants/places"
+import type { GeoPoint, MapScene } from "../../types/places"
+
+// The map: the streets in the theme's own colours, the circle that was searched (everything outside it is shaded), and a dot for each place found. The list
+// beside it holds the same places, so a map that cannot be drawn takes nothing away. `cooperative` leaves one-finger scrolling to the page, for a chat.
+const props = defineProps<{ scene: MapScene; cooperative?: boolean }>()
+const emit = defineEmits<{ select: [key: string]; drop: [at: GeoPoint] }>()
+
+const host = ref<HTMLElement | null>(null)
+const { status, trouble, middle } = usePlacesMap(host, () => props.scene, { select: (key) => emit("select", key), drop: (at) => emit("drop", at) }, { cooperative: props.cooperative })
+defineExpose({ middle })
+</script>
+
+<template>
+  <div class="places-map relative min-h-0 overflow-hidden bg-surface-raised" :data-status="status" data-test="places-map">
+    <!-- MapLibre makes its own element position: relative, so the size comes from a box around it. -->
+    <div class="absolute inset-0"><div ref="host" class="h-full w-full" role="region" :aria-label="MAP_LABEL" /></div>
+    <p v-if="status !== 'ready' || trouble" role="status" class="absolute inset-x-3 top-3 m-0 w-fit max-w-[36ch] rounded-[var(--radius-sm)] bg-canvas px-2.5 py-1.5 text-[length:var(--text-small)] text-secondary" data-test="map-note">
+      {{ status === "loading" ? MAP_LOADING : status === "unsupported" ? MAP_NO_WEBGL : MAP_TROUBLE }}
+    </p>
+    <p class="absolute bottom-0 right-0 m-0 flex flex-wrap justify-end gap-x-2 bg-canvas/80 px-1.5 py-0.5 text-[10px] leading-4 text-muted" data-test="map-credit">
+      <a v-for="c in MAP_CREDITS" :key="c.href" :href="c.href" target="_blank" rel="noopener noreferrer" class="hover:text-primary hover:underline focus-visible:outline-none focus-visible:ring-2">{{ c.label }}</a>
+    </p>
+  </div>
+</template>
+
+<!-- Not scoped: MapLibre and the marks are elements made outside this template. Every rule starts at .places-map. -->
+<style lang="postcss">
+.places-map .maplibregl-map { font: inherit; }
+.places-map .maplibregl-ctrl-group { @apply rounded-[var(--radius-sm)] border border-control bg-canvas shadow-none; }
+.places-map .maplibregl-ctrl-group button { @apply h-8 w-8 max-sm:h-11 max-sm:w-11; }
+.places-map .maplibregl-ctrl-group button + button { @apply border-t border-hairline; }
+.places-map .maplibregl-ctrl-group button:hover { @apply bg-surface-hover; }
+.places-map .maplibregl-ctrl-group .maplibregl-ctrl-icon { background-image: none; position: relative; }
+.places-map .maplibregl-ctrl-icon::before,
+.places-map .maplibregl-ctrl-zoom-in .maplibregl-ctrl-icon::after { content: ""; position: absolute; inset: 0; margin: auto; width: 12px; height: 1.5px; background: rgb(var(--text-primary)); }
+.places-map .maplibregl-ctrl-zoom-in .maplibregl-ctrl-icon::after { width: 1.5px; height: 12px; }
+.places-map .maplibregl-ctrl-scale { @apply border-control bg-canvas/80 text-[10px] text-muted; }
+
+.places-map .places-mark { @apply grid place-items-center border-0 bg-transparent p-0; width: 26px; height: 26px; }
+.places-map .places-mark::before { content: ""; grid-area: 1 / 1; width: 11px; height: 11px; border-radius: 50%; background: rgb(var(--text-primary)); border: 2px solid rgb(var(--canvas)); box-sizing: content-box; }
+.places-map .places-mark--found { cursor: pointer; }
+.places-map .places-mark--found:hover::before { background: rgb(var(--accent-brand)); }
+.places-map .places-mark[data-on] { z-index: 3; }
+.places-map .places-mark[data-on]::before { width: 17px; height: 17px; background: rgb(var(--accent-brand)); }
+.places-map .places-mark--centre { z-index: 1; }
+.places-map .places-mark--centre::before { width: 8px; height: 8px; background: rgb(var(--canvas)); border: 4px solid rgb(var(--accent-brand)); }
+.places-map .places-mark--saved::before { border-radius: 2px; width: 9px; height: 9px; background: rgb(var(--accent-info)); rotate: 45deg; }
+.places-map .places-mark--pin { z-index: 4; }
+.places-map .places-mark--pin::before { width: 16px; height: 16px; border-radius: 50% 50% 50% 0; rotate: -45deg; translate: 0 -12px; background: rgb(var(--accent-brand)); }
+.places-map .places-mark-name { @apply pointer-events-none absolute left-1/2 hidden max-w-[200px] -translate-x-1/2 truncate rounded-[var(--radius-sm)] bg-canvas px-1.5 py-0.5 text-[length:var(--text-small)] font-medium text-primary; bottom: calc(100% + 2px); width: max-content; }
+.places-map .places-mark[data-on] .places-mark-name,
+.places-map .places-mark--found:hover .places-mark-name,
+.places-map .places-mark--saved:hover .places-mark-name { display: block; }
+</style>

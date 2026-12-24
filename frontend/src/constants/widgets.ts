@@ -27,11 +27,16 @@ export const WIDGET_CHANGE_BUILD = 'Build it again'
 export const WIDGET_FIX = 'Fix it'
 export const WIDGET_FIXING = 'fix the problem it reported'
 /** The faults of a widget's look, in the order they are told; the server takes these names and no others (stacks/agents, lookFaults). */
-export const WIDGET_LOOK_FAULTS: readonly WidgetLookFault[] = ['cut', 'overlap', 'tiny', 'faint']
-const LOOK_WORDS: Record<WidgetLookFault, string> = {
-  cut: 'cut off at the side', overlap: 'drawn over other parts', tiny: 'too small to read', faint: 'hard to tell from the background',
+export const WIDGET_LOOK_FAULTS: readonly WidgetLookFault[] = ['cut', 'overlap', 'tiny', 'faint', 'narrow', 'speck']
+const LOOK_WORDS: Record<Exclude<WidgetLookFault, 'speck'>, string> = {
+  cut: 'cut off at the side', overlap: 'drawn over other parts', tiny: 'too small to read', faint: 'hard to tell from the background', narrow: 'squeezed into a narrow column',
 }
-export const widgetLooks = (faults: readonly WidgetLookFault[]) => `Some text is ${faults.map((f) => LOOK_WORDS[f]).join(', ').replace(/, ([^,]*)$/, ' and $1')}.`
+const WIDGET_SPECK = 'A drawing is only a speck in its corner.'
+export const widgetLooks = (faults: readonly WidgetLookFault[]) => {
+  const words = faults.flatMap((f) => (f === 'speck' ? [] : [LOOK_WORDS[f]]))
+  const text = words.length ? `Some text is ${words.join(', ').replace(/, ([^,]*)$/, ' and $1')}.` : ''
+  return [text, faults.includes('speck') ? WIDGET_SPECK : ''].filter(Boolean).join(' ')
+}
 export const WIDGET_FIX_LOOK = 'Fix how it looks'
 export const WIDGET_FIXING_LOOK = 'fix how it looks'
 export const WIDGET_BACK = 'Go back to the one before'
