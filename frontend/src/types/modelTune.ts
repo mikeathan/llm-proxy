@@ -5,10 +5,11 @@ export const MODEL_VALUE_SOURCES = ['app', 'arguments', 'file', 'server'] as con
 export type ModelValueSource = (typeof MODEL_VALUE_SOURCES)[number]
 
 export interface ModelValue {
-  /** The setting's id ("temperature"); an unknown one is shown as it is. */
-  setting: string
+  // Stays first: after a line without a semicolon the CRAP scanner reads "in_force" as the operator "in" and fails.
   /** Empty when nothing sets it and llama-server did not say its default. */
   in_force: string
+  /** The setting's id ("temperature"); an unknown one is shown as it is. */
+  setting: string
   source: ModelValueSource
   app?: string
   arguments?: string
