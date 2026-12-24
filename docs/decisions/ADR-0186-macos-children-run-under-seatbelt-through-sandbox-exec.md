@@ -19,7 +19,7 @@ We will run every child on macOS under a Seatbelt profile that refuses by defaul
 ## Consequences
 - One conformance suite checks both systems; the macOS job in CI runs it on two macOS versions.
 - Apple may remove `sandbox-exec` or change what a rule covers. The self-test then reports no jail, and guarded programs do not start: visible, never silent.
-- Programs that make a sandbox of their own do not start inside it, nor do setuid programs such as `ps`.
+- Programs that make a sandbox of their own do not start inside it, nor do setuid programs such as `ps`; testssl.sh gets a small replacement for it.
 - With only Xcode installed, `git`, `cc` and `python3` from `/usr/bin` print a line about a cache file they may not write. Letting a child write it would let it choose the tools the owner's own shell runs.
 - macOS sets no memory cap, so scripted sources stay unavailable there.
 

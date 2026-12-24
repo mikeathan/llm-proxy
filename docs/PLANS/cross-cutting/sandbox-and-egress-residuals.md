@@ -31,7 +31,8 @@ default, WASM (tried and removed 2026-05), per-use-case permission profiles, the
 | S6 | `validateIP` lets `0.0.0.0` / `::` (and multicast) through; with internet access on, `fetch_url http://0.0.0.0:<port>/admin/api/...` reaches the local admin API | `backend/internal/core/tools/network.go:250-272` (guard), `:49-82` (dial-time use) | VERIFIED by reading, not executed |
 | S6b | A network-on shell can call loopback (Landlock TCP-deny only covers network-off children) | SPEC-006 §II.7.5 | FROM-DOC |
 | S7 | `freePort` kills any process holding the model port | `backend/internal/core/llm/providers/local_provider.go:140-152` | VERIFIED |
-| S10a | macOS per-workspace FS jail: written 2026-12-24 (ADR-0186), waits for a run on a Mac | sandboxing plan §10 | PARTIAL |
+| S10a | macOS per-workspace FS jail: built 2026-12-24 (ADR-0186) | sandboxing plan §10 | DONE |
+| S13 | `process.InheritedEnv` drops only the master key names, so a model server inherits other secret-looking names of the service's environment (such as `LLM_PROXY_TOKEN`) | reading, 2026-12-24 | OPEN |
 | S10b | Egress proxy has a per-*process* token, not per-*run* scope; a shell under `networkOn` reaches LAN and internet (OS cannot split them) | sandboxing plan §10 "Residuals" | FROM-DOC |
 | S10c | macOS cannot cap per-process memory (measured); Linux relies on systemd cgroup | sandboxing plan D5 | FROM-DOC |
 | S10d | MCP servers are operator-trusted and outside the jail | sandboxing plan §2 out-of-scope 3; SPEC-008 | FROM-DOC |
@@ -108,7 +109,8 @@ conformance test proves a network-on child cannot connect to the admin port but 
 
 | Item | Action | Gate |
 |---|---|---|
-| S10a macOS Seatbelt | Written 2026-12-24 at the owner's request (ADR-0186); the last fixes wait for a run on a Mac ([handoff](sandbox-signal-scope-handoff-2026-12-24.md)). | macOS CI run |
+| S10a macOS Seatbelt | Done 2026-12-24 at the owner's request (ADR-0186). A new macOS version: read the start-up report and the macOS CI job. | none |
+| S13 inherited keys | Give a model server a list of allowed names, as the agents' shell has; test that no name with token, key or secret in it reaches it. | check what each local server needs |
 | S10c memory | Document `MemoryMax` guidance per model size in `docs/service_setup.md`; no code. | docs |
 | S10d MCP | Add an `mcp_servers[].trusted: true` acknowledgement in the UI when adding a server, plus SSRF validation on the URL (reject link-local/unspecified; LAN requires the same network guard). Adding a server becomes an authenticated action after the authentication plan. | SPEC-008 amendment |
 | S10e complexity debt | Burn down the baseline opportunistically (ratchet: a function touched must drop below 12). Do not schedule a dedicated refactor. | `go run ./tools/check-complexity/` |
@@ -123,4 +125,4 @@ conformance test proves a network-on child cannot connect to the admin port but 
 
 ## Remaining Work
 
-Phases 2–3 (Phase 1 done 2026-10-08).
+Phases 2–3 (Phase 1 done 2026-10-08; S10a done 2026-12-24).
