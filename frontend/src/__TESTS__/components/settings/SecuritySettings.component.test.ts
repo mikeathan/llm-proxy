@@ -200,4 +200,11 @@ describe('SecuritySettings', () => {
     expect(w.text()).toContain('Stopping other programs')
     expect(w.text()).toContain('Not blocked: needs kernel 6.12')
   })
+
+  it('says when a program can read the keys of other programs', async () => {
+    const host: HostSettings = { ...settings(), effective: { provider: 'seatbelt', filesystem: { mechanism: 'seatbelt' }, network: { mechanism: 'seatbelt' }, environments: { mechanism: 'none', reason: 'this macOS version does not refuse it' } } }
+    const { w } = await mountSecurity(host, 'security')
+    expect(w.text()).toContain('Reading other programs’ keys')
+    expect(w.text()).toContain('Not blocked: this macOS version does not refuse it')
+  })
 })

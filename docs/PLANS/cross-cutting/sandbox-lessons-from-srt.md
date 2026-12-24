@@ -33,7 +33,7 @@ instead. So srt's ideas fit ours closely, although its program does not.
 | Unix sockets, `io_uring` | refused (seccomp) | refused (seccomp) | equal |
 | Other processes | not visible (process namespace) | visible; not signallable since step 4 | srt |
 | A refusal | reported with a reason the model can read | the program's own "permission denied" | srt |
-| macOS | Seatbelt | no mechanism | srt |
+| macOS | Seatbelt | Seatbelt, written 2026-12-24 (ADR-0186), final run on a Mac open | even |
 | What is really enforced | an error when it cannot be set up | `Effective` reports it, per surface | ours, for a host without the mechanism |
 
 ## Steps, in order of value for the work
@@ -91,7 +91,7 @@ This is option (b) with (c) of [`sandbox-and-egress-residuals.md`](sandbox-and-e
 ### 7. Later, only if asked for
 - **Credentials the agent never sees:** srt puts a stand-in value in the environment and the proxy swaps the real one in for named hosts. It needs the proxy to open TLS with a certificate of its own. Useful for `git push` or `gh`, but a new secret path
   through the proxy: an ADR first (Constitution I.5), and the owner's own wish for it.
-- **macOS:** srt runs on Seatbelt through `sandbox-exec`, which our plan had rejected as deprecated. It is evidence that it still works, not a reason to reopen it: the dedicated-user deployment stays the answer until someone needs more.
+- **macOS:** written 2026-12-24 (ADR-0186), final run on a Mac open: Seatbelt through `sandbox-exec`, as srt does.
 - **MCP servers in the jail:** srt's main example. We speak only HTTP to MCP servers (SPEC-008 II.1), so there is no process to confine. If stdio is ever added, the jail is a condition of it, not a later step.
 
 ## To check before step 1
@@ -103,4 +103,4 @@ This is option (b) with (c) of [`sandbox-and-egress-residuals.md`](sandbox-and-e
 - A setting like srt's weaker nested mode: a switch that quietly weakens the jail is what ADR-0033 forbids.
 
 ## Remaining Work
-Everything but step 4's signal part. First: the owner picks the steps. 1 stands alone, is small and is confirmed (the proxy reached a dummy service on every own address of vertex); 2 decides 3; 5 matters most if folders are granted for writing. A trial of srt on a Mac, where we have no OS jail, is open too.
+Everything but step 4's signal part. First: the owner picks the steps. 1 stands alone, is small and is confirmed (the proxy reached a dummy service on every own address of vertex); 2 decides 3; 5 matters most if folders are granted for writing.

@@ -48,6 +48,9 @@ const unixAllowedReason = "Unix sockets allowed for children by the operator (sa
 // signalGapReason is the reason of the no-op provider, which confines nothing.
 const signalGapReason = "no signal denial applied (the file jail is off or not available); a child can signal other processes of the service's user"
 
+// environmentGapReason is the reason of a provider that does not keep a child from other programs' environments.
+const environmentGapReason = "a child can read what other programs of the service's user were started with, keys in their environment included"
+
 // SurfaceState reports what a surface enforces and why.
 
 type SurfaceState struct {
@@ -64,13 +67,15 @@ type EffectiveState struct {
 	// Landlock jail does not control.
 	UnixSockets SurfaceState `json:"unix_sockets"`
 	// Signals says whether a child is refused sending a signal to a process outside its own jail, such as the service or a model server.
-	Signals  SurfaceState `json:"signals"`
-	Provider string       `json:"provider"`
+	Signals SurfaceState `json:"signals"`
+	// Environments says whether a child is refused reading the environment another program was started with, where keys often are.
+	Environments SurfaceState `json:"environments"`
+	Provider     string       `json:"provider"`
 }
 
 // String renders Effective for logs (downgrades must be visible, not silent).
 func (e EffectiveState) String() string {
-	return fmt.Sprintf("provider=%s filesystem=%s network=%s unix_sockets=%s signals=%s", e.Provider, surface(e.Filesystem), surface(e.Network), surface(e.UnixSockets), surface(e.Signals))
+	return fmt.Sprintf("provider=%s filesystem=%s network=%s unix_sockets=%s signals=%s environments=%s", e.Provider, surface(e.Filesystem), surface(e.Network), surface(e.UnixSockets), surface(e.Signals), surface(e.Environments))
 }
 
 func surface(s SurfaceState) string {
@@ -96,7 +101,7 @@ type WorkspaceView struct {
 	AllowUnixSockets bool
 	// NoProc takes /proc out of what the child may read. The default grants it (Go's runtime and git read it), which lets a child read the command
 	// line of every process the kernel shows it; a spawn site that runs untrusted code and needs none of that says so for itself, in code (ADR-0152).
-	// macOS has no /proc, and no child there may read another program's arguments, with or without this.
+	// macOS has no /proc; Effective().Environments says what a child can read of other programs there.
 	NoProc bool
 }
 
@@ -143,11 +148,12 @@ func New(cfg Config) Provider {
 	}
 	return &noop{
 		effective: EffectiveState{
-			Filesystem:  SurfaceState{Mechanism: EnforcementNone, Reason: fsReason},
-			Network:     SurfaceState{Mechanism: EnforcementNone, Reason: netReason},
-			UnixSockets: SurfaceState{Mechanism: EnforcementNone, Reason: unixGapReason},
-			Signals:     SurfaceState{Mechanism: EnforcementNone, Reason: signalGapReason},
-			Provider:    "noop",
+			Filesystem:   SurfaceState{Mechanism: EnforcementNone, Reason: fsReason},
+			Network:      SurfaceState{Mechanism: EnforcementNone, Reason: netReason},
+			UnixSockets:  SurfaceState{Mechanism: EnforcementNone, Reason: unixGapReason},
+			Signals:      SurfaceState{Mechanism: EnforcementNone, Reason: signalGapReason},
+			Environments: SurfaceState{Mechanism: EnforcementNone, Reason: environmentGapReason},
+			Provider:     "noop",
 		},
 	}
 }

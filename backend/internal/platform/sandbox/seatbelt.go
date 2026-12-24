@@ -31,12 +31,15 @@ type seatbeltProfile struct {
 // seatbeltBase is what every child gets. Everything not named is refused: files, the network, other programs' services (which is what
 // keeps a child from asking launchd or an app to act for it) and signals.
 //   - file-read-metadata: a child may see that a file exists, as Landlock also lets it; its content and a folder's list stay refused.
-//   - sysctl kern.procargs: the arguments and the environment of any program of the same user.
+//   - process-info and sysctl kern.proc: the list of the user's programs, their arguments and their environment. Refusing them takes both rules:
+//     "deny default" does not cover process-info, and either rule alone leaves kern.procargs2 readable.
+//   - /mp- and /psm_: the names python's multiprocessing gives its own semaphores and shared memory.
 //   - notification center, opendirectoryd, dirhelper: user names, time zone changes and the per-user temp folder's name, which libc asks for.
 const seatbeltBase = `(version 1)
 (deny default)
 (allow process-fork)
 (allow signal (target same-sandbox))
+(deny process-info*)
 (allow process-info* (target same-sandbox))
 (allow file-read-metadata)
 (allow file-read-data (literal "/"))
@@ -44,8 +47,9 @@ const seatbeltBase = `(version 1)
 (allow file-read* file-write-data file-ioctl (literal "/dev/null") (literal "/dev/dtracehelper"))
 (allow file-write-data (literal "/dev/stdout") (literal "/dev/stderr") (subpath "/dev/fd"))
 (allow sysctl-read)
-(deny sysctl-read (sysctl-name-prefix "kern.procargs"))
-(allow ipc-posix-sem)
+(deny sysctl-read (sysctl-name-prefix "kern.proc"))
+(allow ipc-posix-sem (ipc-posix-name-prefix "/mp-"))
+(allow ipc-posix-shm* (ipc-posix-name-prefix "/psm_"))
 (allow ipc-posix-shm-read-data (ipc-posix-name "apple.shm.notification_center"))
 (allow mach-lookup
   (global-name "com.apple.system.notification_center")
@@ -55,16 +59,12 @@ const seatbeltBase = `(version 1)
 `
 
 // seatbeltNetwork lets a child use IP. The resolver is reached over a Unix socket of its own, and certificates are checked by a system service; neither
-// is a way to another program.
+// is a way to another program. com.apple.trustd is left out on purpose: others measured that Go's certificate check fails when it is allowed beside the agent.
 const seatbeltNetwork = `(allow system-socket)
 (allow network-outbound (remote ip "*:*"))
 (allow network-bind network-inbound (local ip "*:*"))
 (allow network-outbound (literal "/private/var/run/mDNSResponder"))
-(allow mach-lookup
-  (global-name "com.apple.trustd")
-  (global-name "com.apple.trustd.agent")
-  (global-name "com.apple.SystemConfiguration.configd")
-  (global-name "com.apple.SystemConfiguration.DNSConfiguration"))
+(allow mach-lookup (global-name "com.apple.trustd.agent"))
 `
 
 const seatbeltUnixSockets = `(allow system-socket)

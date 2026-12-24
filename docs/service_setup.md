@@ -270,8 +270,8 @@ The helper's log: `sudo journalctl -u 'llm-proxy-helper-net@*' --since -15min`.
 
 The Linux service model (dedicated unprivileged user owning only the data root)
 applies to macOS production via a launchd daemon — this is the PRIMARY macOS
-containment (agent-os-sandboxing plan D4: uid-first; Seatbelt is a dev-mode
-concern only).
+containment. Agent commands also run in the macOS sandbox, which needs no setup
+(ADR-0186); the dedicated user adds that they own nothing else on the computer.
 
 ```bash
 # 1. Dedicated user + data root (no login, owns nothing outside the root)

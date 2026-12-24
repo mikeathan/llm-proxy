@@ -41,6 +41,9 @@ const (
 	fsizeEnvVar = "LLMPROXY_SANDBOX_FSIZE_BYTES"
 	// seatbeltEnvVar carries the rendered Seatbelt profile (macOS only).
 	seatbeltEnvVar = "LLMPROXY_SANDBOX_SEATBELT"
+	// readProbeFlag starts this binary as the self-test of a jail: it tries to read how the process named after it was started, and says by its
+	// exit code whether it could.
+	readProbeFlag = "-llm-proxy-sandbox-read-probe"
 )
 
 // EncodeProfile serializes the grant profile into the rules env var: one
@@ -75,6 +78,9 @@ var applyRules func(encoded string, denyNet bool) error
 // confinedExec is set where the confinement is applied by a program that then becomes the real one (macOS): it returns what to exec in place
 // of bin and argv. Nil means the runner has confined itself and execs the real program.
 var confinedExec func(bin string, argv []string) (string, []string, error)
+
+// readProbe is set on macOS (readProbeFlag). Nil elsewhere.
+var readProbe func(pid string) int
 
 // socketDenial says which sockets a child is refused: Unix sockets (a path-based socket such as the system D-Bus), and the IP sockets
 // (AF_INET and AF_INET6, TCP and UDP and raw alike). One seccomp program serves both, so a spawn that wants either gets one filter.
@@ -156,6 +162,9 @@ func appendChildEnv(cmd *exec.Cmd, env []string) {
 // returns on the child path: success replaces the process via syscall.Exec;
 // any failure prints and exits non-zero — an unconfined child is never run.
 func RunChildIfRequested() bool {
+	if readProbe != nil && len(os.Args) == 3 && os.Args[1] == readProbeFlag {
+		os.Exit(readProbe(os.Args[2]))
+	}
 	if os.Getenv(runnerEnvMarker) != "1" {
 		return false
 	}

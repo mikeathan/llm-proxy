@@ -248,11 +248,12 @@ func (lp landlockProvider) Effective() EffectiveState {
 		unixSockets = SurfaceState{Mechanism: EnforcementSeccomp, Reason: "socket(AF_UNIX) and io_uring_setup refused for children (seccomp); a spawn site that needs a Unix socket allows it for itself"}
 	}
 	return EffectiveState{
-		Filesystem:  SurfaceState{Mechanism: EnforcementLandlock},
-		Network:     network,
-		UnixSockets: unixSockets,
-		Signals:     signalState(abi),
-		Provider:    "landlock",
+		Filesystem:   SurfaceState{Mechanism: EnforcementLandlock},
+		Network:      network,
+		UnixSockets:  unixSockets,
+		Signals:      signalState(abi),
+		Environments: SurfaceState{Mechanism: EnforcementLandlock, Reason: "a child cannot read the environment of a program outside its jail; it can read its command line"},
+		Provider:     "landlock",
 	}
 }
 

@@ -8,7 +8,7 @@ import (
 	"strconv"
 )
 
-// processArgs reads another program's arguments.
-func processArgs(pid int) ([]byte, error) {
-	return os.ReadFile(filepath.Join("/proc", strconv.Itoa(pid), "cmdline"))
+// processStart reads the environment another program was started with.
+func processStart(pid int) ([]byte, error) {
+	return os.ReadFile(filepath.Join("/proc", strconv.Itoa(pid), "environ"))
 }

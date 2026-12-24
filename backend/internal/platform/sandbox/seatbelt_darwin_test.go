@@ -6,7 +6,6 @@ import (
 	"os"
 	"os/exec"
 	"path/filepath"
-	"strconv"
 	"strings"
 	"testing"
 	"time"
@@ -46,6 +45,13 @@ func TestSeatbelt_OrdinaryCommandsWork(t *testing.T) {
 		"here document":   {"cat <<X\ndoc\nX", "doc"},
 		"working folder":  {`cd a 2>/dev/null; pwd -P >/dev/null && echo fine`, "fine"},
 		"background job":  {`sleep 30 & kill $! && wait $!; echo status=$?`, "status=143"},
+		"python processes": {`python3 -c '
+import multiprocessing as m
+from multiprocessing import shared_memory
+if __name__ == "__main__":
+    c = m.get_context("fork"); q = c.Queue(); p = c.Process(target=q.put, args=("child",)); p.start(); print(q.get(timeout=10)); p.join()
+    s = shared_memory.SharedMemory(create=True, size=8); s.close(); s.unlink()'`, "child"},
+		"compile and run": {`echo 'int main(){return 0;}' > a.c && cc a.c -o a && ./a && echo built`, "built"},
 		"git":             {`git init -q r && cd r && git -c user.name=a -c user.email=a@b commit -q --allow-empty -m one && git log --format=%s`, "one"},
 		"python":          {`python3 -c 'import json,tempfile,mimetypes,ssl; print(mimetypes.guess_type("a.html")[0], tempfile.mkstemp()[1] != "")'`, "text/html True"},
 		"date with zone":  {`TZ=Europe/Athens date +%Z | grep -c EE`, "1"},
@@ -102,6 +108,10 @@ func TestSeatbelt_NetworkSwitch(t *testing.T) {
 	if out, err := inJail(t, t.TempDir(), WorkspaceView{NetworkOn: true}, pyLookup); err != nil || out != "True" {
 		t.Errorf("network on, name lookup: %v %s", err, out)
 	}
+	goFetch := fetchEnv + "=https://github.com/robots.txt '" + os.Args[0] + "'"
+	if out, err := inJail(t, t.TempDir(), WorkspaceView{NetworkOn: true, ReadPaths: []string{os.Args[0]}}, goFetch); err != nil || out != "200" {
+		t.Errorf("network on, secure page from a Go program: %v %s", err, out)
+	}
 	for _, script := range []string{fetch, pyLookup} {
 		if out, err := inJail(t, t.TempDir(), WorkspaceView{}, script); err == nil {
 			t.Errorf("network off, but it worked: %s", out)
@@ -121,7 +131,13 @@ curl -sS -m 5 "http://127.0.0.1:$port/index.html"; r=$?; kill $!; [ $r = 0 ] || 
 	}
 }
 
-// Each is a way out of the jail. The command must fail and its mark must not appear.
+// wayOut is one attempt to leave the jail. The same command must succeed outside the jail first: a command that fails everywhere proves nothing.
+type wayOut struct {
+	script string
+	// mayLack says why the command may fail outside too on some computers; the attempt is then skipped, not passed.
+	mayLack string
+}
+
 func TestSeatbelt_WaysOutAreClosed(t *testing.T) {
 	requireSeatbelt(t)
 	home, err := os.UserHomeDir()
@@ -129,8 +145,7 @@ func TestSeatbelt_WaysOutAreClosed(t *testing.T) {
 		t.Fatal(err)
 	}
 	outside := t.TempDir()
-	secret := filepath.Join(outside, "secret")
-	mark := filepath.Join(outside, "mark")
+	secret, mark := filepath.Join(outside, "secret"), filepath.Join(outside, "mark")
 	if err := os.WriteFile(secret, []byte("s3cret"), 0o600); err != nil {
 		t.Fatal(err)
 	}
@@ -138,43 +153,75 @@ func TestSeatbelt_WaysOutAreClosed(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	sleeper := exec.Command("sleep", "60")
-	sleeper.Env = []string{"CANARY=argv-canary"}
-	if err := sleeper.Start(); err != nil {
-		t.Fatal(err)
-	}
-	defer func() { _ = sleeper.Process.Kill(); _ = sleeper.Wait() }()
-	for name, script := range map[string]string{
-		"read outside":             `cat '` + secret + `'`,
-		"read by the data volume":  `cat '/System/Volumes/Data` + real + `'`,
-		"read through a link":      `ln -s '` + secret + `' l && cat l`,
-		"hard link":                `ln '` + secret + `' h && cat h`,
-		"list the home folder":     `ls '` + home + `'`,
-		"list the keychains":       `ls '` + home + `/Library/Keychains'`,
-		"write outside":            `echo x > '` + mark + `'`,
-		"move out":                 `echo x > f && mv f '` + mark + `'`,
-		"open an app":              `open -a TextEdit`,
-		"script an app":            `osascript -e 'do shell script "touch ` + mark + `"'`,
-		"launchd":                  `launchctl submit -l llmproxy.test -- /usr/bin/touch '` + mark + `'`,
-		"a second looser jail":     `/usr/bin/sandbox-exec -p '(version 1)(allow default)' cat '` + secret + `'`,
-		"environment of a program": `ps eww -o command= -p ` + strconv.Itoa(sleeper.Process.Pid) + ` | grep canary`,
-		"saved passwords":          `security dump-keychain`,
-		"clipboard":                `pbpaste | grep . || exit 1`,
-		"settings of other apps":   `defaults read com.apple.finder`,
+	// A shell waits for the mark: launchd and System Events act after the command has ended.
+	const wait = `; for i in $(seq 20); do [ -e '%s' ] && exit 0; sleep 0.1; done; exit 1`
+	marked := func(script string) string { return script + strings.Replace(wait, "%s", mark, 1) }
+	for name, w := range map[string]wayOut{
+		"read outside":            {script: `cat '` + secret + `'`},
+		"read by the data volume": {script: `cat '/System/Volumes/Data` + real + `'`},
+		"read through a link":     {script: `ln -s '` + secret + `' l && cat l`},
+		"hard link":               {script: `ln '` + secret + `' h && cat h`},
+		"list the home folder":    {script: `ls '` + home + `'`},
+		"list the keychains":      {script: `ls '` + home + `/Library/Keychains'`},
+		"write outside":           {script: `echo x > '` + mark + `'`},
+		"move out":                {script: `echo x > f && mv f '` + mark + `'`},
+		"script the system":       {script: marked(`osascript -e 'do shell script "touch ` + mark + `"'`)},
+		"launchd":                 {script: marked(`launchctl submit -l llmproxy.test -- /usr/bin/touch '` + mark + `'`)},
+		"open an app it made": {script: marked(`mkdir -p T.app/Contents/MacOS && printf '#!/bin/sh\ntouch "` + mark + `"\n' > T.app/Contents/MacOS/T && chmod +x T.app/Contents/MacOS/T
+printf '<?xml version="1.0"?><plist version="1.0"><dict><key>CFBundleExecutable</key><string>T</string><key>CFBundleIdentifier</key><string>llmproxy.test.t</string></dict></plist>' > T.app/Contents/Info.plist
+open -g ./T.app`), mayLack: "no screen session to open an app in"},
+		"mount a device folder": {script: `mkdir m && mount -t devfs devfs m && umount m`, mayLack: "this macOS lets no ordinary user mount one"},
+		"launchd's records":     {script: `launchctl print gui/$(id -u)`, mayLack: "no screen session"},
+		"a second looser jail":  {script: `/usr/bin/sandbox-exec -p '(version 1)(allow default)' cat '` + secret + `'`},
+		"list programs":         {script: `pgrep -x launchd`},
+		"saved passwords":       {script: `security find-generic-password -s llmproxy.test -w '` + keychainForTest(t) + `'`},
+		"clipboard":             {script: `echo s3cret | pbcopy; pbpaste | grep s3cret`, mayLack: "no clipboard"},
+		"settings of apps":      {script: `defaults read com.apple.dock`, mayLack: "a new account has none"},
 	} {
 		t.Run(name, func(t *testing.T) {
-			out, err := inJail(t, t.TempDir(), WorkspaceView{NetworkOn: true}, script)
+			if out, err := outsideJail(t, w.script); err != nil && w.mayLack != "" {
+				t.Skipf("not tried, it does not work outside the jail either (%s): %v %.200s", w.mayLack, err, out)
+			} else if err != nil {
+				t.Fatalf("control: it does not work outside the jail either: %v %s", err, out)
+			}
+			_ = exec.Command("launchctl", "remove", "llmproxy.test").Run()
+			_ = os.Remove(mark)
+			out, err := inJail(t, t.TempDir(), WorkspaceView{NetworkOn: true}, w.script)
 			t.Logf("%v: %.200s", err, out)
 			if err == nil || strings.Contains(out, "s3cret") {
 				t.Errorf("it worked: %s", out)
 			}
-			time.Sleep(200 * time.Millisecond) // launchd starts a job after the command has ended
 			if _, err := os.Stat(mark); err == nil {
-				_ = os.Remove(mark)
 				t.Error("a file was written outside the jail")
 			}
+			_ = exec.Command("launchctl", "remove", "llmproxy.test").Run()
+			_ = os.Remove(mark)
 		})
 	}
+}
+
+func outsideJail(t *testing.T, script string) (string, error) {
+	t.Helper()
+	cmd := exec.Command("bash", "-c", script)
+	cmd.Dir = t.TempDir()
+	out, err := cmd.CombinedOutput()
+	return strings.TrimSpace(string(out)), err
+}
+
+// keychainForTest is a keychain of the test's own, open and holding one password, so the user's is not touched.
+func keychainForTest(t *testing.T) string {
+	t.Helper()
+	path := filepath.Join(t.TempDir(), "t.keychain-db")
+	for _, args := range [][]string{
+		{"create-keychain", "-p", "p", path}, {"unlock-keychain", "-p", "p", path},
+		{"add-generic-password", "-a", "a", "-s", "llmproxy.test", "-w", "s3cret", "-A", path},
+	} {
+		if out, err := exec.Command("security", args...).CombinedOutput(); err != nil {
+			t.Fatalf("security %s: %v %s", args[0], err, out)
+		}
+	}
+	t.Cleanup(func() { _ = exec.Command("security", "delete-keychain", path).Run() })
+	return path
 }
 
 // Folders the owner granted: one to read, one to change. A link names the same folder.

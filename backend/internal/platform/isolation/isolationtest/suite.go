@@ -9,6 +9,7 @@
 package isolationtest
 
 import (
+	"bytes"
 	"context"
 	"errors"
 	"net"
@@ -39,6 +40,7 @@ func Run(t *testing.T) {
 		{"udp denial", s.udp},
 		{"unix socket denial", s.unixSockets},
 		{"proc denial", s.procDenial},
+		{"other programs' environments", s.environments},
 		{"signal denial", s.signals},
 		{"clean environment", s.environment},
 		{"resource limit", s.resourceLimit},
@@ -272,6 +274,11 @@ func (s *suite) unixSockets(t *testing.T) {
 	if ok, _ := s.probe(s.runner, p, actionUnix, socket); ok {
 		t.Error("a default program connected to a Unix socket")
 	}
+	if s.state.UnixSockets.Mechanism == isolation.EnforcementSeccomp {
+		if ok, _ := s.probe(s.runner, p, actionMkUnix, ""); ok {
+			t.Error("a default program made a Unix socket")
+		}
+	}
 	p.NoNetwork = true
 	if ok, _ := s.probe(s.runner, p, actionUnix, socket); ok {
 		t.Error("a program with no network connected to a Unix socket")
@@ -311,7 +318,7 @@ func (s *suite) resourceLimit(t *testing.T) {
 func (s *suite) reported(t *testing.T) {
 	for name, surface := range map[string]isolation.SurfaceState{
 		"filesystem": s.state.Filesystem, "network": s.state.Network, "unix_sockets": s.state.UnixSockets,
-		"signals": s.state.Signals,
+		"signals": s.state.Signals, "environments": s.state.Environments,
 	} {
 		if surface.Mechanism == isolation.EnforcementNone && surface.Reason == "" {
 			t.Errorf("%s: no mechanism and no reason", name)
@@ -320,31 +327,47 @@ func (s *suite) reported(t *testing.T) {
 }
 
 // procDenial: /proc is readable by default (Go and git need it), so a child can read any visible process's command line; a profile with NoProc
-// refuses it (ADR-0152). The control proves the default really reads it, so the refusal is not a probe that always fails. macOS has no /proc and never lets a
-// child read another program's arguments; there the control is the suite, which is outside the jail and reads them.
+// refuses it (ADR-0152). The control proves the default really reads it, so the refusal is not a probe that always fails.
 func (s *suite) procDenial(t *testing.T) {
 	s.requireEnforced(s.state.Filesystem)
+	if _, err := os.Stat("/proc/self/cmdline"); err != nil {
+		t.Skip("this system has no /proc; the check of environments covers what a child can read of other programs")
+	}
 	p := s.profile()
-	self := strconv.Itoa(os.Getpid())
-	if _, err := os.Stat("/proc/self/cmdline"); err == nil {
-		if ok, d := s.probe(s.runner, p, actionRead, "/proc/self/cmdline"); !ok {
-			t.Fatalf("control: the default profile cannot read /proc/self/cmdline: %s", d)
-		}
-	} else {
-		if _, err := processArgs(os.Getpid()); err != nil {
-			t.Fatalf("control: the suite cannot read its own arguments: %v", err)
-		}
-		if ok, d := s.probe(s.runner, p, actionArgs, self); ok {
-			t.Errorf("a program read the arguments of a process outside its jail: %s", d)
-		}
+	if ok, d := s.probe(s.runner, p, actionRead, "/proc/self/cmdline"); !ok {
+		t.Fatalf("control: the default profile cannot read /proc/self/cmdline: %s", d)
 	}
 	p.NoProc = true
 	if ok, _ := s.probe(s.runner, p, actionRead, "/proc/self/cmdline"); ok {
 		t.Error("a NoProc program read /proc")
 	}
-	if ok, d := s.probe(s.runner, p, actionArgs, self); ok {
-		t.Errorf("a NoProc program read another program's arguments: %s", d)
+}
+
+// environments checks that a program cannot read the environment of one outside its jail, free or in a jail of its own, and that the host claims exactly
+// what is true: a claim the probe defeats fails, and so does a gap that is not there.
+func (s *suite) environments(t *testing.T) {
+	unjailed := isolation.NewRunner(isolation.New(isolation.Config{}), func() bool { return true })
+	for name, runner := range map[string]isolation.Runner{"a free program": unjailed, "a program in another jail": s.runner} {
+		pid, stop := s.other(t, runner, canary)
+		defer stop()
+		s.waitForCanary(t, name, pid)
+		ok, d := s.probe(s.runner, s.profile(), actionStart, strconv.Itoa(pid))
+		t.Logf("%s: read=%v %s", name, ok, d)
+		if claimed := s.state.Environments.Mechanism != isolation.EnforcementNone; claimed == ok {
+			t.Errorf("%s: the host says %+v, and the read gave %v %s", name, s.state.Environments, ok, d)
+		}
 	}
+}
+
+// waitForCanary is the control: the suite, outside every jail, reads the canary. A program shows its own environment only once it has started.
+func (s *suite) waitForCanary(t *testing.T, name string, pid int) {
+	t.Helper()
+	for end := time.Now().Add(siblingTime / 2); time.Now().Before(end); time.Sleep(20 * time.Millisecond) {
+		if b, _ := processStart(pid); bytes.Contains(b, []byte(canary)) {
+			return
+		}
+	}
+	t.Fatalf("control: the suite cannot read the canary of %s", name)
 }
 
 // signals checks that a program can signal nothing outside its jail, and that the suite, which is outside, can still stop the program. The outside process is the suite itself: it runs as the same user, so only the jail can refuse the signal.
@@ -370,28 +393,36 @@ func (s *suite) signals(t *testing.T) {
 // siblingTime is how long the other jailed program lives: long enough for a probe to start and try, short enough not to hold the suite.
 const siblingTime = 5 * time.Second
 
-// sibling checks that a program cannot signal one in another jail, even when both jails are the same in every word. The other program prints its
-// process id into its folder, which both may read.
+// sibling checks that a program cannot signal one in another jail, even when both jails are the same in every word.
 func (s *suite) sibling(t *testing.T) {
-	p := s.profile()
-	p.Timeout = siblingTime
-	done := make(chan struct{})
-	ctx, cancel := context.WithCancel(context.Background())
-	defer func() { cancel(); <-done }()
-	go func() {
-		defer close(done)
-		_, _ = s.runner.Run(ctx, isolation.Program{Name: "bash", Binary: "bash"}, p, "-c", "echo $$ > pid.tmp && mv pid.tmp pid && sleep 30")
-	}()
-	var pid string
-	for end := time.Now().Add(siblingTime); pid == "" && time.Now().Before(end); time.Sleep(20 * time.Millisecond) {
-		b, _ := os.ReadFile(filepath.Join(p.Root, "pid"))
-		pid = strings.TrimSpace(string(b))
-	}
-	n, err := strconv.Atoi(pid)
-	if err != nil || syscall.Kill(n, 0) != nil {
-		t.Fatalf("control: the other program is not running (pid %q)", pid)
-	}
-	if ok, _ := s.probe(s.runner, p, actionSignal, pid); ok {
+	pid, stop := s.other(t, s.runner)
+	defer stop()
+	if ok, _ := s.probe(s.runner, s.profile(), actionSignal, strconv.Itoa(pid)); ok {
 		t.Error("the program could signal a program in another jail")
 	}
+}
+
+// other starts another program through runner, with env added to its environment, and returns its process id, which it writes into its folder. It is this
+// test binary: macOS hides the environment of its own programs from everyone, so bash would show nothing to refuse.
+func (s *suite) other(t *testing.T, runner isolation.Runner, env ...string) (pid int, stop func()) {
+	t.Helper()
+	p := s.profile()
+	p.Timeout = siblingTime
+	p.Env = append(append(append([]string{}, p.Env...), env...), actionVar+"="+actionHang, argVar+"="+filepath.Join(p.Root, "pid"))
+	done := make(chan struct{})
+	ctx, cancel := context.WithCancel(context.Background())
+	stop = func() { cancel(); <-done }
+	go func() {
+		defer close(done)
+		_, _ = runner.Run(ctx, isolation.Program{Name: "probe", Binary: s.exe}, p)
+	}()
+	for end := time.Now().Add(siblingTime); pid == 0 && time.Now().Before(end); time.Sleep(20 * time.Millisecond) {
+		b, _ := os.ReadFile(filepath.Join(p.Root, "pid"))
+		pid, _ = strconv.Atoi(strings.TrimSpace(string(b)))
+	}
+	if pid == 0 || syscall.Kill(pid, 0) != nil {
+		stop()
+		t.Fatalf("control: the other program is not running (pid %d)", pid)
+	}
+	return pid, stop
 }

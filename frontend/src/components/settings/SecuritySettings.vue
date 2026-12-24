@@ -80,6 +80,7 @@ const effectiveRows = computed(() => [
   { key: 'Network, for programs without it', value: formatSandboxSurface(effective.value?.network) },
   { key: 'Unix sockets', value: formatSandboxSurface(effective.value?.unix_sockets) },
   { key: 'Stopping other programs', value: formatSandboxSurface(effective.value?.signals) },
+  { key: 'Reading other programs’ keys', value: formatSandboxSurface(effective.value?.environments) },
   { key: 'Shell sessions', value: 'pooled per (workspace, network on/off)' },
 ])
 

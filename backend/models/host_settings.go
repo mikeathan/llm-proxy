@@ -29,8 +29,10 @@ type SandboxEffective struct {
 	// UnixSockets says whether children are refused Unix sockets (a seccomp filter), which the file jail does not control.
 	UnixSockets SandboxSurface `json:"unix_sockets"`
 	// Signals says whether children are refused signals to processes outside their own jail.
-	Signals  SandboxSurface `json:"signals"`
-	Provider string         `json:"provider"`
+	Signals SandboxSurface `json:"signals"`
+	// Environments says whether children are refused reading what other programs were started with.
+	Environments SandboxSurface `json:"environments"`
+	Provider     string         `json:"provider"`
 }
 
 // SandboxSurface reports one enforced surface: the mechanism (""/none or the

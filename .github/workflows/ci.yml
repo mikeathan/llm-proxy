@@ -311,11 +311,15 @@ jobs:
           fi
 
   sandbox-conformance-macos:
-    name: Sandbox conformance (macos-15)
+    name: Sandbox conformance (${{ matrix.os }})
     needs: sandbox-scope
     if: needs.sandbox-scope.outputs.relevant == 'true'
-    runs-on: macos-15
+    runs-on: ${{ matrix.os }}
     timeout-minutes: 20
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [macos-15, macos-26] # Apple changes what a profile covers between versions
     defaults:
       run:
         working-directory: backend

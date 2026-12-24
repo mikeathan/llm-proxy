@@ -12,7 +12,10 @@ import (
 	"strconv"
 	"strings"
 	"sync"
+	"syscall"
 	"time"
+
+	"golang.org/x/sys/unix"
 
 	"llm-proxy/internal/platform/units"
 )
@@ -22,11 +25,12 @@ import (
 const sandboxExec = "/usr/bin/sandbox-exec"
 
 const (
-	seatbeltFilesReason   = "a child reads and writes only its workspace and the folders you granted, and reads the system's programs and libraries"
-	seatbeltNetworkReason = "a child with its network off can use no IP address, this computer's own included"
-	seatbeltUnixReason    = "a child cannot use Unix sockets; with the network on it reaches the system's name lookup only"
-	seatbeltSignalReason  = "a child can signal only processes inside its own jail; the service can still stop the child"
-	seatbeltTestTimeout   = 10 * time.Second
+	seatbeltFilesReason       = "a child reads and writes only its workspace and the folders you granted, and reads the system's programs and libraries"
+	seatbeltNetworkReason     = "a child with its network off can use no IP address, this computer's own included"
+	seatbeltUnixReason        = "a child cannot connect to a Unix socket; with the network on it reaches the system's name lookup only"
+	seatbeltSignalReason      = "a child can signal only processes inside its own jail; the service can still stop the child"
+	seatbeltEnvironmentReason = "a child cannot read the environment or the arguments of a program outside its jail"
+	seatbeltTestTimeout       = 10 * time.Second
 )
 
 func init() {
@@ -36,6 +40,7 @@ func init() {
 		return err
 	}
 	confinedExec = seatbeltExec
+	readProbe = readStartOf
 }
 
 // seatbeltExec puts sandbox-exec in front of the program. Without a profile it changes nothing: applyRules has already refused that case, and
@@ -67,6 +72,7 @@ var darwinSystemPaths = []string{
 	"/private/etc/passwd", "/private/etc/group", "/private/etc/shells", "/private/etc/localtime", "/private/etc/gitconfig",
 	"/private/etc/apache2/mime.types", "/private/etc/paths", "/private/etc/paths.d",
 	"/private/var/run/resolv.conf", "/private/var/db/timezone", "/private/var/db/xcode_select_link", "/private/var/select",
+	"/Library/Preferences/com.apple.dt.Xcode.plist", // whether the licence was accepted: git, cc and python3 ask it first
 	"/usr/local/go",
 }
 
@@ -74,7 +80,7 @@ var darwinSystemPaths = []string{
 // Cellar and loads libraries from opt, so bin alone starts nothing. etc and var are left out: services keep their settings and data there.
 var (
 	packagePrefixes = []string{"/opt/homebrew", "/usr/local"}
-	packageDirs     = []string{"bin", "sbin", "lib", "libexec", "share", "include", "opt", "Cellar", "Frameworks", "etc/ca-certificates", "etc/openssl@3", "etc/gitconfig"}
+	packageDirs     = []string{"bin", "sbin", "lib", "libexec", "share", "include", "opt", "Cellar", "Frameworks", "etc/ca-certificates", "etc/openssl@3", "etc/openssl@4", "etc/gitconfig"}
 )
 
 // xcodeLink names the developer tools in use; /usr/bin/git, python3 and cc start the ones it points to.
@@ -166,8 +172,12 @@ func (sp seatbeltProvider) Effective() EffectiveState {
 	if sp.allowUnixSockets {
 		unixSockets = SurfaceState{Mechanism: EnforcementNone, Reason: unixAllowedReason}
 	}
+	environments := on(seatbeltEnvironmentReason)
+	if err := environmentsHidden(); err != nil {
+		environments = SurfaceState{Mechanism: EnforcementNone, Reason: environmentGapReason + " (" + err.Error() + ")"}
+	}
 	return EffectiveState{
-		Filesystem: on(seatbeltFilesReason), Network: on(seatbeltNetworkReason), UnixSockets: unixSockets, Signals: on(seatbeltSignalReason),
+		Filesystem: on(seatbeltFilesReason), Network: on(seatbeltNetworkReason), UnixSockets: unixSockets, Signals: on(seatbeltSignalReason), Environments: environments,
 		Provider: "seatbelt",
 	}
 }
@@ -191,6 +201,58 @@ var seatbeltWorks = sync.OnceValue(func() error {
 		return errors.New(strings.TrimSpace(err.Error() + " " + string(out)))
 	}
 	return nil
+})
+
+// Exit codes of the read probe. Any other means the probe itself did not run.
+const (
+	probeRead    = 0
+	probeRefused = 3
+)
+
+// readStartOf tries to read the arguments and environment process pid was started with.
+func readStartOf(pid string) int {
+	n, err := strconv.Atoi(pid)
+	if err != nil {
+		return 1
+	}
+	for _, name := range []string{"kern.procargs2", "kern.procargs"} {
+		if b, err := unix.SysctlRaw(name, n); err == nil && len(b) > 0 {
+			return probeRead
+		}
+	}
+	return probeRefused
+}
+
+// environmentsHidden asks this computer, once, whether a child of the jail can read how the service was started. The rules that refuse it are not
+// documented and reports about macOS versions differ, so the answer is measured and never assumed. A probe that does not run counts as "can".
+var environmentsHidden = sync.OnceValue(func() error {
+	exe, err := os.Executable()
+	if err != nil {
+		return err
+	}
+	spec, err := seatbeltProvider{}.spec(nil, WorkspaceView{ReadPaths: []string{exe}})
+	if err != nil {
+		return err
+	}
+	profile, err := spec.render()
+	if err != nil {
+		return err
+	}
+	ctx, cancel := context.WithTimeout(context.Background(), seatbeltTestTimeout)
+	defer cancel()
+	cmd := exec.CommandContext(ctx, sandboxExec, append(profile.args(), exe, readProbeFlag, strconv.Itoa(os.Getpid()))...)
+	cmd.Env = []string{}
+	cmd.SysProcAttr = &syscall.SysProcAttr{Setpgid: true} // as every child of the service: the rules do not hold inside one process group
+	err = cmd.Run()
+	var exit *exec.ExitError
+	switch {
+	case err == nil:
+		return errors.New("this macOS version does not refuse it")
+	case errors.As(err, &exit) && exit.ExitCode() == probeRefused:
+		return nil
+	default:
+		return fmt.Errorf("the check did not run: %w", err)
+	}
 })
 
 // newFilesystemProvider returns the macOS jail when this computer can apply it, else nil with the reason.

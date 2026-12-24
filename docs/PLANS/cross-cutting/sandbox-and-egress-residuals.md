@@ -31,7 +31,7 @@ default, WASM (tried and removed 2026-05), per-use-case permission profiles, the
 | S6 | `validateIP` lets `0.0.0.0` / `::` (and multicast) through; with internet access on, `fetch_url http://0.0.0.0:<port>/admin/api/...` reaches the local admin API | `backend/internal/core/tools/network.go:250-272` (guard), `:49-82` (dial-time use) | VERIFIED by reading, not executed |
 | S6b | A network-on shell can call loopback (Landlock TCP-deny only covers network-off children) | SPEC-006 §II.7.5 | FROM-DOC |
 | S7 | `freePort` kills any process holding the model port | `backend/internal/core/llm/providers/local_provider.go:140-152` | VERIFIED |
-| S10a | macOS has no per-workspace FS jail (Seatbelt not built; uid-first launchd is the answer) | sandboxing plan §10 | FROM-DOC |
+| S10a | macOS per-workspace FS jail: written 2026-12-24 (ADR-0186), waits for a run on a Mac | sandboxing plan §10 | PARTIAL |
 | S10b | Egress proxy has a per-*process* token, not per-*run* scope; a shell under `networkOn` reaches LAN and internet (OS cannot split them) | sandboxing plan §10 "Residuals" | FROM-DOC |
 | S10c | macOS cannot cap per-process memory (measured); Linux relies on systemd cgroup | sandboxing plan D5 | FROM-DOC |
 | S10d | MCP servers are operator-trusted and outside the jail | sandboxing plan §2 out-of-scope 3; SPEC-008 | FROM-DOC |
@@ -108,7 +108,7 @@ conformance test proves a network-on child cannot connect to the admin port but 
 
 | Item | Action | Gate |
 |---|---|---|
-| S10a macOS Seatbelt | Only if a dev-mode operator needs per-workspace isolation on macOS. The preferred answer is the dedicated-user launchd deployment already shipped (`docs/services/llm-proxy.launchd.plist`). Do not build Seatbelt until a host with the Sandbox framework is available and the user asks. | user request |
+| S10a macOS Seatbelt | Written 2026-12-24 at the owner's request (ADR-0186); the last fixes wait for a run on a Mac ([handoff](sandbox-signal-scope-handoff-2026-12-24.md)). | macOS CI run |
 | S10c memory | Document `MemoryMax` guidance per model size in `docs/service_setup.md`; no code. | docs |
 | S10d MCP | Add an `mcp_servers[].trusted: true` acknowledgement in the UI when adding a server, plus SSRF validation on the URL (reject link-local/unspecified; LAN requires the same network guard). Adding a server becomes an authenticated action after the authentication plan. | SPEC-008 amendment |
 | S10e complexity debt | Burn down the baseline opportunistically (ratchet: a function touched must drop below 12). Do not schedule a dedicated refactor. | `go run ./tools/check-complexity/` |
