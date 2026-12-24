@@ -14,7 +14,7 @@ import (
 
 // ModelCatalog searches the model hub. *modelhub.Catalog satisfies it.
 type ModelCatalog interface {
-	Search(ctx context.Context, ask modelhub.Query) ([]modelhub.Repo, error)
+	Search(ctx context.Context, ask modelhub.Query) (modelhub.Found, error)
 }
 
 // ModelDownloads is the part of the download manager the handlers use. *modelhub.Downloads satisfies it.
@@ -66,25 +66,31 @@ func NewModelHubHandlers(deps ModelHubDeps) *ModelHubHandlers { return &ModelHub
 type modelHubOverview struct {
 	Folder  modelhub.Folder `json:"folder"`
 	Memory  modelhub.Memory `json:"memory"`
+	Limits  modelhub.Limits `json:"limits"`
 	Account string          `json:"account,omitempty"`
 }
 
 // Overview says whether models can be saved, how much room there is, and what this computer can run.
 func (h *ModelHubHandlers) Overview(w http.ResponseWriter, _ *http.Request) {
-	respondJSON(w, modelHubOverview{Folder: h.deps.Folder(), Memory: h.deps.Memory(), Account: h.deps.Account})
+	memory := h.deps.Memory()
+	respondJSON(w, modelHubOverview{Folder: h.deps.Folder(), Memory: memory, Limits: memory.Limits(), Account: h.deps.Account})
 }
 
 // Search lists models: `?q=` words, a name or a pasted link (empty for all), `&sort=downloads|trending|updated`, `&limit=`,
-// `&open=true` for only those that need no account.
+// `&open=true` for only those that need no account, `&kind=` for what they do (modelhub.Kind) and `&size=` for how large they are
+// (modelhub.Size). A word that is not on the list sets no condition.
 func (h *ModelHubHandlers) Search(w http.ResponseWriter, r *http.Request) {
 	q := r.URL.Query()
 	limit, _ := strconv.Atoi(q.Get("limit")) // not a number is the default
-	repos, err := h.deps.Catalog.Search(r.Context(), modelhub.Query{Words: q.Get("q"), Sort: modelhub.Sort(q.Get("sort")), Limit: limit, Open: q.Get("open") == "true"})
+	found, err := h.deps.Catalog.Search(r.Context(), modelhub.Query{
+		Words: q.Get("q"), Sort: modelhub.Sort(q.Get("sort")), Limit: limit, Open: q.Get("open") == "true",
+		Kind: modelhub.Kind(q.Get("kind")), Size: modelhub.Size(q.Get("size")), Memory: h.deps.Memory(),
+	})
 	if err != nil {
 		refuseModelHub(w, err)
 		return
 	}
-	respondJSON(w, map[string]any{"models": repos})
+	respondJSON(w, found)
 }
 
 // Repo describes one model and the files it offers: `?id=owner/name`.

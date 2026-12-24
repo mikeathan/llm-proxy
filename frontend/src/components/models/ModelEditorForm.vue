@@ -3,7 +3,7 @@ import { computed, nextTick, onMounted, ref, watch } from "vue";
 import BaseButton from "../common/buttons/BaseButton.vue";
 import Callout from "../common/feedback/Callout.vue";
 import FormField from "../common/forms/FormField.vue";
-import ToggleField from "../common/forms/ToggleField.vue";
+import InfoTip from "../common/display/InfoTip.vue";
 import MicroLabel from "../common/display/MicroLabel.vue";
 import LlamaArgsEditor from "./LlamaArgsEditor.vue";
 import ModelTune from "./ModelTune.vue";
@@ -37,7 +37,7 @@ const emit = defineEmits<{
 
 const LOCAL = "local";
 const NAME_HINT = "Chats, jobs and routing refer to the model by this name, so it cannot be changed. Add the model again to give it another one.";
-const DEFAULTS_HINT = "Turn it off to give this model arguments of its own. They are then used instead of the default ones.";
+const DEFAULTS_HINT = "The default arguments are set on the Engine tab. A model with arguments of its own uses those instead.";
 
 const {
   providerModels,
@@ -70,6 +70,7 @@ const isLocal = computed(() => props.provider === LOCAL);
 const { engine, refresh: refreshEngine } = useEngineInfo();
 
 // How a local model is started: with the engine's default arguments, or with its own, which begin as a copy of what it runs with now.
+// A model added from a file starts on the defaults, so the way to its own arguments is a button in plain sight, also when there are no defaults.
 const draft = computed(() => (isAddingNew.value ? modelForm.value : editingModel.value));
 const useDefaults = computed({
   get: () => !!draft.value?.default_args,
@@ -248,9 +249,17 @@ const submit = () => {
     </section>
 
     <section v-if="isLocal" class="flex flex-col gap-3" aria-label="llama-server arguments">
-      <MicroLabel>llama-server arguments</MicroLabel>
-      <ToggleField v-model="useDefaults" label="Use the engine's default arguments" :hint="DEFAULTS_HINT" />
-      <pre v-if="useDefaults" class="m-0 whitespace-pre-wrap break-all border border-hairline bg-surface px-3 py-2 font-mono text-[length:var(--text-small)] text-muted" data-test="engine-args">{{ formatArgs(engineArgs) || "None are set on the Engine tab, so llama-server decides." }}</pre>
+      <div class="flex min-h-8 flex-wrap items-center justify-between gap-2">
+        <MicroLabel>llama-server arguments</MicroLabel>
+        <BaseButton v-if="!useDefaults" variant="secondary" size="sm" icon="refresh" data-test="use-default-args" @click="useDefaults = true">Use the engine's defaults</BaseButton>
+      </div>
+      <div v-if="useDefaults" class="flex flex-wrap items-center gap-3 rounded-[var(--radius-md)] border border-hairline bg-surface-raised p-3">
+        <div class="flex min-w-0 flex-[1_1_16rem] flex-col gap-1">
+          <span class="flex items-center gap-1 text-primary">Using the engine's defaults <InfoTip :text="DEFAULTS_HINT" label="About default arguments" /></span>
+          <code class="whitespace-pre-wrap break-all font-mono text-[length:var(--text-small)] text-muted" data-test="engine-args">{{ formatArgs(engineArgs) || "None set" }}</code>
+        </div>
+        <BaseButton variant="secondary" :icon="engineArgs.length ? 'edit' : 'plus'" data-test="own-args" @click="useDefaults = false">{{ engineArgs.length ? "Change for this model" : "Add arguments" }}</BaseButton>
+      </div>
       <LlamaArgsEditor v-else v-model="ownArgs" :engine="engine" />
       <template v-if="!isAddingNew && editingModel.name">
         <ModelValuesInForce :model="editingModel.name" />

@@ -42,6 +42,8 @@ var coreStoreKinds = []datausage.Kind{
 		Names: []string{"devices.json", "device-*", "identities.json", "decoys.json", "nearby.json", "phone-home.json", "router-history.json",
 			"hostwatch.json", "footprint-results.json", "testssl.json", "network-*"}},
 	{ID: "dashboard", Title: "Dashboard boards", Owner: "core", Names: []string{"dashboard.json"}},
+	{ID: "attention", Title: "Messages held for the digest", Owner: "core", Names: []string{attentionFile}},
+	{ID: "follow-ups", Title: "The assistant's notes to itself", Owner: "core", Names: []string{followUpsFile}},
 	{ID: "grants-moved", Title: "Notice of the folder-list move", Owner: "core", Names: []string{GrantsMovedFile},
 		Clean: "Shown on a workspace's Settings until you save its folders; it can be deleted."},
 	{ID: "restore", Title: "Restore from a backup", Owner: "core", Names: []string{backup.PendingDir, backup.PreviousDir},

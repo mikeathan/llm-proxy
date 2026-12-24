@@ -1,7 +1,7 @@
 ---
 id: SPEC-005
 title: Orchestrator / Budget
-version: "1.19"
+version: "1.20"
 status: stable
 last_updated: 2026-12-24
 constitution_references: [VI]
@@ -13,6 +13,8 @@ supersedes:
 
 ## Changelog
 
+- **1.20 (2026-12-24)** — **The search for models can be narrowed.** `GET /admin/api/modelhub/search` takes `kind` (`chat`, `vision`, `transcribe`, `speak`, `image`, `video`, `embed`) and `size` (`gpu`, `memory`, `small` under 4B, `medium` to 15B, `large` to 40B, `huge`); an unknown word sets no condition, and a pasted link ignores both. It answers `{models, more}`; `more` comes from the hub's next-page link.
+  A model carries `kind`, `tools`, `thinking`, `about_bytes` (its usual 4-bit file, estimated) and `fit`; a file carries `need_bytes`. The overview has `limits`, the most parameters this computer holds. `parameters` is left out where the hub measured a helper file. The storage report names `attention.json` and `followups.json`.
 - **1.19 (2026-12-24)** — **A quick tune covers more in its 10 minutes** (ADR-0179). A measurement asks two questions, of 512 and 4096 tokens instead of 512, 2048 and 8192, and 256 tokens are written to each, so a load and its questions take
   about 70 s. Each question ends on an ordinary request in the model's own chat template (`/apply-template`), with the temperature the app sends or the server's, so drafting is measured on an ordinary answer. One setting at a time,
   the widest first: the split between card and processor (also when the arguments put all layers on a card that is then full, under 256 MB free), drafting left out, or `draft-mtp` where the model file has layers for it

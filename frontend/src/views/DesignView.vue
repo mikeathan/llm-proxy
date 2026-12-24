@@ -1,6 +1,6 @@
 <script setup lang="ts">
 import { computed } from 'vue'
-import type { ResolvedTokens, TokenName } from '../types/theme'
+import type { ContrastResult, ResolvedTokens, TokenName } from '../types/theme'
 import { useTheme } from '../composables/ui/useTheme'
 import { evaluateContrast } from '../theme/contrastPairs'
 import { PRESETS } from '../theme/presets'
@@ -31,12 +31,22 @@ const resolved = computed<ResolvedTokens>(() => ({
   ...theme.current.value.overrides,
 }))
 const contrast = computed(() => evaluateContrast(resolved.value))
+// Every pair is checked; a colour is listed once per role, on the background it reads worst on, with any failing pair beside it.
+const listed = computed(() => {
+  const worst = new Map<string, ContrastResult>()
+  for (const r of contrast.value) {
+    const held = worst.get(`${r.fg}/${r.role}`)
+    if (!held || r.ratio < held.ratio) worst.set(`${r.fg}/${r.role}`, r)
+  }
+  const shown = new Set(worst.values())
+  return contrast.value.filter((r) => !r.pass || shown.has(r))
+})
 const failures = computed(() => contrast.value.filter((r) => !r.pass).length)
 const following = computed(() => theme.selection.value === null)
 </script>
 
 <template>
-  <main class="min-h-screen bg-canvas text-secondary">
+  <main class="min-h-screen text-secondary">
     <div class="mx-auto flex max-w-6xl flex-col gap-10 px-4 py-8 md:px-10">
       <header class="flex flex-wrap items-end justify-between gap-4">
         <div>
@@ -95,14 +105,14 @@ const following = computed(() => theme.selection.value === null)
             <thead class="text-left text-muted">
               <tr class="border-b border-hairline">
                 <th scope="col" class="px-3 py-2 font-normal">Sample</th>
-                <th scope="col" class="px-3 py-2 font-normal">Foreground on background</th>
+                <th scope="col" class="px-3 py-2 font-normal">Foreground on its hardest background</th>
                 <th scope="col" class="px-3 py-2 font-normal">Role</th>
                 <th scope="col" class="px-3 py-2 text-right font-normal">Ratio</th>
               </tr>
             </thead>
             <tbody>
               <tr
-                v-for="row in contrast"
+                v-for="row in listed"
                 :key="`${row.fg}/${row.bg}`"
                 data-test="contrast-row"
                 :data-pass="row.pass"

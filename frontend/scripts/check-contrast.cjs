@@ -25,7 +25,7 @@ const NON_TEXT_MIN = 3
 // Text tiers on every surface tier, the control border on every surface, and
 // every state accent on the surface it is drawn on (mirrors theme/contrastPairs.ts).
 const TEXT_TOKENS = ['text-primary', 'text-secondary', 'text-muted', 'text-faint']
-const SURFACE_TOKENS = ['canvas', 'surface', 'surface-raised', 'surface-hover']
+const SURFACE_TOKENS = ['canvas', 'surface', 'surface-raised', 'surface-hover', 'surface-local', 'surface-cloud', 'wash-1', 'wash-2']
 const STATE_TEXT_TOKENS = [
   'accent-brand',
   'state-success',
@@ -35,7 +35,9 @@ const STATE_TEXT_TOKENS = [
   'accent-info-text',
 ]
 // Solid fills that carry text-on-accent labels (primary / danger buttons).
-const ACCENT_FILLS = ['accent-brand', 'accent-info', 'state-success', 'state-running', 'state-error']
+const ACCENT_FILLS = ['accent-brand', 'accent-blend', 'accent-info', 'state-success', 'state-running', 'state-error']
+// Never text: the second colour of a blend and the parts of a bar.
+const GRAPHICS = ['accent-blend', 'data-1', 'data-2', 'data-3', 'data-4', 'data-5', 'data-6', 'data-7', 'data-8']
 
 function buildPairs() {
   const pairs = []
@@ -44,6 +46,7 @@ function buildPairs() {
     for (const fg of STATE_TEXT_TOKENS) pairs.push([fg, bg, BODY_TEXT_MIN, 'state text'])
     pairs.push(['border-control', bg, NON_TEXT_MIN, 'control boundary'])
     pairs.push(['focus-ring', bg, NON_TEXT_MIN, 'focus indicator'])
+    for (const fg of GRAPHICS) pairs.push([fg, bg, NON_TEXT_MIN, 'blend / chart part'])
     pairs.push(['accent-info', bg, NON_TEXT_MIN, 'fill / large text'])
   }
   pairs.push(['text-inverse', 'text-primary', BODY_TEXT_MIN, 'primary button'])

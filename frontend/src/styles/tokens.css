@@ -16,8 +16,8 @@
 /* Also the base of retro-dark-soft and retro-dark-lifted, so a subtree nested inside
    another theme (e.g. a preview card) never inherits that theme's text.
    Material: warm near-black ink with cream text; surfaces are separated by
-   hairline borders, not fills, soft shadows or gradients. The one shadow is
-   the hard offset "print" shadow in full brand under primary buttons. */
+   hairline borders, not fills or soft shadows; only a blended theme (below) has
+   a gradient, behind the page (ADR-0182). The one shadow is the hard offset "print" shadow in full brand under primary buttons. */
 :root,
 [data-theme='retro-dark'],
 [data-theme='retro-dark-soft'],
@@ -70,6 +70,12 @@
   --focus-ring: 255 106 61;
   --bar-track: 58 55 50;
   --scrim: 0 0 0;
+  /* What runs on this computer (warm) and what runs in a cloud (cool), as card backgrounds. */
+  --surface-local: 34 28 17;
+  --surface-cloud: 24 26 39;
+  --wash-1: 12 11 10;
+  --wash-2: 12 11 10;
+  --accent-blend: 255 106 61;
 }
 
 /* ── retro-dark-soft — the default: a faded black, easier on the eyes ─────
@@ -91,6 +97,11 @@
   --state-queued: 205 187 112;
   --accent-info-text: 150 174 255;
   --bar-track: 70 68 65;
+  --surface-local: 49 44 34;
+  --surface-cloud: 43 45 56;
+  --wash-1: 34 32 29;
+  --wash-2: 34 32 29;
+  --accent-blend: 255 106 61;
 }
 
 /* ── retro-dark-lifted (D13) — content surfaces lifted off the ink ───── */
@@ -102,6 +113,11 @@
   --surface-active: 46 43 40;
   --border-hairline: 44 42 38;
   --text-faint: 150 144 134;
+  --surface-local: 42 36 24;
+  --surface-cloud: 31 34 46;
+  --wash-1: 21 20 18;
+  --wash-2: 21 20 18;
+  --accent-blend: 255 106 61;
 }
 
 /* ── retro-midnight / retro-forest / retro-plum — more dark themes (plan frontend-redesign-v2, V7) ──
@@ -135,6 +151,11 @@
   --focus-ring: 244 127 166;
   --bar-track: 63 67 77;
   --scrim: 0 0 0;
+  --surface-local: 42 40 39;
+  --surface-cloud: 31 38 61;
+  --wash-1: 20 24 34;
+  --wash-2: 20 24 34;
+  --accent-blend: 244 127 166;
 }
 
 [data-theme='retro-forest'] {
@@ -165,6 +186,11 @@
   --focus-ring: 255 170 120;
   --bar-track: 67 72 68;
   --scrim: 0 0 0;
+  --surface-local: 45 45 31;
+  --surface-cloud: 34 43 53;
+  --wash-1: 24 30 26;
+  --wash-2: 24 30 26;
+  --accent-blend: 255 170 120;
 }
 
 [data-theme='retro-plum'] {
@@ -195,6 +221,11 @@
   --focus-ring: 216 139 238;
   --bar-track: 71 67 80;
   --scrim: 0 0 0;
+  --surface-local: 49 40 42;
+  --surface-cloud: 38 38 64;
+  --wash-1: 28 24 38;
+  --wash-2: 28 24 38;
+  --accent-blend: 216 139 238;
 }
 
 
@@ -233,6 +264,11 @@
   --focus-ring: 168 52 16;
   --bar-track: 196 187 164;
   --scrim: 28 26 23;
+  --surface-local: 237 225 201;
+  --surface-cloud: 222 222 225;
+  --wash-1: 243 239 228;
+  --wash-2: 243 239 228;
+  --accent-blend: 168 52 16;
 }
 
 /* ── retro-paper-cool / retro-sand — more light themes ── */
@@ -264,6 +300,11 @@
   --focus-ring: 140 40 160;
   --bar-track: 198 201 205;
   --scrim: 24 28 38;
+  --surface-local: 237 229 217;
+  --surface-cloud: 221 226 242;
+  --wash-1: 242 244 247;
+  --wash-2: 242 244 247;
+  --accent-blend: 140 40 160;
 }
 
 [data-theme='retro-sand'] {
@@ -294,6 +335,380 @@
   --focus-ring: 17 86 103;
   --bar-track: 193 187 175;
   --scrim: 30 27 22;
+  --surface-local: 230 214 188;
+  --surface-cloud: 214 211 212;
+  --wash-1: 234 227 213;
+  --wash-2: 234 227 213;
+  --accent-blend: 17 86 103;
+}
+
+/* ── Themes with a character of their own ──────────────────────────────
+   Five dark and four light. A blended one lets two soft colours (--wash-1, --wash-2) fall into the page from two corners and runs its accent
+   into a second one (--accent-blend); a plain one has both washes equal to its canvas and the blend equal to its brand, so nothing shows.
+   The washes are opaque and the strongest colour the page reaches, so the contrast gate covers every point between them and the canvas. */
+
+/* slate: a neutral, quiet grey */
+[data-theme='slate'] {
+  color-scheme: dark;
+  --canvas: 22 24 28;
+  --surface: 28 30 35;
+  --surface-raised: 35 38 44;
+  --surface-hover: 47 50 56;
+  --surface-active: 59 62 68;
+  --surface-local: 49 45 40;
+  --surface-cloud: 38 43 61;
+  --wash-1: 22 24 28;
+  --wash-2: 22 24 28;
+  --border-hairline: 55 58 64;
+  --border-strong: 83 86 92;
+  --border-control: 123 126 131;
+  --text-primary: 236 238 242;
+  --text-secondary: 206 208 212;
+  --text-muted: 168 170 174;
+  --text-faint: 153 155 159;
+  --text-decorative: 103 105 109;
+  --text-inverse: 13 14 17;
+  --text-on-accent: 12 11 10;
+  --accent-brand: 134 168 255;
+  --accent-blend: 134 168 255;
+  --accent-info: 108 140 255;
+  --accent-info-text: 142 166 255;
+  --state-success: 47 212 163;
+  --state-running: 232 207 74;
+  --state-queued: 191 172 98;
+  --state-error: 255 110 124;
+  --state-live: 47 212 163;
+  --focus-ring: 134 168 255;
+  --bar-track: 71 74 80;
+  --scrim: 0 0 0;
+}
+
+/* aurora: green into violet over a night sky */
+[data-theme='aurora'] {
+  color-scheme: dark;
+  --canvas: 12 18 26;
+  --surface: 18 26 36;
+  --surface-raised: 25 35 47;
+  --surface-hover: 37 47 59;
+  --surface-active: 50 60 70;
+  --surface-local: 40 41 40;
+  --surface-cloud: 29 40 62;
+  --wash-1: 14 50 50;
+  --wash-2: 42 32 74;
+  --border-hairline: 46 56 66;
+  --border-strong: 74 84 94;
+  --border-control: 111 122 129;
+  --text-primary: 230 241 242;
+  --text-secondary: 199 210 212;
+  --text-muted: 160 170 173;
+  --text-faint: 143 152 156;
+  --text-decorative: 95 103 108;
+  --text-inverse: 7 11 16;
+  --text-on-accent: 12 11 10;
+  --accent-brand: 94 234 196;
+  --accent-blend: 172 146 255;
+  --accent-info: 108 140 255;
+  --accent-info-text: 142 166 255;
+  --state-success: 47 212 163;
+  --state-running: 232 207 74;
+  --state-queued: 191 172 98;
+  --state-error: 255 110 124;
+  --state-live: 47 212 163;
+  --focus-ring: 94 234 196;
+  --bar-track: 62 72 82;
+  --scrim: 0 0 0;
+}
+
+/* dusk: coral into violet over indigo */
+[data-theme='dusk'] {
+  color-scheme: dark;
+  --canvas: 24 20 34;
+  --surface: 32 27 45;
+  --surface-raised: 41 35 57;
+  --surface-hover: 53 47 68;
+  --surface-active: 65 59 80;
+  --surface-local: 52 42 48;
+  --surface-cloud: 41 41 70;
+  --wash-1: 74 36 54;
+  --wash-2: 38 36 84;
+  --border-hairline: 61 55 76;
+  --border-strong: 90 84 103;
+  --border-control: 130 124 141;
+  --text-primary: 244 238 248;
+  --text-secondary: 213 207 218;
+  --text-muted: 174 168 180;
+  --text-faint: 159 154 165;
+  --text-decorative: 108 103 115;
+  --text-inverse: 14 12 20;
+  --text-on-accent: 12 11 10;
+  --accent-brand: 255 146 126;
+  --accent-blend: 200 140 255;
+  --accent-info: 108 140 255;
+  --accent-info-text: 142 166 255;
+  --state-success: 47 212 163;
+  --state-running: 232 207 74;
+  --state-queued: 191 172 98;
+  --state-error: 255 110 124;
+  --state-live: 47 212 163;
+  --focus-ring: 255 146 126;
+  --bar-track: 78 72 91;
+  --scrim: 0 0 0;
+}
+
+/* ember: amber into rose over warm brown */
+[data-theme='ember'] {
+  color-scheme: dark;
+  --canvas: 23 17 15;
+  --surface: 31 24 21;
+  --surface-raised: 41 32 28;
+  --surface-hover: 53 44 40;
+  --surface-active: 66 57 52;
+  --surface-local: 52 40 27;
+  --surface-cloud: 40 38 49;
+  --wash-1: 68 38 20;
+  --wash-2: 60 24 36;
+  --border-hairline: 62 53 48;
+  --border-strong: 91 81 76;
+  --border-control: 128 119 112;
+  --text-primary: 248 238 228;
+  --text-secondary: 216 207 198;
+  --text-muted: 176 167 160;
+  --text-faint: 158 150 143;
+  --text-decorative: 108 101 96;
+  --text-inverse: 14 10 9;
+  --text-on-accent: 12 11 10;
+  --accent-brand: 255 168 92;
+  --accent-blend: 255 122 140;
+  --accent-info: 108 140 255;
+  --accent-info-text: 142 166 255;
+  --state-success: 47 212 163;
+  --state-running: 232 207 74;
+  --state-queued: 191 172 98;
+  --state-error: 255 110 124;
+  --state-live: 47 212 163;
+  --focus-ring: 255 168 92;
+  --bar-track: 78 69 64;
+  --scrim: 0 0 0;
+}
+
+/* abyss: sky into indigo over deep blue */
+[data-theme='abyss'] {
+  color-scheme: dark;
+  --canvas: 9 16 30;
+  --surface: 15 25 43;
+  --surface-raised: 22 34 56;
+  --surface-hover: 34 46 68;
+  --surface-active: 47 58 79;
+  --surface-local: 37 40 47;
+  --surface-cloud: 26 39 68;
+  --wash-1: 10 48 78;
+  --wash-2: 28 32 84;
+  --border-hairline: 43 54 75;
+  --border-strong: 71 83 103;
+  --border-control: 109 120 137;
+  --text-primary: 228 238 250;
+  --text-secondary: 197 207 219;
+  --text-muted: 158 167 180;
+  --text-faint: 143 152 165;
+  --text-decorative: 92 100 114;
+  --text-inverse: 5 10 18;
+  --text-on-accent: 12 11 10;
+  --accent-brand: 98 200 255;
+  --accent-blend: 142 146 255;
+  --accent-info: 108 140 255;
+  --accent-info-text: 142 166 255;
+  --state-success: 47 212 163;
+  --state-running: 232 207 74;
+  --state-queued: 191 172 98;
+  --state-error: 255 110 124;
+  --state-live: 47 212 163;
+  --focus-ring: 98 200 255;
+  --bar-track: 59 71 91;
+  --scrim: 0 0 0;
+}
+
+/* porcelain: clean and near white */
+[data-theme='porcelain'] {
+  color-scheme: light;
+  --canvas: 246 247 249;
+  --surface: 255 255 255;
+  --surface-raised: 238 240 244;
+  --surface-hover: 225 227 232;
+  --surface-active: 212 214 219;
+  --surface-local: 248 239 224;
+  --surface-cloud: 233 236 249;
+  --wash-1: 246 247 249;
+  --wash-2: 246 247 249;
+  --border-hairline: 217 219 223;
+  --border-strong: 187 189 194;
+  --border-control: 124 126 131;
+  --text-primary: 24 27 36;
+  --text-secondary: 55 58 66;
+  --text-muted: 92 94 101;
+  --text-faint: 98 100 104;
+  --text-decorative: 162 163 168;
+  --text-inverse: 250 250 251;
+  --text-on-accent: 252 251 248;
+  --accent-brand: 76 66 196;
+  --accent-blend: 76 66 196;
+  --accent-info: 53 82 200;
+  --accent-info-text: 47 73 184;
+  --state-success: 8 104 78;
+  --state-running: 104 90 0;
+  --state-queued: 100 86 28;
+  --state-error: 168 24 64;
+  --state-live: 8 104 78;
+  --focus-ring: 76 66 196;
+  --bar-track: 199 202 207;
+  --scrim: 24 27 36;
+}
+
+/* sage: a soft green page */
+[data-theme='sage'] {
+  color-scheme: light;
+  --canvas: 240 244 236;
+  --surface: 248 251 245;
+  --surface-raised: 228 235 222;
+  --surface-hover: 216 223 210;
+  --surface-active: 204 211 198;
+  --surface-local: 242 235 216;
+  --surface-cloud: 227 232 240;
+  --wash-1: 240 244 236;
+  --wash-2: 240 244 236;
+  --border-hairline: 208 215 202;
+  --border-strong: 179 186 174;
+  --border-control: 118 126 115;
+  --text-primary: 24 32 24;
+  --text-secondary: 54 62 54;
+  --text-muted: 84 91 83;
+  --text-faint: 92 98 91;
+  --text-decorative: 158 163 155;
+  --text-inverse: 246 248 244;
+  --text-on-accent: 252 251 248;
+  --accent-brand: 40 98 62;
+  --accent-blend: 40 98 62;
+  --accent-info: 53 82 200;
+  --accent-info-text: 47 73 184;
+  --state-success: 8 104 78;
+  --state-running: 104 90 0;
+  --state-queued: 100 86 28;
+  --state-error: 168 24 64;
+  --state-live: 8 104 78;
+  --focus-ring: 40 98 62;
+  --bar-track: 191 198 186;
+  --scrim: 24 32 24;
+}
+
+/* dawn: rose into violet over cream */
+[data-theme='dawn'] {
+  color-scheme: light;
+  --canvas: 252 246 242;
+  --surface: 255 252 250;
+  --surface-raised: 245 235 230;
+  --surface-hover: 233 222 218;
+  --surface-active: 220 210 206;
+  --surface-local: 248 236 220;
+  --surface-cloud: 233 233 244;
+  --wash-1: 255 222 206;
+  --wash-2: 232 218 252;
+  --border-hairline: 224 214 210;
+  --border-strong: 195 185 182;
+  --border-control: 132 123 123;
+  --text-primary: 38 26 32;
+  --text-secondary: 68 57 61;
+  --text-muted: 97 87 90;
+  --text-faint: 104 96 98;
+  --text-decorative: 171 162 162;
+  --text-inverse: 253 250 247;
+  --text-on-accent: 252 251 248;
+  --accent-brand: 178 44 84;
+  --accent-blend: 120 60 190;
+  --accent-info: 53 82 200;
+  --accent-info-text: 47 73 184;
+  --state-success: 8 104 78;
+  --state-running: 104 90 0;
+  --state-queued: 100 86 28;
+  --state-error: 168 24 64;
+  --state-live: 8 104 78;
+  --focus-ring: 178 44 84;
+  --bar-track: 208 197 194;
+  --scrim: 38 26 32;
+}
+
+/* lagoon: teal into blue over pale water */
+[data-theme='lagoon'] {
+  color-scheme: light;
+  --canvas: 241 248 249;
+  --surface: 251 254 254;
+  --surface-raised: 226 238 240;
+  --surface-hover: 213 226 228;
+  --surface-active: 201 213 216;
+  --surface-local: 244 238 224;
+  --surface-cloud: 229 235 248;
+  --wash-1: 198 238 232;
+  --wash-2: 210 224 252;
+  --border-hairline: 205 217 220;
+  --border-strong: 176 189 192;
+  --border-control: 114 126 130;
+  --text-primary: 16 32 40;
+  --text-secondary: 48 62 69;
+  --text-muted: 80 92 98;
+  --text-faint: 88 99 104;
+  --text-decorative: 156 166 170;
+  --text-inverse: 247 251 251;
+  --text-on-accent: 252 251 248;
+  --accent-brand: 0 102 114;
+  --accent-blend: 48 78 198;
+  --accent-info: 53 82 200;
+  --accent-info-text: 47 73 184;
+  --state-success: 8 104 78;
+  --state-running: 104 90 0;
+  --state-queued: 100 86 28;
+  --state-error: 168 24 64;
+  --state-live: 8 104 78;
+  --focus-ring: 0 102 114;
+  --bar-track: 188 201 204;
+  --scrim: 16 32 40;
+}
+
+/* ── Colours that tell kinds apart (a bar's parts, a list's groups) — never a state ── */
+:root,
+[data-theme='retro-dark'],
+[data-theme='retro-dark-soft'],
+[data-theme='retro-dark-lifted'],
+[data-theme='retro-midnight'],
+[data-theme='retro-forest'],
+[data-theme='retro-plum'],
+[data-theme='slate'],
+[data-theme='aurora'],
+[data-theme='dusk'],
+[data-theme='ember'],
+[data-theme='abyss'] {
+  --data-1: 108 140 255;
+  --data-2: 45 200 190;
+  --data-3: 236 180 80;
+  --data-4: 240 120 170;
+  --data-5: 178 140 250;
+  --data-6: 130 205 105;
+  --data-7: 250 140 90;
+  --data-8: 100 190 245;
+}
+
+[data-theme='retro-paper'],
+[data-theme='retro-paper-cool'],
+[data-theme='retro-sand'],
+[data-theme='porcelain'],
+[data-theme='sage'],
+[data-theme='dawn'],
+[data-theme='lagoon'] {
+  --data-1: 53 82 200;
+  --data-2: 0 112 112;
+  --data-3: 140 85 0;
+  --data-4: 175 40 100;
+  --data-5: 110 60 185;
+  --data-6: 50 105 30;
+  --data-7: 170 65 15;
+  --data-8: 10 90 145;
 }
 
 /* ── Theme-independent tokens: typography, shape, motion (D17) ──────── */

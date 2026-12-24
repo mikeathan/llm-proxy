@@ -54,7 +54,7 @@ async function onKeydown(event: KeyboardEvent, index: number) {
         option.value === modelValue ? 'bg-surface-active text-primary' : 'text-muted hover:bg-surface-hover hover:text-primary',
       ] : variant === 'tabs' ? [
         'h-11 flex-none whitespace-nowrap border-b-2 px-3.5 text-[length:var(--text-body)] transition-colors duration-fast focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-inset',
-        option.value === modelValue ? 'border-accent-brand font-medium text-primary' : 'border-transparent text-muted hover:text-primary',
+        option.value === modelValue ? 'border-accent-brand font-medium text-primary [border-image:var(--brand-line)_1]' : 'border-transparent text-muted hover:text-primary',
       ] : [
         'h-7 max-sm:h-11 px-3 font-mono text-[length:var(--text-small)] font-medium transition-colors duration-fast focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-inset',
         index > 0 ? 'border-l border-hairline' : '',

@@ -13,10 +13,10 @@ useTheme().start()
 const colourTokens = Object.entries(TOKEN_REGISTRY).filter(([, spec]) => spec.kind === 'colour')
 
 describe('DesignView (dev-only /design)', () => {
-  it('shows a swatch for every colour token and a row for every contrast pair', () => {
+  it('shows a swatch for every colour token and a contrast row for every foreground', () => {
     const wrapper = mount(DesignView)
     expect(wrapper.findAll('[data-test="swatch"]')).toHaveLength(colourTokens.length)
-    expect(wrapper.findAll('[data-test="contrast-row"]')).toHaveLength(CONTRAST_PAIRS.length)
+    expect(wrapper.findAll('[data-test="contrast-row"]')).toHaveLength(new Set(CONTRAST_PAIRS.map((p) => `${p.fg}/${p.role}`)).size)
   })
 
   it('switches the applied theme from the preset picker', async () => {

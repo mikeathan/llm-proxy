@@ -20,8 +20,22 @@ const sizeClass = computed(() => {
 
 const iconComponent = computed(() => {
   if (props.name === 'spinner') return null; // handled in template
-  return defineAsyncComponent(() => import(`../../assets/svg/${props.name}.svg?component`));
+  return iconNamed(props.name);
 });
+</script>
+
+<script lang="ts">
+import type { Component } from "vue";
+
+// One component per picture, not per use: a list of a hundred rows would otherwise load and set up the same picture a hundred times.
+const icons = new Map<string, Component>();
+function iconNamed(name: string): Component {
+  const held = icons.get(name);
+  if (held) return held;
+  const icon = defineAsyncComponent(() => import(`../../assets/svg/${name}.svg?component`));
+  icons.set(name, icon);
+  return icon;
+}
 </script>
 
 <template>

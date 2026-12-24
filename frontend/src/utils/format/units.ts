@@ -15,6 +15,9 @@ export function formatTokenCount(n: number): string {
   return unit ? `${(n / unit[0]).toFixed(1)}${unit[1]}` : String(n)
 }
 
+/** The same without a needless decimal, for a chip: `35B`, `41K`, `8.2B`. */
+export const formatShortCount = (n: number): string => formatTokenCount(n).replace('.0', '')
+
 /** USD cost; sub-cent amounts keep five decimals so they never read as $0. */
 export function formatCost(usd: number): string {
   return `$${usd.toFixed(usd < SMALL_COST_THRESHOLD ? SMALL_COST_DECIMALS : COST_DECIMALS)}`

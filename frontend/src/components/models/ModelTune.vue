@@ -73,7 +73,7 @@ const goBack = () => { if (tune.value) use({ args: tune.value.base_args ?? [], d
 </script>
 
 <template>
-  <Disclosure v-model:open="open" :title="TUNE_TITLE" :summary="summary" quiet data-test="model-tune">
+  <Disclosure v-model:open="open" :title="TUNE_TITLE" :summary="summary" quiet framed data-test="model-tune">
     <div class="flex flex-col gap-4">
       <p v-if="!tune" class="m-0 text-[length:var(--text-small)] text-muted">{{ TUNE_INTRO }}</p>
       <p v-if="loadError" role="alert" class="m-0 break-words text-[length:var(--text-small)] text-state-error">{{ TUNE_UNREAD }}: {{ loadError }}</p>

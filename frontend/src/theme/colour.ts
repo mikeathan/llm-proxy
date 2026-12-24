@@ -50,6 +50,11 @@ export function formatChannels([r, g, b]: Channels): string {
   return `${r} ${g} ${b}`
 }
 
+/** `from` moved toward `to`: 0 is the first colour, 1 the second. */
+export function mixChannels(from: Channels, to: Channels, amount: number): Channels {
+  return from.map((v, i) => Math.round(v + ((to[i] ?? v) - v) * amount)) as unknown as Channels
+}
+
 /** Hex for readable export (D15). */
 export function channelsToHex(rgb: Channels): string {
   return `#${rgb.map((c) => c.toString(16).padStart(2, '0')).join('')}`

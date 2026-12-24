@@ -575,7 +575,7 @@ const listEvents = {
     <div class="chat-area" :class="{ 'is-home': homeShown && !compact }">
       <!-- A wide screen names the chat in the app's header strip, so the page is one bar high. -->
       <Teleport :to="headerPlace" :disabled="!inSidebar || !headerPlace">
-        <div class="chat-header" :class="{ 'chat-header--strip': inSidebar }">
+        <div class="chat-header" :class="inSidebar ? 'chat-header--strip' : 'wash-page'">
           <span v-if="!inSidebar" class="relative flex-none">
             <BaseButton variant="ghost" size="lg" icon="menu" icon-only :label="waiting ? 'Show conversations, something is new' : 'Show conversations'" aria-haspopup="dialog" :aria-expanded="drawerOpen" @click="drawerOpen = true" />
             <span v-if="waiting" class="badge-dot" data-test="menu-dot" aria-hidden="true" />
@@ -824,7 +824,7 @@ const listEvents = {
   --chat-gutter: max(var(--chat-side), calc((100% - var(--chat-width)) / 2));
   --composer-width: 46rem;
   --composer-gutter: max(var(--chat-side), calc((100% - var(--composer-width)) / 2));
-  @apply flex-1 flex flex-col bg-canvas relative min-w-0;
+  @apply flex-1 flex flex-col relative min-w-0;
 }
 .chat-column {
   padding-inline: var(--chat-gutter);
@@ -858,7 +858,7 @@ const listEvents = {
 .chat-area.is-home > .chat-header { @apply absolute inset-x-0 top-0; }
 
 .chat-header {
-  @apply flex h-14 flex-none items-center justify-between gap-2 bg-canvas px-1.5 z-20;
+  @apply flex h-14 flex-none items-center justify-between gap-2 px-1.5 z-20;
 }
 /* In the app's header strip: the strip is the bar. */
 .chat-header--strip {

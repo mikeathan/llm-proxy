@@ -31,7 +31,7 @@ const summary = computed(() => {
 </script>
 
 <template>
-  <Disclosure v-model:open="open" :title="VALUES_TITLE" :summary="summary" quiet data-test="model-values">
+  <Disclosure v-model:open="open" :title="VALUES_TITLE" :summary="summary" quiet framed data-test="model-values">
     <p v-if="error" role="alert" class="m-0 break-words text-[length:var(--text-small)] text-state-error">{{ VALUES_UNREAD }}: {{ error }}</p>
     <template v-else-if="values">
       <p class="m-0 text-[length:var(--text-small)] text-muted">{{ VALUES_ORDER }}</p>

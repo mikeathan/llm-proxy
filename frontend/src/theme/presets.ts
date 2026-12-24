@@ -1,5 +1,5 @@
 import { PRESET_IDS } from '../types/theme'
-import type { PresetId, ResolvedTokens, ThemeDefinition, ThemeTokens } from '../types/theme'
+import type { PresetId, ResolvedTokens, ThemeDefinition, ThemeGroup, ThemeTokens } from '../types/theme'
 import tokensCss from '../styles/tokens.css?raw'
 import { parseTokenSheet } from './tokenSheet'
 import { TOKEN_NAMES } from './tokenRegistry'
@@ -24,6 +24,15 @@ const LABELS: Record<PresetId, string> = {
   'retro-paper': 'Retro paper',
   'retro-paper-cool': 'Retro paper · cool',
   'retro-sand': 'Retro sand',
+  slate: 'Slate',
+  aurora: 'Aurora',
+  dusk: 'Dusk',
+  ember: 'Ember',
+  abyss: 'Abyss',
+  porcelain: 'Porcelain',
+  sage: 'Sage',
+  dawn: 'Dawn',
+  lagoon: 'Lagoon',
 }
 
 const sheet = parseTokenSheet(tokensCss)
@@ -36,10 +45,12 @@ function resolve(id: PresetId): ResolvedTokens {
 }
 
 export const PRESETS: Readonly<Record<PresetId, ThemeDefinition>> = Object.fromEntries(
-  PRESET_IDS.map((id) => [
-    id,
-    { id, label: LABELS[id], scheme: sheet.schemes[id] ?? sheet.schemes[BASE_PRESET_ID] ?? 'dark', tokens: resolve(id) },
-  ]),
+  PRESET_IDS.map((id) => {
+    const tokens = resolve(id)
+    const scheme = sheet.schemes[id] ?? sheet.schemes[BASE_PRESET_ID] ?? 'dark'
+    const group: ThemeGroup = tokens['wash-1'] === tokens.canvas && tokens['wash-2'] === tokens.canvas ? scheme : 'blended'
+    return [id, { id, label: LABELS[id], scheme, group, tokens }]
+  }),
 ) as Record<PresetId, ThemeDefinition>
 
 export function isPresetId(id: unknown): id is PresetId {

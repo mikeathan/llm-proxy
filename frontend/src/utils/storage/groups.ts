@@ -16,8 +16,8 @@ const sum = (rows: readonly StorageRow[]): number => rows.reduce((n, r) => n + r
 export function groupStorage(report: StorageReport): StorageGroup[] {
   const known = report.rows.filter((r) => r.described)
   const unknown = report.rows.filter((r) => !r.described)
-  const make = (id: string, label: string, rows: StorageRow[], other = false): StorageGroup => ({ id, label, rows: [...rows].sort(bySize), bytes: sum(rows), other })
   const groups: StorageGroup[] = []
+  const make = (id: string, label: string, rows: StorageRow[], other = false): StorageGroup => ({ id, label, rows: [...rows].sort(bySize), bytes: sum(rows), other, colour: other ? null : groups.length })
   const core = known.filter((r) => r.owner === 'core')
   if (core.length) groups.push(make('core', STORAGE_GROUP_SERVICE, core))
   const stackOwners = [...new Set(known.filter((r) => !NOT_A_STACK.has(r.owner)).map((r) => r.owner))]
@@ -28,6 +28,27 @@ export function groupStorage(report: StorageReport): StorageGroup[] {
   if (report.workspaces) groups.push(make('people', STORAGE_GROUP_PEOPLE, [report.workspaces]))
   if (unknown.length) groups.push(make('other', STORAGE_GROUP_OTHER, unknown, true))
   return groups
+}
+
+// What kind of thing a row is, by its id for the core's own stores and by its file's ending for a stack's.
+const CORE_ICONS: Record<string, string> = {
+  settings: 'nav-settings', 'model-stats': 'nav-models', 'model-downloads': 'nav-models', 'model-tunes': 'nav-models', database: 'memory', meta: 'chat', runs: 'nav-activity',
+  logs: 'terminal', profiles: 'edit', downloads: 'arrow-down', network: 'nav-network', dashboard: 'nav-overview', attention: 'bell', 'follow-ups': 'nav-reminders',
+  restore: 'refresh', legacy: 'trash', workspaces: 'nav-workspaces',
+}
+const DATABASE = /\.db$/
+
+/** The picture of a row: a database, a file of records, logs, conversations... */
+export function storageIcon(row: StorageRow): string {
+  return CORE_ICONS[row.id] ?? (row.entries.some((e) => DATABASE.test(e)) ? 'memory' : 'document')
+}
+
+/** A long group shows its largest rows; the rest wait behind a button. One row more than the limit is shown rather than a button for it alone. */
+export const STORAGE_FIRST_ROWS = 5
+export function splitRows(rows: readonly StorageRow[], keep: (r: StorageRow) => boolean): { first: StorageRow[]; rest: StorageRow[] } {
+  if (rows.length <= STORAGE_FIRST_ROWS + 1) return { first: [...rows], rest: [] }
+  const first = rows.filter((r, i) => i < STORAGE_FIRST_ROWS || keep(r))
+  return { first, rest: rows.filter((r) => !first.includes(r)) }
 }
 
 /**

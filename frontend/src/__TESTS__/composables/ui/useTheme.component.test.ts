@@ -170,7 +170,7 @@ describe('accent', () => {
     theme.selectCustom('sea')
     theme.setAccent({ kind: 'named', id: 'sky' })
     await nextTick()
-    expect(theme.current.value.overrides).toEqual({ 'accent-brand': '255 160 122' })
+    expect(theme.current.value.overrides).toEqual({ 'accent-brand': '255 160 122', 'accent-blend': '255 160 122' })
   })
 
   it('persists for the boot script and across a restart, and ignores a corrupt record', async () => {

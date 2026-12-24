@@ -9,7 +9,7 @@ const MIN = 60_000
 const NOW = new Date('2026-11-26T09:00:00Z')
 const local = (name: string, file: string, port: number, ctx: number, extra: Record<string, unknown> = {}) => ({
   name, provider: 'local', workload_class: 'local', filename: file, port, endpoint: `http://127.0.0.1:${port}`, active: false, ready: false,
-  metadata: { quantization: 'Q4_K_M', context_length: ctx }, max_steps: 25, max_tokens: Math.floor(ctx / 3), reasoning_budget: Math.floor(ctx / 9),
+  metadata: { quantization: 'Q4_K_M', context_length: ctx, parameters: (Number(/(\d+)B/.exec(name)?.[1]) || 0) * 1e9 }, max_steps: 25, max_tokens: Math.floor(ctx / 3), reasoning_budget: Math.floor(ctx / 9),
   context_budget: ctx * 2, temperature: 0, timeout_minutes: 30, prefill: true, args: ['--ctx-size', '16384', '--n-gpu-layers', '999', '--flash-attn', 'on', '--jinja'], ...extra,
 })
 const cloud = (name: string, provider: string, key: string) => ({ name, provider, workload_class: 'cloud', model_id: name, endpoint: '', active: false, ready: false, provider_config: { api_key_name: key } })
@@ -19,7 +19,7 @@ const MODELS = [
   local('Qwen3.8 27B', 'Qwen3.8-27B-Q4_K_M.gguf', 8088, 262144),
   local('Huihui Qwen3 30B A3B Instruct 2507 Abliterated', 'Huihui-Qwen3-30B-A3B.Q4_K_M.gguf', 8087, 262144),
   local('Inkling 2 Mini', 'Inkling-2-Mini-IQ4_NL.gguf', 8089, 1048576),
-  local('LFM2.5-24B-A2B', 'LFM2.5-24B-A2B-Q4_K_M.gguf', 8086, 131072),
+  local('LFM2.5-24B-A2B', 'LFM2.5-24B-A2B-Q4_K_M.gguf', 8086, 131072, { small_window: true, serving_context: 8192 }),
   local('Ornith-1.5-35B', 'Ornith-1.5-35B-Q4_K_M.gguf', 8084, 262144),
   cloud('deepseek-v4.1-flash', 'nvidia', 'team'),
   CLOUD_FILLED,
@@ -236,19 +236,30 @@ test('This computer: the local models and the files not added yet', async ({ pag
   await expect(page).toHaveScreenshot('models-this-computer.png', { fullPage: true })
 })
 
+test('All models as a list: each row is tinted by where the model runs, and says it too', async ({ page }, info) => {
+  test.skip(info.project.name === 'mobile', 'a phone always shows cards')
+  await open(page, 'models')
+  await page.getByRole('radio', { name: 'List' }).click()
+  const rows = page.locator('[data-test="model-list"] tbody tr')
+  await expect(rows.first()).toContainText('This computer')
+  await expect(rows.last()).toContainText('OpenRouter')
+  await expectNoSidewaysScroll(page)
+  await expect(page).toHaveScreenshot('models-list.png', { fullPage: true })
+})
+
 // Find models: Hugging Face's answers are samples here; no test asks the real site.
-const HUB_MODEL = { id: 'unsloth/Qwen3-8B-GGUF', downloads: 184_200, likes: 512, updated_at: '2026-11-20T09:00:00Z', parameters: 8_190_735_360, architecture: 'qwen3', context_length: 40960, task: 'text-generation', license: 'apache-2.0', url: 'https://huggingface.co/unsloth/Qwen3-8B-GGUF' }
-const hubFile = (label: string, gb: number, extra: Record<string, unknown>) => ({ id: `Qwen3-8B-${label}.gguf`, label, files: [{ path: `Qwen3-8B-${label}.gguf`, size_bytes: gb * 1e9 }], size_bytes: gb * 1e9, ...extra })
+const HUB_MODEL = { id: 'unsloth/Qwen3-8B-GGUF', downloads: 184_200, likes: 512, updated_at: '2026-11-20T09:00:00Z', parameters: 8_190_735_360, architecture: 'qwen3', context_length: 40960, task: 'text-generation', license: 'apache-2.0', kind: 'chat', tools: true, thinking: true, about_bytes: 4.91e9, fit: 'gpu', url: 'https://huggingface.co/unsloth/Qwen3-8B-GGUF' }
+const hubFile = (label: string, gb: number, extra: Record<string, unknown>) => ({ id: `Qwen3-8B-${label}.gguf`, label, files: [{ path: `Qwen3-8B-${label}.gguf`, size_bytes: gb * 1e9 }], size_bytes: gb * 1e9, ...(extra.helper ? {} : { need_bytes: gb * 1.05e9 + 1.6e9 }), ...extra })
 const hubDownload = (extra: Record<string, unknown>) => ({ id: 'd1', repo: HUB_MODEL.id, label: 'Q4_K_M', state: 'running', path: `/srv/models/${HUB_MODEL.id}/Qwen3-8B-Q4_K_M.gguf`, size_bytes: 5.03e9, held_bytes: 2.1e9, bytes_per_second: 41e6, added_at: '2026-11-26T08:59:00Z', ...extra })
 const hubAnswers = (folder: Record<string, unknown>, downloads: unknown[]) => ({
-  '/modelhub': { folder: { path: '/srv/models', state: 'ready', free_bytes: 412e9, ...folder }, memory: { gpu_bytes: 17e9, shared_bytes: 44e9 }, account: 'llm-proxy' },
+  '/modelhub': { folder: { path: '/srv/models', state: 'ready', free_bytes: 412e9, ...folder }, memory: { gpu_bytes: 17e9, shared_bytes: 44e9 }, limits: { gpu_parameters: 24.6e9, shared_parameters: 67.3e9 }, account: 'llm-proxy' },
   '/modelhub/account': { connected: false },
   '/modelhub/search': { models: [
     HUB_MODEL,
-    { ...HUB_MODEL, id: 'bartowski/Meta-Llama-3.1-70B-Instruct-GGUF', downloads: 96_400, parameters: 70_553_706_560, context_length: 131072, updated_at: '2026-08-02T09:00:00Z' },
-    { ...HUB_MODEL, id: 'google/gemma-4-12b-it-qat-q4_0-gguf', downloads: 71_000, parameters: 12_187_325_040, context_length: 131072, gated: true, updated_at: '2026-11-25T09:00:00Z' },
-    { ...HUB_MODEL, id: 'city96/FLUX.1-dev-gguf', downloads: 52_300, parameters: undefined, context_length: undefined, task: 'text-to-image', updated_at: '2026-03-11T09:00:00Z' },
-  ] },
+    { ...HUB_MODEL, id: 'bartowski/Meta-Llama-3.1-70B-Instruct-GGUF', downloads: 96_400, parameters: 70_553_706_560, thinking: false, about_bytes: 42.3e9, fit: 'too_big', context_length: 131072, updated_at: '2026-08-02T09:00:00Z' },
+    { ...HUB_MODEL, id: 'google/gemma-4-12b-it-qat-q4_0-gguf', downloads: 71_000, parameters: 12_187_325_040, kind: 'vision', about_bytes: 7.3e9, context_length: 131072, gated: true, updated_at: '2026-11-25T09:00:00Z' },
+    { ...HUB_MODEL, id: 'city96/FLUX.1-dev-gguf', downloads: 52_300, parameters: undefined, context_length: undefined, task: 'text-to-image', kind: 'image', tools: false, thinking: false, about_bytes: undefined, fit: undefined, updated_at: '2026-03-11T09:00:00Z' },
+  ], more: true },
   '/modelhub/model': { ...HUB_MODEL, revision: 'abc', access: 'open', choices: [
     hubFile('Q2_K', 3.28, { quality: 'low', fit: 'gpu' }),
     hubFile('Q3_K_M', 4.12, { quality: 'fair', fit: 'gpu' }),

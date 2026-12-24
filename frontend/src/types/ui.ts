@@ -64,6 +64,31 @@ export interface DataTableColumn<T> {
   wide?: boolean
 }
 
+/** One part of a ShareBar; colour is its hue (constants/dataColours), null for none. */
+export interface SharePart {
+  id: string
+  label: string
+  value: number
+  colour: number | null
+}
+
+/** How a FactChip is coloured. */
+export type FactTone = 'plain' | 'good' | 'warn' | 'bad' | 'info'
+
+/** What a FactChip shows. */
+export interface Fact {
+  label: string
+  icon?: string
+  tone?: FactTone
+  title?: string
+}
+
+/** One hue of constants/dataColours as classes: solid for a bar and its legend, a tinted tile for a row's picture. */
+export interface DataColour {
+  fill: string
+  tile: string
+}
+
 // One choice in a SegmentedControl or SelectInput.
 export interface ChoiceOption {
   value: string

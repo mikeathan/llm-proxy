@@ -27,6 +27,15 @@
     'retro-paper': 'light',
     'retro-paper-cool': 'light',
     'retro-sand': 'light',
+    slate: 'dark',
+    aurora: 'dark',
+    dusk: 'dark',
+    ember: 'dark',
+    abyss: 'dark',
+    porcelain: 'light',
+    sage: 'light',
+    dawn: 'light',
+    lagoon: 'light',
   }
   var TOKEN_NAME = /^[a-z][a-z0-9-]{0,39}$/
   var TOKEN_VALUE = /^(?:\d{1,3} \d{1,3} \d{1,3}|\d{1,4}(?:\.\d{1,2})?(?:px|ms))$/

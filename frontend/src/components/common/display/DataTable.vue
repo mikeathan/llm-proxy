@@ -27,6 +27,8 @@ const props = withDefaults(
     emptyTitle?: string
     emptyBody?: string
     activatable?: boolean
+    /** A class for a row, such as a tint for what kind of thing it is; words in the row must say the same. */
+    rowClass?: (row: T) => string
   }>(),
   {
     loading: false,
@@ -35,6 +37,7 @@ const props = withDefaults(
     emptyTitle: "Nothing here yet",
     emptyBody: "",
     activatable: false,
+    rowClass: undefined,
   },
 )
 
@@ -105,6 +108,7 @@ function onKeydown(event: KeyboardEvent, row: T) {
           :class="[
             'group border-b border-hairline last:border-b-0 max-sm:block max-sm:px-3.5 max-sm:py-2.5',
             activatable ? 'cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-inset' : '',
+            rowClass?.(row) ?? '',
           ]"
           @click="onClick($event, row)"
           @keydown="onKeydown($event, row)"

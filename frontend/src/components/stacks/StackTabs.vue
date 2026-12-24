@@ -22,5 +22,6 @@ defineProps<{ label: string; tabs: readonly StackTabItem[]; active: string }>()
 }
 .stack-tab[aria-current="page"] {
   @apply border-accent-brand font-medium text-primary;
+  border-image: var(--brand-line) 1;
 }
 </style>

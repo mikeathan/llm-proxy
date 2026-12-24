@@ -163,7 +163,7 @@ describe('ModelEditorForm', () => {
       await flushPromises()
       return models.updateModel.mock.lastCall![0].args
     }
-    const useDefaults = (w: Awaited<ReturnType<typeof edit>>, on: boolean) => w.get('[aria-label="llama-server arguments"] input[role="switch"]').setValue(on)
+    const useDefaults = (w: Awaited<ReturnType<typeof edit>>, on: boolean) => w.get(on ? '[data-test="use-default-args"]' : '[data-test="own-args"]').trigger('click')
 
     it('shows the engine\'s, and does not save them as the model\'s own', async () => {
       const w = await edit({ args: DEFAULTS, default_args: true })
@@ -175,6 +175,16 @@ describe('ModelEditorForm', () => {
       await useDefaults(w, false)
       await fieldByLabel(w, /context size/i).setValue('8192')
       expect(await saved(w)).toEqual(['--ctx-size', '8192'])
+    })
+    // The owner added a downloaded model, no defaults were set, and nothing on the page said how to give it arguments.
+    it('offers to add arguments to a model that has none, when the engine has none either', async () => {
+      models.state.value = { config: {} }
+      const { w, button } = mountCard({ provider: 'local', apiKeys: [], models: [{ ...LOCAL[0], args: [], default_args: true } as Model] })
+      await button(/^edit qwen$/i)!.trigger('click')
+      expect(w.get('[data-test="engine-args"]').text()).toBe('None set')
+      await button(/^add arguments$/i)!.trigger('click')
+      await fieldByLabel(w, /context size/i).setValue('16384')
+      expect(await saved(w)).toEqual(['--ctx-size', '16384'])
     })
     it('goes back to the engine\'s', async () => {
       const w = await edit({ args: ['--jinja'] })

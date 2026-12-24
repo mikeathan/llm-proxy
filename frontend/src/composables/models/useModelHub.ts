@@ -2,7 +2,7 @@ import { onScopeDispose, ref } from 'vue'
 import { ModelHubService } from '../../services/modelHubService'
 import { asSentence } from '../../domain/modelHub'
 import { errorMessage } from '../../utils/errors'
-import type { HubModel, HubModelDetails, ModelHubOverview, ModelHubSearch, ModelHubSort } from '../../types/modelHub'
+import type { HubModel, HubModelDetails, ModelHubOverview, ModelHubSearch } from '../../types/modelHub'
 
 const PAGE = 24
 const MOST = 96
@@ -19,7 +19,7 @@ export function useModelHub() {
   const detailsError = ref('')
   let searchTurn = 0
   let detailsTurn = 0
-  let asked: ModelHubSearch = { q: '', sort: 'downloads', limit: PAGE, open: false }
+  let asked: ModelHubSearch = { q: '', sort: 'downloads', limit: PAGE, open: false, kind: '', size: '' }
 
   async function ask() {
     const turn = ++searchTurn
@@ -28,8 +28,8 @@ export function useModelHub() {
     try {
       const found = await ModelHubService.search({ ...asked })
       if (turn !== searchTurn) return
-      results.value = found
-      canShowMore.value = found.length >= asked.limit && asked.limit < MOST
+      results.value = found.models
+      canShowMore.value = found.more && asked.limit < MOST
       searched.value = true
     } catch (e) {
       if (turn === searchTurn) searchError.value = asSentence(errorMessage(e))
@@ -38,9 +38,8 @@ export function useModelHub() {
     }
   }
 
-  /** open leaves out the models that ask for an account and accepted terms. */
-  function search(q: string, sort: ModelHubSort, open = false) {
-    asked = { q, sort, limit: PAGE, open }
+  function search(question: Omit<ModelHubSearch, 'limit'>) {
+    asked = { ...question, limit: PAGE }
     return ask()
   }
 

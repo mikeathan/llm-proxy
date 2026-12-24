@@ -10,6 +10,10 @@ export type TokenName =
   | 'surface-raised'
   | 'surface-hover'
   | 'surface-active'
+  | 'surface-local'
+  | 'surface-cloud'
+  | 'wash-1'
+  | 'wash-2'
   | 'border-hairline'
   | 'border-strong'
   | 'border-control'
@@ -21,6 +25,7 @@ export type TokenName =
   | 'text-inverse'
   | 'text-on-accent'
   | 'accent-brand'
+  | 'accent-blend'
   | 'accent-info'
   | 'accent-info-text'
   | 'state-success'
@@ -31,6 +36,14 @@ export type TokenName =
   | 'focus-ring'
   | 'bar-track'
   | 'scrim'
+  | 'data-1'
+  | 'data-2'
+  | 'data-3'
+  | 'data-4'
+  | 'data-5'
+  | 'data-6'
+  | 'data-7'
+  | 'data-8'
   // Typography, shape, motion — theme-independent (D17)
   | 'font-sans'
   | 'font-mono'
@@ -89,12 +102,31 @@ export const PRESET_IDS = [
   'retro-paper',
   'retro-paper-cool',
   'retro-sand',
+  'slate',
+  'aurora',
+  'dusk',
+  'ember',
+  'abyss',
+  'porcelain',
+  'sage',
+  'dawn',
+  'lagoon',
 ] as const
 
 export type PresetId = (typeof PRESET_IDS)[number]
 
+/**
+ * Presets the picker no longer offers: near copies of a better one. They stay valid, because a browser may have one chosen, or a custom
+ * theme made from one, and both would otherwise be lost.
+ */
+export const RETIRED_PRESET_IDS: readonly PresetId[] = ['retro-dark-lifted', 'retro-plum', 'retro-paper-cool', 'retro-sand']
+
+/** Where the picker lists a preset: by its scheme, or on its own when two colours blend behind the page. */
+export const THEME_GROUPS = ['dark', 'light', 'blended'] as const
+export type ThemeGroup = (typeof THEME_GROUPS)[number]
+
 /** The accent swatches Settings · Appearance offers over any preset (theme/accent.ts). */
-export const ACCENT_IDS = ['persimmon', 'raspberry', 'orchid', 'violet', 'indigo', 'sky', 'teal', 'sand'] as const
+export const ACCENT_IDS = ['persimmon', 'raspberry', 'orchid', 'violet', 'indigo', 'sky', 'teal', 'mint', 'sand', 'sunset', 'berry', 'ocean', 'meadow'] as const
 export type AccentId = (typeof ACCENT_IDS)[number]
 
 /** The accent the operator picked: a named swatch, or any colour. Null in storage = the preset's own. */
@@ -121,6 +153,7 @@ export interface ThemeDefinition {
   id: PresetId
   label: string
   scheme: ColourScheme
+  group: ThemeGroup
   tokens: ResolvedTokens
 }
 
@@ -138,6 +171,7 @@ export type ContrastRole =
   | 'control boundary'
   | 'focus indicator'
   | 'fill / large text'
+  | 'blend / chart part'
   | 'primary button'
   | 'text on accent'
 

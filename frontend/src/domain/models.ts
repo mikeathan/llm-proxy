@@ -1,6 +1,8 @@
 import type { GlobalConfig, ProviderType } from "../types/admin";
 import type { AvailableModel, KeyModels, Model, ModelScope, ProviderRailEntry } from "../types/model";
-import type { StatusState } from "../types/ui";
+import type { Fact, StatusState } from "../types/ui";
+import { formatParameters } from "../utils/format/formatters";
+import { formatShortCount } from "../utils/format/units";
 
 // The Models page's catalogue rules: which models a filter shows, in what order, and the state and role of each.
 
@@ -24,6 +26,24 @@ export function modelStatus(m: Model): { state: StatusState; label: string } {
   if (m.active && !m.ready) return { state: "running", label: "Loading" };
   if (m.active) return { state: "success", label: "Running" };
   return isLocalModel(m) ? { state: "neutral", label: "Idle" } : { state: "info", label: "Cloud" };
+}
+
+/** Where a model runs, as its card and row show it: a tint, a picture and words, so the colour never says it alone. */
+export function modelPlace(m: Model, providerLabel: string): { id: "local" | "cloud"; surface: string; icon: string; label: string } {
+  if (isLocalModel(m)) return { id: "local", surface: "bg-surface-local", icon: "computer", label: `This computer${m.port ? ` · port ${m.port}` : ""}` };
+  const key = m.provider_config?.api_key_name;
+  return { id: "cloud", surface: "bg-surface-cloud", icon: "globe", label: `${providerLabel}${key ? ` · key ${key}` : ""}` };
+}
+
+/** What a model is, in a few chips: its size, its context window and how it is packed. What is not known is left out. */
+export function modelChips(m: Model): Fact[] {
+  const { parameters = 0, quantization = "" } = m.metadata ?? {};
+  const context = modelContext(m);
+  return [
+    ...(parameters ? [{ label: formatShortCount(parameters), title: `${formatParameters(parameters)} parameters` }] : []),
+    ...(context ? [{ label: `${formatShortCount(context)} context` }] : []),
+    ...(quantization ? [{ label: quantization, title: "How the file is packed" }] : []),
+  ];
 }
 
 /** What routing gives a model: the primary answers requests that name no model, the fallback takes over when it fails. */

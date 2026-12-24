@@ -75,6 +75,7 @@ function rename(event: Event) {
 }
 .dash-tab[aria-current="page"] {
   @apply border-accent-brand font-medium text-primary;
+  border-image: var(--brand-line) 1;
 }
 .dash-tab-dot {
   @apply ml-2 inline-block h-2 w-2 flex-none rounded-full bg-accent-brand;

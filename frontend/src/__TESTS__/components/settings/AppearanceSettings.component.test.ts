@@ -1,4 +1,4 @@
-import { ACCENT_IDS, PRESET_IDS } from '../../../types/theme'
+import { ACCENT_IDS, PRESET_IDS, RETIRED_PRESET_IDS } from '../../../types/theme'
 import { describe, expect, it, vi, beforeEach } from 'vitest'
 import { flushPromises, mount } from '@vue/test-utils'
 import { memoryStorage } from '../../helpers/memoryStorage'
@@ -50,12 +50,25 @@ describe('AppearanceSettings', () => {
 
   it('applies a preset as soon as it is picked', async () => {
     const { w } = setup()
-    const radios = w.findAll('input[type="radio"][name="theme"]')
-    expect(radios.map((r) => r.attributes('value'))).toEqual([...PRESET_IDS])
-    await radios[PRESET_IDS.indexOf('retro-paper')]!.setValue(true)
+    const radio = (id: string) => w.get(`input[type="radio"][name="theme"][value="${id}"]`)
+    const offered = w.findAll('input[type="radio"][name="theme"]').map((r) => r.attributes('value'))
+    expect(offered.sort()).toEqual(PRESET_IDS.filter((id) => !RETIRED_PRESET_IDS.includes(id)).sort())
+    await radio('retro-paper').setValue(true)
     expect(controller.current.value.themeId).toBe('retro-paper')
-    await radios[PRESET_IDS.indexOf('retro-midnight')]!.setValue(true)
+    await radio('retro-midnight').setValue(true)
     expect(controller.current.value.themeId).toBe('retro-midnight')
+  })
+
+  it('groups the themes, and lists a retired one only while it is in use', async () => {
+    const { w } = setup()
+    const inGroup = (id: string) => w.get(`[data-test="theme-group-${id}"]`).findAll('input').map((r) => r.attributes('value'))
+    expect(inGroup('blended')).toContain('aurora')
+    expect(inGroup('dark')).toContain('slate')
+    expect(inGroup('light')).toContain('porcelain')
+    expect(inGroup('dark')).not.toContain('retro-plum')
+    controller.selectPreset('retro-plum')
+    await flushPromises()
+    expect(inGroup('dark')).toContain('retro-plum')
   })
 
   describe('accent', () => {

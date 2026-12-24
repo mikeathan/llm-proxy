@@ -7,11 +7,13 @@ import Icon from "../../icons/Icon.vue"
 // rather than inside it, so interactive controls are never nested in the button.
 // `expandable: false` is for a section with nothing to open: it keeps the line
 // but has no toggle.
+// `framed` draws it as a control (a raised box with an edge) where the page behind has the same tone, as in a side panel; without it the line reads as text there.
 // `quiet` writes the title as plain sentence-case text instead of small upper-case mono, for a section inside a page that is already busy.
-const props = withDefaults(defineProps<{ title: string; summary?: string; open: boolean; expandable?: boolean; quiet?: boolean }>(), {
+const props = withDefaults(defineProps<{ title: string; summary?: string; open: boolean; expandable?: boolean; quiet?: boolean; framed?: boolean }>(), {
   summary: "",
   expandable: true,
   quiet: false,
+  framed: false,
 })
 const emit = defineEmits<{ (e: "update:open", open: boolean): void }>()
 defineSlots<{ default(): unknown; aside?(): unknown }>()
@@ -22,7 +24,7 @@ const toggle = () => emit("update:open", !props.open)
 </script>
 
 <template>
-  <section class="min-w-0 rounded-[var(--radius-md)] bg-canvas">
+  <section :class="['min-w-0 rounded-[var(--radius-md)]', framed ? 'border border-control bg-surface-raised' : 'bg-canvas']">
     <div class="flex min-h-11 items-center gap-3 pr-3">
       <button
         v-if="expandable"
