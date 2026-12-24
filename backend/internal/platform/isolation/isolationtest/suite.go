@@ -10,11 +10,13 @@ package isolationtest
 
 import (
 	"context"
+	"errors"
 	"net"
 	"os"
 	"path/filepath"
 	"strconv"
 	"strings"
+	"syscall"
 	"testing"
 	"time"
 
@@ -37,6 +39,7 @@ func Run(t *testing.T) {
 		{"udp denial", s.udp},
 		{"unix socket denial", s.unixSockets},
 		{"proc denial", s.procDenial},
+		{"signal denial", s.signals},
 		{"clean environment", s.environment},
 		{"resource limit", s.resourceLimit},
 		{"confinement is reported", s.reported},
@@ -291,6 +294,7 @@ func (s *suite) resourceLimit(t *testing.T) {
 func (s *suite) reported(t *testing.T) {
 	for name, surface := range map[string]isolation.SurfaceState{
 		"filesystem": s.state.Filesystem, "network": s.state.Network, "unix_sockets": s.state.UnixSockets,
+		"signals": s.state.Signals,
 	} {
 		if surface.Mechanism == isolation.EnforcementNone && surface.Reason == "" {
 			t.Errorf("%s: no mechanism and no reason", name)
@@ -309,5 +313,24 @@ func (s *suite) procDenial(t *testing.T) {
 	p.NoProc = true
 	if ok, _ := s.probe(s.runner, p, actionRead, "/proc/self/cmdline"); ok {
 		t.Error("a NoProc program read /proc")
+	}
+}
+
+// signals checks that a program can signal nothing outside its jail, and that the suite, which is outside, can still stop the program. The outside process is the suite itself: it runs as the same user, so only the jail can refuse the signal.
+func (s *suite) signals(t *testing.T) {
+	s.requireEnforced(s.state.Signals)
+	ok, d := s.probe(s.runner, s.profile(), actionSignal, strconv.Itoa(os.Getpid()))
+	if ok {
+		t.Error("the program could signal a process outside its jail")
+	} else if !strings.Contains(d, syscall.EPERM.Error()) {
+		t.Errorf("the signal failed for another reason than the refusal: %s", d)
+	}
+	p := s.profile()
+	p.Timeout = time.Second
+	p.Env = append(append([]string{}, p.Env...), actionVar+"="+actionHang)
+	start := time.Now()
+	_, err := s.runner.Run(context.Background(), isolation.Program{Name: "probe", Binary: s.exe}, p)
+	if !errors.Is(err, isolation.ErrTimedOut) || time.Since(start) > hangTime/2 {
+		t.Errorf("a hung program was not stopped from outside: %v after %s", err, time.Since(start))
 	}
 }

@@ -40,6 +40,9 @@ const networkGapReason = "OS network deny not applied by this provider (host/ABI
 // unixGapReason is the reason of a provider that applies no Unix-socket denial (no-op provider, or no filter for this architecture).
 const unixGapReason = "no Unix-socket denial applied (no jail on this host, or no filter for this architecture)"
 
+// signalGapReason is the reason of the no-op provider, which confines nothing.
+const signalGapReason = "no signal denial applied (the file jail is off or not available); a child can signal other processes of the service's user"
+
 // SurfaceState reports what a surface enforces and why.
 
 type SurfaceState struct {
@@ -55,12 +58,14 @@ type EffectiveState struct {
 	// UnixSockets says whether a child is refused socket(AF_UNIX), the way to a path-based socket such as the system D-Bus, which the
 	// Landlock jail does not control.
 	UnixSockets SurfaceState `json:"unix_sockets"`
-	Provider    string       `json:"provider"`
+	// Signals says whether a child is refused sending a signal to a process outside its own jail, such as the service or a model server.
+	Signals  SurfaceState `json:"signals"`
+	Provider string       `json:"provider"`
 }
 
 // String renders Effective for logs (downgrades must be visible, not silent).
 func (e EffectiveState) String() string {
-	return fmt.Sprintf("provider=%s filesystem=%s network=%s unix_sockets=%s", e.Provider, surface(e.Filesystem), surface(e.Network), surface(e.UnixSockets))
+	return fmt.Sprintf("provider=%s filesystem=%s network=%s unix_sockets=%s signals=%s", e.Provider, surface(e.Filesystem), surface(e.Network), surface(e.UnixSockets), surface(e.Signals))
 }
 
 func surface(s SurfaceState) string {
@@ -135,6 +140,7 @@ func New(cfg Config) Provider {
 			Filesystem:  SurfaceState{Mechanism: EnforcementNone, Reason: fsReason},
 			Network:     SurfaceState{Mechanism: EnforcementNone, Reason: netReason},
 			UnixSockets: SurfaceState{Mechanism: EnforcementNone, Reason: unixGapReason},
+			Signals:     SurfaceState{Mechanism: EnforcementNone, Reason: signalGapReason},
 			Provider:    "noop",
 		},
 	}

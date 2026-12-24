@@ -101,3 +101,17 @@ func TestLandlockWrapFiltersASpawnWithNoWorkspace(t *testing.T) {
 		}
 	}
 }
+
+// The signal denial needs Landlock ABI v6. An older kernel must be reported as a gap with its reason, never claimed.
+func TestSignalState_ClaimsTheDenialOnlyWhereTheKernelHasIt(t *testing.T) {
+	for abi := 1; abi <= 8; abi++ {
+		got := signalState(abi)
+		want := EnforcementNone
+		if abi >= 6 {
+			want = EnforcementLandlock
+		}
+		if got.Mechanism != want || got.Reason == "" {
+			t.Errorf("ABI v%d: signals = %+v, want %s with a reason", abi, got, want)
+		}
+	}
+}

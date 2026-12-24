@@ -1,7 +1,7 @@
 ---
-status: proposed
+status: partial
 date: 2026-12-23
-last_reviewed: 2026-12-23
+last_reviewed: 2026-12-24
 related_specs: [SPEC-006, SPEC-015]
 constitution_references: [I.1, I.5, II.3]
 related_plans: [sandbox-and-egress-residuals, opensandbox-evaluation]
@@ -10,13 +10,14 @@ evidence: Owner, 2026-12-23 - "include a plan for future work to improve our san
 
 # Sandbox: what to take from sandbox-runtime
 
-**Status:** proposed, a plan only. No code, dependency, CI or unit change comes with it. Each step needs the owner's yes, and the marked ones a SPEC amendment first.
+**Status:** partial. Step 4's signal part is built (2026-12-24); the rest is a plan. Each step needs the owner's yes, and the marked ones a SPEC amendment first.
+srt was run on 2026-12-24 (`docs/learnings/guardrails.md`): the verdict below stands for Linux.
 
 [sandbox-runtime](https://github.com/anthropics/sandbox-runtime) (srt; Apache-2.0, "beta research preview") confines one command and what it starts, as our jail does. [OpenSandbox](opensandbox-evaluation.md) runs a separate environment
 instead. So srt's ideas fit ours closely, although its program does not.
 
 ## Do not adopt the program
-- **It cannot run under our unit.** On Linux srt needs bubblewrap, which makes namespaces; `docs/services/llm-proxy.service` sets `RestrictNamespaces=true`. Loosening the unit to gain a jail would weaken the service itself.
+- **It cannot run under our unit.** Five settings in `docs/services/llm-proxy.service` each stop it alone (run 2026-12-24): `RestrictNamespaces`, `MemoryDenyWriteExecute`, `RestrictAddressFamilies`, `SystemCallFilter` and the `ProtectKernel*`/`ProtectControlGroups` group. Loosening the unit to gain a jail would weaken the service itself. Vertex's AppArmor setting stops it outside the unit too.
 - It is a Node package with `bubblewrap`, `socat` and `ripgrep` beside it. Ours is one Go binary that confines its own child.
 - ADR-0033: the sandbox is core and is not swapped. Take ideas, write them in Go. Copying code or its filter would need the licence notice.
 
@@ -30,7 +31,7 @@ instead. So srt's ideas fit ours closely, although its program does not.
 | Which hosts | default deny, per command, asks when undecided | one list for the whole process, default allow | **srt** |
 | Address behind a name | loopback, link-local, multicast, **this machine's own addresses**, broadcast, cloud metadata | loopback, link-local, multicast, `0.0.0.0` | srt |
 | Unix sockets, `io_uring` | refused (seccomp) | refused (seccomp) | equal |
-| Other processes | not visible (process namespace) | visible; see step 4 | srt |
+| Other processes | not visible (process namespace) | visible; not signallable since step 4 | srt |
 | A refusal | reported with a reason the model can read | the program's own "permission denied" | srt |
 | macOS | Seatbelt | no mechanism | srt |
 | What is really enforced | an error when it cannot be set up | `Effective` reports it, per surface | ours, for a host without the mechanism |
@@ -56,6 +57,7 @@ This is option (b) with (c) of [`sandbox-and-egress-residuals.md`](sandbox-and-e
   does not, ship the smaller promise in plain words or not at all; never report it as enforced.
 - **What breaks:** programs that ignore `HTTP_PROXY`. srt's answers: a SOCKS5 proxy beside the HTTP one for other TCP, and `GIT_SSH_COMMAND` with a proxy command for git over ssh. Measure first which programs the agents really use.
 - **Local servers:** a dev server the agent starts and calls on `localhost` stops working, as Landlock refuses the bind and the connect. Decide between a small allowed port range and leaving such work in the `on` state.
+- **Found 2026-12-24:** seccomp user notification needs `seccomp(2)`, which the unit refuses, so that way needs a unit change; Node crashes under `MemoryDenyWriteExecute`, so `npm install` below is likely to fail there whatever the proxy does. The port rule alone worked in a prototype.
 - **Accept:** `curl --noproxy '*'`, a raw socket from Python, a UDP datagram and a DNS query all fail, also to a host listening on the proxy's own port number; `git clone` over https, `npm install` and `go get` work.
 
 ### 3. Hosts for each run, and a question for an undecided one (medium, needs 2)
@@ -66,9 +68,10 @@ This is option (b) with (c) of [`sandbox-and-egress-residuals.md`](sandbox-and-e
 - **Accept:** two runs at once with different scopes each get their own; an ended run's token is refused; no answer within the limit means no.
 
 ### 4. The jail and other processes (small)
-- **Gap (read):** a jailed child runs as the service's user, and Landlock's signal and abstract-socket scopes are not asked for (`createRuleset` leaves that field zero). So a child may be able to stop the service or a model server with a signal.
+- **Built 2026-12-24 (signals):** SPEC-006 1.16, `signal denial` in the conformance suite. Vertex runs kernel 7.0 (ABI 8), so it is enforced there. **Left:** the abstract Unix socket scope, which matters only for a child that is allowed Unix sockets.
+- **Gap (was read, confirmed by running):** a jailed child runs as the service's user, and Landlock's signal and abstract-socket scopes are not asked for (`createRuleset` leaves that field zero). So a child may be able to stop the service or a model server with a signal.
   Reading or tracing them should already be refused by Landlock; prove it.
-- **Do:** ask for both scopes where the kernel has them (ABI 6, kernel 6.12 or later). vertex ran 6.8 when last recorded, so there the answer is only to report the gap. No namespace for this.
+- **Do:** ask for both scopes where the kernel has them (ABI 6, kernel 6.12 or later). No namespace for this.
 - **Accept:** the probe sends signal 0 to its parent's parent and is refused on a new kernel; `Effective` says which it is.
 
 ### 5. Files that run later, outside the jail (medium)
@@ -93,11 +96,11 @@ This is option (b) with (c) of [`sandbox-and-egress-residuals.md`](sandbox-and-e
 
 ## To check before step 1
 - What the service does with a `sandboxing` block it cannot read. srt stops, because a default is a different config and not a weaker one. Ours must not start with a jail the owner did not choose.
-- The kernel and Landlock ABI on vertex today, from `Effective`: steps 2 and 4 depend on it.
+- The kernel on vertex: 7.0, Landlock ABI 8 (checked 2026-12-24).
 
 ## Rejected
 - Reads allowed by default, as srt does: our deny by default is stronger.
 - A setting like srt's weaker nested mode: a switch that quietly weakens the jail is what ADR-0033 forbids.
 
 ## Remaining Work
-Everything. First: the owner picks the steps. 1 and 4 stand alone and are small; 2 decides 3; 5 matters most if folders are granted for writing.
+Everything but step 4's signal part. First: the owner picks the steps. 1 stands alone, is small and is confirmed (the proxy reached a dummy service on every own address of vertex); 2 decides 3; 5 matters most if folders are granted for writing. A trial of srt on a Mac, where we have no OS jail, is open too.

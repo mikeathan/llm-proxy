@@ -527,6 +527,8 @@ export interface SandboxEffective {
   network: SandboxSurface
   /** Whether children are refused Unix sockets; older servers omit it. */
   unix_sockets?: SandboxSurface
+  /** Whether children are refused signals to processes outside their own jail; older servers omit it. */
+  signals?: SandboxSurface
   provider: string
 }
 

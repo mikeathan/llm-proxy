@@ -236,6 +236,15 @@ func ipDenialReason(landlockTCP bool) string {
 	return reason
 }
 
+// signalState says whether a child is refused signalling a process outside its own jail on a kernel with the given Landlock ABI.
+func signalState(abi int) SurfaceState {
+	if handledScopes(abi)&unix.LANDLOCK_SCOPE_SIGNAL == 0 {
+		return SurfaceState{Mechanism: EnforcementNone, Reason: fmt.Sprintf(
+			"Landlock ABI v%d cannot refuse signals (needs v6, kernel 6.12 or later); a child can signal other processes of the service's user", abi)}
+	}
+	return SurfaceState{Mechanism: EnforcementLandlock, Reason: "a child can signal only processes started inside its own jail; the service can still stop the child"}
+}
+
 func (lp landlockProvider) Effective() EffectiveState {
 	// Network enforcement is host-dependent even on Linux: ABI v4+ (kernel
 	// 6.7+) can deny new TCP binds/connects for network-off children; older
@@ -262,6 +271,7 @@ func (lp landlockProvider) Effective() EffectiveState {
 		Filesystem:  SurfaceState{Mechanism: EnforcementLandlock},
 		Network:     network,
 		UnixSockets: unixSockets,
+		Signals:     signalState(abi),
 		Provider:    "landlock",
 	}
 }

@@ -16,8 +16,8 @@ import { useConfirm } from '../../composables/ui/useConfirm'
 import { useHostSandboxingEditor } from '../../composables/settings/useHostSandboxingEditor'
 import { errorMessage } from '../../utils/errors'
 import InfoTip from '../common/display/InfoTip.vue'
-import { formatSandboxSurface, isUnixSocketsAllowed, sandboxSurfaceShort } from '../../utils/sandboxing'
-import type { SandboxSurface, SettingsTab } from '../../types/admin'
+import { formatSandboxSurface, isSurfaceEnforced, isUnixSocketsAllowed, sandboxSurfaceShort } from '../../utils/sandboxing'
+import type { SettingsTab } from '../../types/admin'
 import type { StatusState } from '../../types/ui'
 
 // Settings · Security & sandboxing: the host-wide containment policy (its own
@@ -54,23 +54,20 @@ onMounted(async () => {
 // such, until the backend reports. The Effective panel always shows the
 // reason, so a downgrade is never silent.
 
-const surfaceEnforced = (surface: SandboxSurface | undefined): boolean =>
-  !!surface && surface.mechanism !== 'none'
-
 const filesystemPill = computed(() =>
   effective.value
-    ? sandboxSurfaceShort(effective.value.filesystem)
+    ? isSurfaceEnforced(effective.value.filesystem) ? 'on' : 'off'
     : filesystemOn.value
       ? 'on (configured)'
       : 'off (configured)',
 )
 const networkPill = computed(() => {
-  if (effective.value) return sandboxSurfaceShort(effective.value.network)
+  if (effective.value) return isSurfaceEnforced(effective.value.network) ? 'programs blocked when off' : 'programs not blocked'
   if (networkAllowed.value) return networkDecided.value ? 'on (explicit)' : 'on (legacy, configured)'
   return 'off (configured)'
 })
 const filesystemState = computed<StatusState>(() =>
-  (effective.value ? surfaceEnforced(effective.value.filesystem) : filesystemOn.value) ? 'success' : 'error',
+  (effective.value ? isSurfaceEnforced(effective.value.filesystem) : filesystemOn.value) ? 'success' : 'error',
 )
 // Unix sockets: allowed only when the operator wrote true; the tag says what the host actually enforces.
 const unixSocketsAllowed = computed(() => isUnixSocketsAllowed(draft.value))
@@ -79,9 +76,10 @@ const unixSocketsState = computed<StatusState>(() => (unixSocketsAllowed.value ?
 const setUnixSockets = (value: boolean) => editor.patch({ unix_sockets: value })
 const networkState = computed<StatusState>(() => (networkAllowed.value ? 'success' : 'error'))
 const effectiveRows = computed(() => [
-  { key: 'Filesystem', value: formatSandboxSurface(effective.value?.filesystem) },
-  { key: 'Network (OS layer)', value: formatSandboxSurface(effective.value?.network) },
+  { key: 'Files outside the workspace', value: formatSandboxSurface(effective.value?.filesystem) },
+  { key: 'Network, for programs without it', value: formatSandboxSurface(effective.value?.network) },
   { key: 'Unix sockets', value: formatSandboxSurface(effective.value?.unix_sockets) },
+  { key: 'Stopping other programs', value: formatSandboxSurface(effective.value?.signals) },
   { key: 'Shell sessions', value: 'pooled per (workspace, network on/off)' },
 ])
 
@@ -290,7 +288,7 @@ const handleWipeout = async () => {
       <Panel
         v-show="inSecurity"
         title="Effective enforcement"
-        info="What this computer actually enforces. &quot;Off&quot; with a reason means a setting above is not in effect here."
+        info="What this computer actually enforces. &quot;Not blocked&quot; comes with the reason. The word in brackets is the system feature that does the blocking."
       >
         <dl class="m-0 grid grid-cols-[max-content_minmax(0,1fr)] gap-x-6 gap-y-1.5 text-[length:var(--text-small)]">
           <template v-for="row in effectiveRows" :key="row.key">

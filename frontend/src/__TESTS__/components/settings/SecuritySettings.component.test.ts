@@ -191,6 +191,13 @@ describe('SecuritySettings', () => {
     const host: HostSettings = { ...settings(), effective: { provider: 'landlock', filesystem: { mechanism: 'landlock' }, network: { mechanism: 'none' }, unix_sockets: { mechanism: 'seccomp', reason: 'refused' } } }
     const { w } = await mountSecurity(host, 'security')
     expect(w.text()).toContain('Unix sockets')
-    expect(w.text()).toContain('Effective: seccomp')
+    expect(w.text()).toContain('Effective: Blocked')
+  })
+
+  it('says when the host cannot refuse signals to other programs', async () => {
+    const host: HostSettings = { ...settings(), effective: { provider: 'landlock', filesystem: { mechanism: 'landlock' }, network: { mechanism: 'none' }, signals: { mechanism: 'none', reason: 'needs kernel 6.12' } } }
+    const { w } = await mountSecurity(host, 'security')
+    expect(w.text()).toContain('Stopping other programs')
+    expect(w.text()).toContain('Not blocked: needs kernel 6.12')
   })
 })

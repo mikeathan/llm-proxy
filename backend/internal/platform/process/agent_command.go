@@ -10,6 +10,7 @@ import (
 	"context"
 	"os/exec"
 	"syscall"
+	"time"
 )
 
 // AgentCommand creates the exec.Cmd for an agent child with standard isolation:
@@ -31,4 +32,22 @@ func KillGroup(cmd *exec.Cmd, sig syscall.Signal) error {
 		return nil
 	}
 	return syscall.Kill(-cmd.Process.Pid, sig)
+}
+
+// groupPoll is how often StopGroup looks whether the group is gone.
+const groupPoll = 20 * time.Millisecond
+
+// StopGroup ends every process of the command's group: SIGTERM first, then SIGKILL for what is left after grace. The command itself may
+// have exited already; its group lives on while a program it started in the background does. It returns once the group is gone or killed.
+// A program that moved itself to another group (setsid) is not reached.
+func StopGroup(cmd *exec.Cmd, grace time.Duration) {
+	if KillGroup(cmd, syscall.SIGTERM) != nil || cmd == nil || cmd.Process == nil {
+		return // nothing left in the group
+	}
+	for end := time.Now().Add(grace); time.Now().Before(end); time.Sleep(groupPoll) {
+		if KillGroup(cmd, 0) != nil {
+			return
+		}
+	}
+	_ = KillGroup(cmd, syscall.SIGKILL)
 }

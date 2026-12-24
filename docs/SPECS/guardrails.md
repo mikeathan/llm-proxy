@@ -1,9 +1,9 @@
 ---
 id: SPEC-006
 title: Guardrail Engine
-version: "1.15"
+version: "1.16"
 status: stable
-last_updated: 2026-12-18
+last_updated: 2026-12-24
 constitution_references: [II.3]
 related_specs: [SPEC-001]
 supersedes:
@@ -13,6 +13,7 @@ supersedes:
 
 ## Changelog
 
+- **1.16 (2026-12-24)** — **A child cannot signal a process outside its own jail (proposed; in force when the owner merges the pull request that carries this text).** Measured on kernel 7.0: a jailed child could signal any process of the service's user, so it could stop the service or a model server. Every child is now under Landlock's signal scope where the kernel has it (ABI 6, kernel 6.12 or later). It has no switch of its own: it is part of the file jail, so turning that off turns it off, and `Effective` says so. `Effective` gains `signals`, which names the gap on an older kernel. Closing a shell now also stops the background programs it started; before, they kept running with nobody able to stop them. Item 7 in II.7.
 - **1.15 (2026-12-18)** — **A child with its network off is refused every IP socket, not only TCP (proposed; in force when the owner merges the pull request that carries this text).** Found by the D0 eval of scripted sources: with `NoNetwork` on and Landlock ABI 4, a TCP connect, a read outside the root and a write outside it were refused, but a UDP `sendto` succeeded, because Landlock's network rule covers TCP bind and connect only. The runner's seccomp filter (item 6) now also refuses `socket(AF_INET)` and `socket(AF_INET6)` (EACCES, any type: TCP, UDP, raw) when the spawn's network is off (`LLMPROXY_SANDBOX_INET_DENY`), on any kernel and whatever the Unix-socket switches say, and refuses `io_uring_setup` whenever any denial is on. A runner asked for it that cannot install it fails before the command runs, with no operator switch to lift it. Netlink, `AF_PACKET` and `socketpair` are not named. `Effective().network` now reports `seccomp` where the filter can be installed. The OS still cannot tell the LAN from the internet: network off is all or nothing (item 5, pitfall 96).
 - **1.14 (2026-12-10)** — A blocked tool call can also be answered from the owner's phone (SPEC-009 1.16). Answering is one function,
   `assistant.ResolveGuardrailDecision`, used by the web handler and by a connector's button, so the late "allow and remember" rule
@@ -271,7 +272,7 @@ Host-level OS sandboxing (plan: `docs/PLANS/ARCHIVE/cross-cutting/agent-os-sandb
    the host (kernel/ABI limits, deprecated or absent mechanism), the strongest available
    subset is enforced and `Effective` — a read-time projection surfaced next to `Functional`
    in host settings, never persisted into `settings.yml` — reports requested-vs-actual per
-   surface (filesystem mechanism + reason, OS-network mechanism + reason, provider). Memory
+   surface (filesystem, OS network, Unix sockets and signals, each a mechanism + reason, and the provider). Memory
    is deployment-level (Linux systemd unit cgroup `MemoryMax`/`MemoryHigh`; macOS cannot cap
    per-process memory — measured) and is NOT part of the per-process Effective projection.
    Silent absence of enforcement is a bug.
@@ -294,6 +295,9 @@ Host-level OS sandboxing (plan: `docs/PLANS/ARCHIVE/cross-cutting/agent-os-sandb
    that changes to a LAN address between the two lookups is a known residual.
 6. **Children are refused Unix sockets (1.9).** Landlock (ABI up to 8) does not control the connection to a path-based Unix socket, so the runner adds a seccomp filter to every child (`platform/sandbox/seccomp_linux.go`): `socket(AF_UNIX)` returns EACCES, `io_uring_setup` EPERM, a call through another architecture or the x32 ABI kills the process, and everything else is allowed. `socketpair` is not refused (an anonymous pair cannot reach a path; node and python use them). The denial is the default; a spawn site that talks to a local daemon allows Unix sockets for itself in code (`nmcli`, over D-Bus), and the operator can lift it for all children with `sandboxing.unix_sockets: true`. Where the filter cannot be applied (any architecture but amd64 and arm64) the provider does not request it and `Effective().unix_sockets` says `none` with the reason; where it is requested and the runner cannot install it, the spawn fails and the command never runs.
    **The same filter refuses IP sockets for a network-off child (1.15).** `socket(AF_INET)` and `socket(AF_INET6)` return EACCES for every socket type when the spawn's network is off (marker `LLMPROXY_SANDBOX_INET_DENY`, set from `WorkspaceView.NetworkOn` alone: not the Landlock ABI, not the Unix-socket switches), and `io_uring_setup` is refused whenever either denial is on, because io_uring can open a socket without the socket call. Netlink (interface and route state), `AF_PACKET` (the privileged helper's capture, which needs a capability) and `socketpair` are not refused. There is no operator switch for it: a spawn that is meant to have no network must not run with one, and a runner that cannot install the filter fails closed. Not covered: file descriptors passed in from outside, and macOS (nothing is enforced there and `Effective` says so). A side effect: an address lookup in a network-off child sees no IPv6 (`getent hosts localhost` answers `127.0.0.1`, not `::1`).
+
+7. **Children cannot signal outside their jail (1.16).** On Landlock ABI 6 or later (kernel 6.12) every child's ruleset carries `LANDLOCK_SCOPE_SIGNAL` (`platform/sandbox/landlock_linux.go`, `handledScopes`): a signal to a process outside the child's own domain returns EPERM, and one to a process it started itself works. The service is outside, so it still stops a child on a timeout or cancel. Each spawn is its own domain, so a command in one shell cannot stop a program started from another shell or a one-shot. On an older kernel the ruleset is made without the scope, the child still runs, and `Effective().signals` says `none` with the reason; the same when the file jail is switched off. Not covered: seeing other processes (`/proc`, pitfall 97), and macOS.
+   Because the next shell can no longer stop them, **closing a shell stops what it started**: on a reset, a policy or grant change, the idle limit and shutdown the service sends SIGTERM to the shell's process group, then SIGKILL after 2 seconds (`shell.ShellSession.Cleanup`, `process.StopGroup`). A program that made its own session (`setsid`) is not reached.
 
 6. **Guarded programs (`platform/progexec`).** A tool that runs a known external program does not use the
    shell. The runner: refuses an invocation without an explicit environment (a nil one would inherit the host's), a

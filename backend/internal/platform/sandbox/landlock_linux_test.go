@@ -72,7 +72,7 @@ func TestHandledFSAccess_linux(t *testing.T) {
 }
 
 // rulesetAttrSize mirrors the kernel struct growth: 8 bytes (FS only) through
-// ABI v3, 16 with handled_access_net on v4, 24 with scoped on v5+.
+// ABI v3, 16 with handled_access_net on v4 and v5, 24 with scoped on v6+.
 func TestRulesetAttrSize_linux(t *testing.T) {
 	if got := rulesetAttrSize(1); got != 8 {
 		t.Errorf("ABI v1 attr size = %d, want 8", got)
@@ -82,6 +82,9 @@ func TestRulesetAttrSize_linux(t *testing.T) {
 	}
 	if got := rulesetAttrSize(4); got != 16 {
 		t.Errorf("ABI v4 attr size = %d, want 16", got)
+	}
+	if got := rulesetAttrSize(5); got != 16 {
+		t.Errorf("ABI v5 attr size = %d, want 16 (scoped arrived in v6)", got)
 	}
 	if got := rulesetAttrSize(6); got != 24 {
 		t.Errorf("ABI v6 attr size = %d, want 24", got)

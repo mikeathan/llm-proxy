@@ -17,6 +17,9 @@ func TestNewDisabledByConfig(t *testing.T) {
 	if eff.Filesystem.Mechanism != EnforcementNone || eff.Network.Mechanism != EnforcementNone {
 		t.Fatalf("disabled surfaces must report none: %+v", eff)
 	}
+	if eff.Signals.Mechanism != EnforcementNone || eff.Signals.Reason != signalGapReason {
+		t.Errorf("without the jail nothing refuses a signal, and the report must say so: %+v", eff.Signals)
+	}
 	if eff.Filesystem.Reason != "disabled by config" || eff.Network.Reason != "disabled by config" {
 		t.Errorf("disabled surfaces must say 'disabled by config': %+v", eff)
 	}

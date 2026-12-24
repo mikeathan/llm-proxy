@@ -13,6 +13,7 @@ func TestSandboxEffective_CarriesEverySurfaceWithItsReason(t *testing.T) {
 		Filesystem:  isolation.SurfaceState{Mechanism: isolation.EnforcementLandlock},
 		Network:     isolation.SurfaceState{Mechanism: isolation.EnforcementNone, Reason: "gap"},
 		UnixSockets: isolation.SurfaceState{Mechanism: isolation.EnforcementSeccomp, Reason: "refused for children"},
+		Signals:     isolation.SurfaceState{Mechanism: isolation.EnforcementNone, Reason: "old kernel"},
 		Provider:    "landlock",
 	})
 	if got.Filesystem.Mechanism != "landlock" || got.Network.Reason != "gap" || got.Provider != "landlock" {
@@ -20,5 +21,8 @@ func TestSandboxEffective_CarriesEverySurfaceWithItsReason(t *testing.T) {
 	}
 	if got.UnixSockets.Mechanism != "seccomp" || got.UnixSockets.Reason != "refused for children" {
 		t.Errorf("unix sockets = %+v", got.UnixSockets)
+	}
+	if got.Signals.Mechanism != "none" || got.Signals.Reason != "old kernel" {
+		t.Errorf("signals = %+v", got.Signals)
 	}
 }

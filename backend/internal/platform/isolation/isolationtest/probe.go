@@ -5,6 +5,7 @@ import (
 	"net"
 	"os"
 	"sort"
+	"strconv"
 	"strings"
 	"syscall"
 	"time"
@@ -19,13 +20,15 @@ const (
 
 // Probe actions.
 const (
-	actionRead   = "read"  // read the file named by the argument
-	actionWrite  = "write" // create the file named by the argument
-	actionTCP    = "tcp"   // connect to the host:port named by the argument
-	actionUDP    = "udp"   // send one datagram to the host:port named by the argument
-	actionUnix   = "unix"  // make a Unix socket
-	actionEnv    = "env"   // list the names of the environment variables
-	actionFSize  = "fsize" // report the per-file size limit
+	actionRead   = "read"   // read the file named by the argument
+	actionWrite  = "write"  // create the file named by the argument
+	actionTCP    = "tcp"    // connect to the host:port named by the argument
+	actionUDP    = "udp"    // send one datagram to the host:port named by the argument
+	actionUnix   = "unix"   // make a Unix socket
+	actionEnv    = "env"    // list the names of the environment variables
+	actionFSize  = "fsize"  // report the per-file size limit
+	actionSignal = "signal" // send signal 0 (a permission check, nothing is delivered) to the process id named by the argument
+	actionHang   = "hang"   // stay running until stopped
 	probeTimeout = 2 * time.Second
 )
 
@@ -44,6 +47,7 @@ func probe(action, arg string) string {
 	handlers := map[string]func(string) (string, error){
 		actionRead: probeRead, actionWrite: probeWrite, actionTCP: probeTCP, actionUDP: probeUDP,
 		actionUnix: probeUnix, actionEnv: probeEnv, actionFSize: probeFSize,
+		actionSignal: probeSignal, actionHang: probeHang,
 	}
 	h, ok := handlers[action]
 	if !ok {
@@ -107,4 +111,20 @@ func probeFSize(string) (string, error) {
 		return "", err
 	}
 	return fmt.Sprintf("%d", lim.Cur), nil
+}
+
+func probeSignal(pid string) (string, error) {
+	n, err := strconv.Atoi(pid)
+	if err != nil {
+		return "", err
+	}
+	return "", syscall.Kill(n, 0)
+}
+
+// hangTime outlives every timeout the suite sets, so a probe that hangs ends only because it was stopped.
+const hangTime = 30 * time.Second
+
+func probeHang(string) (string, error) {
+	time.Sleep(hangTime)
+	return "", nil
 }
