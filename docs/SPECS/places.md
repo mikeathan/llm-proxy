@@ -1,7 +1,7 @@
 ---
 id: SPEC-017
 title: Places
-version: "1.2"
+version: "1.3"
 status: stable
 last_updated: 2026-12-24
 constitution_references: [I.1, II.15, IV.6]
@@ -13,6 +13,7 @@ supersedes:
 
 ## Changelog
 
+- **1.3 (2026-12-24)** — ADR-0181: the way to a place, walking, cycling or driving, in a view that opens from the place's details (2.3c).
 - **1.2 (2026-12-24)** — Satellite says where its pictures end, and links to the same spot in Google Maps.
 - **1.1 (2026-12-24)** — ADR-0180: views of the map (City, Transit, Terrain, Satellite, 3D), a panel with what is known of a place, filters on what a place must have, more kinds and a row of quick searches the owner chooses, saved places with notes and a quick panel, the map kept on this computer with a limit, and areas saved for use offline; `place_details`.
 - **1.0 (2026-12-23)** — First version (ADR-0178): the Places stack, the *Around me* board, `places_nearby`.
@@ -44,7 +45,14 @@ The row starts with six kinds. *More* lists every kind under its heading; a pres
 
 ### 2.3b What is known of a place
 Choosing a place in the list, on the map, among the saved ones or by name opens its panel in place of the list. It shows what the OpenStreetMap entry says (address, phone, website, opening hours and whether it is open by the clock of the place, facts), and for a well-known place the start of its Wikipedia article and a photo with its author and licence.
-From there the owner saves it, looks around it, asks the assistant or opens directions. An entry is kept for 14 days. Hours that cannot be read are shown as written and never guessed.
+From there the owner saves it, looks around it, asks the assistant or presses *Directions* (2.3c). An entry is kept for 14 days. Hours that cannot be read are shown as written and never guessed.
+
+### 2.3c The way to a place
+*Directions* in a place's details is the only way in; the resting board shows nothing of routes. The route view takes the place of the details and holds everything about the route: the two ends, how to travel (walk, cycle or drive, remembered in the browser), the time, the distance and the steps, which are folded until asked for.
+- The start is the browser's position while it is remembered, else the start point, else nothing. Either end can be changed to the browser's position, the start point, a saved place, a place by name, or a press on the map; the ends can be swapped. A position asked for here is used for the route only and is not told to the server's memory or the assistant.
+- While both ends are known the map shows the route alone, with the saved places, and fits it. A press on the map then changes nothing. *Back to the place*, or a new search, closes the route: its line and marks go, and *Back* also puts the map where it was. The search, the filters and the map's view stay as they were.
+- A time is always shown with what it does not know: there is no live traffic, and closures are not known. There are no bus or train times.
+- An end that is more than 100 m from any way is said; more than 5 km is refused, because the service moves a point at sea to a far coast. The ends may be 100 km (walk), 300 km (cycle) or 1,000 km (drive) apart in a straight line.
 
 ### 2.4 The map
 Vector tiles of this service's own address, drawn in the theme's colours, with the searched circle marked and the rest shaded. The makers' credit is always visible. The list beside it holds the same places and works without the map; on a phone the map stays in sight above the list.
@@ -72,6 +80,7 @@ and not around the owner, and is told what is not known: prices and ratings alwa
 | Photon (`photon.komoot.io`) | the name that is searched, and a position rounded to three decimals (about 100 m); for the kinds the tiles leave out, which kind |
 | Mapterhorn (`tiles.mapterhorn.com`) | which squares are shown in Terrain, Satellite and 3D |
 | Nominatim (`nominatim.openstreetmap.org`, or `places.place_lookup_url`) | which places are opened or checked for a filter, by their number; at most one request a second |
+| FOSSGIS's OSRM (`routing.openstreetmap.de`) | only after *Directions* is pressed: both ends of the route, rounded to four decimals (about 10 m), and how the owner travels; at most one request a second. It keeps requests in its log |
 | Wikidata, Wikipedia, Wikimedia Commons | which well-known places are opened; the text and the photo are fetched here, not by the browser |
 | Google Maps | nothing, unless the owner presses its link in the Satellite view; the browser then opens the spot in sight |
 | The model's provider | names of places and distances, which say roughly where the owner is |
@@ -91,6 +100,7 @@ None of them needs a key or costs money, and none is a web search. All hosts but
 | `PUT`, `DELETE /admin/api/places/start` | the start point |
 | `POST /admin/api/places/pins`, `PUT`, `DELETE …/pins/{id}` | saved places |
 | `POST /admin/api/places/details` | `{id}` → what is known of one place |
+| `POST /admin/api/places/directions` | `{from: {lat, lon}, to: {lat, lon}, by}` (`walk`, `cycle`, `drive`) → `{by, meters, seconds, line, steps, notes?}`; `line` is longitude first. Nothing of it is kept |
 | `GET /admin/api/places/photos/{photo}` | a photo, under a name made for the answer that offered it |
 | `PUT /admin/api/places/quick` | `{quick: [{what, label}]}`: the row of quick searches |
 | `GET`, `PUT /admin/api/places/storage`, `DELETE …/storage/cache` | what the map takes, its limit, clearing what is not saved |
@@ -102,4 +112,5 @@ The tool's card in a chat has the kind `places_map` and holds the result's id an
 ## 4. Error handling
 - An outside service that does not answer, is slow or limits us is said as such with *Try again*; a lookup of the map's version that fails leaves the last one in use.
 - A tile is read with bounds on its size, layers and features; one that does not parse is an unreadable tile, not a failed search.
+- A route that did not come is said with *Try again* and a link to OpenStreetMap. "There is no way" and "too busy" cannot be told apart, and the message names both.
 - A kept result that is gone (a day, or a restart) is said on the card; the board falls back to the start point.

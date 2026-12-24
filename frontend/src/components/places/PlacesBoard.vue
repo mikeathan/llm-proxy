@@ -16,20 +16,22 @@ import PlacesList from "./PlacesList.vue"
 import PlacesMap from "./PlacesMap.vue"
 import PlacesPinPanel from "./PlacesPinPanel.vue"
 import PlacesSaved from "./PlacesSaved.vue"
+import RoutePanel from "./RoutePanel.vue"
+import { useDirections } from "../../composables/places/useDirections"
 import { useMapLook } from "../../composables/places/useMapLook"
 import { usePlaces } from "../../composables/places/usePlaces"
 import { useToast } from "../../composables/useToast"
 import { errorMessage } from "../../utils/errors"
 import { motionScroll } from "../../utils/motion"
-import { worthSearching } from "../../utils/places/geo"
+import { placeKey, worthSearching } from "../../utils/places/geo"
 import { formatDistance } from "../../utils/format/distance"
 import { toPlaces, toSettings } from "../../router/routes"
 import {
-  PLACES_DISTANCE_LABEL, PLACES_DISTANCES, PLACES_FAILED, PLACES_FAILED_NEXT, PLACES_FORGET_LOCATION, PLACES_FROM_WORDS, PLACES_HTTPS_LINK, PLACES_LOADING,
+  PLACES_DISTANCE_LABEL, PLACES_DISTANCES, PLACES_FAILED, PLACES_FAILED_NEXT, PLACES_FORGET_LOCATION, PLACES_FROM_WORDS, PLACES_HERE, PLACES_HTTPS_LINK, PLACES_LOADING,
   PLACES_NOTHING_BODY, PLACES_NOTHING_TITLE, PLACES_NOWHERE_BODY, PLACES_NOWHERE_TITLE, PLACES_OFF_BODY, PLACES_OFF_LINK, PLACES_OFF_TITLE, PLACES_PIN, PLACES_PIN_MIDDLE,
-  PLACES_REMOVED, PLACES_RETRY, PLACES_SAVED, PLACES_START_SAVED, PLACES_USE_LOCATION, PLACES_WHAT_HINT, PLACES_WHAT_LABEL, POSITION_PROBLEMS, STORAGE_TITLE, placesFoundLine,
+  PLACES_REMOVED, PLACES_RETRY, PLACES_SAVED, PLACES_START, PLACES_START_SAVED, PLACES_USE_LOCATION, PLACES_WHAT_HINT, PLACES_WHAT_LABEL, POSITION_PROBLEMS, ROUTE_MAP_POINT, STORAGE_TITLE, placesFoundLine,
 } from "../../constants/places"
-import type { GeoPoint, MapScene, MapSight, PinWords, PlacesPin } from "../../types/places"
+import type { GeoPoint, MapScene, MapSight, PinWords, PlacesPin, RouteEnd } from "../../types/places"
 
 // Around me, the Places stack's page on the dashboard: where to look, what for, and how far above; the map and the same places as a list below, side by side on
 // a wide screen and one above the other on a phone. A place that is
@@ -37,6 +39,7 @@ import type { GeoPoint, MapScene, MapSight, PinWords, PlacesPin } from "../../ty
 const route = useRoute()
 const toast = useToast()
 const p = usePlaces()
+const way = useDirections()
 const map = ref<InstanceType<typeof PlacesMap> | null>(null)
 const words = ref("")
 const saving = ref(false)
@@ -51,9 +54,11 @@ watch(wanted, (id) => { if (id) void p.load(id) })
 
 const distanceOptions = computed(() => [...new Set([...PLACES_DISTANCES, p.meters.value])].sort((a, b) => a - b).map((m) => ({ value: String(m), label: formatDistance(m) })))
 const scene = computed<MapScene>(() => ({
-  centre: p.centre.value?.point ?? null, meters: p.meters.value, places: p.result.value?.places ?? NONE, saved: p.saved.value, pin: p.pin.value, selected: p.selected.value,
-  focus: focus.value,
+  centre: p.centre.value?.point ?? null, meters: p.meters.value, places: underway.value ? NONE : p.result.value?.places ?? NONE, saved: p.saved.value, pin: p.pin.value, selected: p.selected.value,
+  focus: way.active.value ? null : focus.value, trip: way.trip.value,
 }))
+// With both ends of a route known the map is about the way; what was found comes back when the route is closed.
+const underway = computed(() => !!way.from.value && !!way.to.value)
 // A place that is not one of the list's has no dot of its own yet: the map goes to it and names it.
 const focus = computed(() => {
   const s = p.subject.value
@@ -64,7 +69,7 @@ const foundLine = computed(() => {
   const r = p.result.value
   return r ? placesFoundLine(r.what, r.total, r.places.length, formatDistance(r.meters)) : ""
 })
-const offer = computed(() => !!sight.value && !p.busy.value && worthSearching(p.centre.value?.point ?? null, p.meters.value, sight.value))
+const offer = computed(() => !way.active.value && !!sight.value && !p.busy.value && worthSearching(p.centre.value?.point ?? null, p.meters.value, sight.value))
 const groups = computed(() => [...new Set(p.saved.value.map((s) => s.group ?? "").filter(Boolean))])
 const problem = computed(() => (p.problem.value ? POSITION_PROBLEMS[p.problem.value] : null))
 
@@ -73,23 +78,60 @@ function pickKind(what: string) {
   p.setWhat(what)
 }
 
+// While a route is open a press on the map only fills the end that is being chosen.
 function openFound(key: string) {
+  if (way.active.value) {
+    const found = p.result.value?.places.find((f, i) => placeKey(f, i) === key)
+    if (found) way.press({ name: found.name || found.type, lat: found.lat, lon: found.lon })
+    return
+  }
   last.value = key
   p.openFound(key)
 }
+function dropPin(at: GeoPoint | null) {
+  if (at && way.active.value) way.press({ name: ROUTE_MAP_POINT, ...at })
+  else p.dropPin(at)
+}
+/** Where a route starts without being told: where the browser last said the owner is, or their start point. */
+function knownStart(): RouteEnd | null {
+  const { here, start } = p.state.value ?? {}
+  if (here) return { name: PLACES_HERE, lat: here.lat, lon: here.lon }
+  return start ? { name: start.name || PLACES_START, lat: start.lat, lon: start.lon } : null
+}
+function openWay() {
+  const s = p.subject.value!
+  way.open({ name: p.savedSubject.value?.name ?? s.name, lat: s.lat, lon: s.lon }, knownStart())
+}
+// A new look around takes the place of the route, as it does of an open place.
+watch(() => p.busy.value, (busy) => { if (busy) way.close() })
 watch(() => p.result.value, () => { last.value = null })
 // A panel opens at its top, on a phone too, where the list may be scrolled far below the map.
-watch(() => p.subject.value, async (s) => {
+watch([() => p.subject.value, () => way.active.value], async ([s]) => {
   if (!s) return
   await nextTick()
-  side.value?.scrollTo?.({ top: 0 })
-  side.value?.firstElementChild?.scrollIntoView?.({ block: "nearest", behavior: motionScroll("smooth") })
+  const el = side.value
+  if (!el) return
+  el.scrollTo?.({ top: 0 })
+  // Below the map the page itself scrolls, and "nearest" may line up the end of a long panel and leave its way back under the map.
+  const block = getComputedStyle(el).overflowY === "auto" ? "nearest" : "start"
+  el.firstElementChild?.scrollIntoView?.({ block, behavior: motionScroll("smooth") })
 })
 function openSaved(id: number) {
   const pin = p.saved.value.find((s) => s.id === id)
-  if (pin) p.openSaved(pin)
+  if (pin && way.active.value) way.press({ name: pin.name, lat: pin.lat, lon: pin.lon })
+  else if (pin) p.openSaved(pin)
 }
-function goToPoint(at: GeoPoint) {
+/** Closes the route and lets the map go back first, so that what comes next has the last word on where it looks. */
+async function leaveWay() {
+  way.close()
+  await nextTick()
+}
+async function goToSaved(pin: PlacesPin) {
+  if (way.active.value) await leaveWay()
+  p.openSaved(pin)
+}
+async function goToPoint(at: GeoPoint) {
+  if (way.active.value) await leaveWay()
   p.dropPin(at)
   map.value?.goTo(at)
 }
@@ -150,7 +192,7 @@ const forget = () => change(p.forgetLocation)
         <PlacesKinds class="max-sm:w-full" :kinds="p.kinds.value" :quick="p.state.value?.quick ?? []" :what="p.what.value" :busy="saving" @pick="pickKind" @toggle="change(() => p.toggleQuick($event))" @reset="change(p.resetQuick)" />
         <div class="ml-auto flex gap-2 max-sm:ml-0">
           <PlacesFilters :needs="p.state.value?.needs ?? []" :chosen="p.needs.value" :check="p.check.value" @update:chosen="p.setNeeds($event)" @update:check="p.setCheck($event)" />
-          <PlacesSaved :saved="p.saved.value" :start="p.state.value?.start" @go="p.openSaved($event)" @around="p.lookAround($event)" @point="goToPoint" />
+          <PlacesSaved :saved="p.saved.value" :start="p.state.value?.start" @go="goToSaved" @around="p.lookAround($event)" @point="goToPoint" />
         </div>
       </div>
 
@@ -165,16 +207,22 @@ const forget = () => change(p.forgetLocation)
       <div class="grid grid-cols-[minmax(0,1fr)] rounded-[var(--radius-md)] border border-strong lg:overflow-hidden lg:h-[max(460px,calc(100dvh-330px))] lg:grid-cols-[minmax(0,1fr)_360px]">
         <PlacesMap
           ref="map" class="h-[38dvh] max-lg:sticky max-lg:top-12 max-lg:z-10 max-lg:border-b max-lg:border-strong lg:h-full" :scene="scene" :look="look" :offer="offer"
-          @select="openFound" @drop="p.dropPin($event)" @saved="openSaved" @sight="sight = $event" @search="p.lookInSight(sight!)" @update:look="look = $event"
+          @select="openFound" @drop="dropPin" @saved="openSaved" @sight="sight = $event" @search="p.lookInSight(sight!)" @update:look="look = $event"
         />
         <div ref="side" class="flex min-h-0 flex-col bg-surface lg:overflow-y-auto lg:border-l lg:border-strong" data-test="places-side">
           <PlacesPinPanel
-            v-if="p.pin.value" :pin="p.pin.value" :from="p.centre.value?.point ?? null" :busy="saving"
+            v-if="p.pin.value && !way.active.value" :pin="p.pin.value" :from="p.centre.value?.point ?? null" :busy="saving"
             @look="p.lookAroundPin()" @save="save(p.pin.value!, $event)" @start="startHere(p.pin.value!, $event)" @remove="p.dropPin(null)"
           />
+          <RoutePanel
+            v-if="way.active.value" class="max-lg:scroll-mb-20 max-lg:scroll-mt-[calc(38dvh+3.5rem)]" :from="way.from.value" :to="way.to.value" :by="way.by.value" :editing="way.editing.value"
+            :route="way.route.value" :busy="way.busy.value" :error="way.error.value" :problem="way.problem.value" :locating="way.locating.value"
+            :start="p.state.value?.start" :saved="p.saved.value" :near="p.centre.value?.point ?? null"
+            @close="way.close()" @edit="way.editing.value = $event" @pick="way.setEnd" @locate="way.locate($event)" @swap="way.swap()" @travel="way.setBy($event)" @retry="way.read()" @show="map?.goTo($event)"
+          />
           <PlaceDetails
-            v-if="p.subject.value" class="max-lg:scroll-mb-20 max-lg:scroll-mt-[calc(38dvh+3.5rem)]" :subject="p.subject.value" :saved="p.savedSubject.value" :saving="saving" :groups="groups"
-            @close="p.closePlace()" @save="savePlace" @change="changeSaved(p.savedSubject.value!, $event)" @remove="removeSaved(p.savedSubject.value!)" @look="p.lookAround(p.subject.value)"
+            v-else-if="p.subject.value" class="max-lg:scroll-mb-20 max-lg:scroll-mt-[calc(38dvh+3.5rem)]" :subject="p.subject.value" :saved="p.savedSubject.value" :saving="saving" :groups="groups"
+            @close="p.closePlace()" @save="savePlace" @change="changeSaved(p.savedSubject.value!, $event)" @remove="removeSaved(p.savedSubject.value!)" @look="p.lookAround(p.subject.value)" @directions="openWay"
           />
           <template v-else>
           <header v-if="p.centre.value" class="flex flex-col gap-0.5 border-b border-hairline px-3 py-2.5">
@@ -200,7 +248,7 @@ const forget = () => change(p.forgetLocation)
 
       <div class="flex flex-wrap items-center justify-end gap-3">
         <RouterLink :to="toPlaces()" class="inline-flex items-center text-[length:var(--text-small)] text-muted hover:text-primary hover:underline focus-visible:outline-none focus-visible:ring-2 max-sm:min-h-11">{{ STORAGE_TITLE }}</RouterLink>
-        <BaseButton size="sm" variant="ghost" icon="pin" data-test="pin-middle" @click="p.dropPin(map?.middle() ?? null)">{{ PLACES_PIN_MIDDLE }}</BaseButton>
+        <BaseButton size="sm" variant="ghost" icon="pin" data-test="pin-middle" @click="dropPin(map?.middle() ?? null)">{{ PLACES_PIN_MIDDLE }}</BaseButton>
       </div>
     </template>
   </div>

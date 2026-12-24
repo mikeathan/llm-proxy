@@ -19,6 +19,7 @@ export const formatDate = (ts: string): string => {
 const MS_PER_SECOND = 1000;
 const SECONDS_PER_MINUTE = 60;
 const SECONDS_PER_HOUR = 3600;
+const MINUTES_PER_HOUR = 60;
 const RELATIVE_UNITS: [Intl.RelativeTimeFormatUnit, number][] = [
   ["day", 86400],
   ["hour", SECONDS_PER_HOUR],
@@ -38,6 +39,14 @@ export const formatDuration = (ms: number): string => {
   const h = Math.floor(seconds / SECONDS_PER_HOUR);
   const m = Math.floor((seconds % SECONDS_PER_HOUR) / SECONDS_PER_MINUTE);
   return h > 0 ? `${h}h ${m}m` : `${m}m ${seconds % SECONDS_PER_MINUTE}s`;
+};
+
+/** How long a journey takes, to the minute: `1 min`, `45 min`, `1 h 20 min`. */
+export const formatTravelTime = (seconds: number): string => {
+  const minutes = Math.max(1, Math.round(seconds / SECONDS_PER_MINUTE));
+  if (minutes < MINUTES_PER_HOUR) return `${minutes} min`;
+  const rest = minutes % MINUTES_PER_HOUR;
+  return `${Math.floor(minutes / MINUTES_PER_HOUR)} h${rest ? ` ${rest} min` : ''}`;
 };
 
 /** Whole seconds as people say them: `42s`, `1m 5s`, `1h 2m`. */

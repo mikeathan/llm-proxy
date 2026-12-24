@@ -1,4 +1,4 @@
-import type { MapArea, MapLayer, MapLook, MapViewId, PlacesCentre, PositionProblem } from '../types/places'
+import type { MapArea, MapLayer, MapLook, MapViewId, PlacesCentre, PositionProblem, TravelBy } from '../types/places'
 
 export const PLACES_BOARD = 'places'
 export const PLACES_TITLE = 'Places'
@@ -117,7 +117,6 @@ export const placesFoundLine = (what: string, total: number, shown: number, dist
 export const PLACE_BACK = 'Back to the list'
 export const PLACE_LOADING = 'Reading about this place'
 export const PLACE_FAILED = 'What is known of it could not be read'
-export const PLACE_DIRECTIONS = 'Directions'
 export const PLACE_WEBSITE = 'Website'
 export const PLACE_MENU = 'Menu'
 export const PLACE_ASK = 'Ask the assistant'
@@ -144,6 +143,31 @@ export const PLACE_UNSAVE = 'Remove from saved'
 export const placeQuestion = (name: string, type: string, address: string): string =>
   `Find out more about ${name}${type ? ` (${type}${address ? `, ${address}` : ''})` : ''}. Look at its own website and what is written about it, and tell me what is worth knowing before I go.`
 
+// The way to a place: all of it is in the route view, which a place's Directions opens.
+export const ROUTE_TITLE = 'Directions'
+export const ROUTE_BACK = 'Back to the place'
+export const ROUTE_FROM = 'From'
+export const ROUTE_TO = 'To'
+export const ROUTE_SWAP = 'Swap start and destination'
+export const ROUTE_CHANGE = (end: string, name: string): string => `${end} ${name}. Change it.`
+export const ROUTE_END_HINT = 'town, address'
+export const ROUTE_MY_LOCATION = 'My location'
+export const ROUTE_PRESS_MAP = 'Or press a point on the map.'
+export const ROUTE_MAP_POINT = 'Point on the map'
+export const TRAVEL_LABEL = 'How to travel'
+export const TRAVEL_WAYS: readonly { value: TravelBy; label: string }[] = [{ value: 'walk', label: 'Walk' }, { value: 'cycle', label: 'Cycle' }, { value: 'drive', label: 'Drive' }]
+export const ROUTE_LOADING = 'Finding the way'
+export const ROUTE_FAILED = 'No route to show'
+export const ROUTE_FAILED_NEXT = 'Change an end or the way of travelling, or try again.'
+export const ROUTE_ELSEWHERE = 'Try on OpenStreetMap'
+/** There is no live traffic without an account, so a time is never shown without saying so. */
+export const ROUTE_TIME_NOTE: Record<TravelBy, string> = {
+  walk: 'At a steady pace. Closures are not known.', cycle: 'At a steady pace. Closures are not known.', drive: 'Without traffic, which is not known here. Allow more time when it is busy.',
+}
+export const ROUTE_STEPS_SHOW = (count: number): string => (count === 1 ? 'Show 1 step' : `Show ${count} steps`)
+export const ROUTE_STEPS_HIDE = 'Hide the steps'
+export const ROUTE_SENT = 'Routes come from the free OSRM service of FOSSGIS. It is sent both ends, to about 10 m, and keeps requests in its log.'
+
 // The map itself.
 export const MAP_VIEWS: readonly { value: MapViewId; label: string }[] = [
   { value: 'city', label: 'City' }, { value: 'transit', label: 'Transit' }, { value: 'terrain', label: 'Terrain' }, { value: 'satellite', label: 'Satellite' },
@@ -164,9 +188,12 @@ export const MAP_CREDITS: readonly { label: string; href: string }[] = [
   { label: '© OpenMapTiles', href: 'https://www.openmaptiles.org/' },
   { label: 'Data from OpenStreetMap', href: 'https://www.openstreetmap.org/copyright' },
 ]
+const ROUTE_CREDIT = { label: 'Route: FOSSGIS OSRM', href: 'https://routing.openstreetmap.de/about.html' } as const
+/** The route service asks for this link beside its routes. */
+export const MAP_FIX = { label: 'Report a mistake in the map', href: 'https://www.openstreetmap.org/fixthemap' } as const
 const HILLS_CREDIT = { label: '© Mapterhorn', href: 'https://mapterhorn.com/attribution' } as const
-export const mapCredits = (look: MapLook): readonly { label: string; href: string }[] =>
-  (look.threeD || look.view === 'terrain' || look.view === 'satellite' ? [...MAP_CREDITS, HILLS_CREDIT] : MAP_CREDITS)
+export const mapCredits = (look: MapLook, route = false): readonly { label: string; href: string }[] =>
+  [...MAP_CREDITS, ...(look.threeD || look.view === 'terrain' || look.view === 'satellite' ? [HILLS_CREDIT] : []), ...(route ? [ROUTE_CREDIT] : [])]
 
 // The stack page.
 export const START_TITLE = 'Start point'
@@ -207,6 +234,7 @@ export const PRIVACY_LINES: readonly { who: string; sees: string }[] = [
   { who: 'Mapterhorn', sees: 'Which part of the map is shown in the Terrain and Satellite views and in 3D.' },
   { who: 'Google', sees: 'Nothing, unless you press Open in Google Maps in the Satellite view. That opens the spot you are looking at in a new tab.' },
   { who: 'Nominatim (OpenStreetMap)', sees: 'Which places you open, and which places a filter checks. It is free, with a limit of one request a second, which this service keeps.' },
+  { who: 'FOSSGIS (routes)', sees: 'Only when you press Directions on a place: where the route starts and ends, to about 10 m, and how you travel. It keeps requests in its log. A route is not kept here.' },
   { who: 'Wikipedia and Wikimedia', sees: 'Which well-known places you open. This service fetches the text and the picture, not your browser.' },
   { who: 'Your model', sees: 'The names of places near you and how far they are, never coordinates. A cloud model’s provider sees those names, and they say roughly where you are.' },
 ]

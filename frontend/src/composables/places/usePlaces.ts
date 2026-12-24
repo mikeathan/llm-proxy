@@ -125,6 +125,7 @@ export function usePlaces(position = useBrowserPosition()) {
       error.value = errorMessage(err, PLACES_FAILED)
       return
     }
+    if (state.value) state.value = { ...state.value, here: got.point }
     await lookFrom({ point: got.point, name: PLACES_HERE, from: 'here' })
   }
 

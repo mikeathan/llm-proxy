@@ -38,9 +38,10 @@ type record struct {
 
 var osmIDForm = regexp.MustCompile(`^[nwr][1-9][0-9]{0,18}$`)
 
-// spacer lets one request through at a time, and the next one only after a pause.
+// spacer lets one request through at a time, and the next one only after a pause. down is what is said when the wait was too long.
 type spacer struct {
 	every time.Duration
+	down  string
 	mu    sync.Mutex
 	next  time.Time
 }
@@ -60,7 +61,7 @@ func (s *spacer) wait(ctx context.Context) error {
 	case <-pause.C:
 		return nil
 	case <-ctx.Done():
-		return stacksdk.Errorf(stacksdk.CodeTimeout, msgLookupDown)
+		return stacksdk.Errorf(stacksdk.CodeTimeout, s.down)
 	}
 }
 

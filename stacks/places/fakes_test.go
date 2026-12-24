@@ -152,7 +152,7 @@ func newDiskRig(t *testing.T, at string, places ...spot) rig {
 	t.Helper()
 	r := rig{net: &fakeNet{pattern: testPattern, tiles: mapOf(places), names: `{"features":[]}`, records: `[]`}, dir: memDir{map[string][]byte{}}, conf: &fakeConfig{enabled: true}, clock: &clock{time.Date(2026, 12, 23, 12, 0, 0, 0, time.UTC)}}
 	r.Stack = newWithClock(r.clock.now)
-	r.spacer.every = 0
+	r.spacer.every, r.wayfinding.every = 0, 0
 	if err := r.Stack.Start(t.Context(), stacksdk.Host{Config: r.conf, DataDir: diskDir{r.dir, at}, Fetch: r.net}); err != nil {
 		t.Fatal(err)
 	}
@@ -162,7 +162,7 @@ func newDiskRig(t *testing.T, at string, places ...spot) rig {
 
 func (r *rig) start(t *testing.T) {
 	t.Helper()
-	r.spacer.every = 0
+	r.spacer.every, r.wayfinding.every = 0, 0
 	if err := r.Stack.Start(t.Context(), stacksdk.Host{Config: r.conf, DataDir: r.dir, Fetch: r.net}); err != nil {
 		t.Fatal(err)
 	}

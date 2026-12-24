@@ -15,6 +15,7 @@ describe('PlacesService', () => {
     await PlacesService.names('Paris', at)
     await PlacesService.setStart(at, 'x')
     await PlacesService.save(at, 'x')
+    await PlacesService.directions({ from: at, to: { lat: 1, lon: 1 }, by: 'walk' })
     await PlacesService.guess({ ...at, name: 'x', meters: 2000, layers: ['streets'] })
     await PlacesService.saveArea({ ...at, name: 'x', meters: 2000, layers: ['streets'] })
     answers(null, 204)
