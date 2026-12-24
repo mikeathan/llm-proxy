@@ -159,11 +159,30 @@ func cardFree(m metrics.MetricsSnapshot) (mb int, known bool) {
 	return int(max(0, g.MemoryTotalMB-max(0, g.MemoryUsedMB-g.GttUsedMB))), true
 }
 
-// What a tune waits for, in the owner's words.
-const (
-	tuneWaitsForUse   = "A model is in use. The tune goes on when it is free."
-	tuneWaitsForQuiet = "A model was used a moment ago. The tune goes on when the models have been idle for a while."
-)
+// waitsForUse says in the owner's words that a model is in use; quiet is that the tune also waits for backgroundQuiet after that.
+func (t *tuneSlot) waitsForUse(quiet bool) string {
+	if quiet {
+		return fmt.Sprintf("%s is in use. The tune goes on %.0f minutes after the last use of a model.", t.loaded(), backgroundQuiet.Minutes())
+	}
+	return t.loaded() + " is in use. The tune goes on when it is free."
+}
+
+// waitsForQuiet says how long is left of that wait, in whole minutes, so a wait is saved once a minute at most.
+func (t *tuneSlot) waitsForQuiet(left time.Duration) string {
+	wait := "a minute"
+	if n := math.Ceil(left.Minutes()); n > 1 {
+		wait = fmt.Sprintf("%.0f minutes", n)
+	}
+	return fmt.Sprintf("%s was used a moment ago. The tune goes on in about %s, unless a model is used before.", t.loaded(), wait)
+}
+
+// loaded names the model that is loaded.
+func (t *tuneSlot) loaded() string {
+	if a := t.active(); a != nil && a.Name != "" {
+		return a.Name
+	}
+	return "A model"
+}
 
 // tuneSlot takes the local model for a tune, as its lowest user: only when no chat, job or caller has it or waits for it.
 type tuneSlot struct {
@@ -185,17 +204,17 @@ func (t *tuneSlot) take(quiet bool) (*modeltune.Hold, string) {
 	hold, release, ok := t.claim()
 	if !ok {
 		t.usedAt = since
-		return nil, tuneWaitsForUse
+		return nil, t.waitsForUse(quiet)
 	}
 	idle, known := t.idle(hold)
 	if !idle {
 		release()
 		t.usedAt = since
-		return nil, tuneWaitsForUse
+		return nil, t.waitsForUse(quiet)
 	}
-	if (quiet || !known) && since.Sub(t.lastUse()) < backgroundQuiet {
+	if left := backgroundQuiet - since.Sub(t.lastUse()); (quiet || !known) && left > 0 {
 		release()
-		return nil, tuneWaitsForQuiet
+		return nil, t.waitsForQuiet(left)
 	}
 	return &modeltune.Hold{Ctx: hold, Since: since, Release: release}, ""
 }

@@ -11,15 +11,15 @@ subsystems: [orchestrator, automation, admin-ui]
 ## State
 The tune is merged (#531) and deployed. What followed the first real tune is **merged too** (#533): the time used, the stale card reading, the choice of how much of the card stays free, *Measure all again*,
 the busy warning, what is being measured now, and *Save model* beside the result.
-**In a pull request** from the branch `claude/directions-and-quick-tune`: speed by length of chat as bars, *Speed now*, and the speeds before and after beside a suggestion; and a quick tune that also tries drafting (MTP), threads and the split of a full card (SPEC-005 1.19), checked with fakes only.
+**Merged** (#534): speed by length of chat as bars, *Speed now*, and the speeds before and after beside a suggestion; and a quick tune that also tries drafting (MTP), threads and the split of a full card (SPEC-005 1.19). **In a pull request** from the branch `claude/tune-says-what-it-waits-for`: the wait names the model and the minutes left, and a row names a file without its folders.
 
 Built: *Values in force* and *Tune this model* (quick and full) in the editor of a local model: `backend/internal/core/modeltune/`, `backend/internal/core/llm/trial.go`, `backend/internal/core/runlane/idle.go`,
 `backend/internal/app/modeltune.go`, `frontend/src/components/models/ModelTune*.vue`, `ModelQualityChart.vue`, `ModelSpeedChart.vue`, `ModelValuesInForce.vue`.
 
-**On a real model:** two quick tunes by the owner (learnings of the orchestrator, 2026-12-24). The numbers of the first do not count; the second, with no limit on the card, found nothing better. Leaving the card free was **not** tried on one. Everything else was checked with fakes, and the giving way with the real lane and runtime and a made-up llama-server (`modeltune/gives_way_test.go`).
+**On a real model:** three quick tunes by the owner (learnings of the orchestrator, 2026-12-24). The numbers of the first do not count; the second and third, with no limit on the card, found nothing better. Leaving the card free was **not** tried on one. Everything else was checked with fakes, and the giving way with the real lane and runtime and a made-up llama-server (`modeltune/gives_way_test.go`).
 
 ## Left, in order
-1. **Owner: a quick tune again**, after a deploy, once with no limit and once with 1 GB kept free, and no other work on the computer (the old measurements do not count). Note how many sets of arguments fit in the 10 minutes, and whether drafting left out, or the split of llama-server, is faster. Compare *Card free* of the suggested row with 1 GB. Note the minutes used, and *Memory* of a row against the memory page while that model runs with the
+1. **Owner: a quick tune again**, after a deploy, with 1 GB kept free, and no other work on the computer (the old measurements do not count). Compare *Card free* of the suggested row with 1 GB. Note the minutes used, and *Memory* of a row against the memory page while that model runs with the
    same arguments (the estimate that guards a load was compared with llama.cpp for the context cache only).
 2. **Owner: a full tune** of 30 minutes on the same model. Note whether it finished in that time, and which tasks were missed: a task that every set misses says nothing and should be replaced (`checks` in `model-tunes.json`).
 3. **Owner: during a tune, send a chat** to the daily model. It must answer without anything pressed. The tune says *Waiting* and goes on about 5 minutes after the last use.

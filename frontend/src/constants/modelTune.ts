@@ -104,6 +104,8 @@ export const TUNE_SERVER_CHOICE = 'left to llama-server'
 /** What an absent argument means where that is not a choice of llama-server. */
 export const TUNE_ABSENT: Record<string, string> = { drafting: 'off', draft_model: 'none' }
 export const TUNE_AS_NOW = 'As set now'
+/** The arguments the model has, less the ones that draft (MTP). */
+export const TUNE_UNDRAFTED = 'without drafting ahead'
 /** The fastest arguments that leave the answers as they are; after a full tune a goal can have others. */
 export const TUNE_SUGGESTED = 'Faster'
 /** The suggested ones when they are slower. */

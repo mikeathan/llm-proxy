@@ -48,6 +48,12 @@ describe('speedLines', () => {
 
 describe('words', () => {
   it('a changed value is one difference, not two', () => expect(argsDifference(['-ngl', '40'], ['-ngl', '20'])).toBe('-ngl 40'))
+  it('says that nothing is drafted, without the file that is then not used', () =>
+    expect(argsDifference(['-t', '8'], ['-t', '8', '--spec-type', 'draft-mtp', '--model-draft', '/models/a/mtp-q.gguf'])).toBe('without drafting ahead'))
+  it('names a file without its folders', () => {
+    expect(argsDifference(['--model-draft', '/models/a/mtp-q.gguf'], [])).toBe('--model-draft mtp-q.gguf')
+    expect(argsDifference([], ['--mmproj', '/models/a/eye.gguf'])).toBe('without --mmproj eye.gguf')
+  })
   it('names what is left to llama-server', () => expect(changeText({ setting: 'micro_batch', from: '', to: '1024' })).toBe('Micro batch size: left to llama-server → 1024'))
   it('says that drafting is off, which llama-server does not decide', () =>
     expect(changeText({ setting: 'drafting', from: 'draft-mtp', to: '' })).toBe('Drafting ahead: draft-mtp → off'))

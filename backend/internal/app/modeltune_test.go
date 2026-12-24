@@ -27,13 +27,15 @@ func TestTuneSlot(t *testing.T) {
 		want             string // why there is no hold, "" for a hold
 	}{
 		{"nothing is loaded", true, nil, false, false, time.Second, false, ""},
-		{"somebody has the lane", false, nil, false, false, time.Hour, false, tuneWaitsForUse},
+		{"somebody has the lane", false, nil, false, false, time.Hour, false, "A model is in use. The tune goes on when it is free."},
 		{"the owner starts it over a model that is loaded", true, loaded(time.Second), false, true, time.Second, false, ""},
-		{"a stack's question outside the lane", true, loaded(time.Hour), true, true, time.Hour, false, tuneWaitsForUse},
-		{"after giving way, between two messages", true, loaded(time.Minute), false, true, time.Hour, true, tuneWaitsForQuiet},
+		{"a stack's question outside the lane", true, loaded(time.Hour), true, true, time.Hour, false, "qwen is in use. The tune goes on when it is free."},
+		{"the same after giving way", true, loaded(time.Hour), true, true, time.Hour, true, "qwen is in use. The tune goes on 5 minutes after the last use of a model."},
+		{"after giving way, between two messages", true, loaded(time.Minute), false, true, time.Hour, true, "qwen was used a moment ago. The tune goes on in about 4 minutes, unless a model is used before."},
+		{"nearly over", true, loaded(backgroundQuiet - 10*time.Second), false, true, time.Hour, true, "qwen was used a moment ago. The tune goes on in about a minute, unless a model is used before."},
 		{"after giving way, when the chat is long over", true, loaded(backgroundQuiet), false, true, time.Hour, true, ""},
-		{"after a restart", true, nil, false, false, time.Minute, true, tuneWaitsForQuiet},
-		{"a server that does not say, used just now", true, loaded(time.Minute), false, false, time.Hour, false, tuneWaitsForQuiet},
+		{"after a restart", true, nil, false, false, 90 * time.Second, true, "A model was used a moment ago. The tune goes on in about 4 minutes, unless a model is used before."},
+		{"a server that does not say, used just now", true, loaded(time.Minute), false, false, time.Hour, false, "qwen was used a moment ago. The tune goes on in about 4 minutes, unless a model is used before."},
 		{"a server that does not say, unused for long", true, loaded(time.Hour), false, false, time.Hour, false, ""},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
