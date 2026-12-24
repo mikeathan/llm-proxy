@@ -17,11 +17,13 @@ const models = {
 vi.mock('../../../composables/models/useModels', () => ({ useModels: () => models }))
 const engine = { engine: ref<EngineInfo | null>(null), refresh: vi.fn() }
 vi.mock('../../../composables/models/useEngineInfo', () => ({ useEngineInfo: () => engine }))
+vi.mock('../../../services/modelTuneService', () => ({ ModelTuneService: { values: vi.fn(async () => ({ model: '', settings: [], args_from_defaults: false })), tune: vi.fn(async () => ({ tune: null, measurements: [], args: [], min_limit_minutes: 5, max_limit_minutes: 240 })) } }))
 const confirm = vi.fn()
 vi.mock('../../../composables/ui/useConfirm', () => ({ useConfirm: () => ({ confirm }) }))
 
 import { DEFAULT_CONFIG } from '../../../composables/models/useConfig'
 import ModelEditorForm from '../../../components/models/ModelEditorForm.vue'
+import ModelTune from '../../../components/models/ModelTune.vue'
 import { filesNotAdded } from '../../../domain/models'
 
 const KEYS: APIKeyItem[] = [{ id: 'k1', name: 'Personal', key: 'sk-...1111' }]
@@ -103,6 +105,17 @@ describe('ModelEditorForm', () => {
     await flushPromises()
     expect(models.updateModel).toHaveBeenCalledWith(expect.objectContaining({ name: 'gpt', model_id: 'gpt-5-mini' }))
     expect(w.find('form').exists()).toBe(false)
+  })
+
+  it('takes what a tune found into the draft, and saves it only when the owner does', async () => {
+    const { w, button } = mountCard({ provider: 'local', apiKeys: [], models: [{ ...LOCAL[0], default_args: true, args: ['--jinja'] }] })
+    await button(/^edit qwen$/i)!.trigger('click')
+    w.getComponent(ModelTune).vm.$emit('use', { args: ['--ubatch-size', '1024'], defaults: false })
+    await flushPromises()
+    expect(models.updateModel).not.toHaveBeenCalled()
+    await w.get('form').trigger('submit')
+    await flushPromises()
+    expect(models.updateModel).toHaveBeenCalledWith(expect.objectContaining({ args: ['--ubatch-size', '1024'], default_args: false }))
   })
 
   // The server finds a model by its name, so a changed name was always refused as unknown.

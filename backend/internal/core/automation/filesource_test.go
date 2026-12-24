@@ -9,6 +9,7 @@ import (
 	"testing"
 	"time"
 
+	"llm-proxy/internal/platform/persistence"
 	"llm-proxy/models"
 )
 
@@ -124,6 +125,62 @@ func TestFileTrigger_AFileStillBeingWrittenIsLeftAloneUntilItSettlesAndOneSetAsk
 	if exec.count() != 1 {
 		t.Errorf("one set asks for one run, runs = %d", exec.count())
 	}
+}
+
+func TestFileTrigger_AFileIsAskedForOnce(t *testing.T) {
+	setup := func(t *testing.T) (*Dispatcher, *fileSource, *recordingExecutor) {
+		exec := newRecordingExecutor("done", nil)
+		d := newLaneDispatcher(t, exec)
+		src, ok := newFileSource(d, registerFileAutomation(t, d, "inbox/*.pdf"))
+		if !ok {
+			t.Fatal("source")
+		}
+		dropFile(t, d, "inbox/a.pdf", "a")
+		src.look()
+		src.look()
+		waitFor(t, "the run for a.pdf", func() bool { return exec.count() == 1 })
+		src.claim()
+		return d, src, exec
+	}
+
+	t.Run("a look while the run's files are being filed away", func(t *testing.T) {
+		d, src, exec := setup(t)
+		looked := make(chan struct{})
+		d.now = func() time.Time { // finish reads the clock just before it moves the files
+			go func() { defer close(looked); src.look() }()
+			time.Sleep(30 * time.Millisecond)
+			return time.Now()
+		}
+		src.finish(persistence.InboxDone)
+		<-looked
+		time.Sleep(30 * time.Millisecond)
+		if exec.count() != 1 {
+			t.Errorf("runs = %d, want 1", exec.count())
+		}
+	})
+
+	t.Run("a file that lands during a run", func(t *testing.T) {
+		d, src, exec := setup(t)
+		dropFile(t, d, "inbox/b.pdf", "b")
+		src.look()
+		src.look()
+		waitFor(t, "the run for b.pdf", func() bool { return exec.count() == 2 })
+		src.finish(persistence.InboxDone) // of the first run
+		src.claim()
+		src.look() // while the second run is busy with b.pdf
+		time.Sleep(30 * time.Millisecond)
+		if exec.count() != 2 {
+			t.Errorf("runs = %d, want 2", exec.count())
+		}
+		src.finish(persistence.InboxDone)
+		if !inboxHas(t, d, "inbox/done/a.pdf") || !inboxHas(t, d, "inbox/done/b.pdf") {
+			t.Error("each run files its own file away")
+		}
+		dropFile(t, d, "inbox/a.pdf", "a new one of the same name")
+		src.look()
+		src.look()
+		waitFor(t, "the run for the new a.pdf", func() bool { return exec.count() == 3 })
+	})
 }
 
 func TestFileTrigger_AStoppedRunLeavesTheFilesWhereTheyAre(t *testing.T) {

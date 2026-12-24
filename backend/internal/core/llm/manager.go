@@ -157,6 +157,9 @@ type LLMRuntimeManager struct {
 	// stopping is the exit channel of the last local server told to stop. A stop clears activeModel at once, so a
 	// start must wait on this until the old server has let go of the port (awaitStopLocked).
 	stopping <-chan struct{}
+
+	// trial is a server started with arguments being measured (trial.go); any request for a local model stops it.
+	trial *Trial
 }
 
 func NewManagerFromRegistry(reg models.RegistryData, sys models.SystemConfig, settings models.UserSettings, secrets models.SecretsStore, regSource func() models.RegistryData) *LLMRuntimeManager {
@@ -423,6 +426,7 @@ func (m *LLMRuntimeManager) GetInstance(ctx context.Context, name string) (Model
 	}
 
 	if cfg.Provider == "" || cfg.Provider == "local" {
+		m.supersedeTrialLocked()
 		// A local slot serves one model at a time, so reaching a different one
 		// means stopping the running server. Refuse when an admitted run or
 		// inbound caller is still using it — the caller waits or retries
@@ -615,10 +619,14 @@ func (m *LLMRuntimeManager) defaultPortLocked(cfg models.ModelConfig, activePort
 func (m *LLMRuntimeManager) Shutdown() {
 	close(m.stopCh)
 	m.mu.Lock()
+	trial := m.trial
 	waiter := m.signalStopLocked()
 	m.mu.Unlock()
 	if waiter != nil {
 		waiter()
+	}
+	if trial != nil {
+		trial.Stop()
 	}
 }
 

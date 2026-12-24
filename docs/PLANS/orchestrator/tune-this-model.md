@@ -1,12 +1,12 @@
 ---
-status: proposed
+status: partial
 updated: 2026-12-24
 subsystems: [orchestrator, automation, admin-ui]
 ---
 
 # Tune this model
 
-**Status:** proposed. Nothing is built. The owner asked for it on 2026-12-24 and chose the two modes below.
+**Status:** partial. Phases 1 to 4 and a full tune started by hand are built (2026-12-24); nothing was measured on a real model yet. The owner asked for it on 2026-12-24 and chose the two modes below.
 **Related:** SPEC-005, SPEC-007, [orchestrator hub](../../subsystems/orchestrator.md), skill `llamacpp-setup`.
 
 ## Problem
@@ -20,7 +20,7 @@ Each local model wants its own llama-server arguments, for quality and for speed
 
 ## Rules
 - **Never on a model's start.** A start only reads the saved arguments, as today.
-- **The owner's use goes first.** A tune takes the model slot through the gate (`backend/internal/core/runlane/modelgate.go`) as the lowest user: it does not start while anything holds or waits for a model, and gives way when anything asks for one (`PreemptModelHolder`). Finished measurements are kept and the tune goes on later. Giving way still costs the owner one load of their own model.
+- **The owner's use goes first.** A tune takes the model slot through the gate (`backend/internal/core/runlane/modelgate.go`) as the lowest user: it does not start while anything holds or waits for a model, and gives way when anything asks for one (built as `Scheduler.ClaimIdle`, not `PreemptModelHolder`: ADR-0179). Finished measurements are kept and the tune goes on later. Giving way still costs the owner one load of their own model.
 - **Suggest, never apply.** The result is a preset beside the current arguments, with the difference shown; the owner presses Apply, and can go back.
 - **One change at a time against a recorded baseline** (learnings `orchestrator.md`: a K-cache moved from f16 to q8_0 likely aggravated a repetition loop).
 - **A setting that can change answers passes the quality set first**: cache types and every sampling value.
@@ -44,7 +44,7 @@ How the goals choose: *performance* takes the fastest preset whose quality is no
 - The model file is read already, for seven basic fields and no sampling values (`backend/internal/core/llm/metadata/gguf_scanner.go`). The flags of the installed llama-server are known (`backend/internal/core/llm/providers/llama_options.go`).
 - Writing speed is recorded per call (`backend/internal/core/proxy/usagecount/client.go`). `Timings` (`backend/models/llm_messages.go`) lacks prompt speed and the accepted share of drafted tokens.
 - Evals to start the quality set from: `scripts/prompt-eval.py`, `scripts/window-eval.py`.
-- Reported by a research pass on 2026-12-24, to be checked again when built: llama.cpp fits unset context and GPU layers to free memory by itself, and a set `-ngl` or `-c` turns that off; it applies `general.sampling.*` from the model file unless a flag overrides them; `llama-fit-params` prints the fit and `llama-bench` measures listed combinations but chooses none; outside tuners measure speed only.
+- Reported by a research pass on 2026-12-24; the fit and the sampling values were checked when built, and the fit works a little differently (learnings `orchestrator.md`): llama.cpp fits unset context and GPU layers to free memory by itself, and a set `-ngl` or `-c` turns that off; it applies `general.sampling.*` from the model file unless a flag overrides them; `llama-fit-params` prints the fit and `llama-bench` measures listed combinations but chooses none; outside tuners measure speed only.
 
 ## Phases
 
@@ -61,10 +61,19 @@ How the goals choose: *performance* takes the fastest preset whose quality is no
 - Quality against speed, a dot per preset.
 - Speed as the chat gets longer.
 
-## Open questions
-- The time limits of both modes, and the share of speed that *balanced* keeps. Decide after phase 2 has real measurements.
-- Which tasks are in the quality set: tool choice and panel building are the owner's daily use; the set has to be small enough to repeat.
-- Whether a server on another computer is tuned too. Phase 2 is for the local one.
+## Decided with the owner (2026-12-24)
+- Quick takes at most 10 minutes. Full takes a time the owner picks at each start, 30 minutes unless changed.
+
+## Chosen while building, for the owner to confirm
+- *Balanced* keeps 80 % of the fastest speed.
+- The ten tasks are in `backend/internal/core/modeltune/questions.go`.
+- Servers on other computers are not tuned: their memory and exits cannot be seen from here.
 
 ## Remaining Work
-All of it. Start with phase 1, after the pull request of 2026-12-24 (panels and Around me) is merged.
+Built: phases 1, 2, 3 (all three charts) and 4, and a full tune started by hand, which goes on where an earlier one ended.
+
+1. The owner runs the first real tunes ([handoff](tune-this-model-handoff-2026-12-24.md)). The check of phase 4 (the same settings twice give no "better" preset) holds in a simulation only.
+2. Not built: starting a full tune by a schedule or quiet hours (phase 5). A 4-hour full tune started in the evening does nearly the same; build it only if the owner still wants it.
+3. Not tried by a tune: speculative decoding, thinking budgets, and sampling values other than temperature.
+
+A tune reports the longest context that fits and suggests a shorter one only when the saved one does not fit; it does not suggest a longer one, because that is slower and not measured as better.

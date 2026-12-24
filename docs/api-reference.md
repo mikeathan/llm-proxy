@@ -147,6 +147,10 @@ Returns full admin state: active model, available models, guardrails config, pro
 | Method | Path | Description |
 |--------|------|-------------|
 | GET | `/admin/api/engine` | The configured llama-server: `binary`, `version`, `options` (`flags`, `value`, `choices`, `default`, `help`, `section`), and `error` when it cannot be run |
+| GET | `/admin/api/models/values?name={name}` | What a saved local model runs with: `settings` (`setting`, `in_force`, `source` = `app`, `arguments`, `file` or `server`, and what each source says), `args_from_defaults`, `file_error`, `engine_error`. `400` for a cloud model |
+| GET | `/admin/api/models/tune?name={name}` | The last tune of a local model (`tune`, null when none; `tune.options` compares speed and right answers and names the best for each goal) and its `measurements`, each with `outdated`; the saved `args`, `computer`, `build`, and `error` when it cannot be tuned now |
+| POST | `/admin/api/models/tune` | Start one: `{"name", "kind", "limit_minutes"}`. `kind` is `quick` (at most 10 minutes) or `full` (5 to 240 minutes, 30 when no limit is given; also checks the answers). `409` when one is under way |
+| DELETE | `/admin/api/models/tune?name={name}` | Stop it; what was measured is kept |
 | POST | `/admin/api/models` | Add model. A local model without `args` runs with the engine's default ones |
 | PUT | `/admin/api/models` | Update the model of that `name`. Without `args` it keeps its own; `[]` goes back to the engine's defaults. `-m`, `--model`, `--host` and `--port` in `args` are a `400` |
 | DELETE | `/admin/api/models?name={name}` | Delete model |

@@ -1,0 +1,99 @@
+import type { ModelTuneState, ModelValueSource, TuneGoal, TuneKind } from '../types/modelTune'
+import type { ChoiceOption, StatusState } from '../types/ui'
+
+export const VALUES_TITLE = 'Values in force'
+export const VALUES_LOADING = 'Reading what the model runs with'
+export const VALUES_CAPTION = 'Settings of the saved model'
+export const VALUES_UNREAD = 'The values in force could not be read'
+export const VALUES_ORDER = 'For the saved model. A setting saved here wins, then a llama-server argument, then what the model file recommends, then the default of llama-server. A chat from another program can still send its own.'
+export const VALUES_NOTHING_SET = 'Nothing is set, so everything is at the default of llama-server.'
+export const VALUES_NOT_USED = 'Not used'
+export const VALUES_REST = 'At the default of llama-server'
+export const VALUES_NO_DEFAULTS = 'The defaults of llama-server are not known'
+export const VALUES_MAY_SHRINK = 'or less, to fit the free memory'
+export const VALUES_NO_OTHERS = '—'
+
+export const VALUE_SOURCE_LABELS: Record<ModelValueSource, string> = {
+  app: 'Saved here',
+  arguments: 'Argument',
+  file: 'Model file',
+  server: 'llama-server',
+}
+/** The argument source when the model has none of its own. */
+export const ENGINE_ARGUMENT_LABEL = 'Engine argument'
+
+export const VALUE_LABELS: Record<string, string> = {
+  context: 'Context size',
+  gpu_layers: 'GPU layers',
+  batch: 'Batch size',
+  micro_batch: 'Micro batch size',
+  temperature: 'Temperature',
+  top_k: 'Top K',
+  top_p: 'Top P',
+  min_p: 'Min P',
+  repeat_penalty: 'Repeat penalty',
+  repeat_last_n: 'Repeat window',
+  xtc_probability: 'XTC probability',
+  xtc_threshold: 'XTC threshold',
+  mirostat: 'Mirostat',
+  mirostat_lr: 'Mirostat learning rate',
+  mirostat_ent: 'Mirostat entropy',
+  samplers: 'Order of samplers',
+  cache_keys: 'Chat memory, keys',
+  cache_values: 'Chat memory, values',
+}
+
+export const TUNE_POLL_MS = 5000
+export const TUNE_TITLE = 'Tune this model'
+export const TUNE_INTRO = 'Tries other arguments and measures them. It runs only while nobody uses a model, gives way at once to a chat or a job, and goes on afterwards. It changes nothing: you decide whether to use what it finds.'
+export const TUNE_NEVER = 'Not tuned yet'
+export const TUNE_LOADING = 'Reading the last tune'
+export const TUNE_UNREAD = 'The tune could not be read'
+export const TUNE_KIND_LABEL = 'How far to go'
+export const TUNE_KINDS: readonly (ChoiceOption & { value: TuneKind })[] = [{ value: 'quick', label: 'Quick' }, { value: 'full', label: 'Full' }]
+export const TUNE_KIND_NOTES: Record<TuneKind, string> = {
+  quick: 'Finds the fastest arguments that fit the memory and do not change the answers.',
+  full: 'Finds the fastest arguments, then also tries settings that can change the answers, and checks them with ten small tasks done three times each. A temperature saved for the model in the app is kept.',
+}
+export const TUNE_LIMIT_LABEL = 'Time limit'
+export const TUNE_LIMITS: readonly number[] = [15, 30, 60, 120, 240]
+export const TUNE_LIMIT_NOTE = (limit: string): string => `At most ${limit}. It ends sooner when nothing is left to try, and waiting does not count.`
+export const TUNE_STEP_WORDS = { speed: 'Measuring speed', answers: 'Checking answers' } as const
+export const TUNE_GOALS: Record<TuneGoal, string> = { quality: 'Quality', balanced: 'Balanced', performance: 'Performance' }
+export const TUNE_GOALS_TITLE = 'Best for each goal'
+export const TUNE_GOALS_NOTE = 'A small difference in right answers counts as luck, so only a clear one changes a choice. Balanced keeps at least 80% of the fastest speed.'
+export const TUNE_KEEP = 'What the model has now'
+export const TUNE_BY_ANSWERS = 'Right answers against speed'
+export const TUNE_RIGHT = 'Right answers'
+export const TUNE_SPEED = 'Speed'
+export const TUNE_SPEED_HINT = 'Speed is a share of the fastest here.'
+export const TUNE_START = 'Tune now'
+export const TUNE_STOP = 'Stop'
+export const TUNE_USE = 'Put these arguments in the editor'
+export const TUNE_BACK = 'Put the arguments from before the tune back'
+export const TUNE_BACK_HINT = 'This model runs with what the tune found.'
+export const TUNE_UNTESTED = 'Speed only, quality not tested'
+export const TUNE_SAVE_NEXT = 'They are in the editor. Save the model to use them.'
+export const TUNE_NOTHING_BETTER = 'Nothing it tried was clearly faster than the arguments this model has.'
+export const TUNE_SERVER_CHOICE = 'left to llama-server'
+export const TUNE_AS_NOW = 'As set now'
+/** The fastest arguments that leave the answers as they are; after a full tune a goal can have others. */
+export const TUNE_SUGGESTED = 'Faster'
+export const TUNE_OUTDATED = 'Out of date'
+export const TUNE_OUTDATED_HINT = 'Out of date: measured with another model file, computer, llama.cpp build or environment variables than there is now.'
+export const TUNE_BY_ARGS = 'Speed by arguments'
+export const TUNE_BY_LENGTH = 'Speed as a chat gets longer'
+export const TUNE_READS = 'Reads, tokens/s'
+export const TUNE_WRITES = 'Writes, tokens/s'
+export const TUNE_MEMORY = 'Memory'
+/** How many out-of-date sets of arguments the charts still show. */
+export const TUNE_OLD_ROWS = 5
+
+export const TUNE_STATE_LABELS: Record<ModelTuneState, string> = {
+  waiting: 'Waiting',
+  running: 'Measuring',
+  done: 'Finished',
+  stopped: 'Stopped',
+  failed: 'Failed',
+}
+export const TUNE_STATE_TAGS: Record<ModelTuneState, StatusState> = { waiting: 'queued', running: 'running', done: 'success', stopped: 'neutral', failed: 'error' }

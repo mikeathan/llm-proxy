@@ -79,6 +79,7 @@ func (s *Scheduler) Submit(j Job) (Submission, error) {
 		return Submission{Disposition: DispositionQueued, Position: l.positionLocked(existing)}, ErrAlreadyQueued
 	}
 
+	l.endIdleLocked()
 	qj := &queuedJob{job: j, queuedAt: time.Now()}
 	l.queue = append(l.queue, qj)
 	l.pumpLocked()
@@ -126,6 +127,7 @@ func (s *Scheduler) ClaimInteractive(ctx context.Context, laneKey LaneKey, works
 		l.mu.Unlock()
 		return nil, nil, ErrClosed
 	}
+	l.endIdleLocked()
 	l.waiters = append(l.waiters, w)
 	l.pumpLocked()
 	var grace <-chan time.Time

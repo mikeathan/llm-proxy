@@ -1,9 +1,9 @@
 ---
 id: SPEC-005
 title: Orchestrator / Budget
-version: "1.16"
+version: "1.17"
 status: stable
-last_updated: 2026-12-23
+last_updated: 2026-12-24
 constitution_references: [VI]
 related_specs: [SPEC-001]
 supersedes:
@@ -13,6 +13,16 @@ supersedes:
 
 ## Changelog
 
+- **1.17 (2026-12-24)** — **Values in force, and a quick or full tune** (`core/modeltune`, ADR-0179). (1) `GET /admin/api/models/values?name=` names each setting of a saved local model, the value that holds and who decides it:
+  what the app sends (the saved temperature), then a llama-server argument, then `general.sampling.*` of the model file, then the server's default. The file and the program are read when the page asks, never when a model
+  starts. Variables of the server's environment (`LLAMA_ARG_*`) are not looked at. (2) `GET`/`POST`/`DELETE /admin/api/models/tune` read, start and stop a tune: `{"name", "kind", "limit_minutes"}`. `quick` measures speed and takes at most 10 minutes; `full` goes on to the answers and takes 5 to 240 minutes, 30 when none is given. It loads
+  the model with one setting changed at a time (a shorter context when the saved one does not fit, GPU layers left to llama-server, a larger or smaller micro batch) against the saved arguments measured twice; a gain counts
+  above 5 % and above the difference of those two runs. Free memory is checked before each load and an unreadable one stops the tune. It runs only on an idle hold of the local lane (SPEC-007 §V.2). It saves no argument: the
+  preset of a quick tune is marked as speed only, and the owner puts it in the editor and saves. A measurement holds for one model file, computer, llama.cpp build and environment, and is kept in `model-tunes.json` (500 at most).
+  (3) **The answers** (full only). On top of the fastest arguments it tries what can change answers: a q8_0 context cache when the owner set no cache type, and the temperatures 0.2, 0.6 and 1.0 when the app sends none. Each set, and the
+  arguments of now, does ten tasks with a fixed right answer three times (`modeltune/questions.go`: which tool to call or none, using a result, ignoring an order inside it, drafting a panel, finding a fact in a long text). `options`
+  names the best set for each goal: *quality* the most right answers, *performance* the fastest that is not worse, *balanced* the most right answers among those with at least 80 % of the fastest speed. A difference counts only beyond the
+  luck of repeated runs. Raise `questionSet` when a task changes: older answers then no longer count.
 - **1.16 (2026-12-23)** — **A model download leaves room for other devices.** Unless `local.download_full_speed` is true, a download keeps to `modelhub.GentleBytesPerSecond` (5 MB/s); the limit is asked for as the
   bytes arrive, so a change holds for the one under way. `GET`/`PUT /admin/api/modelhub/downloads/speed` (`{"gentle": bool}`) reads and sets it. An unlimited one took the server's whole Wi-Fi link, and the page that
   could have paused it was out of reach of a phone.

@@ -1028,6 +1028,27 @@ type ModelMetadata struct {
 	MaxOutputTokens int `json:"max_output_tokens,omitempty"`
 }
 
+// ModelFileValues are the settings a local model's file recommends for itself; llama-server applies them where the launch
+// arguments and the request say nothing.
+type ModelFileValues struct {
+	// ContextLength is the context the model was trained for; 0 when the file does not say.
+	ContextLength int
+	// Layers is how many layers the model has.
+	Layers int
+	// Sampling holds the general.sampling.* keys by their last part ("temp", "top_k"), as text.
+	Sampling map[string]string
+}
+
+// LaunchShape is what of a local model's arguments decides the memory it needs. Zero values are llama-server's defaults.
+type LaunchShape struct {
+	Context          int
+	Batch            int
+	MicroBatch       int
+	CacheKeys        string
+	CacheValues      string
+	NoFlashAttention bool
+}
+
 type ProviderConfig struct {
 	APIKey               string  `json:"-"`
 	APIKeyName           string  `json:"api_key_name,omitempty"`

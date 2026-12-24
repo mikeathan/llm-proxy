@@ -23,7 +23,7 @@ func TestBackupPolicy(t *testing.T) {
 	}
 	for _, name := range []string{
 		models.SettingsFilename, models.RegistryFilename, "orchestrator.db", "meta", "profiles", "dashboard.json", "devices.json",
-		"reminders.db", "newsroom.json", "places.json",
+		"model-tunes.json", "reminders.db", "newsroom.json", "places.json",
 	} {
 		if !p.Includes(name) {
 			t.Errorf("a backup leaves out %q", name)

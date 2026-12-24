@@ -25,6 +25,7 @@ import (
 	"llm-proxy/internal/core/automation"
 	"llm-proxy/internal/core/delegation"
 	"llm-proxy/internal/core/llm"
+	"llm-proxy/internal/core/modeltune"
 	"llm-proxy/internal/core/orchestrator"
 	"llm-proxy/internal/core/proxy"
 	"llm-proxy/internal/core/proxy/recorder"
@@ -264,6 +265,7 @@ func (c *Container) BuildAppServices() *AppServices {
 	s.wireWeather(c.Core.AppCtx.dataMgr)
 	s.wireNetaudit(c.Core.AppCtx.dataMgr)
 	s.wireModelHub(c.Core.AppCtx.dataMgr)
+	s.wireModelTune()
 	s.wireAuth(c.Core.AppCtx.dataMgr.RootDir())
 	c.watchConnectorConfig(s)
 	c.initReminders(s)
@@ -568,6 +570,8 @@ type AppServices struct {
 	weather *weather.Service
 	// modelHub searches Hugging Face and downloads models into the model folder (Models, Find models); its downloads are tethered to the app lifecycle.
 	modelHub *modelHubServices
+	// modelTune measures local models while nobody uses one; nil when the runtime starts no servers itself. Its loop is tethered to the app lifecycle.
+	modelTune *modeltune.Service
 }
 
 // flushNetaudit writes now, synchronously, what the Network module holds in memory: the router's refused attempts of the last
@@ -603,6 +607,7 @@ func (s AppServices) Shutdown(ctx context.Context) {
 		s.netaudit.Vulns.Close()
 	}
 	s.modelHub.close()
+	s.modelTune.Close() // before the runtime, which starts its servers
 	if s.netaudit != nil && s.netaudit.RouterConn != nil {
 		s.netaudit.RouterConn.CloseMesh() // the list's connection kept open between reads (ADR-0059)
 	}

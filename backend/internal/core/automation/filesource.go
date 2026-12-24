@@ -46,11 +46,12 @@ type fileSource struct {
 	dir     string
 	pattern string
 
-	mu      sync.Mutex
+	mu      sync.Mutex         // held while the folder is read or files are moved, so a look never sees a run's files half filed away
 	seen    map[string]fileSig // what the last look saw, by name
 	stable  []string           // complete files at the last look, sorted
-	fired   string             // the set a run was last asked for; no second request for the same set
+	fired   []string           // the set a run was last asked for; no second request for the same set
 	claimed []string
+	answers []string // what had been asked for when the present run claimed its files
 }
 
 func newFileSource(d *Dispatcher, entry *AutomationEntry) (*fileSource, bool) {
@@ -76,12 +77,24 @@ func (s *fileSource) run(ctx context.Context) {
 
 // look reads the folder once: it refreshes which files are complete and, when a set of complete files nobody has asked a run for is waiting, asks for one.
 func (s *fileSource) look() {
+	if !s.refresh() {
+		return
+	}
+	reason := &models.RunReason{Kind: models.RunReasonFile, Summary: "Files arrived in " + s.dir + " (" + s.pattern + ")", SourceID: s.entry.ID}
+	if _, err := s.d.admitRun(s.entry, false, RunOptions{Reason: reason}); err != nil {
+		s.d.logger.Error("File trigger admission failed", "workspace", s.entry.Workspace, "automation", s.entry.Name, "error", err)
+	}
+}
+
+// refresh notes which files are complete and reports whether they are a set to ask a run for.
+func (s *fileSource) refresh() bool {
+	s.mu.Lock()
+	defer s.mu.Unlock()
 	files, err := s.d.persistence.ListInbox(s.entry.Workspace, s.dir, s.pattern)
 	if err != nil {
 		s.d.logger.Warn("File trigger could not read its folder", "workspace", s.entry.Workspace, "automation", s.entry.Name, "dir", s.dir, "error", err)
-		return
+		return false
 	}
-	s.mu.Lock()
 	next := make(map[string]fileSig, len(files))
 	var stable []string
 	for _, f := range files {
@@ -93,20 +106,11 @@ func (s *fileSource) look() {
 	}
 	slices.Sort(stable)
 	s.seen, s.stable = next, stable
-	set := strings.Join(stable, "\x00")
-	fire := len(stable) > 0 && set != s.fired
-	if len(stable) == 0 {
-		s.fired = ""
-	} else if fire {
-		s.fired = set
+	fire := len(stable) > 0 && !slices.Equal(stable, s.fired)
+	if fire || len(stable) == 0 {
+		s.fired = stable
 	}
-	s.mu.Unlock()
-	if fire {
-		reason := &models.RunReason{Kind: models.RunReasonFile, Summary: "Files arrived in " + s.dir + " (" + s.pattern + ")", SourceID: s.entry.ID}
-		if _, err := s.d.admitRun(s.entry, false, RunOptions{Reason: reason}); err != nil {
-			s.d.logger.Error("File trigger admission failed", "workspace", s.entry.Workspace, "automation", s.entry.Name, "error", err)
-		}
-	}
+	return fire
 }
 
 // claim takes the complete files present now for the run that is starting.
@@ -114,18 +118,16 @@ func (s *fileSource) claim() {
 	s.mu.Lock()
 	defer s.mu.Unlock()
 	s.claimed = slices.Clone(s.stable[:min(len(s.stable), maxInboxBatch)])
+	s.answers = s.fired
 }
 
 // finish files the claimed files away: done when the run completed, failed when it failed. A run that did not really happen (stopped, or never reached the
 // model with an answer) leaves them in the folder for the next one.
 func (s *fileSource) finish(sub string) {
 	s.mu.Lock()
+	defer s.mu.Unlock()
 	files := s.claimed
 	s.claimed = nil
-	if sub != "" {
-		s.fired = "" // the folder changed under us: the next look decides afresh
-	}
-	s.mu.Unlock()
 	if sub == "" {
 		return
 	}
@@ -135,6 +137,17 @@ func (s *fileSource) finish(sub string) {
 			s.d.logger.Warn("File trigger could not file a processed file away", "workspace", s.entry.Workspace, "automation", s.entry.Name, "file", name, "error", err)
 		}
 	}
+	s.stable = without(s.stable, files)
+	if slices.Equal(s.fired, s.answers) {
+		s.fired = nil // nothing more was asked for: the next look decides afresh
+	} else {
+		s.fired = without(s.fired, files) // files that landed during the run have their own run waiting
+	}
+}
+
+// without returns the names that are not in gone.
+func without(names, gone []string) []string {
+	return slices.DeleteFunc(slices.Clone(names), func(n string) bool { return slices.Contains(gone, n) })
 }
 
 // inboxSub is the folder a run's outcome sorts its files into; "" leaves them where they are.
