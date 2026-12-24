@@ -5,7 +5,8 @@ import { PLACES_PIN } from '../../constants/places'
 import { boundsAround, metersPerPixel, placeKey } from '../../utils/places/geo'
 import { paletteFrom, placesStyle } from '../../utils/places/mapStyle'
 import { useTheme } from '../ui/useTheme'
-import type { GeoPoint, MapLook, MapScene, MapSight } from '../../types/places'
+import { usePictureDepth } from './usePictureDepth'
+import type { GeoPoint, MapLook, MapScene, MapSight, MapSpot } from '../../types/places'
 
 const FIT_PADDING = 28
 const FIRST_ZOOM = 1.2
@@ -47,6 +48,9 @@ export function usePlacesMap(host: Ref<HTMLElement | null>, scene: () => MapScen
   const status = ref<'loading' | 'ready' | 'unsupported'>('loading')
   /** Some of the map's files did not come. */
   const trouble = ref(false)
+  /** The spot a satellite picture is looked at; null in the other views. */
+  const spot = ref<MapSpot | null>(null)
+  const depth = usePictureDepth()
   const theme = useTheme()
   const look = options.look ?? (() => FLAT)
 
@@ -152,6 +156,12 @@ export function usePlacesMap(host: Ref<HTMLElement | null>, scene: () => MapScen
     on.sight({ at: { lat: at.lat, lon: at.lng }, meters: (metersPerPixel(at.lat, map.getZoom()) * Math.min(clientWidth, clientHeight)) / 2 })
   }
 
+  function lookAtPicture(): void {
+    const at = middle()
+    spot.value = map && at && look().view === 'satellite' ? { at, zoom: map.getZoom() } : null
+    void depth.look(spot.value)
+  }
+
   const redrawStreets = () => map?.setStyle(style())
 
   async function start(): Promise<void> {
@@ -170,6 +180,7 @@ export function usePlacesMap(host: Ref<HTMLElement | null>, scene: () => MapScen
     // A deep satellite tile that nobody has is no trouble: the map stretches the one above it.
     map.on('error', (e) => { if ((e as MapTrouble).error?.status !== NOT_FOUND) trouble.value = true })
     map.on('moveend', tellSight)
+    map.on('moveend', lookAtPicture)
     map.on('click', (e) => {
       const at = e.lngLat.wrap()
       on.drop({ lat: at.lat, lon: at.lng })
@@ -208,6 +219,7 @@ export function usePlacesMap(host: Ref<HTMLElement | null>, scene: () => MapScen
   watch(() => look().view, () => {
     trouble.value = false
     redrawStreets()
+    lookAtPicture()
   })
   watch(() => look().threeD, () => {
     redrawStreets()
@@ -218,5 +230,5 @@ export function usePlacesMap(host: Ref<HTMLElement | null>, scene: () => MapScen
 
   const goTo = (at: GeoPoint): void => { map?.flyTo({ center: [at.lon, at.lat], zoom: Math.max(map.getZoom(), PLACE_ZOOM) }) }
 
-  return { status, trouble, middle, goTo }
+  return { status, trouble, spot, coarse: depth.coarse, middle, goTo }
 }

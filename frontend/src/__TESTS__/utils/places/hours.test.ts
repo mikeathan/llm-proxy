@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest'
 import { hoursLines, openWords } from '../../../utils/places/hours'
-import { directionsLink, pointFrom, searchReach, worthSearching } from '../../../utils/places/geo'
+import { directionsLink, googleSatelliteLink, pointFrom, searchReach, worthSearching } from '../../../utils/places/geo'
 
 describe('opening hours in words', () => {
   it('writes each part on a line, with the days as people write them', () => {
@@ -38,5 +38,6 @@ describe('typed coordinates', () => {
   })
   it('makes a link to the way there', () => {
     expect(directionsLink({ lat: 51.5, lon: -0.1 })).toBe('https://www.openstreetmap.org/directions?to=51.50000%2C-0.10000')
+    expect(googleSatelliteLink({ at: { lat: 51.5, lon: -0.1 }, zoom: 15.4 })).toBe('https://www.google.com/maps/@?api=1&map_action=map&center=51.50000%2C-0.10000&zoom=16&basemap=satellite')
   })
 })

@@ -99,6 +99,30 @@ test('the views and 3D change the map and nothing else', async ({ page }) => {
   await expect(page.locator('.places-mark--found')).toHaveCount(places.length)
 })
 
+test('Satellite says where the pictures end, and opens the spot in Google Maps', async ({ page }, info) => {
+  await open(page)
+  let none = true
+  await page.route('**/admin/api/places/tiles/satellite/**', (route) => route.fulfill({ status: none && Number(/satellite\/(\d+)/.exec(route.request().url())![1]) > 13 ? 404 : 204 }))
+  const note = page.locator('[data-test="map-picture"]')
+  await expect(page.locator('[data-test="places-map"]')).toHaveAttribute('data-status', 'ready')
+  await expect(note).toBeHidden()
+  await page.getByRole('radio', { name: 'Satellite' }).click()
+  // A phone's smaller map starts further out.
+  await expect(async () => {
+    await page.locator('.maplibregl-ctrl-zoom-in').click()
+    await expect(note).toContainText('No closer pictures here.', { timeout: 1000 })
+  }).toPass()
+  await expect(note.getByRole('link')).toHaveAttribute('href', /^https:\/\/www\.google\.com\/maps\/@\?api=1&map_action=map&center=.*&basemap=satellite$/)
+  await expectNoSidewaysScroll(page)
+  await lookAt(page.locator('[data-test="places-map"]'), info, 'places-satellite-coarse')
+  none = false
+  await page.locator('.maplibregl-ctrl-zoom-in').click()
+  await expect(note).not.toContainText('No closer pictures here.')
+  await expect(note.getByRole('link')).toBeVisible()
+  await page.getByRole('radio', { name: 'City' }).click()
+  await expect(note).toBeHidden()
+})
+
 test('a map moved by hand offers to search there', async ({ page }) => {
   await open(page)
   await expect(page.locator('[data-test="places-map"]')).toHaveAttribute('data-status', 'ready')

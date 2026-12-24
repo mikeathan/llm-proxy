@@ -1,7 +1,7 @@
 ---
 id: SPEC-017
 title: Places
-version: "1.1"
+version: "1.2"
 status: stable
 last_updated: 2026-12-24
 constitution_references: [I.1, II.15, IV.6]
@@ -13,6 +13,7 @@ supersedes:
 
 ## Changelog
 
+- **1.2 (2026-12-24)** — Satellite says where its pictures end, and links to the same spot in Google Maps.
 - **1.1 (2026-12-24)** — ADR-0180: views of the map (City, Transit, Terrain, Satellite, 3D), a panel with what is known of a place, filters on what a place must have, more kinds and a row of quick searches the owner chooses, saved places with notes and a quick panel, the map kept on this computer with a limit, and areas saved for use offline; `place_details`.
 - **1.0 (2026-12-23)** — First version (ADR-0178): the Places stack, the *Around me* board, `places_nearby`.
 
@@ -48,7 +49,7 @@ From there the owner saves it, looks around it, asks the assistant or opens dire
 ### 2.4 The map
 Vector tiles of this service's own address, drawn in the theme's colours, with the searched circle marked and the rest shaded. The makers' credit is always visible. The list beside it holds the same places and works without the map; on a phone the map stays in sight above the list.
 The views are City, Transit (rail lines, stations and stops), Terrain (shaded hills and peaks) and Satellite; 3D adds the shape of the ground, buildings and turning, moves close enough to see them, and goes back when it is switched off. The choice is kept in the browser. There is **no live traffic**: every source of it needs an account and a key.
-A deeper satellite picture than the area has is the one above it, stretched. A map that was moved by hand offers *Search this area*.
+A deeper satellite picture than the area has is the one above it, stretched, and the map says *No closer pictures here*. The Satellite view has a link that opens the same spot in Google Maps, in a new tab; nothing is asked of Google until it is pressed. A map that was moved by hand offers *Search this area*.
 A press on the map drops a pin, and *Pin the middle of the map* does the same without a pointer. A map in a chat leaves one-finger scrolling to the page; only the newest draws itself.
 
 ### 2.4a Saved places
@@ -72,6 +73,7 @@ and not around the owner, and is told what is not known: prices and ratings alwa
 | Mapterhorn (`tiles.mapterhorn.com`) | which squares are shown in Terrain, Satellite and 3D |
 | Nominatim (`nominatim.openstreetmap.org`, or `places.place_lookup_url`) | which places are opened or checked for a filter, by their number; at most one request a second |
 | Wikidata, Wikipedia, Wikimedia Commons | which well-known places are opened; the text and the photo are fetched here, not by the browser |
+| Google Maps | nothing, unless the owner presses its link in the Satellite view; the browser then opens the spot in sight |
 | The model's provider | names of places and distances, which say roughly where the owner is |
 
 None of them needs a key or costs money, and none is a web search. All hosts but Nominatim's are fixed in code; that one is the owner's to change (https only). An address the map's index gives is used only when it is on that same host.

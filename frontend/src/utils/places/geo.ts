@@ -1,4 +1,4 @@
-import type { FoundPlace, GeoPoint, MapSight } from '../../types/places'
+import type { FoundPlace, GeoPoint, MapSight, MapSpot, MapTile } from '../../types/places'
 
 const EARTH_METERS = 6_371_008.8
 const RING_POINTS = 72
@@ -62,6 +62,20 @@ export function osmLink(id: string | undefined): string | null {
 
 /** The way to a place on openstreetmap.org. */
 export const directionsLink = (to: GeoPoint): string => `https://www.openstreetmap.org/directions?to=${to.lat.toFixed(5)}%2C${to.lon.toFixed(5)}`
+
+/** Google's zoom counts tiles of 256 pixels and ours of 512, so the same closeness is one more there. */
+const GOOGLE_ZOOM_AHEAD = 1
+
+/** The same spot in the satellite view of Google Maps, as its Maps URLs ask; no key is needed. */
+export const googleSatelliteLink = ({ at, zoom }: MapSpot): string =>
+  `https://www.google.com/maps/@?api=1&map_action=map&center=${at.lat.toFixed(5)}%2C${at.lon.toFixed(5)}&zoom=${Math.round(zoom) + GOOGLE_ZOOM_AHEAD}&basemap=satellite`
+
+/** The square of the map a point is in. */
+export function tileAt(at: GeoPoint, z: number): MapTile {
+  const squares = 2 ** z
+  const within = (share: number): number => Math.min(squares - 1, Math.max(0, Math.floor(share * squares)))
+  return { z, x: within((at.lon + 180) / FULL_TURN), y: within((1 - Math.asinh(Math.tan(rad(at.lat))) / Math.PI) / 2) }
+}
 
 const MOVED_SHARE = 0.4
 const GROWN = 2

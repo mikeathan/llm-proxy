@@ -10,7 +10,7 @@ const HILLS = 'hills'
 /** The ground in 3D has a source of its own, as MapLibre asks: one for the shading and one for the shape. */
 const GROUND = 'ground'
 /** The deepest zoom each layer has; the service refuses a deeper one. */
-const DEEPEST: Readonly<Record<MapLayer, number>> = { streets: 14, terrain: 12, satellite: 17 }
+export const DEEPEST: Readonly<Record<MapLayer, number>> = { streets: 14, terrain: 12, satellite: 17 }
 const PICTURE_SIZE = 512
 const HILL_HEIGHT = 1.3
 /** The default light turns the walls of far streets into black specks. */
