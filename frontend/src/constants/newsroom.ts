@@ -62,6 +62,7 @@ export const FOLLOWING_READ_LINKS = { brief: 'Read the brief', alerts: 'Open the
 export const BRIEF_SETUP_LINK = 'Set up the brief'
 export const leftOutWords = (why: string): string => `Left out: ${why}`
 export const KEEP_LABEL = 'Should have matched'
+export const BACK_TOAST = 'Back in the feed.'
 export const KEPT_TOAST = 'Put in the feed. The watch will learn from it.'
 // "Not for me" on an alert: it leaves the feed for "Left out by the model" (where "Should have matched" brings it back) and becomes an example the watch's
 // model sees from its next check.
@@ -85,7 +86,13 @@ export const clearTitle = 'Delete from the feed?'
 export const clearMessage = (what: 'selected' | 'read' | 'all', n: number): string =>
   `${n === 1 ? '1 entry' : `${n} entries`}${what === 'selected' ? '' : what === 'read' ? ' you have read' : ''} will be deleted for good. They will not come back from the same source.`
 export const clearedWords = (n: number): string => `Cleared ${n === 1 ? '1 entry' : `${n} entries`}`
+export const CHIP_UNREAD = 'New'
 export const CHIP_CHANGED = 'Changed'
+/** Its message could not go out; the watch tries again at its next check. */
+export const NOT_SENT_LABEL = 'Not sent yet'
+/** A refresh failed while a list is on screen: the list stays, and this says it may be behind. */
+export const CARD_OPEN_FEED = 'Open the feed'
+export const FEED_STALE = 'The feed could not be refreshed. This is what was read last; it is tried again by itself.'
 export const ALSO_SEEN_LABEL = 'Also seen'
 export const UNREAD_LABEL = 'Unread'
 
@@ -136,11 +143,25 @@ export const SOURCE_INSTANCE_LABEL = 'Server'
 export const SOURCE_INSTANCE_HINT = 'For example mastodon.social'
 export const SOURCE_REGION_LABEL = 'Region'
 export const SOURCE_REGION_HINT = 'A language and a country, such as en-GB. Empty means en-US.'
+/** How often the watches are read while a check asked for by hand runs. */
+export const CHECK_POLL_MS = 2000
 export const RUN_NOW_LABEL = 'Check now'
 export const RUNNING_LABEL = 'Checking…'
 export const RUNNING_WORDS = 'Reading the sources and picking what matches. This can take a minute with a local model.'
 export const originalWords = (title: string): string => `Original: ${title}`
 export const PAUSED_LABEL = 'Paused'
+export const ENDED_LABEL = 'Ended'
+export const endedWords = (when: string): string => `Switched itself off ${when}: nothing new came for a while. What it found stays in the feed.`
+export const PAUSE_LABEL = 'Pause'
+export const RESUME_LABEL = 'Follow again'
+// A watch on a story that has an end: it switches itself off once nothing new has come for this long.
+export const WATCH_QUIET_LABEL = 'Stop by itself after'
+export const WATCH_QUIET_HINT = 'With nothing new for this long, it switches itself off. Good for a story that will end.'
+export const QUIET_OPTIONS: ChoiceOption[] = [
+  { value: '', label: 'Never' }, { value: '72h', label: '3 quiet days' }, { value: '168h', label: '7 quiet days' }, { value: '336h', label: '14 quiet days' }, { value: '720h', label: '30 quiet days' },
+]
+export const STORY_QUIET_END = '168h'
+export const lastFoundWords = (relative: string): string => `last found something ${relative}`
 export const FEED_ONLY_WORDS = 'Feed only'
 export const sendsToWords = (channel: string): string => `Sends to ${channel}`
 export const NEVER_CHECKED = 'Not checked yet'
@@ -156,7 +177,9 @@ export const checkLeftWords = (c: NewsroomCoverage | undefined): string[] => {
   return out
 }
 export const updatesWords = (n: number): string => `${n} ${n === 1 ? 'update' : 'updates'}`
-export const runDoneWords = (found: number): string => (found === 0 ? 'Checked: nothing new' : `Checked: ${found} new`)
+/** What a check by hand did, said when it ends. */
+export const checkDoneWords = (name: string, said: string): string => `${name}: ${said}`
+export const runDoneWords = (found: number): string => (found === 0 ? 'nothing new' : `${found} new`)
 
 export const deleteWatchTitle = 'Stop following this watch?'
 export const deleteWatchMessage = (name: string): string => `"${name}" and what it found are removed from the feed.`
@@ -342,7 +365,13 @@ export const MAKE_ANOTHER_LABEL = 'Write a new one now'
 export const TOP_STORIES_LABEL = 'Top stories'
 export const SECTION_EMPTY = 'Nothing new here since the last edition.'
 export const SECTION_NEVER_READ = 'Nothing read for this topic yet. Press "Read now" under Following, or wait for the next collection.'
+/** A story shown before that more outlets report now; what the earlier brief said is under it. */
 export const UPDATE_LABEL = 'Update'
+export const earlierWords = (when: string, headline: string): string => `Earlier (${when}): ${headline}`
+export const howReportedWords = (n: number): string => `How it was reported (${n})`
+export const MINUTE_TITLE = 'In one minute'
+export const MINUTE_LABELS = { top: 'Top story', changed: 'Update', day: 'Today', tomorrow: 'Tomorrow' } as const
+export const minuteDayWords = (clock: string, title: string, more: number): string => `${clock} ${title}${more > 0 ? `, and ${more} more` : ''}`
 export const HEADLINE_ONLY_LABEL = 'Headline only'
 export const BRIEF_EDITION_LABEL = 'Edition'
 export const briefWrittenWords = (when: string): string => `Written ${when}`
@@ -357,9 +386,12 @@ export const BRIEF_SEND_PROBLEM: Record<'refused' | 'failed' | 'gave_up', string
 export const BRIEF_SEND_FIX = 'Open Connectors'
 export const briefReportedWords = (outlets: string[]): string => `Reported by ${outlets.join(', ')}`
 export const briefAsOfWords = (when: string): string => `Collected ${when}`
-export const BRIEF_SECTION_SHOWN = 3
+// What a section shows before "Show more": written stories, and the lines of its headlines.
+export const BRIEF_SECTION_SHOWN = 4
+export const BRIEF_HEADLINES_SHOWN = 4
+export const ALSO_LABEL = 'Also reported'
 export const SECTION_IN_TOP = 'This topic\'s stories are in the top stories above.'
-export const SECTION_HEADLINES_ONLY = 'These sources give headlines only, so there is no summary.'
+export const SECTION_HEADLINES_ONLY = 'Headlines only: these sources give no text to summarise.'
 export const showMoreWords = (n: number): string => `Show ${n} more`
 export const SHOW_FEWER_LABEL = 'Show fewer'
 export const LEAD_STORY_LABEL = 'Top story'
@@ -436,7 +468,7 @@ export const TOPIC_NAME_HINT = 'One subject, such as Greece. Left empty, the fir
 export const TOPIC_CATEGORY_LABEL = 'Section'
 export const TOPIC_CATEGORY_HINT = 'The heading this topic appears under in your brief.'
 /** The sections offered first: the built-in source list's groups, so a pick lines up with the sources under it. */
-export const BRIEF_CATEGORIES = ['News', 'Technology', 'Business and finance', 'Science and health', 'Sport'] as const
+export const BRIEF_CATEGORIES = ['News', 'Technology', 'AI', 'Business and finance', 'Science and health', 'Sport', 'Greece', 'Weather warnings (UK)'] as const
 export const TOPIC_SEARCHES_LABEL = 'What to search for'
 export const TOPIC_SEARCHES_HINT = 'What you would type into a news search, such as Greece. Press Enter after each; they are merged into this topic.'
 export const TOPIC_SEARCHES_PLACEHOLDER = 'AI chips…'
@@ -471,7 +503,7 @@ export const REGION_DEFAULT_LABEL = 'Default'
 export const REGION_OPTIONS: { value: string; label: string }[] = [
   { value: '', label: REGION_DEFAULT_LABEL }, { value: 'en-GB', label: 'United Kingdom (English)' }, { value: 'en-US', label: 'United States (English)' },
   { value: 'en-AU', label: 'Australia (English)' }, { value: 'en-CA', label: 'Canada (English)' }, { value: 'en-IE', label: 'Ireland (English)' },
-  { value: 'de-DE', label: 'Germany (German)' }, { value: 'fr-FR', label: 'France (French)' }, { value: 'es-ES', label: 'Spain (Spanish)' },
+  { value: 'de-DE', label: 'Germany (German)' }, { value: 'fr-FR', label: 'France (French)' }, { value: 'es-ES', label: 'Spain (Spanish)' }, { value: 'el-GR', label: 'Greece (Greek)' },
 ]
 export const MAX_EDITION_TOPICS = 12
 export const EDITION_NAME_HINT = 'Such as Morning or Evening.'
@@ -502,10 +534,6 @@ export const WEATHER_UNAVAILABLE = "The weather could not be read when this brie
 export const WEATHER_CHECK_LINK = 'Check the weather service'
 export const WEATHER_BRIEF_LINK = 'Brief settings'
 export const weatherOld = (minutes: number): string => `Last forecast, ${minutes} minutes old`
-export const WEATHER_CONDITIONS: Record<string, string> = {
-  clear: 'Clear', partly_cloudy: 'Partly cloudy', cloudy: 'Cloudy', fog: 'Fog', drizzle: 'Drizzle', rain: 'Rain', showers: 'Showers', snow: 'Snow', thunderstorm: 'Thunderstorm',
-}
-export const WEATHER_CONDITION_UNKNOWN = 'Not known'
 export const EDITION_SEND_LABEL = 'Send a short summary to Telegram'
 export const EDITION_SEND_HINT = 'A short phone version: top stories and home counts, never reminders or device details. Needs a Telegram connector.'
 export const DAY_BLOCK_LABEL = 'Your day'
@@ -549,8 +577,20 @@ export const BRIEF_STARTERS: readonly BriefStarter[] = [
   { name: 'Ukraine', section: 'News', queries: ['Ukraine'], sites: ['BBC World'] },
   { name: 'Health', section: 'Science and health', queries: ['health'], sites: ['BBC Health', 'WHO news'] },
   { name: 'Formula 1', section: 'Sport', queries: ['Formula 1'], sites: ['BBC Sport'] },
+  { name: 'AI models', section: 'AI', queries: ['open-weights model release'], sites: ['OpenAI news', 'Google DeepMind', 'Hugging Face', 'The Decoder'] },
+  { name: 'Greek news', section: 'Greece', queries: [], sites: ['The Guardian Greece', 'in.gr', 'Naftemporiki'] },
+  { name: 'Weather warnings', section: 'Weather warnings (UK)', queries: [], sites: ['Weather warnings: UK'] },
   { name: 'Tech headlines', section: 'Technology', queries: [], sites: ['The Verge', 'TechCrunch', 'Ars Technica'] },
 ]
+/** How a topic's sources answered last time. */
+export const HEALTH_WORDS = {
+  summary: (n: number, failing: number, quiet: number): string =>
+    [`${n} ${n === 1 ? 'source' : 'sources'}`, failing ? `${failing} not answering` : '', quiet ? `${quiet} quiet` : '', !failing && !quiet ? 'all answering' : ''].filter(Boolean).join(' · '),
+  failing: (problem: string, since: string): string => `${problem}. Failing since ${since}`,
+  newest: (when: string): string => `newest story ${when}`,
+  undated: (n: number): string => `${n} ${n === 1 ? 'story' : 'stories'}, no dates given`,
+  empty: 'nothing in it right now',
+} as const
 export const TOPIC_NEVER_READ = 'Not read yet'
 export const topicFollowsWords = (n: number): string => `+${n} ${n === 1 ? 'website' : 'websites'}`
 export const MODEL_LIMIT_TITLE = 'Daily AI limit'
@@ -614,7 +654,7 @@ export const writeStepWords = (s: BriefWriteStep): string => {
 }
 
 // An edition's reading settings, under Fine-tune in the edition form. The defaults match the server's (brief/compose.go).
-export const DEFAULT_READING: BriefReading = { stories: 5, top: 4, repeatHours: 24, ageHours: 48 }
+export const DEFAULT_READING: BriefReading = { stories: 5, top: 4, repeatHours: 72, ageHours: 48 }
 export const READING_STORIES_OPTIONS = [3, 5, 7, 10] as const
 export const READING_TOP_OPTIONS = [3, 4, 5, 6, 8] as const
 export const READING_REPEAT_HOURS = [12, 24, 48, 72, 168] as const
@@ -628,6 +668,8 @@ export const READING_HINT = 'A story shown before comes back sooner when more ou
 export const daysOrHoursWords = (h: number): string => (h % 24 === 0 ? `${h / 24} ${h === 24 ? 'day' : 'days'}` : `${h} hours`)
 
 // The brief as a page to read.
+/** A section whose name or category says so holds weather warnings; its newest story is said in the weather box. */
+export const WARNING_SECTION = /weather warning/i
 export const BRIEF_INDEX_LABEL = 'In this brief'
 export const BRIEF_BESIDE_LABEL = 'Beside the news'
 export const BRIEF_END_WORDS = 'You are up to date.'
@@ -659,6 +701,7 @@ export const FOLLOW_SECTION_HINT = 'A section you have, or a new one. Empty uses
 export const FOLLOW_FEED_LABEL = 'Also read this feed (optional)'
 export const FOLLOW_LOOK_FOR_LABEL = 'Only items about (optional)'
 export const FOLLOW_LOOK_FOR_PLACEHOLDER = 'For example: a new model, not a benchmark'
+export const FOLLOW_QUIET_LABEL = 'Stop by itself after 7 quiet days'
 export const FOLLOW_CHANNEL_LABEL = 'Also tell me on'
 export const FOLLOW_PREVIEW_LABEL = 'Preview'
 export const FOLLOW_PREVIEW_HEADING = 'What a news search finds now'
@@ -669,8 +712,7 @@ export const followDoneWords = (mode: FollowMode, joined: number): string =>
 export const STORY_MORE_LABEL = 'More like this'
 export const STORY_LESS_LABEL = 'Less like this'
 export const STORY_FOLLOW_LABEL = 'Follow this story'
-export const STORY_TUNE_LABEL = 'Tune this story'
-// On a phone a story's three actions are one ⋯ button beside who reported it, not a 44 px row of words under every story.
+// A story's three actions are one ⋯ button beside who reported it, not a row of words under every story.
 export const STORY_MENU_LABEL = 'More for this story'
 export const storyMoreHint = (topic: string): string => `Pick the words: they become one more search of ${topic}.`
 export const storyLessHint = (topic: string): string => `Pick the words: a story that mentions one of them is skipped in ${topic} from now on.`

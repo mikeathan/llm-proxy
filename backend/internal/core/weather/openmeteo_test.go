@@ -81,7 +81,7 @@ func TestForecastAsksForOnlyWhatTheBriefShows(t *testing.T) {
 		t.Fatal(err)
 	}
 	q := seen.Query()
-	if seen.Path != "/v1/forecast" || q.Get("latitude") != "51.5" || q.Get("longitude") != "-0.1" || q.Get("timeformat") != "unixtime" || q.Get("timezone") != "auto" || q.Get("forecast_days") != "2" {
+	if seen.Path != "/v1/forecast" || q.Get("latitude") != "51.5" || q.Get("longitude") != "-0.1" || q.Get("timeformat") != "unixtime" || q.Get("timezone") != "auto" || q.Get("forecast_days") != "5" {
 		t.Fatalf("request = %s", seen.String())
 	}
 	if strings.Contains(seen.RawQuery, "London") {

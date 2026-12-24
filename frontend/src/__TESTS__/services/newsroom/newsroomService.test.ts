@@ -49,7 +49,15 @@ describe('NewsroomService alerts', () => {
 })
 
 describe('NewsroomService writes', () => {
-  const edit = { name: 'Go', interval: '1h', max_age: '72h', channel: '', enabled: true, look_for: '', keywords: [], skip: [], sources: [{ kind: 'feed' as const, target: 'https://go.dev/blog/feed.atom' }] }
+  it('takes an alert out, and puts it back with undo', async () => {
+    const fetchMock = ok(null)
+    vi.stubGlobal('fetch', fetchMock)
+    await NewsroomService.skip([4])
+    await NewsroomService.skip([4], true)
+    expect(fetchMock.mock.calls.map(([, init]) => JSON.parse(init.body))).toEqual([{ ids: [4] }, { ids: [4], undo: true }])
+  })
+
+  const edit = { name: 'Go', interval: '1h', max_age: '72h', channel: '', enabled: true, look_for: '', keywords: [], skip: [], quiet_end: '', sources: [{ kind: 'feed' as const, target: 'https://go.dev/blog/feed.atom' }] }
 
   it('creates with POST, saves with PUT, deletes and runs by id', async () => {
     const fetchMock = ok({ id: 7 })

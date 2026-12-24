@@ -115,6 +115,7 @@ export const placesFoundLine = (what: string, total: number, shown: number, dist
 
 // The panel of one place.
 export const PLACE_BACK = 'Back to the list'
+export const PLACE_BACK_MAP = 'Back to the map'
 export const PLACE_LOADING = 'Reading about this place'
 export const PLACE_FAILED = 'What is known of it could not be read'
 export const PLACE_WEBSITE = 'Website'

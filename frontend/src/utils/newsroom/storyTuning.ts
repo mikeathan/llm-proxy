@@ -1,5 +1,5 @@
 import type { BriefFollowEdit, BriefTopic, BriefTopicEdit, NewsroomWatchEdit } from '../../types/newsroom'
-import { DEFAULT_INTERVAL, DEFAULT_MAX_AGE, FOLLOW_WORDS_MAX, MAX_TOPIC_IGNORE, MAX_TOPIC_QUERIES, STOP_WORDS, WATCH_NAME_MAX } from '../../constants/newsroom'
+import { DEFAULT_INTERVAL, DEFAULT_MAX_AGE, FOLLOW_WORDS_MAX, MAX_TOPIC_IGNORE, MAX_TOPIC_QUERIES, STOP_WORDS, STORY_QUIET_END, WATCH_NAME_MAX } from '../../constants/newsroom'
 
 /**
  * The words of a headline worth searching for or skipping: lower case, letters and digits only, without the common little words, each once, in the order
@@ -41,12 +41,12 @@ export function followTopic(f: BriefFollowEdit): BriefTopicEdit {
   return { name: text.slice(0, WATCH_NAME_MAX), category: f.section.trim() || text.slice(0, WATCH_NAME_MAX), queries: [text], region: '', sources: f.feed ? [{ kind: 'feed', target: f.feed.trim() }] : [], ignore: [] }
 }
 
-/** What following something as an alert sends: a news search for its words (and a feed when one was given), checked every hour. */
+/** What following something as an alert sends: a news search for its words (and a feed when one was given), checked every hour. One on a story switches itself off once the story goes quiet. */
 export function followWatch(f: BriefFollowEdit): NewsroomWatchEdit {
   const text = f.text.trim()
   return {
     name: text.slice(0, WATCH_NAME_MAX),
     sources: [{ kind: 'newssearch', target: text }, ...(f.feed ? [{ kind: 'feed' as const, target: f.feed.trim() }] : [])],
-    interval: DEFAULT_INTERVAL, max_age: DEFAULT_MAX_AGE, enabled: true, channel: f.channel, look_for: f.lookFor.trim(), keywords: [], skip: [],
+    interval: DEFAULT_INTERVAL, max_age: DEFAULT_MAX_AGE, enabled: true, channel: f.channel, look_for: f.lookFor.trim(), keywords: [], skip: [], quiet_end: f.untilQuiet ? STORY_QUIET_END : '',
   }
 }

@@ -8,7 +8,6 @@ import (
 	"sync"
 	"time"
 
-	"llm-proxy-stacks/newsroom/sources"
 	"llm-proxy-stacks/sdk"
 )
 
@@ -23,12 +22,15 @@ const (
 const fileVersion = 1
 
 type document struct {
-	Version   int       `json:"version"`
-	NextID    int64     `json:"next_id"`
-	NextPool  int64     `json:"next_pool"`
-	NextIssue int64     `json:"next_issue"`
-	Topics    []Topic   `json:"topics"`
-	Editions  []Edition `json:"editions"`
+	Version   int   `json:"version"`
+	NextID    int64 `json:"next_id"`
+	NextPool  int64 `json:"next_pool"`
+	NextIssue int64 `json:"next_issue"`
+	// Defaults is the round of default reading settings the editions were saved under (defaultsRound): an edition stores the default it was made with, so
+	// a better one is put in its place once, when the file is read.
+	Defaults int       `json:"defaults,omitempty"`
+	Topics   []Topic   `json:"topics"`
+	Editions []Edition `json:"editions"`
 	// Issues are the editions made, kept for IssueRetention; Shown records which stories they carried, for the already-shown rule.
 	Issues []Issue `json:"issues,omitempty"`
 	Shown  []Shown `json:"shown,omitempty"`
@@ -53,7 +55,9 @@ type Store struct {
 	pool []PoolItem
 }
 
-func emptyDoc() document { return document{Version: fileVersion, NextID: 1, NextPool: 1, NextIssue: 1} }
+func emptyDoc() document {
+	return document{Version: fileVersion, NextID: 1, NextPool: 1, NextIssue: 1, Defaults: defaultsRound}
+}
 
 // NewStore reads both files, or starts empty when there are none. A file that cannot be understood is set aside (DataDir.Quarantine) and that part starts
 // empty, so one bad write never stops the module for good. A briefs.json written before the pool had its own file carries its pool inline; that copy is
@@ -68,6 +72,7 @@ func NewStore(dir stacksdk.DataDir) (*Store, error) {
 	if found {
 		doc.NextID, doc.NextPool, doc.NextIssue = max(doc.NextID, 1), max(doc.NextPool, 1), max(doc.NextIssue, 1)
 		s.doc = doc
+		s.renewDefaults()
 	}
 	var pool poolDocument
 	if found, err = readFile(dir, PoolFileName, &pool, func() bool { return pool.Version == fileVersion }); err != nil {
@@ -83,6 +88,26 @@ func NewStore(dir stacksdk.DataDir) (*Store, error) {
 		}
 	}
 	return s, nil
+}
+
+// defaultsRound is the current round of defaults. Round 1 raised how long a shown story stays away from one day, which an edition made at the same time every
+// day fell just outside of, to ShownWindow.
+const (
+	defaultsRound    = 1
+	firstShownWindow = 24 * time.Hour
+)
+
+// renewDefaults gives an edition that still has the default of an earlier round the current one. What the owner sets after that is never touched.
+func (s *Store) renewDefaults() {
+	if s.doc.Defaults >= defaultsRound {
+		return
+	}
+	for i := range s.doc.Editions {
+		if s.doc.Editions[i].RepeatAfter == firstShownWindow {
+			s.doc.Editions[i].RepeatAfter = ShownWindow
+		}
+	}
+	s.doc.Defaults = defaultsRound
 }
 
 // readFile reads one file into v and says whether it was there and understood (ok checks what was read); a file that is not is set aside.
@@ -168,7 +193,7 @@ func (s *Store) CreateTopic(t Topic, now time.Time) (Topic, error) {
 		return Topic{}, fmt.Errorf("%w: at most %d topics", ErrInvalid, MaxTopics)
 	}
 	t.ID, t.CreatedAt = s.doc.NextID, now.UTC()
-	t.LastCollected, t.LastNew, t.LastProblems = time.Time{}, 0, nil
+	t.LastCollected, t.LastNew, t.LastProblems, t.Health = time.Time{}, 0, nil, nil
 	s.doc.NextID++
 	s.doc.Topics = append(s.doc.Topics, t)
 	return t, s.saveLocked()
@@ -187,7 +212,7 @@ func (s *Store) UpdateTopic(id int64, t Topic) (Topic, error) {
 		return Topic{}, ErrNotFound
 	}
 	old := s.doc.Topics[i]
-	t.ID, t.CreatedAt, t.LastCollected, t.LastNew, t.LastProblems = id, old.CreatedAt, old.LastCollected, old.LastNew, old.LastProblems
+	t.ID, t.CreatedAt, t.LastCollected, t.LastNew, t.LastProblems, t.Health = id, old.CreatedAt, old.LastCollected, old.LastNew, old.LastProblems, old.Health
 	s.doc.Topics[i] = t
 	return t, s.saveLocked()
 }
@@ -281,18 +306,19 @@ func (s *Store) DeleteEdition(id int64) error {
 }
 
 // RecordCollection puts what one collection of a topic found into the pool and writes the topic's collection record: when, how many stories were new,
-// and which sources could not be read. It returns how many stories were new.
-func (s *Store) RecordCollection(topicID int64, items []sources.Item, problems []string, now time.Time) (int, error) {
+// which sources could not be read and how each did. It returns how many stories were new.
+func (s *Store) RecordCollection(topicID int64, got Collection, now time.Time) (int, error) {
 	s.mu.Lock()
 	defer s.mu.Unlock()
 	i := s.topicIndex(topicID)
 	if i < 0 {
 		return 0, ErrNotFound
 	}
-	pool, next, added := merge(s.pool, s.doc.NextPool, s.doc.Topics[i], items, now.UTC())
+	pool, next, added := merge(s.pool, s.doc.NextPool, s.doc.Topics[i], got.Items, now.UTC())
 	s.pool, s.doc.NextPool = pool, next
 	t := &s.doc.Topics[i]
-	t.LastCollected, t.LastNew, t.LastProblems = now.UTC(), added, slices.Clone(problems)
+	t.LastCollected, t.LastNew, t.LastProblems = now.UTC(), added, slices.Clone(got.Problems)
+	t.Health = carryHealth(t.Health, got.Sources)
 	// The pool first: a crash between the two leaves the topic due again, never marked read with its stories lost.
 	if err := s.savePoolLocked(); err != nil {
 		return 0, err

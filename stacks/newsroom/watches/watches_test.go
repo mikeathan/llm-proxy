@@ -6,6 +6,7 @@ import (
 	"fmt"
 	"os"
 	"strings"
+	"sync"
 	"testing"
 	"time"
 
@@ -43,11 +44,14 @@ func (m *memDir) Quarantine(name string) error {
 
 // feedFetch serves one RSS body per URL; a missing URL fails like a guarded fetch would.
 type feedFetch struct {
+	mu     sync.Mutex
 	bodies map[string]string
 	calls  int
 }
 
 func (f *feedFetch) Get(_ context.Context, req stacksdk.FetchRequest) (stacksdk.FetchResponse, error) {
+	f.mu.Lock()
+	defer f.mu.Unlock()
 	f.calls++
 	b, ok := f.bodies[req.URL]
 	if !ok {
@@ -227,24 +231,26 @@ func TestReplayOfThreeTicksGivesOneNoticeThenNothing(t *testing.T) {
 	}
 }
 
-func TestFailedSendRecordsNothingAndRetries(t *testing.T) {
+func TestAFailedSendWaitsInTheFeedAndIsTriedAgain(t *testing.T) {
 	h := newHarness(t, feedWatch())
 	h.fetch.bodies[feedURL] = rss([2]string{"One", "https://e.example/1"})
 	h.tick(t, 0) // baseline
 	h.fetch.bodies[feedURL] = rss([2]string{"One", "https://e.example/1"}, [2]string{"Two", "https://e.example/2"})
 
 	h.fail = errors.New("connector down")
-	before := h.store.SeenCount(h.id)
-	if o := h.tick(t, time.Hour); o[0].Status != StatusSendFailed || h.store.SeenCount(h.id) != before {
-		t.Fatalf("a failed send must record nothing: %+v, seen %d -> %d", o, before, h.store.SeenCount(h.id))
+	if o := h.tick(t, time.Hour); o[0].Status != StatusSendFailed || len(h.store.WaitingToSend(h.id, h.now, 10)) != 1 {
+		t.Fatalf("a failed send waits: %+v", o)
 	}
 	h.fail = nil
 	if o := h.tick(t, time.Hour); o[0].Status != StatusSent || len(h.sent) != 1 || h.sent[0][0].Title != "Two" {
 		t.Fatalf("the next run must send the same item: %+v, sent %+v", o, h.sent)
 	}
+	if o := h.tick(t, time.Hour); o[0].Status != StatusNothingNew || len(h.sent) != 1 {
+		t.Fatalf("a sent item is not sent again: %+v", o)
+	}
 }
 
-func TestNoChannelIsVisibleAndRecordsNothing(t *testing.T) {
+func TestNoChannelIsVisibleAndWaits(t *testing.T) {
 	h := newHarness(t, feedWatch())
 	h.fetch.bodies[feedURL] = rss([2]string{"One", "https://e.example/1"})
 	h.tick(t, 0)
@@ -252,8 +258,8 @@ func TestNoChannelIsVisibleAndRecordsNothing(t *testing.T) {
 	h.run.Notify = func(context.Context, Watch, Notice) error { return ErrNoChannel }
 	o := h.tick(t, time.Hour)
 	got, _ := h.store.Get(h.id)
-	if o[0].Status != StatusNoChannel || got.LastStatus != StatusNoChannel || h.store.SeenCount(h.id) != 1 {
-		t.Fatalf("no channel must show on the row and record nothing: %+v, %+v, seen %d", o, got, h.store.SeenCount(h.id))
+	if o[0].Status != StatusNoChannel || got.LastStatus != StatusNoChannel || len(h.store.WaitingToSend(h.id, h.now, 10)) != 1 {
+		t.Fatalf("no channel must show on the row, with the item waiting: %+v, %+v", o, got)
 	}
 	h.run.Notify = nil
 	if o := h.tick(t, time.Hour); o[0].Status != StatusNoChannel {
@@ -420,7 +426,7 @@ func TestStoreUpdateKeepsLedgerAndRunRecord(t *testing.T) {
 	edit := feedWatch()
 	edit.Name = "Renamed"
 	edit.Interval = 2 * time.Hour
-	got, err := s.Update(made.ID, edit)
+	got, err := s.Update(made.ID, edit, t0)
 	if err != nil || got.Name != "Renamed" || got.Interval != 2*time.Hour || !got.Baselined || got.LastStatus != StatusSent || s.SeenCount(made.ID) != 1 {
 		t.Fatalf("update must keep the run record and the ledger: %+v, %v", got, err)
 	}

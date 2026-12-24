@@ -277,7 +277,8 @@ func TestValidate_TheFetchAndGatewayPortsCanBeRequired(t *testing.T) {
 	}
 }
 
-// A fetch request has no field that chooses a method, a header or a client: the core sends one guarded GET, so a stack cannot widen it.
+// A fetch request has no field that chooses a method, a free header or a client: the core sends one guarded GET, so a stack cannot widen it. The marks of
+// an earlier answer (ADR-0183) can only make the answer shorter.
 func TestFetchRequest_CannotWidenTheGuardedGet(t *testing.T) {
 	var fields []string
 	for _, typ := range []reflect.Type{reflect.TypeFor[FetchRequest](), reflect.TypeFor[FetchResponse]()} {
@@ -285,7 +286,7 @@ func TestFetchRequest_CannotWidenTheGuardedGet(t *testing.T) {
 			fields = append(fields, strings.ToLower(typ.Field(i).Name))
 		}
 	}
-	want := []string{"url", "accept", "maxbytes", "body", "truncated"}
+	want := []string{"url", "accept", "maxbytes", "ifnonematch", "ifmodifiedsince", "body", "truncated", "notmodified", "etag", "lastmodified"}
 	if !reflect.DeepEqual(fields, want) {
 		t.Errorf("fetch fields = %v, want %v: adding one is a deliberate change that needs this test and the guard reviewed", fields, want)
 	}

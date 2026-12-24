@@ -86,7 +86,7 @@ func TestCanonicalLink(t *testing.T) {
 
 func TestFeed_RSSFixture(t *testing.T) {
 	f := &fakeFetch{bodies: map[string][]byte{"https://feeds.example/bbc": fixture(t, "bbc-tech.rss")}}
-	items, err := Feed{Label: "BBC", URL: "https://feeds.example/bbc", Fetcher: f}.Fetch(context.Background())
+	items, err := (&Feed{Label: "BBC", URL: "https://feeds.example/bbc", Fetcher: f}).Fetch(context.Background())
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -309,12 +309,12 @@ func TestTelegram_ChannelNameIsValidated(t *testing.T) {
 
 func TestFetchFailuresKeepTheirCode(t *testing.T) {
 	denied := stacksdk.Errorf(stacksdk.CodeDenied, "the guard refused this address")
-	_, err := Feed{Label: "f", URL: "https://x.example/feed", Fetcher: &fakeFetch{err: denied}}.Fetch(context.Background())
+	_, err := (&Feed{Label: "f", URL: "https://x.example/feed", Fetcher: &fakeFetch{err: denied}}).Fetch(context.Background())
 	var se *stacksdk.Error
 	if !errors.As(err, &se) || se.Code != stacksdk.CodeDenied || !strings.HasPrefix(err.Error(), "f: ") {
 		t.Errorf("a port failure must reach the caller with its code and the source's name: %v", err)
 	}
-	_, err = Feed{Label: "f", URL: "https://x.example/feed", Fetcher: &fakeFetch{bodies: map[string][]byte{"https://x.example/feed": []byte("<rss/>")}, truncated: true}}.Fetch(context.Background())
+	_, err = (&Feed{Label: "f", URL: "https://x.example/feed", Fetcher: &fakeFetch{bodies: map[string][]byte{"https://x.example/feed": []byte("<rss/>")}, truncated: true}}).Fetch(context.Background())
 	if !errors.Is(err, ErrShape) {
 		t.Errorf("a cut body must be ErrShape, got %v", err)
 	}
@@ -322,7 +322,7 @@ func TestFetchFailuresKeepTheirCode(t *testing.T) {
 
 // Every adapter is a Source.
 var (
-	_ Source = Feed{}
+	_ Source = (*Feed)(nil)
 	_ Source = HackerNews{}
 	_ Source = MastodonTag{}
 	_ Source = Page{}

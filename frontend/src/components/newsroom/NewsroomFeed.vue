@@ -23,6 +23,7 @@ const props = defineProps<{ days: NewsroomDay[]; watches: NewsroomWatch[]; filte
 const emit = defineEmits<{
   (e: "update:filter", filter: NewsroomFeedFilter): void
   (e: "mark-read", ids: number[]): void
+  (e: "open", id: number): void
   (e: "clear", what: { ids: number[] } | { scope: "read" | "all" }): void
   (e: "skip", id: number): void
 }>()
@@ -151,7 +152,7 @@ function clearSelected() {
             :selected="selected.has(entry.id)"
             @toggle-select="flip(entry.id)"
             :can-skip="!selecting"
-            @open="!entry.read && emit('mark-read', [entry.id])"
+            @open="!entry.read && emit('open', entry.id)"
             @skip="emit('skip', entry.id)"
           />
         </li>

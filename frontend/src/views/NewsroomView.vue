@@ -21,12 +21,13 @@ import { useNewsroomChannels } from "../composables/newsroom/useNewsroomChannels
 import { useConfirm } from "../composables/ui/useConfirm"
 import { useToast } from "../composables/useToast"
 import {
-  deleteWatchMessage, deleteWatchTitle, FOLLOWING_KIND_LABELS, FOLLOWING_VIEW_LABEL, FOLLOW_LABEL, FOLLOW_TITLE, followDoneWords, NEW_WATCH_LABEL, NEWSROOM_RELOAD_HINT, NEWSROOM_TAB_LABELS,
-  NEWSROOM_TITLE, NO_WATCHES_ACTION, NO_WATCHES_BODY, NO_WATCHES_TITLE, runDoneWords, FOLLOWING_READ_LINKS,
+  FEED_STALE, deleteWatchMessage, deleteWatchTitle, FOLLOWING_KIND_LABELS, FOLLOWING_VIEW_LABEL, FOLLOW_LABEL, FOLLOW_TITLE, followDoneWords, NEW_WATCH_LABEL, NEWSROOM_RELOAD_HINT, NEWSROOM_TAB_LABELS,
+  checkDoneWords, NEWSROOM_TITLE, NO_WATCHES_ACTION, NO_WATCHES_BODY, NO_WATCHES_TITLE, runDoneWords, FOLLOWING_READ_LINKS,
 } from "../constants/newsroom"
 import { toBrief, toFeed, toFollow, toFollowing, toNewsroom } from "../router/routes"
 import type { StackTabItem } from "../types/stacks"
-import type { BriefFollowEdit, NewsroomWatch, NewsroomWatchEdit } from "../types/newsroom"
+import { watchEdit } from "../utils/newsroom/watchEdit"
+import type { BriefFollowEdit, NewsroomCheck, NewsroomWatch, NewsroomWatchEdit } from "../types/newsroom"
 
 // The Newsroom's stack page (ADR-0089): everything to set it up and nothing to read. Following (the page without a tab) holds what is followed, the
 // brief's topics and editions and the watches that fill the feed; Settings is the stack's modules. The brief and the feed are read on the dashboard's
@@ -47,7 +48,7 @@ const tabs: readonly StackTabItem[] = [
 
 const NEW = "new" as const
 // The watches are read only on Following, where they are listed.
-const { watches, loading, error, actionError, saving, runningId, load, create, save, remove, run } = useNewsroom(() => tab.value === "following")
+const { watches, loading, error, actionError, saving, stale, load, create, save, remove, run } = useNewsroom(() => tab.value === "following", checked)
 const channels = useNewsroomChannels()
 const { confirm } = useConfirm()
 const toast = useToast()
@@ -98,11 +99,16 @@ async function askDelete(t: NewsroomWatch) {
 }
 
 async function check(t: NewsroomWatch) {
-  const outcome = await run(t.id)
-  if (!outcome) toast.error(actionError.value)
-  else if (outcome.status === 'waiting') toast.info(outcome.detail)
-  else if (outcome.status === 'failing') toast.error(outcome.detail)
-  else toast.success(runDoneWords(outcome.new))
+  if (!(await run(t.id))) toast.error(actionError.value)
+}
+// Told once, when the check the owner asked for ends.
+function checked(t: NewsroomWatch, c: NewsroomCheck) {
+  if (c.status === "waiting") toast.info(checkDoneWords(t.name, c.detail ?? ""))
+  else if (c.status === "failing" || c.status === "analysis_failed" || c.status === "send_failed") toast.error(checkDoneWords(t.name, c.detail ?? ""))
+  else toast.success(checkDoneWords(t.name, runDoneWords(c.new)))
+}
+async function turn(t: NewsroomWatch, on: boolean) {
+  if (!(await save(t.id, { ...watchEdit(t), enabled: on }))) toast.error(actionError.value)
 }
 </script>
 
@@ -158,11 +164,12 @@ async function check(t: NewsroomWatch) {
             </template>
           </EmptyState>
           <p v-if="actionError && editing === null" role="alert" class="m-0 text-[length:var(--text-small)] text-state-error">{{ actionError }}</p>
+          <p v-if="stale" role="status" class="m-0 text-[length:var(--text-small)] text-state-running">{{ FEED_STALE }}</p>
           <Panel v-if="watches.length" title="Watches">
             <ul class="m-0 flex list-none flex-col divide-y divide-hairline p-0" aria-label="Watches you follow">
               <li v-for="t in watches" :key="t.id" class="flex flex-col gap-2 py-3 first:pt-0 last:pb-0">
                 <NewsroomWatchEditor v-if="editing === t.id" :watch="t" :channels="channels" :saving="saving" :error="actionError" @save="submit(t.id, $event)" @cancel="editing = null" />
-                <NewsroomWatchRow v-else :watch="t" :busy="saving" :running="runningId === t.id" @run="check(t)" @edit="open(t.id)" @delete="askDelete(t)" />
+                <NewsroomWatchRow v-else :watch="t" :busy="saving" @run="check(t)" @switch="turn(t, $event)" @edit="open(t.id)" @delete="askDelete(t)" />
               </li>
             </ul>
           </Panel>

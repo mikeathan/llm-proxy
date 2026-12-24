@@ -37,6 +37,14 @@ type Opener interface {
 	OpenAccepting(ctx context.Context, target, accept string) (*http.Response, error)
 }
 
+// MarkedOpener is an Opener that can also send the marks of an earlier answer: *tools.NetworkTools. An Opener that is not one gets the whole file each time.
+type MarkedOpener interface {
+	OpenWith(ctx context.Context, target, accept string, headers map[string]string) (*http.Response, error)
+}
+
+// maxMark is the longest ETag or date handed to a stack or sent for one: a mark is a few dozen characters, not a place to keep text.
+const maxMark = 256
+
 // Fetch is the SDK's Fetch port over the guarded GET. It reads the body once, as the callers did before the port existed.
 type Fetch struct {
 	Opener Opener
@@ -51,8 +59,12 @@ func (f Fetch) Get(ctx context.Context, req stacksdk.FetchRequest) (stacksdk.Fet
 	}
 	ctx, cancel := context.WithTimeout(ctx, fetchTimeout)
 	defer cancel()
-	resp, err := f.Opener.OpenAccepting(ctx, req.URL, req.Accept)
+	resp, asked, err := f.open(ctx, req)
 	if err != nil {
+		var status *tools.StatusError
+		if asked && errors.As(err, &status) && status.Code == http.StatusNotModified {
+			return stacksdk.FetchResponse{NotModified: true, ETag: req.IfNoneMatch, LastModified: req.IfModifiedSince}, nil
+		}
 		return stacksdk.FetchResponse{}, refusal(ctx, err)
 	}
 	defer resp.Body.Close()
@@ -67,7 +79,31 @@ func (f Fetch) Get(ctx context.Context, req stacksdk.FetchRequest) (stacksdk.Fet
 	if len(body) > limit {
 		return stacksdk.FetchResponse{Body: body[:limit], Truncated: true}, nil
 	}
-	return stacksdk.FetchResponse{Body: body}, nil
+	return stacksdk.FetchResponse{Body: body, ETag: mark(resp.Header.Get("ETag")), LastModified: mark(resp.Header.Get("Last-Modified"))}, nil
+}
+
+// open makes the GET, with the request's marks when it has some and the opener can send them; asked says whether it did.
+func (f Fetch) open(ctx context.Context, req stacksdk.FetchRequest) (resp *http.Response, asked bool, err error) {
+	headers := map[string]string{}
+	if m := mark(req.IfNoneMatch); m != "" {
+		headers["If-None-Match"] = m
+	}
+	if m := mark(req.IfModifiedSince); m != "" {
+		headers["If-Modified-Since"] = m
+	}
+	if marked, ok := f.Opener.(MarkedOpener); ok && len(headers) > 0 {
+		resp, err = marked.OpenWith(ctx, req.URL, req.Accept, headers)
+		return resp, true, err
+	}
+	resp, err = f.Opener.OpenAccepting(ctx, req.URL, req.Accept)
+	return resp, false, err
+}
+
+func mark(s string) string {
+	if len(s) > maxMark {
+		return ""
+	}
+	return s
 }
 
 // refusal turns the guard's and the transport's failures into the SDK's codes, with a fixed sentence.

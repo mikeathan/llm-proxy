@@ -22,7 +22,7 @@ const host = ref<HTMLElement | null>(null)
 const { status, trouble, spot, coarse, middle, goTo } = usePlacesMap(host, () => props.scene, {
   select: (key) => emit("select", key), drop: (at) => emit("drop", at), saved: (id) => emit("saved", id), sight: (sight) => emit("sight", sight),
 }, { cooperative: props.cooperative, look: () => seen.value })
-defineExpose({ middle, goTo })
+defineExpose({ middle, goTo, status })
 </script>
 
 <template>

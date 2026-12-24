@@ -49,6 +49,24 @@ export interface NewsroomWatch {
   /** What the last check covered: sources it has and read, those still waiting their turn, posts dropped for having no text, new posts held for the next check. */
   last_coverage?: NewsroomCoverage
   last_new?: number
+  /** When the watch last found something. */
+  last_found?: string
+  /** How long it may find nothing before it switches itself off, a duration such as "168h0m0s"; absent means never. */
+  quiet_end?: string
+  /** When it switched itself off for having found nothing; absent while it runs or when the owner paused it. */
+  ended?: string
+  /** A check the owner asked for: under way, or how it ended in the last few minutes. */
+  check?: NewsroomCheck
+}
+
+/** A "Check now", which runs on the server: the page reads it on the watch until it ends. */
+export interface NewsroomCheck {
+  running: boolean
+  /** "waiting" answers a check made inside a source's minimum gap between reads; it is never stored on a watch. */
+  status?: WatchStatus | 'waiting'
+  detail?: string
+  new: number
+  ended_at?: string
 }
 
 export interface NewsroomCoverage {
@@ -71,6 +89,8 @@ export interface NewsroomWatchEdit {
   look_for: string
   keywords: string[]
   skip: string[]
+  /** Switch off after finding nothing for this long, such as "168h"; "" never does. */
+  quiet_end: string
   /** Sent by the watch form, which shows and edits them; a save replaces the stored lists. */
   examples?: NewsroomExamples
 }
@@ -112,6 +132,8 @@ export interface NewsroomEntry {
   read?: boolean
   /** The model judged it not to be what the watch looks for: kept aside (with `why` as the reason), out of Alerts until the owner puts it back. */
   left_out?: boolean
+  /** Its message has not gone yet: the send failed or no channel took it, and it is tried again. */
+  waiting?: boolean
 }
 
 /** One watch's findings on one day: the newest first, every earlier one beneath it. */
@@ -147,14 +169,6 @@ export interface NewsroomFeedFilter {
 export interface AlertCounts {
   unread: number
   leftOut: number
-}
-
-export interface NewsroomRunOutcome {
-  watch_id: number
-  /** "waiting" answers a manual check made inside a source's minimum gap between reads; it is never stored on a watch. */
-  status: WatchStatus | 'waiting'
-  detail: string
-  new: number
 }
 
 /** A finding with the watch it belongs to, for a list that mixes watches. */
@@ -206,10 +220,18 @@ export interface SourceGuide {
 
 // The Briefs module as /admin/api/newsroom/briefs/* reports it (stacks/newsroom/brief: editions, topics and the editions already made).
 
-/** One story of an edition. Everything but the headline and summary is the collected story's own data. */
 /** Which bundled artwork a section gets. */
 export type PlateKind = 'world' | 'economy' | 'tech' | 'politics' | 'science' | 'paper' | 'watch' | 'home'
 
+/** One outlet's own headline for a story. */
+export interface BriefReport {
+  outlet: string
+  title?: string
+  link?: string
+  at?: string
+}
+
+/** One story of an edition. Everything but the headline and summary is the collected story's own data. */
 export interface BriefStory {
   pool_id: number
   headline: string
@@ -222,6 +244,19 @@ export interface BriefStory {
   headline_only?: boolean
   /** Shown before, and more outlets report it now. */
   update?: boolean
+  /** What an earlier edition said about an update, and when. */
+  before?: { headline: string; at: string }
+  /** How the outlets put it, newest first; only on a story two or more reported. */
+  reports?: BriefReport[]
+}
+
+/** One line of "In one minute", with the place in the brief it leads to. */
+export interface BriefMinuteLine {
+  key: 'top' | 'changed' | 'day'
+  label: string
+  text: string
+  /** An anchor on the page. */
+  to: string
 }
 
 export interface BriefSection {
@@ -330,14 +365,32 @@ export interface BriefWeatherHour {
   temperature?: number
   has_rain_chance?: boolean
   rain_chance?: number
+  has_feels_like?: boolean
+  feels_like?: number
+  has_wind?: boolean
+  wind_kmh?: number
   /** The service says this hour is dark: the art shows the moon, not the sun. Absent means day. */
   night?: boolean
+}
+
+/** One day of the weather, with the same rule for a value not given. The sun times are moments, absent when not known. */
+export interface BriefWeatherDay {
+  date: string
+  condition: string
+  has_high?: boolean
+  high?: number
+  has_low?: boolean
+  low?: number
+  has_rain_chance?: boolean
+  rain_chance?: number
+  sunrise?: string
+  sunset?: string
 }
 
 /** The weather block: a forecast (`view`), or `unavailable` when weather is set up but could not be read this time (never drawn as fine weather). Weather that is not set up makes no block. */
 export interface BriefWeather {
   unavailable?: boolean
-  view?: { place: string; hours: BriefWeatherHour[]; attribution: string; stale?: boolean; age_minutes?: number }
+  view?: { place: string; hours: BriefWeatherHour[]; days?: BriefWeatherDay[]; attribution: string; stale?: boolean; age_minutes?: number }
 }
 
 export interface BriefEdition {
@@ -398,6 +451,8 @@ export interface BriefFollowEdit {
   /** For an alert: what it should be about, in the owner's words (optional), and the connector to tell ("" is Alerts only). */
   lookFor: string
   channel: string
+  /** For an alert: switch off by itself once the story has gone quiet. */
+  untilQuiet: boolean
 }
 
 /** One written edition in a list: enough to pick it, never its stories. */
@@ -445,6 +500,33 @@ export interface BriefTopic {
   last_collected?: string
   last_new?: number
   last_problems?: string[]
+  /** How each of its sources and searches answered last time. */
+  health?: BriefSourceHealth[]
+}
+
+/** One source of a topic as it last answered. */
+export interface BriefSourceHealth {
+  name: string
+  kind: SourceKind
+  read_at: string
+  /** The date of its newest story; absent when it gave none. */
+  newest?: string
+  items: number
+  problem?: string
+  failing_since?: string
+}
+
+/** One source of a topic in words: failing (it could not be read), quiet (it answers and brings nothing new) or ok. */
+export interface SourceHealthLine {
+  name: string
+  state: 'failing' | 'quiet' | 'ok'
+  words: string
+}
+
+export interface SourceHealthSummary {
+  words: string
+  lines: SourceHealthLine[]
+  bad: boolean
 }
 
 /** A ready-made topic: its name and section, its searches, and well-known sites named as the built-in list names them. */

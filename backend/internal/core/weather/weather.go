@@ -67,6 +67,7 @@ type Hour struct {
 	Time                     time.Time `json:"time"`
 	Condition                Condition `json:"condition"`
 	Temperature              *float64  `json:"temperature,omitempty"`
+	FeelsLike                *float64  `json:"feels_like,omitempty"`
 	PrecipitationProbability *float64  `json:"precipitation_probability,omitempty"`
 	Wind                     *float64  `json:"wind,omitempty"`
 	// Night is true when the service says the hour is dark (its own is_day or night code). An hour with no such word is not night: the art stays the day art.
@@ -104,6 +105,22 @@ func (f Forecast) NextHours(from time.Time, n int) []Hour {
 		}
 		if !h.Time.Before(start) {
 			out = append(out, h)
+		}
+	}
+	return out
+}
+
+// DaysFrom returns the days from now's own day at the place on. A service may start its list with a day that has passed (the Met Office gives yesterday).
+func (f Forecast) DaysFrom(now time.Time) []Day {
+	loc, err := time.LoadLocation(f.Timezone)
+	if err != nil {
+		loc = time.UTC
+	}
+	today := now.In(loc).Format(time.DateOnly)
+	var out []Day
+	for _, d := range f.Days {
+		if d.Date >= today {
+			out = append(out, d)
 		}
 	}
 	return out

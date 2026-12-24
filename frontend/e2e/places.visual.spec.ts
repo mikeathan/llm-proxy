@@ -42,6 +42,14 @@ async function open(page: Page, state: object = STATE, path = 'dashboard?board=p
   await page.goto(path)
 }
 
+/** On a phone the list waits behind the line that says how much was found. */
+async function openList(page: Page) {
+  await expect(page.locator('.places-mark--found')).toHaveCount(places.length)
+  const line = page.locator('[data-test="places-results"]')
+  if (await line.isVisible()) await line.click()
+  await expect(page.locator('[data-test="places-list"]')).toBeVisible()
+}
+
 /** The bar of map views; on a phone one button opens it. */
 async function chooseView(page: Page, choose: () => Promise<void>) {
   const opener = page.locator('[data-test="map-views-open"]')
@@ -91,6 +99,7 @@ for (const scheme of ['light', 'dark'] as const) {
     await page.emulateMedia({ colorScheme: scheme })
     await open(page)
     await expect(page.locator('.places-mark--found')).toHaveCount(places.length)
+    await openList(page)
     await page.locator('[data-test="places-list"] li button').nth(15).click()
     const panel = page.locator('[data-test="place-details"]')
     await expect(panel.locator('[data-test="place-now"]')).toContainText('17:00')
@@ -129,6 +138,7 @@ for (const scheme of ['light', 'dark'] as const) {
     await expect(map).toHaveAttribute('data-status', 'ready')
     await expect(page.locator('.places-mark--found')).toHaveCount(places.length)
     await expect(page.getByText(/directions|route/i)).toHaveCount(1) // the button alone
+    await openList(page)
     await page.locator('[data-test="places-list"] li button').nth(15).click()
     await page.locator('[data-test="place-directions"]').click()
     const panel = page.locator('[data-test="route-panel"]')
@@ -181,6 +191,7 @@ test('a saved place chosen while a route is open takes the map there', async ({ 
   await open(page)
   await expect(page.locator('.places-mark--found')).toHaveCount(places.length)
   const scale = page.locator('.maplibregl-ctrl-scale')
+  await openList(page)
   await page.locator('[data-test="places-list"] li button').nth(15).click()
   await page.locator('[data-test="place-directions"]').click()
   await expect(page.locator('[data-test="route-found"]')).toBeVisible()
@@ -311,7 +322,7 @@ test('a way between two addresses opens from the board and fits the page', async
   await panel.locator('[data-test="route-to"]').getByText('Bench').click()
   await expect(panel.locator('[data-test="route-found"]')).toBeInViewport()
   await panel.locator('[data-test="route-close"]').click()
-  await expect(page.locator('[data-test="places-list"]')).toBeVisible()
+  await expect(page.locator('[data-test="places-found"]')).toBeVisible()
   await expect(button).toHaveAttribute('aria-expanded', 'false')
 })
 
@@ -323,10 +334,94 @@ test('a phone shows the map high on the page, with one field and one row above i
   await expect(page.getByRole('searchbox')).toHaveCount(1)
   expect(map.y - field.y).toBeLessThan(110)
   expect(map.width).toBe(await page.evaluate(() => document.body.getBoundingClientRect().width))
-  // What shapes the search is in sight under the map, above the bottom bar.
+  // What shapes the search is in sight above the bottom bar, before the page is scrolled.
   const tools = (await page.locator('[data-test="places-tools"]').boundingBox())!
-  expect(tools.y).toBeGreaterThanOrEqual(map.y + map.height)
+  const tabs = (await page.locator('nav').filter({ hasText: 'Workspace' }).last().boundingBox())!
+  expect(tools.y).toBeGreaterThan(map.y)
+  expect(tools.y + tools.height).toBeLessThanOrEqual(tabs.y)
   expect(tools.height).toBeLessThan(50)
+})
+
+for (const size of [{ width: 390, height: 844 }, { width: 320, height: 640 }]) {
+  test(`a phone gives the space to the map until something is chosen (${size.width})`, async ({ page }, info) => {
+    test.skip(info.project.name !== 'mobile', 'the phone layout')
+    await page.setViewportSize(size)
+    await open(page)
+    const map = page.locator('[data-test="places-map"]')
+    const side = page.locator('[data-test="places-side"]')
+    const line = page.locator('[data-test="places-results"]')
+    const tall = async () => (await map.boundingBox())!.height
+    await expect(page.locator('.places-mark--found')).toHaveCount(places.length)
+    await expect(side).toBeHidden()
+    // The line and the tools stand above the bottom tabs before anything is scrolled.
+    const tabs = (await page.locator('nav').filter({ hasText: 'Workspace' }).last().boundingBox())!
+    const foot = (await page.locator('[data-test="places-foot"]').boundingBox())!
+    // (On the smallest phone this test's "no model" banner alone pushes the map off the first screen.)
+    if (size.height > 700) expect(foot.y + foot.height).toBeLessThanOrEqual(tabs.y + 1)
+    await lookAt(page, info, `phone-rest-${size.width}`)
+    await page.locator('.places-card').evaluate((el) => el.scrollIntoView({ block: 'end' }))
+    const whole = await tall()
+    const middle = await page.locator('.places-mark--centre').boundingBox()
+    expect(whole).toBeGreaterThan(size.height * (size.height > 700 ? 0.55 : 0.4))
+    await expect(page.locator('[data-test="map-credit"]')).toBeInViewport({ ratio: 1 })
+    await lookAt(page, info, `phone-map-${size.width}`)
+
+    // A place near the lower edge of the whole map is still on the smaller one.
+    const at = await page.locator('.places-mark--found').evaluateAll((els) => {
+      const ys = els.map((el) => el.getBoundingClientRect().y)
+      return ys.indexOf(Math.max(...ys))
+    })
+    await page.locator('.places-mark--found').nth(at).click()
+    await expect(page.locator('[data-test="place-details"]')).toBeInViewport()
+    await expect.poll(tall).toBeLessThan(whole)
+    await expect(async () => {
+      const box = (await map.boundingBox())!
+      const dot = (await page.locator('.places-mark[data-on]').boundingBox())!
+      expect(dot.y).toBeGreaterThanOrEqual(box.y)
+      expect(dot.y + dot.height).toBeLessThanOrEqual(box.y + box.height)
+    }).toPass()
+    await page.waitForTimeout(500) // the map's own movement
+    await expect(page.locator('[data-test="map-credit"]')).toBeInViewport({ ratio: 1 })
+    await expectNoSidewaysScroll(page)
+    await expectShellInPlace(page)
+    await lookAt(page, info, `phone-place-${size.width}`)
+
+    // The first press on the empty map only clears; the map has its space back.
+    const pressEmpty = async () => {
+      const spot = await map.evaluate((el) => {
+        const box = el.getBoundingClientRect()
+        for (let y = box.top + 70; y < box.bottom - 50; y += 12) for (let x = box.left + 12; x < box.right - 70; x += 12) if (document.elementFromPoint(x, y)?.tagName === 'CANVAS') return { x, y }
+        return null
+      })
+      await page.mouse.click(spot!.x, spot!.y)
+    }
+    await pressEmpty()
+    await expect(side).toBeHidden()
+    await expect(page.locator('.places-mark--pin')).toHaveCount(0)
+    await expect.poll(tall).toBe(whole)
+    // It stands where it stood, so nothing offers to search somewhere else.
+    await expect.poll(async () => Math.abs((await page.locator('.places-mark--centre').boundingBox())!.y - middle!.y)).toBeLessThan(2)
+    await expect(page.locator('[data-test="search-area"]')).toHaveCount(0)
+
+    await line.click()
+    await expect(page.locator('[data-test="places-list"] li').first()).toBeInViewport()
+    await expectShellInPlace(page)
+    await lookAt(page, info, `phone-list-${size.width}`)
+    await line.click()
+    await expect(side).toBeHidden()
+  })
+}
+
+test('a sheet opened from the tools covers the bottom tabs', async ({ page }, info) => {
+  test.skip(info.project.name !== 'mobile', 'the phone layout')
+  await open(page)
+  await page.locator('[data-test="places-filters"]').click()
+  const sheet = page.locator('#places-filters')
+  await expect(sheet).toBeInViewport()
+  expect(await sheet.evaluate((el) => {
+    const box = el.getBoundingClientRect()
+    return el.contains(document.elementFromPoint(box.x + box.width / 2, box.bottom - 8))
+  })).toBe(true)
 })
 
 test('the buttons under the map stay on the narrowest phone', async ({ page }, info) => {

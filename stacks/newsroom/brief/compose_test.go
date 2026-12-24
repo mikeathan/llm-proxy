@@ -202,8 +202,8 @@ func TestCompose_AModelThatCannotAnswerStillGivesAnEdition(t *testing.T) {
 			in.Model = m
 			got := Compose(context.Background(), in)
 			sec := got.Sections[0]
-			if len(sec.Stories) != 2 || sec.Stories[0].PoolID != 2 || sec.Stories[0].Headline != "Big story" || sec.Stories[0].Summary != "" {
-				t.Errorf("ranked by outlets, own headline, no summary: %+v", sec.Stories)
+			if len(sec.Stories) != 2 || sec.Stories[0].PoolID != 2 || sec.Stories[0].Headline != "Big story" || sec.Stories[0].Summary != "text" {
+				t.Errorf("ranked by the code, own headline, the source's own text: %+v", sec.Stories)
 			}
 			if sec.Note == "" {
 				t.Error("the section must say it was not written by the model")
@@ -242,8 +242,9 @@ func TestCompose_TopStoriesCiteWrittenStories(t *testing.T) {
 	for _, s := range got.Top {
 		ids = append(ids, s.PoolID)
 	}
-	if len(ids) != 2 {
-		t.Fatalf("the unknown and the repeated number are dropped: %v", ids)
+	// The section shows 6 to 2 (the best reported five): the model's third and first are 4 and 6, and the best of the others fill the places it left.
+	if fmt.Sprint(ids) != "[4 6 5 3]" {
+		t.Fatalf("the unknown and the repeated number are dropped and the places are filled: %v", ids)
 	}
 }
 
@@ -357,12 +358,17 @@ func TestCompose_TheEditionsReadingSettingsAreUsed(t *testing.T) {
 
 	shown := oneSection(poolStory(1, "Shown thirty hours ago about tides", "", 2, 7, time.Hour))
 	shown.Shown = []Shown{{Key: TitleKey("Shown thirty hours ago about tides"), At: composeNow.Add(-30 * time.Hour), Outlets: 2}}
+	shown.Edition.RepeatAfter = 24 * time.Hour
 	if st := Compose(context.Background(), shown).Sections[0].Stories; len(st) != 1 {
-		t.Fatalf("with the default day, a story shown 30 h ago may come back: %+v", st)
+		t.Fatalf("with one day, a story shown 30 h ago may come back: %+v", st)
 	}
-	shown.Edition.RepeatAfter = 48 * time.Hour
+	shown.Shown[0].At = composeNow.Add(-24*time.Hour - 10*time.Minute)
 	if st := Compose(context.Background(), shown).Sections[0].Stories; len(st) != 0 {
-		t.Fatalf("with two days, a story shown 30 h ago stays out: %+v", st)
+		t.Fatalf("yesterday's edition at the same time is inside one day: %+v", st)
+	}
+	shown.Edition.RepeatAfter, shown.Shown[0].At = 0, composeNow.Add(-71*time.Hour)
+	if st := Compose(context.Background(), shown).Sections[0].Stories; len(st) != 0 {
+		t.Fatalf("the default keeps a story out for three days: %+v", st)
 	}
 }
 
@@ -378,14 +384,14 @@ func TestCompose_TellsEachStepOfTheWrite(t *testing.T) {
 }
 
 // A news search reports a story under many outlets but gives only its headline; a feed gives one outlet and the story's text. Ranked by outlets alone,
-// the searches fill every candidate slot and the feeds' stories never reach the model, so a third of the slots is kept for stories with text, and the
+// the searches fill every candidate slot and the feeds' stories never reach the model, so about half of the slots are kept for stories with text, and the
 // model is told which stories are headlines only and to prefer text when two matter about as much.
 func TestCompose_StoriesWithTextKeepAShareOfTheCandidates(t *testing.T) {
 	var pool []PoolItem
 	for i := range CandidatesPerSection + 5 {
 		pool = append(pool, poolStory(int64(i+1), "Wirestory "+natoWord(i)+" "+natoWord(i+9), "", 6, 7, time.Hour))
 	}
-	for i := range 7 {
+	for i := range textSlots + 2 {
 		pool = append(pool, poolStory(int64(100+i), "Feedstory "+natoWord(i+3)+" "+natoWord(i+17)+" "+natoWord(i+21), "The story's own text.", 1, 7, time.Hour))
 	}
 	m := &fakeModel{answers: []string{"{}"}}
@@ -393,16 +399,16 @@ func TestCompose_StoriesWithTextKeepAShareOfTheCandidates(t *testing.T) {
 	in.Model = m
 	Compose(context.Background(), in)
 	prompt := m.prompts[0]
-	if got := strings.Count(prompt, "Feedstory"); got != CandidatesPerSection/3 {
-		t.Fatalf("a third of the %d candidates go to stories with text, got %d:\n%s", CandidatesPerSection, got, prompt)
+	if got := strings.Count(prompt, "Feedstory"); got != textSlots {
+		t.Fatalf("about half of the %d candidates go to stories with text, got %d:\n%s", CandidatesPerSection, got, prompt)
 	}
-	if got := strings.Count(prompt, "Wirestory"); got != CandidatesPerSection-CandidatesPerSection/3 {
+	if got := strings.Count(prompt, "Wirestory"); got != CandidatesPerSection-textSlots {
 		t.Fatalf("the rest go to the best reported headlines, got %d", got)
 	}
-	if !strings.Contains(prompt, "(6 outlets, headline only)") || strings.Contains(prompt, "(1 outlets, headline only)") {
+	if !strings.Contains(prompt, "(6 outlets, 1 h old, headline only)") || strings.Contains(prompt, "(1 outlets, 1 h old, headline only)") {
 		t.Fatalf("the prompt marks the stories that are headlines only, and only those:\n%s", prompt)
 	}
-	if !strings.Contains(prompt, "prefer the one that has text") {
+	if !strings.Contains(prompt, "prefer the newer one, and one that has text") {
 		t.Fatalf("the model is asked to prefer a story with text when two matter about as much:\n%s", prompt)
 	}
 }

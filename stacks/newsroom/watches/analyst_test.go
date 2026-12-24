@@ -197,7 +197,7 @@ func TestModelFailureRecordsNothingAndRetries(t *testing.T) {
 	}
 }
 
-func TestSendFailureKeepsOldState(t *testing.T) {
+func TestAFailedSendAsksTheModelOnceAndKeepsItsNote(t *testing.T) {
 	m := &scriptedModel{answers: []string{`{"state":"old"}`, `{"state":"new"}`}}
 	h := modelHarness(t, m)
 	h.fetch.bodies[feedURL] = itemsRSS("One")
@@ -205,8 +205,15 @@ func TestSendFailureKeepsOldState(t *testing.T) {
 	h.fetch.bodies[feedURL] = itemsRSS("One", "Two")
 	h.fail = errors.New("connector down")
 	h.tick(t, time.Hour)
-	if got, _ := h.store.Get(h.id); got.State != "old" {
-		t.Errorf("the state must describe what the owner was told, so a failed send keeps it: %q", got.State)
+	if got, _ := h.store.Get(h.id); got.State != "new" {
+		t.Errorf("the finding is in the feed, so the note describes it: %q", got.State)
+	}
+	asked := len(m.prompts)
+	for range 3 {
+		h.tick(t, time.Hour)
+	}
+	if len(m.prompts) != asked {
+		t.Errorf("the same item was judged again %d times", len(m.prompts)-asked)
 	}
 }
 

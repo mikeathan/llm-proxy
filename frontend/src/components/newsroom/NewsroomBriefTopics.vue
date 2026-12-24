@@ -5,6 +5,7 @@ import Panel from "../common/layout/Panel.vue"
 import NewsroomBriefTopicEditor from "./NewsroomBriefTopicEditor.vue"
 import NewsroomBriefStarterGallery from "./NewsroomBriefStarterGallery.vue"
 import { formatRelativeTime } from "../../utils/format/time"
+import { healthOf } from "../../utils/newsroom/sourceHealth"
 import { isThinTopic, quickTopic, sectionGroups, topicReads } from "../../utils/newsroom/briefForm"
 import {
   ADD_SECTION_LABEL, ADD_TOPIC_LABEL, NEW_SECTION_LABEL, NO_SECTION_HINT, NO_SECTION_LABEL, READ_NOW_LABEL, SECTION_NAME_LABEL, SECTION_NAME_PLACEHOLDER, THIN_TOPIC_HINT, TOPICS_INTRO, TOPICS_TITLE,
@@ -64,6 +65,8 @@ async function addTopic(section: string) {
   }
 }
 const searchesOf = (t: BriefTopic): string => (t.queries ?? []).join(", ")
+const health = computed(() => new Map(props.topics.map((t) => [t.id, healthOf(t.health)] as const)))
+const HEALTH_TONE = { failing: "text-state-error", quiet: "text-state-running", ok: "text-secondary" } as const
 const readsOf = (t: BriefTopic): string => topicReads(t).join(", ")
 </script>
 
@@ -108,7 +111,14 @@ const readsOf = (t: BriefTopic): string => topicReads(t).join(", ")
               <div v-if="readsOf(t)" class="flex gap-2"><dt class="w-[58px] flex-none text-faint">{{ TOPIC_READS_ROW }}</dt><dd class="m-0 min-w-0 break-words text-secondary">{{ readsOf(t) }}</dd></div>
             </dl>
             <p v-if="isThinTopic(t)" class="m-0 text-[length:var(--text-small)] text-muted" data-test="thin-topic">{{ THIN_TOPIC_HINT }}</p>
-            <ul v-if="t.last_problems?.length" class="m-0 list-none p-0 text-[length:var(--text-small)] text-state-error" role="status">
+            <!-- How each source answered last time, so one that broke or went quiet is seen and can be replaced. Before anything is recorded, the problems alone. -->
+            <details v-if="health.get(t.id)" class="text-[length:var(--text-small)]" :open="health.get(t.id)!.bad" data-test="topic-health">
+              <summary :class="['cursor-pointer', health.get(t.id)!.bad ? 'text-state-error' : 'text-muted']">{{ health.get(t.id)!.words }}</summary>
+              <ul class="m-0 flex list-none flex-col gap-1 p-0 pt-1">
+                <li v-for="(l, i) in health.get(t.id)!.lines" :key="i" class="break-words" :data-state="l.state"><span class="text-primary">{{ l.name }}</span>: <span :class="HEALTH_TONE[l.state]">{{ l.words }}</span></li>
+              </ul>
+            </details>
+            <ul v-else-if="t.last_problems?.length" class="m-0 list-none p-0 text-[length:var(--text-small)] text-state-error" role="status">
               <li v-for="p in t.last_problems" :key="p" class="break-words">{{ p }}</li>
             </ul>
             <div class="mt-1 flex flex-wrap items-center gap-2">

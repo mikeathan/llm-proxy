@@ -18,7 +18,7 @@ func TestReadTodayAdmitsWhenAWatchHitItsCap(t *testing.T) {
 	s := start(t, "", &rssFetch{})
 	ctx := context.Background()
 	s.Handle(ctx, stacksdk.Request{Method: "POST", Path: RouteWatches, Body: []byte(feedWatch)})
-	store, _, _ := s.running()
+	store, _ := s.running()
 	items := make([]sources.Item, watches.MaxReadLog)
 	for i := range items {
 		items[i] = sources.Item{Source: "x", Title: "t", Link: "https://e.example/" + string(rune('a'+i%26))}
@@ -34,7 +34,7 @@ func TestReadTodayListsCountsAndClears(t *testing.T) {
 	s := start(t, "", &rssFetch{})
 	ctx := context.Background()
 	s.Handle(ctx, stacksdk.Request{Method: "POST", Path: RouteWatches, Body: []byte(feedWatch)})
-	store, _, _ := s.running()
+	store, _ := s.running()
 	now := time.Now()
 	it := func(title string) []sources.Item {
 		return []sources.Item{{Source: "x", Title: title, Link: "https://e.example/" + title}}

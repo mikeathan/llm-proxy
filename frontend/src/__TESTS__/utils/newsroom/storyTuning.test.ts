@@ -24,9 +24,11 @@ describe('storyTuning', () => {
   })
 
   it('turns the Follow form into a topic and a watch', () => {
-    const f: BriefFollowEdit = { text: ' open-weights models ', mode: 'both', section: '', feed: 'https://example.com/feed', lookFor: ' a release ', channel: 'telegram' }
+    const f: BriefFollowEdit = { text: ' open-weights models ', mode: 'both', section: '', feed: 'https://example.com/feed', lookFor: ' a release ', channel: 'telegram', untilQuiet: false }
     expect(followTopic(f)).toEqual({ name: 'open-weights models', category: 'open-weights models', queries: ['open-weights models'], region: '', sources: [{ kind: 'feed', target: 'https://example.com/feed' }], ignore: [] })
     expect(followWatch(f)).toMatchObject({ name: 'open-weights models', sources: [{ kind: 'newssearch', target: 'open-weights models' }, { kind: 'feed', target: 'https://example.com/feed' }], look_for: 'a release', channel: 'telegram', enabled: true })
+    expect(followWatch(f).quiet_end).toBe('')
+    expect(followWatch({ ...f, untilQuiet: true }).quiet_end).toBe('168h')
     expect(followTopic({ ...f, section: 'Technology', feed: '' })).toMatchObject({ category: 'Technology', sources: [] })
   })
 })

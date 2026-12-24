@@ -37,22 +37,46 @@ func (s *Store) SaveIssue(is Issue, now time.Time) (Issue, error) {
 	s.doc.NextIssue++
 	s.doc.Issues = append(s.doc.Issues, is)
 	s.doc.Shown = recordShown(s.doc.Shown, is, now.UTC())
-	s.doc.Issues = pruneIssues(s.doc.Issues, now.UTC())
+	s.doc.Issues = withoutOldReports(pruneIssues(s.doc.Issues, now.UTC()))
 	s.doc.Deleted = pruneDeleted(s.doc.Deleted, now.UTC())
 	return is, s.saveLocked()
+}
+
+// ReportIssues is how many of the newest editions keep how each outlet reported a story; an older one keeps the outlets' names.
+const ReportIssues = 6
+
+// withoutOldReports drops the outlets' reports from all but the newest editions. The issue that just left the newest is copied before it is changed: a reader
+// may hold its stories.
+func withoutOldReports(in []Issue) []Issue {
+	strip := func(stories []Story) []Story {
+		out := slices.Clone(stories)
+		for i := range out {
+			out[i].Reports = nil
+		}
+		return out
+	}
+	i := len(in) - ReportIssues - 1
+	if i < 0 {
+		return in
+	}
+	in[i].Top, in[i].Sections = strip(in[i].Top), slices.Clone(in[i].Sections)
+	for j := range in[i].Sections {
+		in[i].Sections[j].Stories = strip(in[i].Sections[j].Stories)
+	}
+	return in
 }
 
 // recordShown notes each story of the sections as shown now (a story already noted is replaced), and forgets what is older than the window.
 func recordShown(shown []Shown, is Issue, now time.Time) []Shown {
 	latest := map[string]Shown{}
 	for _, sh := range shown {
-		if now.Sub(sh.At) <= MaxRepeatAfter { // kept for the longest window an edition may ask for
+		if now.Sub(sh.At) <= MaxRepeatAfter+shownSlack { // kept for the longest window an edition may ask for
 			latest[sh.Key] = sh
 		}
 	}
 	for _, sec := range is.Sections {
 		for _, st := range sec.Stories {
-			latest[st.Key] = Shown{Key: st.Key, At: now, Outlets: len(st.Outlets)}
+			latest[st.Key] = Shown{Key: st.Key, At: now, Outlets: len(st.Outlets), Headline: st.Headline}
 		}
 	}
 	out := make([]Shown, 0, len(latest))

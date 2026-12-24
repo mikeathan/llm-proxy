@@ -9,6 +9,7 @@ import NewsroomBriefAttention from "../../newsroom/NewsroomBriefAttention.vue"
 import NewsroomBriefChips from "../../newsroom/NewsroomBriefChips.vue"
 import NewsroomBriefHeadline from "../../newsroom/NewsroomBriefHeadline.vue"
 import NewsroomBriefIndex from "../../newsroom/NewsroomBriefIndex.vue"
+import WeatherLine from "../../weather/WeatherLine.vue"
 import {
   BRIEF_ATTENTION_LABEL, BRIEF_CARD_EMPTY_ISSUE, BRIEF_CARD_NONE, BRIEF_CARD_OPEN, BRIEF_CARD_PICK_LABEL, BRIEF_CARD_RELOAD, BRIEF_CARD_SET_UP, BRIEF_CARD_WAITING, NEW_BRIEF_LABEL,
   briefCardCountWords, briefCardLineWords, briefMadeWords, leadStoryWords,
@@ -28,7 +29,7 @@ const COLUMNS = 3
 const PER_COLUMN: Record<number, number> = { 1: 4, 2: 3, 3: 2 }
 const COLUMN_GRID: Record<number, string> = { 1: "", 2: "md:grid-cols-2", 3: "md:grid-cols-3" }
 const size = useCardSize()
-const { unread, editions, issue, error, picked, edition, latestOf, isNew, critical, needsAttention, lead, sectionOf, storyCount, sections } = useBriefCard()
+const { unread, editions, issue, error, picked, edition, latestOf, isNew, critical, needsAttention, lead, sectionOf, storyCount, sections, outlook } = useBriefCard()
 const options = computed(() => (editions.value ?? []).map((e) => ({ value: String(e.id), label: unread.isUnread(e.id) ? `${e.name} · ${NEW_BRIEF_LABEL}` : e.name })))
 const tabs = computed(() => size.value !== 'xs' && (editions.value?.length ?? 0) > 1)
 // The columns of the front page: the sections with stories other than the lead, no story twice on the card.
@@ -67,7 +68,7 @@ const rest = computed(() => {
         <div class="flex min-w-0 flex-wrap items-center gap-2">
           <SegmentedControl v-if="tabs" :model-value="String(edition.id)" :options="options" :label="BRIEF_CARD_PICK_LABEL" variant="compact" @update:model-value="picked = Number($event)" />
           <h3 v-if="issue" class="m-0 flex flex-wrap items-center gap-2 break-words font-semibold text-primary" data-test="brief-card-name">
-            <span :class="tabs ? 'sr-only' : ''">{{ issue.name }}</span><StatusTag v-if="isNew && !tabs" state="info" :label="NEW_BRIEF_LABEL" /><StatusTag v-if="needsAttention" state="error" :label="BRIEF_ATTENTION_LABEL" />
+            <span :class="tabs ? 'sr-only' : ''">{{ issue.name }}</span><StatusTag v-if="isNew && !tabs" state="info" :label="NEW_BRIEF_LABEL" />
           </h3>
         </div>
         <span v-if="issue" class="font-mono text-[length:var(--text-small)] uppercase tracking-wider text-faint">{{ briefMadeWords(formatRelativeTime(issue.made_at), issue.model_calls) }} · {{ briefCardCountWords(storyCount, sections.length) }}</span>
@@ -84,6 +85,7 @@ const rest = computed(() => {
       <template v-else>
         <NewsroomBriefAttention :lines="critical" />
         <NewsroomBriefChips />
+        <WeatherLine v-if="outlook" :hours="outlook.hours" :days="outlook.days" />
         <p v-if="!lead" class="m-0 text-muted">{{ BRIEF_CARD_EMPTY_ISSUE }}</p>
         <div v-else :class="['grid min-w-0 items-start gap-x-6 gap-y-2', size === 'sm' ? '' : 'lg:grid-cols-[minmax(0,2fr)_minmax(0,3fr)]']" data-test="brief-card-front">
           <div class="min-w-0" data-test="brief-card-lead">

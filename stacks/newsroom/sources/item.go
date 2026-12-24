@@ -139,10 +139,32 @@ func bound(items []Item) []Item {
 	return items
 }
 
-// parseTime reads the layouts the sources use; the zero time means "unknown".
+// zoneOffsets are the zone names feeds write instead of an offset. A name not here is read as UTC, as an absent one is.
+var zoneOffsets = map[string]string{
+	"Z": "+0000", "UT": "+0000", "UTC": "+0000", "GMT": "+0000", "BST": "+0100", "CET": "+0100", "CEST": "+0200", "EET": "+0200", "EEST": "+0300",
+	"EST": "-0500", "EDT": "-0400", "CST": "-0600", "CDT": "-0500", "MST": "-0700", "MDT": "-0600", "PST": "-0800", "PDT": "-0700",
+}
+
+var timeLayouts = []string{
+	time.RFC3339, "2006-01-02T15:04:05-0700", "2006-01-02T15:04:05", "2006-01-02T15:04", "2006-01-02 15:04:05 -0700", "2006-01-02 15:04:05", "2006-01-02 15:04", "2006-01-02",
+	"2 Jan 2006 15:04:05 -0700", "2 Jan 2006 15:04 -0700", "2 Jan 2006 15:04:05", "2 Jan 2006 15:04", "2 Jan 2006",
+	"2 January 2006 15:04:05 -0700", "2 January 2006 15:04 -0700", "2 January 2006",
+}
+
+// parseTime reads the layouts the sources use, with or without the day's name and with a zone as an offset or a name; the zero time means "unknown".
 func parseTime(s string) time.Time {
-	s = strings.TrimSpace(s)
-	for _, layout := range []string{time.RFC3339, time.RFC1123Z, time.RFC1123, "Mon, 2 Jan 2006 15:04:05 -0700", "Mon, 2 Jan 2006 15:04:05 MST"} {
+	s = strings.Join(strings.Fields(s), " ")
+	if day, rest, ok := strings.Cut(s, ","); ok && len(day) <= 9 {
+		s = strings.TrimSpace(rest)
+	}
+	if i := strings.LastIndexByte(s, ' '); i > 0 && strings.Contains(s, ":") {
+		if zone := strings.ToUpper(s[i+1:]); zoneOffsets[zone] != "" {
+			s = s[:i+1] + zoneOffsets[zone]
+		} else if zone != "" && zone[0] >= 'A' && zone[0] <= 'Z' && zone != "AM" && zone != "PM" {
+			s = s[:i]
+		}
+	}
+	for _, layout := range timeLayouts {
 		if t, err := time.Parse(layout, s); err == nil {
 			return t.UTC()
 		}

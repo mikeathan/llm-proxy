@@ -1,4 +1,4 @@
-import type { AlertCounts, NewsroomDay, NewsroomFeedFilter, NewsroomRunOutcome, NewsroomSource, NewsroomWatch, NewsroomWatchEdit, SourcePreview, SourceSuggestion } from '../../types/newsroom'
+import type { AlertCounts, NewsroomDay, NewsroomFeedFilter, NewsroomSource, NewsroomWatch, NewsroomWatchEdit, SourcePreview, SourceSuggestion } from '../../types/newsroom'
 import { apiFetch } from '../httpClient'
 import { failureReason } from '../failureReason'
 
@@ -43,7 +43,8 @@ export class NewsroomService {
     if (!res.ok) throw await failureReason(res, 'delete the watch')
   }
 
-  static async run(id: number): Promise<NewsroomRunOutcome> {
+  /** Starts a check; it goes on in the background and is followed on the watch (`check`). */
+  static async run(id: number): Promise<NewsroomWatch> {
     const res = await apiFetch(`${BASE}/watches/${id}/run`, { method: 'POST' })
     if (!res.ok) throw await failureReason(res, 'check the watch')
     return res.json()
@@ -92,10 +93,10 @@ export class NewsroomService {
     if (!res.ok) throw await failureReason(res, 'put the item in Alerts')
   }
 
-  /** Takes alerts out of the feed: the owner says they are not for them. The watch keeps them as examples. */
-  static async skip(ids: number[]): Promise<void> {
-    const res = await apiFetch(`${BASE}/feed/skip`, { method: 'POST', headers: JSON_HEADERS, body: JSON.stringify({ ids }) })
-    if (!res.ok) throw await failureReason(res, 'take the alert out')
+  /** Takes alerts out of the feed: the owner says they are not for them. The watch keeps them as examples. `undo` takes that back. */
+  static async skip(ids: number[], undo = false): Promise<void> {
+    const res = await apiFetch(`${BASE}/feed/skip`, { method: 'POST', headers: JSON_HEADERS, body: JSON.stringify(undo ? { ids, undo } : { ids }) })
+    if (!res.ok) throw await failureReason(res, undo ? 'put the alert back' : 'take the alert out')
   }
 
   static async markRead(ids: number[], read: boolean): Promise<void> {

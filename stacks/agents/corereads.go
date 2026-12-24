@@ -43,7 +43,7 @@ func coreReadTools(t *toolsState) []stacksdk.DynamicTool {
 	if t.host.Weather != nil {
 		out = append(out, stacksdk.DynamicTool{
 			Name: coreWeatherTool, Title: "Weather at your saved place", Source: "core",
-			Description: "The weather at the owner's saved place: hours (time, condition, temperature in °C, rain_chance %, wind_kmh) and days (date, condition, high, low, rain_chance). The same keys as the weather tool. The place's name is never in it.",
+			Description: "The weather at the owner's saved place: hours (time, condition, temperature and feels_like in °C, rain_chance %, wind_kmh) and days (date, condition, high, low, rain_chance, sunrise, sunset). The same keys as the weather tool. The place's name is never in it.",
 			Schema:      json.RawMessage(coreWeatherSchema),
 		})
 	}
@@ -91,6 +91,7 @@ type weatherHour struct {
 	Time        string   `json:"time"`
 	Condition   string   `json:"condition"`
 	Temperature *float64 `json:"temperature,omitempty"`
+	FeelsLike   *float64 `json:"feels_like,omitempty"`
 	RainChance  *float64 `json:"rain_chance,omitempty"`
 	WindKmh     *float64 `json:"wind_kmh,omitempty"`
 }
@@ -101,6 +102,8 @@ type weatherDay struct {
 	High       *float64 `json:"high,omitempty"`
 	Low        *float64 `json:"low,omitempty"`
 	RainChance *float64 `json:"rain_chance,omitempty"`
+	Sunrise    string   `json:"sunrise,omitempty"`
+	Sunset     string   `json:"sunset,omitempty"`
 }
 
 // weatherAnswer is what a weather read returns: the hours and days, and, only when the reading is the last one that worked, how old it is and that the
@@ -214,10 +217,10 @@ func weatherFailure(err error) string {
 func weatherAnswerOf(view stacksdk.WeatherView) weatherAnswer {
 	out := weatherAnswer{Stale: view.Stale, AgeMinutes: view.AgeMinutes}
 	for _, h := range view.Hours {
-		out.Hours = append(out.Hours, weatherHour{Time: h.Time, Condition: h.Condition, Temperature: known(h.HasTemperature, h.Temperature), RainChance: known(h.HasRainChance, h.RainChance), WindKmh: known(h.HasWind, h.WindKmh)})
+		out.Hours = append(out.Hours, weatherHour{Time: h.Time, Condition: h.Condition, Temperature: known(h.HasTemperature, h.Temperature), FeelsLike: known(h.HasFeelsLike, h.FeelsLike), RainChance: known(h.HasRainChance, h.RainChance), WindKmh: known(h.HasWind, h.WindKmh)})
 	}
 	for _, d := range view.Days {
-		out.Days = append(out.Days, weatherDay{Date: d.Date, Condition: d.Condition, High: known(d.HasHigh, d.High), Low: known(d.HasLow, d.Low), RainChance: known(d.HasRainChance, d.RainChance)})
+		out.Days = append(out.Days, weatherDay{Date: d.Date, Condition: d.Condition, High: known(d.HasHigh, d.High), Low: known(d.HasLow, d.Low), RainChance: known(d.HasRainChance, d.RainChance), Sunrise: d.Sunrise, Sunset: d.Sunset})
 	}
 	return out
 }

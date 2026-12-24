@@ -9,7 +9,7 @@ import { PLACES_DISTANCE_LABEL, PLACES_DISTANCES, ROUTE_TITLE } from "../../cons
 import type { GeoPoint, PlacesNeed, PlacesPin } from "../../types/places"
 
 // What shapes a search or leaves it: directions, filters, the saved places and how far to look. Beside the categories on a wide screen; on a phone one
-// quiet row between the map and its list (`flat`), so that the map starts high on the page.
+// quiet row under the map (`flat`), so that the map starts high on the page.
 const props = defineProps<{ flat?: boolean; underway: boolean; needs: PlacesNeed[]; chosen: string[]; check: boolean; saved: PlacesPin[]; start?: PlacesPin; meters: number }>()
 const emit = defineEmits<{
   directions: []; "update:chosen": [ids: string[]]; "update:check": [on: boolean]; "update:meters": [meters: number]

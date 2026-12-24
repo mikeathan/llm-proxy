@@ -71,7 +71,7 @@ func TestWeatherAPISendsTheKeyAndTheRoundedPlaceOnly(t *testing.T) {
 		t.Fatal(err)
 	}
 	q := rec.reqs[0].URL.Query()
-	if q.Get("key") != "SECRET-KEY" || q.Get("q") != "51.5,-2.6" || q.Get("days") != "2" || q.Get("aqi") != "no" || q.Get("alerts") != "no" {
+	if q.Get("key") != "SECRET-KEY" || q.Get("q") != "51.5,-2.6" || q.Get("days") != "5" || q.Get("aqi") != "no" || q.Get("alerts") != "no" {
 		t.Fatalf("query = %v", q)
 	}
 	if f.Place.Latitude != 51.5 || f.Timezone != "Europe/London" || f.Attribution != WeatherAPIAttribution {

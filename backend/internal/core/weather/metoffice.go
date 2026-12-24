@@ -76,7 +76,7 @@ func (m *MetOffice) Forecast(ctx context.Context, p Place) (Forecast, error) {
 		}
 		return f, nil
 	}
-	f.Days = metOfficeDays(daily, loc)
+	f.Days = metOfficeDays(daily, loc, r)
 	return f, nil
 }
 
@@ -93,16 +93,18 @@ func metOfficeHours(s metOfficeSeries) []Hour {
 		}
 		out = append(out, Hour{
 			Time: t, Condition: metOfficeCondition(row["significantWeatherCode"]),
-			Temperature: within(number(row["screenTemperature"]), minTemperature, maxTemperature), PrecipitationProbability: within(number(row["probOfPrecipitation"]), 0, 100),
-			Wind:  within(scaled(number(row["windSpeed10m"]), metersPerSecondToKmh), 0, maxWind),
-			Night: isMetOfficeNight(row["significantWeatherCode"]),
+			Temperature: within(number(row["screenTemperature"]), minTemperature, maxTemperature), FeelsLike: within(number(row["feelsLikeTemperature"]), minTemperature, maxTemperature),
+			PrecipitationProbability: within(number(row["probOfPrecipitation"]), 0, 100),
+			Wind:                     within(scaled(number(row["windSpeed10m"]), metersPerSecondToKmh), 0, maxWind),
+			Night:                    isMetOfficeNight(row["significantWeatherCode"]),
 		})
 	}
 	return out
 }
 
-// metOfficeDays reads the daily series, at most maxDays, dated in the service's zone.
-func metOfficeDays(s metOfficeSeries, loc *time.Location) []Day {
+// metOfficeDays reads the daily series, at most maxDays, dated in the service's zone. The service gives no sunrise or sunset, so they are worked out for
+// the place.
+func metOfficeDays(s metOfficeSeries, loc *time.Location, p Place) []Day {
 	var out []Day
 	for _, row := range metOfficeRows(s) {
 		if len(out) == maxDays {
@@ -112,7 +114,9 @@ func metOfficeDays(s metOfficeSeries, loc *time.Location) []Day {
 		if !ok {
 			continue
 		}
+		rise, set := sunTimes(t.In(loc), p)
 		out = append(out, Day{
+			Sunrise: rise, Sunset: set,
 			Date: t.In(loc).Format("2006-01-02"), Condition: metOfficeCondition(row["daySignificantWeatherCode"]),
 			High: within(number(row["dayMaxScreenTemperature"]), minTemperature, maxTemperature), Low: within(number(row["nightMinScreenTemperature"]), minTemperature, maxTemperature),
 			PrecipitationProbability: within(number(row["dayProbabilityOfPrecipitation"]), 0, 100),

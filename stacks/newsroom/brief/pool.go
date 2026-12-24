@@ -19,7 +19,9 @@ const (
 
 // Report is one outlet's report of a story: who, where, and when it was posted.
 type Report struct {
-	Source    string    `json:"source"`
+	Source string `json:"source"`
+	// Title is the outlet's own headline; empty on a report kept before titles were.
+	Title     string    `json:"title,omitempty"`
 	Publisher string    `json:"publisher,omitempty"`
 	Link      string    `json:"link,omitempty"`
 	At        time.Time `json:"at,omitzero"`
@@ -43,8 +45,11 @@ type PoolItem struct {
 	Link      string    `json:"link,omitempty"`
 	Posted    time.Time `json:"posted,omitzero"`
 	FirstSeen time.Time `json:"first_seen"`
-	Topics    []int64   `json:"topics"`
-	Reports   []Report  `json:"reports"`
+	// LastSeen is when a source last listed the story. One with no posted time stays in the pool while it is still listed; pruned by its first sighting it
+	// would come back as new three days later.
+	LastSeen time.Time `json:"last_seen,omitzero"`
+	Topics   []int64   `json:"topics"`
+	Reports  []Report  `json:"reports"`
 }
 
 // HeadlineOnly says the story has no text from any source, so nothing but its headline may be shown or summarised.
@@ -81,13 +86,13 @@ func TitleKey(title string) string {
 	return key
 }
 
-// ignored says whether the headline or text holds one of the topic's ignore words.
+// ignored says whether the headline or text holds one of the topic's ignore words, as whole words.
 func ignored(it sources.Item, words []string) bool {
 	if len(words) == 0 {
 		return false
 	}
 	hay := strings.ToLower(it.Title + " " + it.Text)
-	return slices.ContainsFunc(words, func(w string) bool { return strings.Contains(hay, w) })
+	return sources.HasAnyWord(hay, words)
 }
 
 // poolIndex finds a story already in the pool by its title key or its link.
@@ -123,7 +128,8 @@ func wanted(it sources.Item, key string, topic Topic, now time.Time) bool {
 
 // absorb adds one more report of a story already in the pool: the topic, text a headline-only story lacked, an earlier posting time, and the report itself
 // unless that outlet's link is already there.
-func (p *PoolItem) absorb(topicID int64, it sources.Item, report Report) {
+func (p *PoolItem) absorb(topicID int64, it sources.Item, report Report, now time.Time) {
+	p.LastSeen = now
 	if !slices.Contains(p.Topics, topicID) {
 		p.Topics = append(p.Topics, topicID)
 	}
@@ -150,23 +156,27 @@ func merge(pool []PoolItem, nextID int64, topic Topic, items []sources.Item, now
 		if !wanted(it, key, topic, now) {
 			continue
 		}
-		report := Report{Source: it.Source, Publisher: it.Publisher, Link: it.Link, At: it.At}
+		report := Report{Source: it.Source, Title: it.Title, Publisher: it.Publisher, Link: it.Link, At: it.At}
 		if i, found := ix.find(key, it.Link); found {
-			pool[i].absorb(topic.ID, it, report)
+			pool[i].absorb(topic.ID, it, report, now)
 			continue
 		}
-		pool = append(pool, PoolItem{ID: nextID, Key: key, Title: it.Title, Text: it.Text, Link: it.Link, Posted: it.At, FirstSeen: now, Topics: []int64{topic.ID}, Reports: []Report{report}})
+		pool = append(pool, PoolItem{ID: nextID, Key: key, Title: it.Title, Text: it.Text, Link: it.Link, Posted: it.At, FirstSeen: now, LastSeen: now, Topics: []int64{topic.ID}, Reports: []Report{report}})
 		ix.add(len(pool)-1, key, it.Link)
 		nextID, added = nextID+1, added+1
 	}
 	return prune(pool, now), nextID, added
 }
 
-// prune drops stories first seen before the retention window, then the oldest while the pool is over its cap. The order of what stays is kept.
+// prune drops stories first seen before the retention window (last seen, for one with no posted time), then the oldest while the pool is over its cap. The order of what stays is kept.
 func prune(pool []PoolItem, now time.Time) []PoolItem {
 	kept := pool[:0:0]
 	for _, p := range pool {
-		if now.Sub(p.FirstSeen) <= PoolRetention {
+		seen := p.FirstSeen
+		if p.Posted.IsZero() && p.LastSeen.After(seen) {
+			seen = p.LastSeen
+		}
+		if now.Sub(seen) <= PoolRetention {
 			kept = append(kept, p)
 		}
 	}
