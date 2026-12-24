@@ -27,6 +27,9 @@ const (
 	DefaultLimitMinutes = 30
 	MinLimitMinutes     = 5
 	MaxLimitMinutes     = 240
+	// DefaultKeepFreeMB is what a tune leaves free on the graphics card when the owner names nothing, as llama-server's own fit does.
+	DefaultKeepFreeMB = 1024
+	maxKeepFreeMB     = 1 << 20
 )
 
 var (
@@ -35,6 +38,7 @@ var (
 	ErrNoTune   = errors.New("this model is not being tuned")
 	ErrKind     = errors.New("choose a quick or a full tune")
 	ErrLimit    = fmt.Errorf("choose a time limit from %d to %d minutes", MinLimitMinutes, MaxLimitMinutes)
+	ErrKeepFree = errors.New("choose how much of the graphics card stays free, in MB, or 0 for no limit")
 	// ErrGaveWay is what a port returns when a model is wanted for use.
 	ErrGaveWay = errors.New("the model is wanted for use")
 )
@@ -47,6 +51,7 @@ const (
 	reasonTimeUp    = "The time ran out. Start it again to go on; nothing is measured twice."
 	reasonChanged   = "The model's arguments, its file or llama-server changed. Start it again."
 	reasonRemoved   = "The model is no longer here."
+	reasonCrowded   = "Nothing it tried leaves that much of the graphics card free. Choose less, or give the model a smaller context."
 	reasonNothing   = "The model did not run with any of the arguments tried."
 )
 
@@ -84,6 +89,10 @@ type Config struct {
 	Files   Files
 	// Room is how many bytes a model may take now, with the reserve for everything else taken off.
 	Room func() (int64, error)
+	// CardFree is what is free on the graphics card, in MB; known is false when there is none that can be read.
+	CardFree func() (mb int, known bool)
+	// Busy is how busy the processor was since a moment ago, in percent.
+	Busy func() float64
 	// Take asks for the local model as its lowest user. quiet asks for a while without use as well. why says what is
 	// in the way when there is no hold.
 	Take func(quiet bool) (hold *Hold, why string)
@@ -163,10 +172,35 @@ func limitOf(kind models.TuneKind, minutes int) (int, error) {
 	return minutes, nil
 }
 
-// Start begins a tune of the model; limitMinutes is for a full one, 0 for the usual. Measurements from before are used again; a load
+// Wish is what the owner asks of a tune.
+type Wish struct {
+	Kind models.TuneKind
+	// LimitMinutes is for a full tune, 0 for the usual.
+	LimitMinutes int
+	// KeepFreeMB is what is to stay free on the graphics card: nil for the usual, 0 for no limit.
+	KeepFreeMB *int
+	// Again measures everything once more instead of using what is known.
+	Again bool
+}
+
+func (w Wish) keepFree() (int, error) {
+	switch {
+	case w.KeepFreeMB == nil:
+		return DefaultKeepFreeMB, nil
+	case *w.KeepFreeMB < 0 || *w.KeepFreeMB > maxKeepFreeMB:
+		return 0, ErrKeepFree
+	}
+	return *w.KeepFreeMB, nil
+}
+
+// Start begins a tune of the model. Measurements from before are used again unless the owner wants new ones; a load
 // that failed is tried again, since what was in its way may be gone.
-func (s *Service) Start(ctx context.Context, name string, kind models.TuneKind, limitMinutes int) (models.ModelTune, error) {
-	limitMinutes, err := limitOf(kind, limitMinutes)
+func (s *Service) Start(ctx context.Context, name string, wish Wish) (models.ModelTune, error) {
+	limitMinutes, err := limitOf(wish.Kind, wish.LimitMinutes)
+	if err != nil {
+		return models.ModelTune{}, err
+	}
+	keepFree, err := wish.keepFree()
 	if err != nil {
 		return models.ModelTune{}, err
 	}
@@ -185,10 +219,10 @@ func (s *Service) Start(ctx context.Context, name string, kind models.TuneKind, 
 		return models.ModelTune{}, ErrActive
 	}
 	tune := models.ModelTune{
-		Model: name, Kind: kind, Temperature: cfg.Temperature, State: models.ModelTuneWaiting, Reason: reasonStarting, StartedAt: time.Now(), LimitMinutes: limitMinutes,
+		Model: name, Kind: wish.Kind, KeepFreeMB: keepFree, Temperature: cfg.Temperature, State: models.ModelTuneWaiting, Reason: reasonStarting, StartedAt: time.Now(), LimitMinutes: limitMinutes,
 		Subject: subject, BaseArgs: slices.Clone(cfg.Args), BaseFromDefaults: cfg.ArgsFromDefaults,
 	}
-	s.dropFailuresLocked(name, subject)
+	s.dropLocked(name, subject, wish.Again)
 	if at >= 0 {
 		s.data.Tunes = slices.Delete(s.data.Tunes, at, at+1)
 	}
@@ -202,12 +236,15 @@ func (s *Service) Start(ctx context.Context, name string, kind models.TuneKind, 
 	return tune, nil
 }
 
-// dropFailuresLocked forgets the loads that failed, of the model and of the same file under another name.
-func (s *Service) dropFailuresLocked(name string, subject models.TuneSubject) {
+// dropLocked forgets the loads that failed, or everything, of the model and of the same file under another name. A measurement that says nothing
+// of the graphics card goes too when there is one: its memory was read from before the last model had left.
+func (s *Service) dropLocked(name string, subject models.TuneSubject, everything bool) {
+	_, card := s.cfg.CardFree()
+	same := func(model string, of models.TuneSubject) bool { return model == name || of.Equal(subject) }
 	s.data.Measurements = slices.DeleteFunc(s.data.Measurements, func(m models.TuneMeasurement) bool {
-		return m.Failure != "" && (m.Model == name || m.Subject.Equal(subject))
+		return same(m.Model, m.Subject) && (everything || m.Failure != "" || card && m.CardFreeMB == nil)
 	})
-	s.data.Checks = slices.DeleteFunc(s.data.Checks, func(c models.TuneCheck) bool { return c.Failure != "" && (c.Model == name || c.Subject.Equal(subject)) })
+	s.data.Checks = slices.DeleteFunc(s.data.Checks, func(c models.TuneCheck) bool { return same(c.Model, c.Subject) && (everything || c.Failure != "") })
 }
 
 // Stop ends a tune. What was measured is kept, and the best of it is suggested.
@@ -292,7 +329,10 @@ func (s *Service) saveLocked() {
 // finishLocked ends the tune with the best that is known.
 func (s *Service) finishLocked(t *models.ModelTune, state models.ModelTuneState, reason string) {
 	s.compareLocked(t)
-	t.Step = ""
+	if t.State == models.ModelTuneRunning && s.runningModel == t.Model { // the session adds its time only to a tune that goes on
+		t.SpentSeconds += time.Since(s.runningSince).Seconds()
+	}
+	t.Step, t.Trying = "", nil
 	t.State, t.Reason, t.EndedAt = state, reason, time.Now()
 	s.saveLocked()
 	logging.Info("model tune ended", "model", t.Model, "state", string(state), "reason", reason, "suggests", t.Preset != nil)

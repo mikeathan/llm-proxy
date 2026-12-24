@@ -73,6 +73,7 @@ type MetricsService struct {
 	terminal        TerminalSource
 	nowFn           func() time.Time
 
+	sampleMu          sync.Mutex // one reading at a time: a provider may keep files open between readings
 	gpuSampleInterval time.Duration
 	gpuSmoothingAlpha float64
 	gpuMu             sync.RWMutex

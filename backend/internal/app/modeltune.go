@@ -53,9 +53,11 @@ func (s *AppServices) wireModelTune() {
 			}
 			return tuneSubject(cfg, engine.Version, s.AppCtx.HostMetrics())
 		},
-		Files: metadata.NewGGUFScanner(),
-		Room:  func() (int64, error) { return roomForModel(s.AppCtx.MetricsSnapshot()) },
-		Take:  slot.take,
+		Files:    metadata.NewGGUFScanner(),
+		Room:     func() (int64, error) { return roomForModel(s.AppCtx.FreshMetricsSnapshot()) },
+		CardFree: func() (int, bool) { return cardFree(s.AppCtx.MetricsSnapshot()) },
+		Busy:     func() float64 { return s.AppCtx.HostMetrics().LoadPct },
+		Take:     slot.take,
 		Free: func(ctx context.Context, since time.Time) error {
 			return trialError(runtime.FreeForTrial(ctx, since))
 		},
@@ -131,11 +133,19 @@ func roomForModel(m metrics.MetricsSnapshot) (int64, error) {
 		return 0, errors.New("the free memory of this computer cannot be read, so no model is loaded to measure it")
 	}
 	free := m.MemAvailableMB - (1-ramShare)*m.MemTotalMB
-	if g := m.GPU; g != nil && !m.GPUStale && !unifiedMemory {
-		// The used figure holds what the card borrows from the main memory (GTT), which MemAvailable has taken off already.
-		free += max(0, g.MemoryTotalMB-max(0, g.MemoryUsedMB-g.GttUsedMB))
+	if card, known := cardFree(m); known {
+		free += float64(card)
 	}
 	return int64(max(0, free) * bytesPerMB), nil
+}
+
+// cardFree is what is free on the graphics card, in MB. The used figure holds what the card borrows from the main memory (GTT), which is none of its own.
+func cardFree(m metrics.MetricsSnapshot) (mb int, known bool) {
+	g := m.GPU
+	if g == nil || g.MemoryTotalMB <= 0 || m.GPUStale || unifiedMemory {
+		return 0, false
+	}
+	return int(max(0, g.MemoryTotalMB-max(0, g.MemoryUsedMB-g.GttUsedMB))), true
 }
 
 // What a tune waits for, in the owner's words.

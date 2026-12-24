@@ -13,15 +13,14 @@ import (
 )
 
 type fakeTuner struct {
-	minutes int
-	kind    models.TuneKind
-	err     error
-	of      []models.TuneMeasurement
-	now     models.TuneSubject
+	wish modeltune.Wish
+	err  error
+	of   []models.TuneMeasurement
+	now  models.TuneSubject
 }
 
-func (f *fakeTuner) Start(_ context.Context, name string, kind models.TuneKind, minutes int) (models.ModelTune, error) {
-	f.kind, f.minutes = kind, minutes
+func (f *fakeTuner) Start(_ context.Context, name string, wish modeltune.Wish) (models.ModelTune, error) {
+	f.wish = wish
 	return models.ModelTune{Model: name, State: models.ModelTuneWaiting}, f.err
 }
 func (f *fakeTuner) Now(_ context.Context, name string) (modeltune.Now, error) {
@@ -56,13 +55,13 @@ func TestModelTuneHandlers(t *testing.T) {
 			t.Fatalf("%d %s", w.Code, body)
 		}
 	})
-	t.Run("the kind and the limit are passed on as given, none as none", func(t *testing.T) {
+	t.Run("what the owner asks is passed on as given, none as none", func(t *testing.T) {
 		f := &fakeTuner{}
-		if w := call(f, http.MethodPost, "", `{"name":"qwen","kind":"full","limit_minutes":25}`); w.Code != http.StatusOK || f.minutes != 25 || f.kind != models.ModelTuneFull {
-			t.Fatalf("%d, %d minutes", w.Code, f.minutes)
+		if w := call(f, http.MethodPost, "", `{"name":"qwen","kind":"full","limit_minutes":25,"keep_free_mb":0,"again":true}`); w.Code != http.StatusOK || f.wish.LimitMinutes != 25 || f.wish.Kind != models.ModelTuneFull || f.wish.KeepFreeMB == nil || !f.wish.Again {
+			t.Fatalf("%d, %+v", w.Code, f.wish)
 		}
-		if call(f, http.MethodPost, "", `{"name":"qwen"}`); f.minutes != 0 {
-			t.Fatalf("a limit of %d minutes was made up", f.minutes)
+		if call(f, http.MethodPost, "", `{"name":"qwen"}`); f.wish.LimitMinutes != 0 || f.wish.KeepFreeMB != nil {
+			t.Fatalf("a limit was made up: %+v", f.wish)
 		}
 	})
 	for name, tc := range map[string]struct {

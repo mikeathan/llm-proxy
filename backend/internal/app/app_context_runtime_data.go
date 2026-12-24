@@ -107,6 +107,15 @@ func (s *AppContext) MetricsSnapshot() metrics.MetricsSnapshot {
 	return s.metrics.Snapshot()
 }
 
+// FreshMetricsSnapshot reads the graphics card now, where MetricsSnapshot gives the background sampler's last reading.
+func (s *AppContext) FreshMetricsSnapshot() metrics.MetricsSnapshot {
+	if s.metrics == nil {
+		s.refreshMetricsService()
+	}
+	s.metrics.RefreshGPU()
+	return s.metrics.Snapshot()
+}
+
 // HostMetrics is the cached host reading alone (no GPU read, no program started); the metrics service is rebuilt when its settings change, so the
 // current one is looked up on each call. It is the Machine port's source (ADR-0118).
 func (s *AppContext) HostMetrics() metrics.HostMetrics {

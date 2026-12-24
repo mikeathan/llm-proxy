@@ -91,7 +91,7 @@ func (c comparison) lean() (args []string, faster bool) {
 	}
 	args = withArg(withArg(c.args, cacheKeyFlags, leanCache), cacheValueFlags, leanCache)
 	m, ok := c.try(args)
-	return args, ok && m.Seconds() < c.seconds*(1-c.margin)
+	return args, ok && c.allows(m) && m.Seconds() < c.seconds*(1-c.margin)
 }
 
 // otherTemperatures are the best arguments with a temperature that is not near the one in force. There are none when the app sends its own,
@@ -129,7 +129,7 @@ func (c comparison) tally(args []string) (sum tally, failed bool) {
 
 // answerArgs leaves out what only decides how fast the answers come, so the tasks are not done again for a larger batch.
 func answerArgs(args []string) []string {
-	for _, flags := range [][]string{layerFlags, batchFlags, microBatchFlags} {
+	for _, flags := range [][]string{layerFlags, fitFlags, fitTargetFlags, batchFlags, microBatchFlags} {
 		args = withArg(args, flags, "")
 	}
 	return args
@@ -139,7 +139,11 @@ func answerArgs(args []string) []string {
 type choice struct {
 	models.TuneOption
 	tally
+	// crowds says that it fills the graphics card more than the owner wants, so it is shown and never named the best.
+	crowds bool
 }
+
+func (c choice) eligible() bool { return c.complete() && !c.crowds }
 
 // options lists the sets of arguments worth comparing, each with the goals it is the best for. The goals are named once the
 // tasks were done with the arguments that change no answers, which all others are held against.
@@ -155,7 +159,8 @@ func options(t models.ModelTune, known []models.TuneMeasurement, checks []models
 		}
 		got, _ := c.tally(args)
 		o := models.TuneOption{Args: args, Changes: c.changes(args), Seconds: seconds, Faster: c.faster(seconds), Passed: got.passed, Asked: got.asked}
-		list = append(list, choice{o, got})
+		runs := measurementsOf(known, args)
+		list = append(list, choice{o, got, len(runs) > 0 && !c.allows(runs[0])})
 	}
 	add(c.base, c.baseSeconds)
 	add(c.args, c.seconds)
@@ -184,7 +189,7 @@ func nameGoals(list []choice, safe int) {
 	}
 	fastest := safe
 	for i, o := range list {
-		if o.complete() && o.Seconds < list[fastest].Seconds && list[safe].differs(o.tally) <= maybeWorse {
+		if o.eligible() && o.Seconds < list[fastest].Seconds && list[safe].differs(o.tally) <= maybeWorse {
 			fastest = i
 		}
 	}
@@ -209,7 +214,7 @@ func nameGoals(list []choice, safe int) {
 func bestAnswers(list []choice, from int, seconds float64) int {
 	best := from
 	for i, o := range list {
-		if o.complete() && o.Seconds <= seconds && o.differs(list[best].tally) > clearlyBetter {
+		if o.eligible() && o.Seconds <= seconds && o.differs(list[best].tally) > clearlyBetter {
 			best = i
 		}
 	}

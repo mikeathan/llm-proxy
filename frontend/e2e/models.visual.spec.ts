@@ -76,16 +76,16 @@ const measured = (args: string[], read: number[], write: number[], memory_mb: nu
   points: [512, 2048, 8192].map((prompt_tokens, i) => ({ prompt_tokens, read_per_second: read[i], write_per_second: write[i], seconds: 1 })), ...extra,
 })
 const TUNE = {
-  args: BASE, computer: 'desk, 16 cores, 47 GB', build: '1.1.1-dev (build 12984)', quick_limit_minutes: 10, default_limit_minutes: 30, min_limit_minutes: 5, max_limit_minutes: 240,
+  args: BASE, computer: 'desk, 16 cores, 47 GB', build: '1.1.1-dev (build 12984)', quick_limit_minutes: 10, default_limit_minutes: 30, min_limit_minutes: 5, max_limit_minutes: 240, default_keep_free_mb: 1024,
   tune: {
-    model: 'Qwen3.8 27B', kind: 'quick', state: 'done', started_at: NOW.toISOString(), limit_minutes: 30, spent_seconds: 1130, base_args: BASE, context_room: 131072,
+    model: 'Qwen3.8 27B', kind: 'quick', state: 'done', started_at: NOW.toISOString(), limit_minutes: 30, keep_free_mb: 1024, spent_seconds: 1130, base_args: BASE, context_room: 131072,
     preset: { args: [...BASE, '--ubatch-size', '1024'], changes: [{ setting: 'micro_batch', from: '', to: '1024' }], faster: 0.214 },
   },
   measurements: [
     measured(BASE, [150, 140, 118], [16, 15.6, 14.1], 19_800, { outdated: true }),
-    measured(BASE, [212, 204, 171], [18.4, 17.9, 15.8], 20_100),
-    measured(BASE, [208, 206, 173], [18.2, 17.7, 15.6], 20_100),
-    measured([...BASE, '--ubatch-size', '1024'], [265, 281, 240], [18.3, 17.8, 15.7], 20_700),
+    measured(BASE, [212, 204, 171], [18.4, 17.9, 15.8], 20_100, { card_free_mb: 1690 }),
+    measured(BASE, [208, 206, 173], [18.2, 17.7, 15.6], 20_100, { card_free_mb: 1690 }),
+    measured([...BASE, '--ubatch-size', '1024'], [265, 281, 240], [18.3, 17.8, 15.7], 20_700, { card_free_mb: 1090, busy_percent: 34 }),
     measured([...BASE, '--ubatch-size', '2048'], [], [], 0, { points: undefined, failure: 'It needs about 24.1 GB and 23.0 GB may be taken now.' }),
   ],
 }
@@ -183,6 +183,8 @@ test('the tune shows what it measured and what it suggests', async ({ page }, in
   await expect(tune).toHaveScreenshot('models-tune.png')
   await tune.locator('[data-test="tune-use"]').click()
   await expect(page.locator('[aria-label="llama-server arguments"]')).toContainText('--ubatch-size')
+  await tune.locator('[data-test="tune-save"]').scrollIntoViewIfNeeded()
+  await lookAt(page, info, 'models-tune-taken')
 })
 
 test('a full tune takes a time limit and suggests for each goal', async ({ page }, info) => {

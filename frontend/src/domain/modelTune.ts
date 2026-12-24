@@ -1,4 +1,5 @@
-import { TUNE_AS_NOW, TUNE_OLD_ROWS, TUNE_SERVER_CHOICE, TUNE_SUGGESTED, VALUE_LABELS } from '../constants/modelTune'
+import { TUNE_AS_NOW, TUNE_BUSY_PERCENT, TUNE_OLD_ROWS, TUNE_SERVER_CHOICE, TUNE_SUGGESTED, TUNE_SUGGESTED_FREER, VALUE_LABELS } from '../constants/modelTune'
+import { formatMegabytes, formatPercent } from '../utils/format/units'
 import { formatArgs } from './llamaArgs'
 import type { ModelTune, ModelTuneView, SpeedLine, TuneChange, TuneChoice, TuneMeasurement, TunePoint, TuneRow } from '../types/modelTune'
 
@@ -23,6 +24,12 @@ export function limitText(minutes: number): string {
   if (minutes < MINUTES_PER_HOUR || minutes % MINUTES_PER_HOUR) return `${minutes} minutes`
   const hours = minutes / MINUTES_PER_HOUR
   return hours === 1 ? '1 hour' : `${hours} hours`
+}
+
+const PERCENT = 100
+/** "about 21.4% less time"; empty when there is nothing to compare with. */
+export function timeText(faster: number): string {
+  return faster ? `about ${formatPercent(Math.abs(faster) * PERCENT)} ${faster > 0 ? 'less' : 'more'} time` : ''
 }
 
 /** What sets of arguments differ in, against the ones the model has: the lines that are new, then the ones that are gone. */
@@ -51,20 +58,30 @@ const meanPoints = (runs: readonly TuneMeasurement[]): TunePoint[] =>
     return { prompt_tokens: p.prompt_tokens, read_per_second: of('read_per_second'), write_per_second: of('write_per_second'), seconds: of('seconds') }
   })
 
+function meanCardFree(runs: readonly TuneMeasurement[]): number | null {
+  const known = runs.flatMap((r) => r.card_free_mb ?? [])
+  return known.length ? mean(known) : null
+}
+
+const suggestedTag = (view: ModelTuneView) => ((view.tune?.preset?.faster ?? 0) < 0 ? TUNE_SUGGESTED_FREER : TUNE_SUGGESTED)
+
 function rowOf(runs: readonly TuneMeasurement[], view: ModelTuneView, key: string): TuneRow {
   const args = runs[0]!.args ?? []
   const outdated = runs[0]!.outdated
+  const suggested = !outdated && !!view.tune?.preset && sameArgs(args, view.tune.preset.args)
   const ran = runs.filter((r) => r.points?.length)
   const points = meanPoints(ran)
   return {
     key,
     label: sameArgs(args, view.args) ? TUNE_AS_NOW : argsDifference(args, view.args),
     current: !outdated && sameArgs(args, view.args),
-    suggested: !outdated && !!view.tune?.preset && sameArgs(args, view.tune.preset.args),
+    suggested,
+    tag: suggested ? suggestedTag(view) : '',
     outdated,
     read: overall(points, (p) => p.read_per_second, (p) => p.prompt_tokens),
     write: overall(points, (p) => p.write_per_second, () => 1),
     memoryMb: mean(ran.map((r) => r.memory_mb ?? 0).filter(Boolean)),
+    cardFreeMb: meanCardFree(ran),
     points,
     failure: ran.length ? '' : (runs[0]!.failure ?? ''),
   }
@@ -88,7 +105,7 @@ export function speedLines(rows: readonly TuneRow[], speed: 'read_per_second' | 
   const suggested = rows.find((r) => r.suggested && !r.current && r.points.length)
   const lengths = (current ?? suggested)?.points.map((p) => p.prompt_tokens) ?? []
   const lines = [current, suggested].flatMap((r) =>
-    r && r.points.length === lengths.length ? [{ label: r === suggested ? TUNE_SUGGESTED : TUNE_AS_NOW, suggested: r === suggested, values: r.points.map((p) => p[speed]) }] : [],
+    r && r.points.length === lengths.length ? [{ label: r === suggested ? r.tag : TUNE_AS_NOW, suggested: r === suggested, values: r.points.map((p) => p[speed]) }] : [],
   )
   return { lengths, lines }
 }
@@ -96,7 +113,19 @@ export function speedLines(rows: readonly TuneRow[], speed: 'read_per_second' | 
 /** The tune was of another model file, computer, llama.cpp build or environment than there is now. */
 export const isOutdatedTune = (view: ModelTuneView): boolean => view.measurements.length > 0 && view.measurements.every((m) => m.outdated)
 
-const HUNDRED = 100
+/** What is left free on the card now and with the suggested arguments; empty when either is not known. */
+export function cardFreeText(view: ModelTuneView): string {
+  const rows = tuneRows(view)
+  const now = rows.find((r) => r.current)?.cardFreeMb ?? null
+  const then = rows.find((r) => r.suggested)?.cardFreeMb ?? null
+  return now === null || then === null ? '' : `Left free on the graphics card: ${formatMegabytes(now)} now, ${formatMegabytes(then)} with these.`
+}
+
+/** How busy other programs were at most just before a measurement that still counts, when that makes the comparison doubtful; else 0. */
+export function busiest(view: ModelTuneView): number {
+  const most = Math.max(0, ...view.measurements.filter((m) => !m.outdated).map((m) => m.busy_percent ?? 0))
+  return most >= TUNE_BUSY_PERCENT ? most : 0
+}
 
 /** The options whose answers were checked, numbered, with the fastest one's speed as 100. */
 export function tuneChoices(view: ModelTuneView): TuneChoice[] {
@@ -107,8 +136,8 @@ export function tuneChoices(view: ModelTuneView): TuneChoice[] {
     return {
       number: i + 1, current, option,
       label: current ? TUNE_AS_NOW : argsDifference(option.args, view.args),
-      right: (option.passed / option.asked) * HUNDRED,
-      speed: (fastest / option.seconds) * HUNDRED,
+      right: (option.passed / option.asked) * PERCENT,
+      speed: (fastest / option.seconds) * PERCENT,
     }
   })
 }
