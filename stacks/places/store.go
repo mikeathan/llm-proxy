@@ -19,6 +19,8 @@ const (
 	fileVersion = 1
 	maxPins     = 200
 	maxPinName  = 80
+	maxPinNote  = 500
+	maxPinGroup = 40
 )
 
 // Pin is a place the owner named.
@@ -26,6 +28,12 @@ type Pin struct {
 	ID   int64  `json:"id"`
 	Name string `json:"name"`
 	Point
+	// Place is the entry in OpenStreetMap the pin stands for, when it was saved from one.
+	Place string `json:"place,omitempty"`
+	Note  string `json:"note,omitempty"`
+	Group string `json:"group,omitempty"`
+	// Favourite puts it at the top of the list.
+	Favourite bool `json:"favourite,omitempty"`
 }
 
 type document struct {
@@ -34,6 +42,8 @@ type document struct {
 	// Start is where a look around begins when the browser gives no position.
 	Start *Pin  `json:"start,omitempty"`
 	Pins  []Pin `json:"pins,omitempty"`
+	// Quick is the row of quick searches the owner chose; nil while they chose none.
+	Quick []Quick `json:"quick,omitempty"`
 }
 
 // store keeps the document in the stack's data folder. Each change is saved before it returns.
@@ -71,7 +81,7 @@ func (st *store) read() document {
 }
 
 func (d document) copied() document {
-	d.Pins = slices.Clone(d.Pins)
+	d.Pins, d.Quick = slices.Clone(d.Pins), slices.Clone(d.Quick)
 	if d.Start != nil {
 		start := *d.Start
 		d.Start = &start
@@ -113,6 +123,21 @@ func (st *store) addPin(p Pin) (Pin, error) {
 		return nil
 	})
 	return p, err
+}
+
+// changePin replaces what the owner wrote about a saved place; where it is stays.
+func (st *store) changePin(id int64, p Pin) (saved Pin, err error) {
+	err = st.change(func(d *document) error {
+		at := slices.IndexFunc(d.Pins, func(q Pin) bool { return q.ID == id })
+		if at < 0 {
+			return stacksdk.Errorf(stacksdk.CodeNotFound, "that place is no longer saved")
+		}
+		q := &d.Pins[at]
+		q.Name, q.Note, q.Group, q.Favourite = firstOf(p.Name, q.Name), p.Note, p.Group, p.Favourite
+		saved = *q
+		return nil
+	})
+	return saved, err
 }
 
 func (st *store) removePin(id int64) error {

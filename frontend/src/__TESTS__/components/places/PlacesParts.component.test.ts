@@ -2,18 +2,25 @@ import { beforeEach, describe, expect, it, vi } from 'vitest'
 import { flushPromises, mount } from '@vue/test-utils'
 import PlaceSearch from '../../../components/places/PlaceSearch.vue'
 import PlacesSetup from '../../../components/places/PlacesSetup.vue'
+import PlacesStorage from '../../../components/places/PlacesStorage.vue'
 import PlacesMapCard from '../../../components/AgentIde/assistant/PlacesMapCard.vue'
 import type { PlacesResult } from '../../../types/places'
 
-const api = vi.hoisted(() => ({ state: vi.fn(), result: vi.fn(), names: vi.fn(), setStart: vi.fn(), clearStart: vi.fn() }))
+const api = vi.hoisted(() => ({ state: vi.fn(), result: vi.fn(), names: vi.fn(), setStart: vi.fn(), clearStart: vi.fn(), storage: vi.fn(), guess: vi.fn(), saveArea: vi.fn(), updateArea: vi.fn(), removeArea: vi.fn(), setLimit: vi.fn(), clearCache: vi.fn() }))
 vi.mock('../../../services/places/placesService', () => ({ PlacesService: api }))
 const toast = vi.hoisted(() => ({ success: vi.fn(), error: vi.fn() }))
 vi.mock('../../../composables/useToast', () => ({ useToast: () => toast }))
 vi.mock('../../../components/places/PlacesMap.vue', () => ({ default: { name: 'PlacesMap', props: { scene: Object, cooperative: Boolean }, emits: ['select'], template: '<div />' } }))
+const confirm = vi.hoisted(() => vi.fn())
+vi.mock('../../../composables/ui/useConfirm', () => ({ useConfirm: () => ({ confirm }) }))
 const stubs = { RouterLink: { props: ['to'], template: '<a :data-to="JSON.stringify(to)"><slot /></a>' } }
 const PARIS = { name: 'Paris', where: 'France', lat: 48.85, lon: 2.35 }
 
-beforeEach(() => vi.resetAllMocks())
+const EMPTY = { cache_bytes: 0, limit_mb: 500, area_bytes: 0, area_limit: 2147483648, areas: [] }
+beforeEach(() => {
+  vi.resetAllMocks()
+  api.storage.mockResolvedValue(EMPTY)
+})
 
 describe('PlaceSearch', () => {
   const near = { lat: 1, lon: 2 }
@@ -60,12 +67,12 @@ describe('PlaceSearch', () => {
 
 describe('PlacesSetup', () => {
   it('says who sees what, and saves a searched town as the start point', async () => {
-    api.state.mockResolvedValue({ enabled: true, pins: [], kinds: [], max_meters: 1, max_zoom: 1 })
+    api.state.mockResolvedValue({ enabled: true, pins: [], kinds: [], quick: [], needs: [], max_meters: 1, max_zoom: 1 })
     api.names.mockResolvedValue([PARIS])
     api.setStart.mockResolvedValue({})
     const w = mount(PlacesSetup, { global: { stubs } })
     await flushPromises()
-    for (const who of ['OpenFreeMap', 'Photon', 'Your model']) expect(w.text()).toContain(who)
+    for (const who of ['OpenFreeMap', 'Photon', 'Mapterhorn', 'Nominatim', 'Wikipedia', 'Your model']) expect(w.text()).toContain(who)
     await w.get('input').setValue('Paris')
     await w.get('form').trigger('submit')
     await flushPromises()
@@ -73,6 +80,54 @@ describe('PlacesSetup', () => {
     await flushPromises()
     expect(api.setStart).toHaveBeenCalledWith({ lat: 48.85, lon: 2.35 }, 'Paris')
     expect(toast.success).toHaveBeenCalled()
+  })
+})
+
+describe('PlacesStorage', () => {
+  const area = { ...PARIS, id: 3, meters: 5000, layers: ['streets'], state: 'kept', tiles: 9, bytes: 3 * 1024 * 1024 }
+  const open = async (storage: object = EMPTY) => {
+    api.storage.mockResolvedValue(storage)
+    const w = mount(PlacesStorage, { props: { start: PARIS }, global: { stubs } })
+    await flushPromises()
+    return w
+  }
+
+  it('says how large an area is before anything is fetched, then saves it', async () => {
+    api.guess.mockResolvedValue({ tiles: 90, bytes: 12 * 1024 * 1024 })
+    const w = await open()
+    expect(w.get('[data-test="cache-clear"]').attributes('disabled')).toBeDefined()
+    await w.get('[data-test="area-add"]').trigger('click')
+    await flushPromises()
+    expect(w.get('[data-test="area-form"]').text()).toContain('At most about 12 MB')
+    expect(api.saveArea).not.toHaveBeenCalled()
+    await w.get('[data-test="area-save"]').trigger('submit')
+    await flushPromises()
+    expect(api.saveArea).toHaveBeenCalledWith({ name: 'Paris', lat: 48.85, lon: 2.35, meters: 5000, layers: ['streets'] })
+  })
+
+  it('says why an area cannot be saved', async () => {
+    api.guess.mockRejectedValue(new Error('this area is too large'))
+    const w = await open()
+    await w.get('[data-test="area-add"]').trigger('click')
+    await flushPromises()
+    expect(w.get('[data-test="area-form"]').text()).toContain('this area is too large')
+    expect(w.get('[data-test="area-save"]').attributes('disabled')).toBeDefined()
+  })
+
+  it('lists an area with its size, updates it, and asks before removing it', async () => {
+    const w = await open({ ...EMPTY, areas: [area] })
+    const row = w.get('[data-area="3"]')
+    expect(row.text()).toContain('Kept, 5.0 km, Streets and places, 3 MB')
+    await row.findAll('button')[0]!.trigger('click')
+    expect(api.updateArea).toHaveBeenCalledWith(3)
+    await flushPromises()
+    confirm.mockResolvedValueOnce(false).mockResolvedValueOnce(true)
+    await row.findAll('button')[1]!.trigger('click')
+    await flushPromises()
+    expect(api.removeArea).not.toHaveBeenCalled()
+    await row.findAll('button')[1]!.trigger('click')
+    await flushPromises()
+    expect(api.removeArea).toHaveBeenCalledWith(3)
   })
 })
 

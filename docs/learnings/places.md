@@ -1,6 +1,6 @@
 ---
 subsystem: places
-last_updated: 2026-12-23
+last_updated: 2026-12-24
 ---
 
 # Learnings — Places (SPEC-017)
@@ -14,6 +14,8 @@ eval, audit or merged phase teaches something (newest last within each section).
 - 2026-12-23: **Overpass for places around a point.** The public servers took seconds to a minute or refused; the tiles that draw the map already hold the places (zoom 14, layer `poi`) and answered in 0 to 5 s for Paris, Llanberis, Stonehenge and Shibuya.
 - 2026-12-23: **OpenStreetMap's own raster tiles through a proxy.** Their tile policy does not allow it, and a picture has no places to read.
 
+- 2026-12-24: **Live traffic without an account.** No free source without a key was found; the Transit view is what the open data gives.
+
 ## Root causes and fixes that held
 
 - 2026-12-23: **MapLibre's CSS sets `position: relative` on the element it is given**, which beat our `absolute inset-0` and left the map without height: markers fine, streets blank, no error. The element sits in a box that has the size (`PlacesMap.vue`), and the browser spec measures the canvas.
@@ -21,3 +23,9 @@ eval, audit or merged phase teaches something (newest last within each section).
 - 2026-12-23: **a grid without `minmax(0, 1fr)` is as wide as its widest child on a phone.** The pin's form pushed the board off the right edge while `scrollWidth` showed nothing, because the page clips sideways. Measure the control's own box, not only the page.
 - 2026-12-23 (LFM2.5 24B, 3 runs of "What's interesting around me?"): one call and a right list each time. It called the start point "your current spot", so the tool now says that the place is the saved one and not where the owner is.
 - 2026-12-23: **`http://<host>.local` is not a secure context**, so the browser never gives a position there; only HTTPS and localhost work. It is said before the browser is asked.
+- 2026-12-24: **an empty tile is a nil body, and SQLite's `NOT NULL` refuses it.** One square of open sea stopped a whole area download with "could not be written to the disk". `shelf.go` stores an empty blob.
+- 2026-12-24: **what the tiles leave out**: `shop=tyres`, `amenity=car_wash` and `amenity=post_depot` are not in OpenFreeMap's `poi` layer; post boxes, parcel lockers, garages, recycling and vets are. Photon's `reverse` with `osm_tag` finds the missing ones, but only those with a name.
+- 2026-12-24: **a streets tile is 110 KB on average in a suburb and 310 KB in central London** (86 tiles, 26 MB for 5 km). An estimate made from the first said "at most 9 MB". `fullBytes` in `layers.go` is the large-city figure.
+- 2026-12-24: **ranking by languages puts universities before museums** in a city, since a university's name is translated more often. What is not usually a sight counts for half (`fame`, `find.go`).
+- 2026-12-24: **buildings in 3D seen from far are black specks**: thousands of dark walls a pixel wide. 3D moves to zoom 15.3 and uses a soft light (`mapStyle.ts`).
+- 2026-12-24: **the tool texts have almost no room left**: all built-in tools together may take 30,000 characters (13,000 as stubs) and take 29,996 (12,996). A new argument has to be paid for with a shorter text.

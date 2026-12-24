@@ -1,5 +1,5 @@
 import { beforeEach, describe, expect, it, vi } from 'vitest'
-import { PlacesService, placesTileUrl } from '../../../services/places/placesService'
+import { PlacesService, placePhotoUrl, placesTileUrl } from '../../../services/places/placesService'
 
 const apiFetch = vi.hoisted(() => vi.fn())
 vi.mock('../../../services/httpClient', () => ({ apiFetch }))
@@ -15,6 +15,8 @@ describe('PlacesService', () => {
     await PlacesService.names('Paris', at)
     await PlacesService.setStart(at, 'x')
     await PlacesService.save(at, 'x')
+    await PlacesService.guess({ ...at, name: 'x', meters: 2000, layers: ['streets'] })
+    await PlacesService.saveArea({ ...at, name: 'x', meters: 2000, layers: ['streets'] })
     answers(null, 204)
     await PlacesService.setHere(at)
     for (const [url, init] of apiFetch.mock.calls) {
@@ -36,6 +38,7 @@ describe('PlacesService', () => {
   })
 
   it('reads tiles from this server', () => {
-    expect(placesTileUrl('http://here')).toBe('http://here/admin/api/places/tiles/{z}/{x}/{y}')
+    expect(placesTileUrl('http://here', 'terrain')).toBe('http://here/admin/api/places/tiles/terrain/{z}/{x}/{y}')
+    expect(placePhotoUrl('../x')).toBe('/admin/api/places/photos/..%2Fx')
   })
 })

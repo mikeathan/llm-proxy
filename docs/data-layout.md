@@ -30,6 +30,8 @@ The single root contains:
 ├── grants-moved.json   the one-time notice of the move from the two old folder lists to each workspace's granted_folders (shown on Workspace → Settings until the folders are saved; deletable)
 ├── decoys.json         who connected to a decoy service: source, port, count, times; no bytes (network audit; a factory reset deletes it)
 ├── identities.json     the SSH host key and TLS certificate fingerprints each service presented (network audit; fingerprints only; a factory reset deletes it)
+├── places.json         the Places stack: start point, saved places, the row of quick searches (a factory reset deletes it)
+├── places-map.db       the map kept by the Places stack: tiles and place entries looked at, up to the owner's limit, and saved areas (Places → Setup; not in a backup, a factory reset deletes it; ADR-0180)
 ├── devices.json        the devices seen on the network, by MAC address (network audit; names, approval, router MAC; a factory reset deletes it)
 ├── profiles/           the user's own prompt profiles, one *.md each (optional; see SPEC-012)
 ├── meta/               per-workspace metadata (sessions, state, config)

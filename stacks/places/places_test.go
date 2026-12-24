@@ -163,7 +163,7 @@ func TestAtlas_TheMapServerDoesNotChooseWhereWeConnect(t *testing.T) {
 		"https://tiles.openfreemap.org@evil.example/{z}/{x}/{y}.pbf", "https://tiles.openfreemap.org/{z}/{x}.pbf", "https://tiles.openfreemap.org/a/{z}/{x}/{y}.pbf?to=x"} {
 		r := newRig(t)
 		r.net.pattern = bad
-		if _, err := r.atlas.tile(t.Context(), tile{1, 0, 0}, true); err == nil || r.net.count("_pt/") != 0 || len(r.net.asked) != 1 {
+		if _, err := r.atlas.tile(t.Context(), square{layerStreets, tile{1, 0, 0}}); err == nil || r.net.count("_pt/") != 0 || len(r.net.asked) != 1 {
 			t.Errorf("%s was used: %v", bad, r.net.asked)
 		}
 	}
@@ -171,7 +171,7 @@ func TestAtlas_TheMapServerDoesNotChooseWhereWeConnect(t *testing.T) {
 
 func TestAtlas_FindsTheNewMapWhenTheOldOneIsGone(t *testing.T) {
 	r := newRig(t, eiffel)
-	if _, err := r.atlas.tile(t.Context(), tile{1, 0, 0}, false); err != nil {
+	if _, err := r.atlas.tile(t.Context(), square{layerStreets, tile{1, 0, 0}}); err != nil {
 		t.Fatal(err)
 	}
 	r.net.pattern = mapHost + "/planet/20270101_pt/{z}/{x}/{y}.pbf"
@@ -181,24 +181,24 @@ func TestAtlas_FindsTheNewMapWhenTheOldOneIsGone(t *testing.T) {
 		}
 		return nil
 	}
-	if _, err := r.atlas.tile(t.Context(), tile{1, 0, 1}, false); err == nil {
+	if _, err := r.atlas.tile(t.Context(), square{layerStreets, tile{1, 0, 1}}); err == nil {
 		t.Error("the address was looked up again at once: a failing server would be asked twice for every tile")
 	}
 	r.clock.t = r.clock.t.Add(versionRetry)
-	if _, err := r.atlas.tile(t.Context(), tile{1, 0, 1}, false); err != nil {
+	if _, err := r.atlas.tile(t.Context(), square{layerStreets, tile{1, 0, 1}}); err != nil {
 		t.Errorf("%v", err)
 	}
 }
 
 func TestAtlas_KeepsNoMoreThanItsShareOfMemory(t *testing.T) {
-	a := newAtlas(nil, time.Now)
+	a := newAtlas(nil, time.Now, nil)
 	for x := range 100 {
-		a.keep(tile{14, x, 0}, make([]byte, 1<<20))
+		a.keep(square{layerStreets, tile{14, x, 0}}, make([]byte, 1<<20))
 	}
-	if _, first := a.cached(tile{14, 0, 0}); first || a.bytes > maxCachedBytes || len(a.byTile) != a.order.Len() {
+	if _, first := a.cached(square{layerStreets, tile{14, 0, 0}}); first || a.bytes > maxCachedBytes || len(a.byTile) != a.order.Len() {
 		t.Errorf("%d bytes in %d tiles", a.bytes, len(a.byTile))
 	}
-	if _, last := a.cached(tile{14, 99, 0}); !last {
+	if _, last := a.cached(square{layerStreets, tile{14, 99, 0}}); !last {
 		t.Error("the newest was dropped")
 	}
 }
@@ -228,15 +228,20 @@ func TestTool_WithNoPositionSaysWhatTheOwnerCanDo(t *testing.T) {
 
 func (r rig) nearby(t *testing.T, args string) NearbyAnswer {
 	t.Helper()
-	raw, err := r.CallTool(t.Context(), ToolNearby, json.RawMessage(args))
+	return r.tool(t, ToolNearby, args)
+}
+
+func (r rig) tool(t *testing.T, name, args string) NearbyAnswer {
+	t.Helper()
+	raw, err := r.CallTool(t.Context(), name, json.RawMessage(args))
 	if err != nil {
 		t.Fatal(err)
 	}
-	var got NearbyAnswer
-	if err := json.Unmarshal(raw, &got); err != nil {
+	var a NearbyAnswer
+	if err := json.Unmarshal(raw, &a); err != nil {
 		t.Fatal(err)
 	}
-	return got
+	return a
 }
 
 func TestTool_UsesThePositionOfTheBrowserThenTheStartPoint(t *testing.T) {
@@ -300,7 +305,7 @@ func TestSwitchedOff_NothingIsAskedAndThePositionIsForgotten(t *testing.T) {
 	r.conf.enabled = false
 	_ = r.ConfigChanged(t.Context())
 	asked := len(r.net.asked)
-	for _, c := range [][3]string{{"GET", "/admin/api/places/tiles/1/0/0"}, {"GET", "/admin/api/places/results/" + found.ID}, {"POST", RouteFind, `{"lat":1,"lon":1}`}, {"POST", RouteNames, `{"text":"x"}`},
+	for _, c := range [][3]string{{"GET", "/admin/api/places/tiles/streets/1/0/0"}, {"GET", "/admin/api/places/results/" + found.ID}, {"POST", RouteFind, `{"lat":1,"lon":1}`}, {"POST", RouteNames, `{"text":"x"}`}, {"POST", RouteDetails, `{"id":"n1"}`}, {"GET", RouteStorage, ""}, {"POST", RouteAreas, `{"lat":1,"lon":1}`},
 		{"POST", RouteHere, `{"lat":1,"lon":1}`}, {"PUT", RouteStart, `{"lat":1,"lon":1}`}, {"POST", RoutePins, `{"lat":1,"lon":1}`}} {
 		if err := r.do(t, c[0], c[1], c[2], nil); stacksdk.CodeOf(err) != stacksdk.CodeUnavailable {
 			t.Errorf("%s %s: %v", c[0], c[1], err)
@@ -363,16 +368,16 @@ type failingDir struct{ memDir }
 func (failingDir) Read(string) ([]byte, error) { return nil, errors.New("disk") }
 
 func TestManifest_IsValidAndServesWhatItDeclares(t *testing.T) {
-	r := newRig(t)
+	r := newDiskRig(t, t.TempDir())
 	m := r.Manifest()
 	if err := m.Validate(); err != nil {
 		t.Fatal(err)
 	}
-	if !json.Valid([]byte(nearbySchema)) {
-		t.Error("the tool's schema is not JSON")
+	if !json.Valid([]byte(nearbySchema)) || !json.Valid([]byte(detailsSchema)) {
+		t.Error("a tool's schema is not JSON")
 	}
 	for _, rt := range m.Routes {
-		path := strings.NewReplacer("{z}", "1", "{x}", "0", "{y}", "0", "{id}", "1").Replace(rt.Path)
+		path := strings.NewReplacer("{z}", "1", "{x}", "0", "{y}", "0", "{id}", "1", "{layer}", "streets", "{area}", "1", "{photo}", "ab").Replace(rt.Path)
 		err := r.do(t, rt.Method, path, `{"lat":1,"lon":1,"text":"x"}`, nil)
 		if err != nil && strings.Contains(err.Error(), "no route") {
 			t.Errorf("%s %s: %v", rt.Method, rt.Path, err)

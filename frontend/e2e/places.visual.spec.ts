@@ -1,7 +1,7 @@
 import { expect, test, type Page } from '@playwright/test'
 import { expectNoSidewaysScroll, lookAt, mockAdminApi } from './support/adminApi'
 
-// Around me (ADR-0178): the map and the list say the same thing, at both widths and in both themes. All places are invented, and the streets are left out:
+// Around me (ADR-0178, ADR-0180): the map and the list say the same thing, at both widths and in both themes. All places are invented, and the streets are left out:
 // a tile this test does not have answers 204, as the service does for an empty one.
 const CENTRE = { lat: 48.8584, lon: 2.2945 }
 const places = Array.from({ length: 24 }, (_, i) => ({
@@ -11,16 +11,27 @@ const places = Array.from({ length: 24 }, (_, i) => ({
 const RESULT = { id: 'abcdef12', what: 'Interesting', kind: 'interesting', center: CENTRE, around: 'Station', meters: 1500, places, total: 31 }
 const STATE = {
   enabled: true, start: { id: 0, name: 'Station', ...CENTRE }, pins: [{ id: 1, name: 'Bench', lat: 48.8601, lon: 2.291 }], max_meters: 5000, max_zoom: 14,
-  kinds: ['Interesting', 'Parks and outdoors', 'Museums and culture', 'Food', 'Groceries', 'Handy'].map((label, i) => ({ id: i ? `k${i}` : 'interesting', label })),
+  kinds: [['interesting', 'Interesting', 'See and do'], ['outdoors', 'Parks and outdoors', 'See and do'], ['food', 'Food', 'Food and drink'], ['cafes', 'Cafés and bakeries', 'Food and drink'],
+    ['parking', 'Parking', 'Car'], ['tyres', 'Tyres', 'Car'], ['postbox', 'Post boxes', 'Post and parcels'], ['lockers', 'Parcel lockers', 'Post and parcels']].map(([id, label, group]) => ({ id, label, group })),
+  quick: [{ what: 'interesting', label: 'Interesting' }, { what: 'food', label: 'Food' }, { what: 'cafes', label: 'Cafés and bakeries' }, { what: 'outdoors', label: 'Parks and outdoors' }, { what: 'parking', label: 'Parking' }],
+  needs: ['Open now', 'Wheelchair access', 'Vegan', 'Outdoor seating'].map((label) => ({ id: label.toLowerCase(), label })),
+}
+const DETAILS = {
+  id: 'n16', name: 'Place 16', type: 'park', ...CENTRE, address: '1 Long Street, Paris', phone: '+33 1 00 00 00 00', website: 'https://example.com/', hours: 'Mo-Fr 09:00-17:00', now: { open: true, until: '17:00' },
+  facts: [{ label: 'Wheelchair access', value: 'Yes' }], about: { text: 'A park by the river. '.repeat(12), page: 'https://en.wikipedia.org/wiki/Park' }, checked: '2025-05-01',
+}
+const STORAGE = {
+  cache_bytes: 13e6, limit_mb: 500, area_bytes: 26e6, area_limit: 2048 * 1024 * 1024,
+  areas: [{ id: 1, name: 'Station', ...CENTRE, meters: 5000, layers: ['streets'], state: 'kept', tiles: 86, bytes: 26e6 }, { id: 2, name: 'Coast', ...CENTRE, meters: 10000, layers: ['streets', 'terrain'], state: 'loading', tiles: 10, bytes: 2e6, done: 10, total: 90 }],
 }
 
-async function open(page: Page, state: object = STATE) {
+async function open(page: Page, state: object = STATE, path = 'dashboard?board=places') {
   await mockAdminApi(page, { answers: {
     '/stacks': { stacks: [{ id: 'places', title: 'Places', purpose: '', on: 1, total: 1, stopped: 0, blocked: 0 }] },
-    '/places': state, '/places/find': RESULT, '/places/names': { places: [{ name: 'Paris', where: 'France', lat: 48.85, lon: 2.35 }] },
+    '/places': state, '/places/find': RESULT, '/places/details': DETAILS, '/places/storage': STORAGE, '/places/storage/guess': { tiles: 86, bytes: 27e6 }, '/places/names': { places: [{ name: 'Paris', where: 'France', lat: 48.85, lon: 2.35 }] },
   } })
   await page.route('**/admin/api/places/tiles/**', (route) => route.fulfill({ status: 204 }))
-  await page.goto('dashboard?board=places')
+  await page.goto(path)
 }
 
 for (const scheme of ['light', 'dark'] as const) {
@@ -39,15 +50,97 @@ for (const scheme of ['light', 'dark'] as const) {
   })
 }
 
-test('a place chosen in the list is marked on the map, which stays in sight', async ({ page }, info) => {
+for (const scheme of ['light', 'dark'] as const) {
+  test(`a place chosen in the list is marked on the map and opens its panel (${scheme})`, async ({ page }, info) => {
+    await page.emulateMedia({ colorScheme: scheme })
+    await open(page)
+    await expect(page.locator('.places-mark--found')).toHaveCount(places.length)
+    await page.locator('[data-test="places-list"] li button').nth(15).click()
+    const panel = page.locator('[data-test="place-details"]')
+    await expect(panel.locator('[data-test="place-now"]')).toContainText('17:00')
+    await expect(panel).toContainText('1 Long Street, Paris')
+    await expect(page.locator('.places-mark[data-on]')).toHaveAttribute('aria-label', 'Place 16')
+    await expect(page.locator('.places-mark[data-on]')).toBeInViewport()
+    await expectNoSidewaysScroll(page)
+    await lookAt(page, info, `places-details-${scheme}`)
+    await page.locator('[data-test="place-back"]').click()
+    await expect(page.locator('[data-key="n16#15"]')).toBeInViewport()
+  })
+
+  test(`every category is one press away and fits the page (${scheme})`, async ({ page }, info) => {
+    await page.emulateMedia({ colorScheme: scheme })
+    await open(page)
+    await page.locator('[data-test="kinds-more"]').click()
+    const panel = page.locator('#places-kinds')
+    await expect(panel).toBeInViewport()
+    await expect(panel).toContainText('Post and parcels')
+    await expectNoSidewaysScroll(page)
+    await lookAt(page, info, `places-more-${scheme}`)
+    const asked = page.waitForRequest((r) => r.url().endsWith('/places/find') && (r.postData() ?? '').includes('amazon locker'))
+    await panel.getByRole('searchbox').fill('amazon locker')
+    await page.keyboard.press('Enter')
+    await asked
+    await expect(panel).toBeHidden()
+  })
+}
+
+test('the views and 3D change the map and nothing else', async ({ page }) => {
+  const layers = new Set<string>()
+  page.on('request', (r) => { const layer = /places\/tiles\/(\w+)\//.exec(r.url())?.[1]; if (layer) layers.add(layer) })
   await open(page)
+  const map = page.locator('[data-test="places-map"]')
+  await expect(map).toHaveAttribute('data-status', 'ready')
+  await expect.poll(() => [...layers]).toEqual(['streets'])
+  await page.getByRole('radio', { name: 'Satellite' }).click()
+  await expect.poll(() => layers.has('satellite')).toBe(true)
+  await expect(page.locator('[data-test="map-credit"] a')).toHaveCount(4)
+  await page.locator('[data-test="map-3d"]').click()
+  await expect.poll(() => layers.has('terrain')).toBe(true)
   await expect(page.locator('.places-mark--found')).toHaveCount(places.length)
-  await page.locator('[data-test="places-list"] li button').nth(15).click()
-  await expect(page.locator('.places-mark[data-on]')).toHaveAttribute('aria-label', 'Place 16')
-  await expect(page.locator('.places-mark[data-on]')).toBeInViewport()
-  await expect(page.locator('[data-key="n16#15"]')).toBeInViewport()
-  await lookAt(page, info, 'places-chosen')
 })
+
+test('a map moved by hand offers to search there', async ({ page }) => {
+  await open(page)
+  await expect(page.locator('[data-test="places-map"]')).toHaveAttribute('data-status', 'ready')
+  await expect(page.locator('[data-test="search-area"]')).toBeHidden()
+  // On a phone the bottom bar covers the lower part of the map until the page is scrolled.
+  await page.locator('[data-test="places-map"]').evaluate((el) => el.scrollIntoView({ block: 'center' }))
+  const box = (await page.locator('[data-test="places-map"]').boundingBox())!
+  await page.mouse.move(box.x + box.width / 2 + 60, box.y + 200)
+  await page.mouse.down()
+  await page.mouse.move(box.x + 20, box.y + 90, { steps: 8 })
+  await page.mouse.up()
+  await page.locator('[data-test="search-area"]').click()
+  await expect(page.locator('[data-test="places-centre"]')).not.toHaveText('Station')
+})
+
+test('the saved places and the filters open over the map and fit the page', async ({ page }, info) => {
+  await open(page)
+  await page.locator('[data-test="places-filters"]').click()
+  await expect(page.getByLabel('Open now')).toBeInViewport()
+  await expectNoSidewaysScroll(page)
+  await page.keyboard.press('Escape')
+  await page.locator('[data-test="places-saved"]').click()
+  const saved = page.locator('[data-test="saved-list"]')
+  await expect(saved).toContainText('Bench')
+  await expectNoSidewaysScroll(page)
+  await lookAt(page, info, 'places-saved')
+  await saved.getByText('Bench').click()
+  await expect(page.locator('[data-test="place-details"]')).toContainText('Bench')
+})
+
+for (const scheme of ['light', 'dark'] as const) {
+  test(`what the map takes on this computer, and saving an area (${scheme})`, async ({ page }, info) => {
+    await page.emulateMedia({ colorScheme: scheme })
+    await open(page, STATE, 'places')
+    await expect(page.locator('[data-area]')).toHaveCount(2)
+    await page.locator('[data-test="area-add"]').click()
+    await expect(page.locator('[data-test="area-form"]')).toContainText('At most about')
+    await expect(page.locator('[data-test="area-save"]')).toBeEnabled()
+    await expectNoSidewaysScroll(page)
+    await lookAt(page, info, `places-storage-${scheme}`)
+  })
+}
 
 test('a press on the map drops a pin, and its form fits the page', async ({ page }, info) => {
   await open(page)

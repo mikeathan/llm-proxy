@@ -7,6 +7,7 @@ import (
 	"strings"
 	"testing"
 
+	"llm-proxy-stacks/places"
 	stacksdk "llm-proxy-stacks/sdk"
 
 	"llm-proxy/internal/core/stack"
@@ -45,9 +46,15 @@ func newPlacesToolsRig(t *testing.T) (*toolregistry.LocalToolRegistry, *memPlace
 }
 
 func TestPlacesTools_TheCoreNameIsTheNameTheStackDeclares(t *testing.T) {
+	want := []string{models.ToolPlacesNearby, models.ToolPlaceDetails}
 	declared := placesStack().Manifest().Tools
-	if len(declared) != 1 || declared[0].Name != models.ToolPlacesNearby || declared[0].Category != models.CategoryPlaces {
-		t.Errorf("the stack declares %+v", declared)
+	if len(declared) != len(want) {
+		t.Fatalf("the stack declares %+v", declared)
+	}
+	for i, tool := range declared {
+		if tool.Name != want[i] || tool.Category != models.CategoryPlaces {
+			t.Errorf("the stack declares %+v", tool)
+		}
 	}
 }
 
@@ -83,11 +90,13 @@ func TestPlacesTools_TheCardCarriesOnlyTheIdOfTheMap(t *testing.T) {
 func TestPlacesTools_AreHiddenAndRefusedInAnUnattendedRunAndWhileOff(t *testing.T) {
 	r, policy, _ := newPlacesToolsRig(t)
 	refused := func(name string, ctx context.Context) {
-		if slices.Contains(listedNames(t, r, ctx), models.ToolPlacesNearby) {
-			t.Errorf("%s: offered", name)
-		}
-		if _, err := r.ExecuteTool(ctx, call(models.ToolPlacesNearby, `{"what":"parks","near":"Amesbury"}`)); err == nil {
-			t.Errorf("%s: answered", name)
+		for tool, args := range map[string]string{models.ToolPlacesNearby: `{"what":"parks","near":"Amesbury"}`, models.ToolPlaceDetails: `{"place":"Stonehenge"}`} {
+			if slices.Contains(listedNames(t, r, ctx), tool) {
+				t.Errorf("%s: %s offered", name, tool)
+			}
+			if _, err := r.ExecuteTool(ctx, call(tool, args)); err == nil {
+				t.Errorf("%s: %s answered", name, tool)
+			}
 		}
 	}
 	refused("unattended", models.WithUnattendedRun(context.Background()))
@@ -142,5 +151,17 @@ func TestPlacesStack_SwitchingOffForgetsThePosition(t *testing.T) {
 	res, err := host.stack.Handle(ctx, stacksdk.Request{Method: "GET", Path: "/admin/api/places"})
 	if err != nil || strings.Contains(string(res.Body), `"here"`) {
 		t.Errorf("state after off and on: %s, %v", res.Body, err)
+	}
+}
+
+// The settings the stack reads are the ones the core stores: one name in both, or a value set in settings.yml is silently ignored.
+func TestPlacesStack_ReadsTheSettingsTheCoreStores(t *testing.T) {
+	raw, err := json.Marshal(models.PlacesConfig{Enabled: true, CacheMB: 70, LookupURL: "https://maps.example.org"})
+	if err != nil {
+		t.Fatal(err)
+	}
+	var got places.Settings
+	if err := json.Unmarshal(raw, &got); err != nil || !got.Enabled || got.CacheMB != 70 || got.LookupURL != "https://maps.example.org" {
+		t.Errorf("%+v, %v", got, err)
 	}
 }

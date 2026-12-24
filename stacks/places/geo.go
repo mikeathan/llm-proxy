@@ -63,8 +63,9 @@ func (p Point) box(meters float64) (south, west, north, east float64) {
 // tile names one square of the web map.
 type tile struct{ Z, X, Y int }
 
-func (t tile) valid() bool {
-	return t.Z >= 0 && t.Z <= maxZoom && t.X >= 0 && t.Y >= 0 && t.X < 1<<t.Z && t.Y < 1<<t.Z
+// validTo says whether the tile exists on a map that ends at the given zoom.
+func (t tile) validTo(deepest int) bool {
+	return t.Z >= 0 && t.Z <= deepest && t.X >= 0 && t.Y >= 0 && t.X < 1<<t.Z && t.Y < 1<<t.Z
 }
 
 // position is where p falls on the map at zoom z, in tiles.

@@ -242,6 +242,8 @@ const (
 
 	// ToolPlacesNearby finds what is around the owner, or around a place they name, and shows it on a map (the Places stack; attended chat only).
 	ToolPlacesNearby = "places_nearby"
+	// ToolPlaceDetails says what is known of one place: address, opening hours, website, and what an encyclopedia writes of it (the Places stack; attended chat only).
+	ToolPlaceDetails = "place_details"
 
 	// FileSystem
 	ToolFileRead      = "read_file"

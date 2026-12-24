@@ -1,4 +1,4 @@
-import type { GeoPoint, NamedPlace, PlacesPin, PlacesQuery, PlacesResult, PlacesState } from '../../types/places'
+import type { GeoPoint, MapArea, MapAreaRequest, MapLayer, MapStorage, NamedPlace, PinWords, PlaceDetails, PlacesPin, PlacesQuery, PlacesQuick, PlacesResult, PlacesState } from '../../types/places'
 import { apiFetch } from '../httpClient'
 import { failureReason } from '../failureReason'
 
@@ -6,7 +6,10 @@ const BASE = '/admin/api/places'
 const JSON_HEADERS = { 'Content-Type': 'application/json' }
 
 /** The address of the map's tiles; MapLibre fills in the numbers. It is absolute because the map reads it from a worker. */
-export const placesTileUrl = (origin: string): string => `${origin}${BASE}/tiles/{z}/{x}/{y}`
+export const placesTileUrl = (origin: string, layer: MapLayer): string => `${origin}${BASE}/tiles/${layer}/{z}/{x}/{y}`
+
+/** The address of a place's picture, which this service fetched. */
+export const placePhotoUrl = (id: string): string => `${BASE}/photos/${encodeURIComponent(id)}`
 
 async function send<T>(path: string, doing: string, method: string, body?: unknown): Promise<T> {
   const res = await apiFetch(`${BASE}${path}`, { method, ...(body === undefined ? {} : { headers: JSON_HEADERS, body: JSON.stringify(body) }) })
@@ -50,8 +53,49 @@ export class PlacesService {
     await send('/start', 'remove the start point', 'DELETE')
   }
 
-  static save(point: GeoPoint, name: string): Promise<PlacesPin> {
-    return send('/pins', 'save the place', 'POST', { name, ...point })
+  static save(point: GeoPoint, name: string, more: Partial<Omit<PlacesPin, 'id'>> = {}): Promise<PlacesPin> {
+    return send('/pins', 'save the place', 'POST', { ...more, name, ...point })
+  }
+
+  static change(id: number, words: PinWords): Promise<PlacesPin> {
+    return send(`/pins/${id}`, 'change the saved place', 'PUT', words)
+  }
+
+  static details(id: string): Promise<PlaceDetails> {
+    return send('/details', 'read about the place', 'POST', { id })
+  }
+
+  /** Replaces the row of quick searches; an empty one goes back to the first row. */
+  static async setQuick(quick: readonly PlacesQuick[]): Promise<PlacesQuick[]> {
+    return (await send<{ quick: PlacesQuick[] }>('/quick', 'change the quick searches', 'PUT', { quick })).quick
+  }
+
+  static storage(): Promise<MapStorage> {
+    return send('/storage', 'read what the map takes', 'GET')
+  }
+
+  static async setLimit(limitMb: number): Promise<void> {
+    await send('/storage', 'change the limit', 'PUT', { limit_mb: limitMb })
+  }
+
+  static async clearCache(): Promise<void> {
+    await send('/storage/cache', 'clear the kept map', 'DELETE')
+  }
+
+  static guess(area: MapAreaRequest): Promise<{ tiles: number; bytes: number }> {
+    return send('/storage/guess', 'size the area', 'POST', area)
+  }
+
+  static async saveArea(area: MapAreaRequest): Promise<void> {
+    await send<MapArea>('/areas', 'save the area', 'POST', area)
+  }
+
+  static async updateArea(id: number): Promise<void> {
+    await send(`/areas/${id}/again`, 'update the area', 'POST')
+  }
+
+  static async removeArea(id: number): Promise<void> {
+    await send(`/areas/${id}`, 'remove the area', 'DELETE')
   }
 
   static async remove(id: number): Promise<void> {

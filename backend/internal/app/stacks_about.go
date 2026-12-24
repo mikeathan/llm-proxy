@@ -161,8 +161,8 @@ var moduleAbout = map[string]stack.About{
 		Settings: true,
 	},
 	"places_map": {
-		Watches:  "Nothing by itself. It answers when you open the map or ask the assistant what is around you.",
-		Never:    "It never follows you: a position from your browser is forgotten after 30 minutes and never shown to a model, though the map and search servers see which area you look at.",
+		Watches:  "Nothing by itself. It answers when you open the map or ask the assistant about places, and downloads only the areas you save.",
+		Never:    "It never follows you: a position from your browser is forgotten after 30 minutes and never shown to a model, though the map and place services see which area and places you look at.",
 		ShowsUp:  "On the Around me tab of the dashboard, and as a map under an answer in the chat.",
 		Settings: true,
 	},

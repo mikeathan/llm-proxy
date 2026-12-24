@@ -1,8 +1,11 @@
 import { describe, expect, it } from 'vitest'
+import { validateStyleMin } from '@maplibre/maplibre-gl-style-spec'
 import { paletteFrom, placesStyle } from '../../../utils/places/mapStyle'
+import type { MapLook } from '../../../types/places'
 
 const tokens = (over: Record<string, string> = {}) => ({ getPropertyValue: (t: string) => over[t] ?? '10 20 30' }) as unknown as CSSStyleDeclaration
-const style = (centre: { lat: number; lon: number } | null) => placesStyle(paletteFrom(tokens()), 'http://here/tiles/{z}/{x}/{y}', 14, centre, 1500)
+const style = (centre: { lat: number; lon: number } | null, look: MapLook = { view: 'city', threeD: false }) => placesStyle(paletteFrom(tokens()), (layer) => `http://here/tiles/${layer}/{z}/{x}/{y}`, look, centre, 1500)
+const VIEWS = ['city', 'transit', 'terrain', 'satellite'] as const
 
 describe('the map style', () => {
   it('takes its colours from the theme, and still draws where a token is missing', () => {
@@ -12,10 +15,30 @@ describe('the map style', () => {
   })
 
   it('asks no server but this one: no fonts, no icons, one tile address', () => {
-    const s = style({ lat: 1, lon: 2 })
-    expect(s.glyphs).toBeUndefined()
-    expect(s.sprite).toBeUndefined()
-    expect(JSON.stringify(s).match(/https?:\/\/[^/"]+/g)).toEqual(['http://here'])
+    for (const view of VIEWS) {
+      const s = style({ lat: 1, lon: 2 }, { view, threeD: true })
+      expect(s.glyphs).toBeUndefined()
+      expect(s.sprite).toBeUndefined()
+      expect(new Set(JSON.stringify(s).match(/https?:\/\/[^/"]+/g))).toEqual(new Set(['http://here']))
+    }
+  })
+
+  it('is a style the map understands, in every view, flat and in 3D', () => {
+    for (const view of VIEWS) for (const threeD of [false, true]) expect(validateStyleMin(style({ lat: 1, lon: 2 }, { view, threeD })), `${view} ${threeD}`).toEqual([])
+  })
+
+  it('reads the hills and the pictures only in the views that show them', () => {
+    const sources = (look: MapLook) => Object.keys(style(null, look).sources).sort()
+    expect(sources({ view: 'city', threeD: false })).toEqual(['reach', 'streets'])
+    expect(sources({ view: 'transit', threeD: false })).toEqual(['reach', 'streets'])
+    expect(sources({ view: 'terrain', threeD: false })).toEqual(['hills', 'reach', 'streets'])
+    expect(sources({ view: 'satellite', threeD: true })).toEqual(['ground', 'photo', 'reach', 'streets'])
+  })
+
+  it('writes light names over a picture in a light theme and in a dark one', () => {
+    const light = paletteFrom(tokens({ '--text-primary': '10 10 10', '--canvas': '250 250 250' }))
+    const dark = paletteFrom(tokens({ '--text-primary': '250 250 250', '--canvas': '10 10 10' }))
+    expect([light.photoText, light.photoHalo]).toEqual([dark.photoText, dark.photoHalo])
   })
 
   it('shades what was not searched, and nothing before there is a centre', () => {

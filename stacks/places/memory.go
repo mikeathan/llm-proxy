@@ -3,6 +3,7 @@ package places
 import (
 	"crypto/rand"
 	"encoding/hex"
+	"slices"
 	"sync"
 	"time"
 )
@@ -16,6 +17,8 @@ const (
 	resultLife = 24 * time.Hour
 	maxResults = 40
 	poiLife    = 24 * time.Hour
+	// maxKnown is how many entries of places stay in memory.
+	maxKnown = 500
 )
 
 // hereNow is the position the owner's browser gave last.
@@ -99,4 +102,22 @@ func (r results) keep(res Result) Result {
 	res.ID = hex.EncodeToString(b[:])
 	r.put(res.ID, res)
 	return res
+}
+
+// toldPlaces are the places the model was given last, so "the second one" can be looked up.
+type toldPlaces struct {
+	mu   sync.Mutex
+	list []Place
+}
+
+func (t *toldPlaces) set(list []Place) {
+	t.mu.Lock()
+	defer t.mu.Unlock()
+	t.list = slices.Clone(list)
+}
+
+func (t *toldPlaces) get() []Place {
+	t.mu.Lock()
+	defer t.mu.Unlock()
+	return t.list
 }

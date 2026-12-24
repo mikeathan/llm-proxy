@@ -1,28 +1,40 @@
 <script setup lang="ts">
-import { ref } from "vue"
+import { computed, ref } from "vue"
+import BaseButton from "../common/buttons/BaseButton.vue"
+import MapViews from "./MapViews.vue"
 import { usePlacesMap } from "../../composables/places/usePlacesMap"
-import { MAP_CREDITS, MAP_LABEL, MAP_LOADING, MAP_NO_WEBGL, MAP_TROUBLE } from "../../constants/places"
-import type { GeoPoint, MapScene } from "../../types/places"
+import { MAP_LABEL, MAP_LOADING, MAP_NO_WEBGL, MAP_SEARCH_AREA, MAP_TROUBLE, mapCredits } from "../../constants/places"
+import type { GeoPoint, MapLook, MapScene, MapSight } from "../../types/places"
 
 // The map: the streets in the theme's own colours, the circle that was searched (everything outside it is shaded), and a dot for each place found. The list
 // beside it holds the same places, so a map that cannot be drawn takes nothing away. `cooperative` leaves one-finger scrolling to the page, for a chat.
-const props = defineProps<{ scene: MapScene; cooperative?: boolean }>()
-const emit = defineEmits<{ select: [key: string]; drop: [at: GeoPoint] }>()
+// With `look` it also has the bar of views, and with `offer` the button that searches what is in sight.
+const props = defineProps<{ scene: MapScene; cooperative?: boolean; look?: MapLook; offer?: boolean }>()
+const emit = defineEmits<{ select: [key: string]; drop: [at: GeoPoint]; saved: [id: number]; sight: [sight: MapSight]; search: []; "update:look": [look: MapLook] }>()
+
+const FLAT: MapLook = { view: "city", threeD: false }
+const seen = computed(() => props.look ?? FLAT)
 
 const host = ref<HTMLElement | null>(null)
-const { status, trouble, middle } = usePlacesMap(host, () => props.scene, { select: (key) => emit("select", key), drop: (at) => emit("drop", at) }, { cooperative: props.cooperative })
-defineExpose({ middle })
+const { status, trouble, middle, goTo } = usePlacesMap(host, () => props.scene, {
+  select: (key) => emit("select", key), drop: (at) => emit("drop", at), saved: (id) => emit("saved", id), sight: (sight) => emit("sight", sight),
+}, { cooperative: props.cooperative, look: () => seen.value })
+defineExpose({ middle, goTo })
 </script>
 
 <template>
   <div class="places-map relative min-h-0 overflow-hidden bg-surface-raised" :data-status="status" data-test="places-map">
     <!-- MapLibre makes its own element position: relative, so the size comes from a box around it. -->
     <div class="absolute inset-0"><div ref="host" class="h-full w-full" role="region" :aria-label="MAP_LABEL" /></div>
-    <p v-if="status !== 'ready' || trouble" role="status" class="absolute inset-x-3 top-3 m-0 w-fit max-w-[36ch] rounded-[var(--radius-sm)] bg-canvas px-2.5 py-1.5 text-[length:var(--text-small)] text-secondary" data-test="map-note">
+    <MapViews v-if="look && status === 'ready'" class="absolute left-2 top-2 z-[5]" :look="look" @update:look="emit('update:look', $event)" />
+    <div v-if="offer && status === 'ready'" class="pointer-events-none absolute inset-x-0 top-12 z-[5] flex justify-center">
+      <BaseButton size="sm" icon="search" class-name="pointer-events-auto" data-test="search-area" @click="emit('search')">{{ MAP_SEARCH_AREA }}</BaseButton>
+    </div>
+    <p v-if="status !== 'ready' || trouble" role="status" class="absolute inset-x-3 bottom-8 m-0 w-fit max-w-[36ch] rounded-[var(--radius-sm)] bg-canvas px-2.5 py-1.5 text-[length:var(--text-small)] text-secondary" data-test="map-note">
       {{ status === "loading" ? MAP_LOADING : status === "unsupported" ? MAP_NO_WEBGL : MAP_TROUBLE }}
     </p>
     <p class="absolute bottom-0 right-0 m-0 flex flex-wrap justify-end gap-x-2 bg-canvas/80 px-1.5 py-0.5 text-[10px] leading-4 text-muted" data-test="map-credit">
-      <a v-for="c in MAP_CREDITS" :key="c.href" :href="c.href" target="_blank" rel="noopener noreferrer" class="hover:text-primary hover:underline focus-visible:outline-none focus-visible:ring-2">{{ c.label }}</a>
+      <a v-for="c in mapCredits(seen)" :key="c.href" :href="c.href" target="_blank" rel="noopener noreferrer" class="hover:text-primary hover:underline focus-visible:outline-none focus-visible:ring-2">{{ c.label }}</a>
     </p>
   </div>
 </template>
@@ -39,6 +51,8 @@ defineExpose({ middle })
 .places-map .maplibregl-ctrl-zoom-in .maplibregl-ctrl-icon::after { content: ""; position: absolute; inset: 0; margin: auto; width: 12px; height: 1.5px; background: rgb(var(--text-primary)); }
 .places-map .maplibregl-ctrl-zoom-in .maplibregl-ctrl-icon::after { width: 1.5px; height: 12px; }
 .places-map .maplibregl-ctrl-scale { @apply border-control bg-canvas/80 text-[10px] text-muted; }
+/* On a phone the credits need the whole width; the scale stands above them. */
+.places-map .maplibregl-ctrl-bottom-left { @apply max-sm:bottom-5; }
 
 .places-map .places-mark { @apply grid place-items-center border-0 bg-transparent p-0; width: 26px; height: 26px; }
 .places-map .places-mark::before { content: ""; grid-area: 1 / 1; width: 11px; height: 11px; border-radius: 50%; background: rgb(var(--text-primary)); border: 2px solid rgb(var(--canvas)); box-sizing: content-box; }
@@ -49,10 +63,14 @@ defineExpose({ middle })
 .places-map .places-mark--centre { z-index: 1; }
 .places-map .places-mark--centre::before { width: 8px; height: 8px; background: rgb(var(--canvas)); border: 4px solid rgb(var(--accent-brand)); }
 .places-map .places-mark--saved::before { border-radius: 2px; width: 9px; height: 9px; background: rgb(var(--accent-info)); rotate: 45deg; }
-.places-map .places-mark--pin { z-index: 4; }
-.places-map .places-mark--pin::before { width: 16px; height: 16px; border-radius: 50% 50% 50% 0; rotate: -45deg; translate: 0 -12px; background: rgb(var(--accent-brand)); }
+.places-map .places-mark--saved { cursor: pointer; }
+.places-map .places-mark--pin,
+.places-map .places-mark--focus { z-index: 4; }
+.places-map .places-mark--pin::before,
+.places-map .places-mark--focus::before { width: 16px; height: 16px; border-radius: 50% 50% 50% 0; rotate: -45deg; translate: 0 -12px; background: rgb(var(--accent-brand)); }
 .places-map .places-mark-name { @apply pointer-events-none absolute left-1/2 hidden max-w-[200px] -translate-x-1/2 truncate rounded-[var(--radius-sm)] bg-canvas px-1.5 py-0.5 text-[length:var(--text-small)] font-medium text-primary; bottom: calc(100% + 2px); width: max-content; }
 .places-map .places-mark[data-on] .places-mark-name,
+.places-map .places-mark--focus .places-mark-name,
 .places-map .places-mark--found:hover .places-mark-name,
 .places-map .places-mark--saved:hover .places-mark-name { display: block; }
 </style>

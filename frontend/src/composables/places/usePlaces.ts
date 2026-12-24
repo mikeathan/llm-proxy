@@ -1,9 +1,12 @@
 import { computed, ref, shallowRef } from 'vue'
 import { PlacesService } from '../../services/places/placesService'
-import { PLACES_FAILED, PLACES_FIRST_KIND, PLACES_FIRST_METERS, PLACES_HERE, PLACES_PIN, PLACES_START } from '../../constants/places'
+import { PLACES_AREA, PLACES_AREA_TYPES, PLACES_FAILED, PLACES_FIRST_KIND, PLACES_FIRST_METERS, PLACES_HERE, PLACES_PIN, PLACES_SAVED_TYPE, PLACES_START } from '../../constants/places'
 import { errorMessage } from '../../utils/errors'
+import { placeKey, searchReach } from '../../utils/places/geo'
 import { useBrowserPosition } from './useBrowserPosition'
-import type { GeoPoint, NamedPlace, PlacesCentre, PlacesPin, PlacesResult, PlacesState, PositionProblem } from '../../types/places'
+import type { GeoPoint, MapSight, NamedPlace, PinWords, PlaceSubject, PlacesCentre, PlacesPin, PlacesQuick, PlacesResult, PlacesState, PositionProblem } from '../../types/places'
+
+export const sameWords = (a: string, b: string): boolean => a.trim().toLowerCase() === b.trim().toLowerCase()
 
 /** The Around me board: where to look, what for, and what was found. One look runs at a time; an answer that a newer look overtook is dropped. */
 export function usePlaces(position = useBrowserPosition()) {
@@ -17,21 +20,30 @@ export function usePlaces(position = useBrowserPosition()) {
   const result = shallowRef<PlacesResult | null>(null)
   const busy = ref(false)
   const error = ref('')
+  /** The found place that is marked, and the place whose panel is open: a found one, one searched for by name, or a saved one. */
   const selected = ref<string | null>(null)
+  const subject = shallowRef<PlaceSubject | null>(null)
+  const needs = ref<string[]>([])
+  const check = ref(false)
   const pin = shallowRef<GeoPoint | null>(null)
   const problem = ref<PositionProblem | null>(null)
   const locating = ref(false)
 
   let turn = 0
 
+  function closePlace(): void {
+    selected.value = null
+    subject.value = null
+  }
+
   async function look(): Promise<void> {
     if (!centre.value) return
     const mine = ++turn
     busy.value = true
     error.value = ''
-    selected.value = null
+    closePlace()
     try {
-      const found = await PlacesService.find({ ...centre.value.point, around: centre.value.name, what: what.value, meters: meters.value })
+      const found = await PlacesService.find({ ...centre.value.point, around: centre.value.name, what: what.value, meters: meters.value, ...(needs.value.length ? { needs: needs.value } : {}), ...(check.value ? { check: true } : {}) })
       if (mine === turn) result.value = found
     } catch (err) {
       if (mine !== turn) return
@@ -55,7 +67,7 @@ export function usePlaces(position = useBrowserPosition()) {
     const mine = ++turn
     busy.value = true
     error.value = ''
-    selected.value = null
+    closePlace()
     pin.value = null
     problem.value = null
     try {
@@ -128,11 +140,49 @@ export function usePlaces(position = useBrowserPosition()) {
     await refresh()
   }
 
-  const lookAround = (p: NamedPlace | PlacesPin): Promise<void> => lookFrom({ point: { lat: p.lat, lon: p.lon }, name: p.name, from: 'place' })
+  const lookAround = (p: GeoPoint & { name: string }): Promise<void> => lookFrom({ point: { lat: p.lat, lon: p.lon }, name: p.name, from: 'place' })
+
+  /** Looks around a place searched for by name; one that is a sight or a shop and no town is opened too. */
+  function pickNamed(p: NamedPlace): Promise<void> {
+    const looking = lookAround(p)
+    if (p.id && p.type && !PLACES_AREA_TYPES.includes(p.type)) subject.value = { id: p.id, name: p.name, type: p.type, lat: p.lat, lon: p.lon }
+    return looking
+  }
+
+  /** Searches the part of the map that is in sight. */
+  function lookInSight(sight: MapSight): Promise<void> {
+    meters.value = searchReach(sight.meters, state.value?.max_meters ?? sight.meters)
+    return lookFrom({ point: sight.at, name: PLACES_AREA, from: 'area' })
+  }
+
+  /** Opens a found place by its key, as the list and the map name it; null closes the panel. */
+  function openFound(key: string | null): void {
+    const found = key === null ? undefined : result.value?.places.find((p, i) => placeKey(p, i) === key)
+    if (!found) return closePlace()
+    pin.value = null
+    selected.value = key
+    subject.value = { id: found.id, name: found.name || found.type, type: found.type, lat: found.lat, lon: found.lon, meters: found.meters }
+  }
+
+  function openSaved(p: PlacesPin): void {
+    pin.value = null
+    selected.value = null
+    subject.value = { id: p.place, name: p.name, type: PLACES_SAVED_TYPE, lat: p.lat, lon: p.lon }
+  }
   const lookAroundPin = (): Promise<void> => (pin.value ? lookFrom({ point: pin.value, name: PLACES_PIN, from: 'pin' }) : Promise.resolve())
 
   function setWhat(next: string): void {
     what.value = next.trim() || PLACES_FIRST_KIND
+    void look()
+  }
+
+  function setNeeds(next: string[]): void {
+    needs.value = next
+    void look()
+  }
+
+  function setCheck(on: boolean): void {
+    check.value = on
     void look()
   }
 
@@ -143,13 +193,30 @@ export function usePlaces(position = useBrowserPosition()) {
 
   function dropPin(at: GeoPoint | null): void {
     pin.value = at
-    if (at) selected.value = null
+    if (at) closePlace()
   }
 
-  async function savePlace(at: GeoPoint, name: string): Promise<PlacesPin> {
-    const saved = await PlacesService.save(at, name)
+  async function savePlace(at: GeoPoint, name: string, more: Partial<Omit<PlacesPin, 'id'>> = {}): Promise<PlacesPin> {
+    const saved = await PlacesService.save(at, name, more)
     await refresh()
     return saved
+  }
+
+  async function changePlace(id: number, words: PinWords): Promise<void> {
+    await PlacesService.change(id, words)
+    await refresh()
+  }
+
+  /** Adds a quick search to the row, or takes it out. */
+  async function toggleQuick(q: PlacesQuick): Promise<void> {
+    if (!state.value) return
+    const row = state.value.quick
+    const kept = row.filter((r) => !sameWords(r.what, q.what))
+    state.value = { ...state.value, quick: await PlacesService.setQuick(kept.length < row.length ? kept : [...row, q]) }
+  }
+
+  async function resetQuick(): Promise<void> {
+    if (state.value) state.value = { ...state.value, quick: await PlacesService.setQuick([]) }
   }
 
   async function removePlace(id: number): Promise<void> {
@@ -164,10 +231,16 @@ export function usePlaces(position = useBrowserPosition()) {
 
   const saved = computed(() => state.value?.pins ?? [])
   const kinds = computed(() => state.value?.kinds ?? [])
+  /** The saved place the open panel is about, whether it was opened from the saved list or found again in a search. */
+  const savedSubject = computed(() => {
+    const s = subject.value
+    return s ? saved.value.find((p) => (s.id ? p.place === s.id : p.lat === s.lat && p.lon === s.lon)) ?? null : null
+  })
   const enabled = computed(() => state.value?.enabled === true)
 
   return {
-    state, loading, loadError, enabled, saved, kinds, centre, what, meters, result, busy, error, selected, pin, problem, locating,
-    load, look, useLocation, forgetLocation, lookAround, lookAroundPin, setWhat, setMeters, dropPin, savePlace, removePlace, makeStart,
+    state, loading, loadError, enabled, saved, kinds, centre, what, meters, needs, check, result, busy, error, selected, subject, savedSubject, pin, problem, locating,
+    load, look, useLocation, forgetLocation, lookAround, lookAroundPin, lookInSight, pickNamed, openFound, openSaved, closePlace, setWhat, setMeters, setNeeds, setCheck, dropPin,
+    savePlace, changePlace, removePlace, makeStart, toggleQuick, resetQuick,
   }
 }

@@ -2,21 +2,23 @@ import { beforeEach, describe, expect, it, vi } from 'vitest'
 import { flushPromises, mount } from '@vue/test-utils'
 import { defineComponent, h } from 'vue'
 import PlacesBoard from '../../../components/places/PlacesBoard.vue'
+import { useAskPanel } from '../../../composables/ui/useAskPanel'
 import type { PlacesResult, PlacesState } from '../../../types/places'
 
-const api = vi.hoisted(() => ({ state: vi.fn(), find: vi.fn(), result: vi.fn(), names: vi.fn(), setHere: vi.fn(), forgetHere: vi.fn(), setStart: vi.fn(), save: vi.fn(), remove: vi.fn() }))
-vi.mock('../../../services/places/placesService', () => ({ PlacesService: api }))
+const api = vi.hoisted(() => ({ state: vi.fn(), find: vi.fn(), result: vi.fn(), names: vi.fn(), setHere: vi.fn(), forgetHere: vi.fn(), setStart: vi.fn(), save: vi.fn(), remove: vi.fn(), change: vi.fn(), details: vi.fn(), setQuick: vi.fn() }))
+vi.mock('../../../services/places/placesService', () => ({ PlacesService: api, placePhotoUrl: (id: string) => `/photos/${id}` }))
 const query = vi.hoisted(() => ({ value: {} as Record<string, string> }))
+const goTo = vi.hoisted(() => vi.fn())
 vi.mock('vue-router', () => ({ useRoute: () => ({ get query() { return query.value } }) }))
 const toast = vi.hoisted(() => ({ success: vi.fn(), error: vi.fn(), undoable: vi.fn() }))
 vi.mock('../../../composables/useToast', () => ({ useToast: () => toast }))
 // The map needs WebGL, which this browser has not; what the board gives it and takes from it is what is tested here.
 vi.mock('../../../components/places/PlacesMap.vue', () => ({ default: defineComponent({
-  name: 'PlacesMap', props: ['scene'], emits: ['select', 'drop'],
-  setup(_p, { expose }) { expose({ middle: () => ({ lat: 9, lon: 9 }) }); return () => h('div') },
+  name: 'PlacesMap', props: ['scene', 'look', 'offer'], emits: ['select', 'drop', 'saved', 'sight', 'search', 'update:look'],
+  setup(_p, { expose }) { expose({ middle: () => ({ lat: 9, lon: 9 }), goTo }); return () => h('div') },
 }) }))
 
-const state = (over: Partial<PlacesState> = {}): PlacesState => ({ enabled: true, pins: [], kinds: [{ id: 'interesting', label: 'Interesting' }, { id: 'food', label: 'Food' }], max_meters: 5000, max_zoom: 14, start: { id: 0, name: 'Station', lat: 1, lon: 1 }, ...over })
+const state = (over: Partial<PlacesState> = {}): PlacesState => ({ enabled: true, pins: [], kinds: [{ id: 'interesting', label: 'Interesting', group: 'See and do' }, { id: 'food', label: 'Food', group: 'Food and drink' }, { id: 'tyres', label: 'Tyres', group: 'Car' }], quick: [{ what: 'interesting', label: 'Interesting' }, { what: 'food', label: 'Food' }], needs: [{ id: 'open', label: 'Open now' }, { id: 'wheelchair', label: 'Wheelchair access' }], max_meters: 5000, max_zoom: 14, start: { id: 0, name: 'Station', lat: 1, lon: 1 }, ...over })
 const place = (id: string, name: string, meters = 240) => ({ id, name, type: 'museum', meters, direction: 'north', lat: 1.001, lon: 1 })
 const result = (over: Partial<PlacesResult> = {}): PlacesResult => ({ id: 'abcdef12', what: 'Interesting', center: { lat: 1, lon: 1 }, around: 'Station', meters: 1500, places: [place('n1', '<b>Museum</b>'), place('n2', 'Park', 900)], total: 2, ...over })
 const board = async () => {
@@ -31,6 +33,7 @@ describe('PlacesBoard', () => {
     query.value = {}
     api.state.mockResolvedValue(state())
     api.find.mockResolvedValue(result())
+    api.details.mockResolvedValue({ id: 'n2', name: 'Park', type: 'park', lat: 1, lon: 1 })
   })
 
   it('lists the same places the map draws, their names as text', async () => {
@@ -42,15 +45,141 @@ describe('PlacesBoard', () => {
     expect(w.findComponent({ name: 'PlacesMap' }).props('scene').places).toHaveLength(2)
   })
 
-  it('opens a place in the list when its dot is pressed, and closes it again from the list', async () => {
+  const map = (w: Awaited<ReturnType<typeof board>>) => w.findComponent({ name: 'PlacesMap' })
+
+  it('opens a place when its dot is pressed, in the space of the list, and goes back to the same row', async () => {
+    api.details.mockResolvedValue({ id: 'n2', name: 'Park', type: 'park', lat: 1, lon: 1, website: 'https://park.example/', hours: 'Mo-Fr 09:00-17:00; PH off', now: { open: false, until: '09:00' }, about: { text: '<i>Old</i> park.', page: 'https://en.wikipedia.org/wiki/Park' } })
     const w = await board()
-    w.findComponent({ name: 'PlacesMap' }).vm.$emit('select', 'n2#1')
+    map(w).vm.$emit('select', 'n2#1')
     await flushPromises()
-    const row = w.get('[data-key="n2#1"]')
-    expect(row.get('button').attributes('aria-expanded')).toBe('true')
-    expect(row.get('a').attributes('href')).toBe('https://www.openstreetmap.org/node/2')
-    await row.get('button').trigger('click')
-    expect(w.findComponent({ name: 'PlacesMap' }).props('scene').selected).toBeNull()
+    const panel = w.get('[data-test="place-details"]')
+    expect(api.details).toHaveBeenCalledWith('n2')
+    expect(w.find('[data-test="places-list"]').exists()).toBe(false)
+    expect(panel.text()).toContain('<i>Old</i> park.')
+    expect(panel.text()).toContain('Mon-Fri 09:00-17:00')
+    expect(panel.get('[data-test="place-now"]').text()).toBe('Closed, opens 09:00')
+    expect(panel.get('[data-test="place-website"]').attributes('href')).toBe('https://park.example/')
+    expect(map(w).props('scene').selected).toBe('n2#1')
+    await panel.get('[data-test="place-back"]').trigger('click')
+    expect(map(w).props('scene').selected).toBeNull()
+    expect(w.get('[data-key="n2#1"]').classes()).toContain('bg-surface-active')
+  })
+
+  it('saves an open place with its entry, and edits what is written about it', async () => {
+    api.save.mockResolvedValue({ id: 4, name: 'Park', lat: 1.001, lon: 1, place: 'n2' })
+    const w = await board()
+    await w.get('[data-key="n2#1"] button').trigger('click')
+    await flushPromises()
+    api.state.mockResolvedValue(state({ pins: [{ id: 4, name: 'Park', lat: 1.001, lon: 1, place: 'n2' }] }))
+    await w.get('[data-test="place-save"]').trigger('click')
+    await flushPromises()
+    expect(api.save).toHaveBeenCalledWith({ lat: 1.001, lon: 1 }, 'Park', { place: 'n2' })
+    await w.get('[data-test="place-edit"]').trigger('click')
+    await w.get('[data-test="place-words"] textarea').setValue('Good for a picnic')
+    await w.get('[data-test="place-words"]').trigger('submit')
+    await flushPromises()
+    expect(api.change).toHaveBeenCalledWith(4, { name: 'Park', note: 'Good for a picnic', group: '', favourite: false })
+  })
+
+  it('puts a question about the open place in the assistant, for the owner to send', async () => {
+    const w = await board()
+    await w.get('[data-key="n2#1"] button').trigger('click')
+    await flushPromises()
+    await w.get('[data-test="place-ask"]').trigger('click')
+    expect(useAskPanel().pending.value).toContain('Find out more about Park (park)')
+    expect(useAskPanel().open.value).toBe(true)
+  })
+
+  it('keeps the rest of the panel when nothing could be read, and offers another try', async () => {
+    api.details.mockRejectedValueOnce(new Error('busy'))
+    const w = await board()
+    await w.get('[data-key="n2#1"] button').trigger('click')
+    await flushPromises()
+    expect(w.get('[data-test="place-details"]').text()).toContain('busy')
+    expect(w.find('[data-test="place-directions"]').exists()).toBe(true)
+  })
+
+  it('searches any category from More, and keeps one in the row', async () => {
+    api.setQuick.mockResolvedValue([{ what: 'food', label: 'Food' }, { what: 'tyres', label: 'Tyres' }])
+    const w = await board()
+    await w.get('[data-test="kinds-more"]').trigger('click')
+    await w.get('[data-kind="tyres"] button[aria-pressed]').trigger('click')
+    await flushPromises()
+    expect(api.setQuick).toHaveBeenCalledWith([{ what: 'interesting', label: 'Interesting' }, { what: 'food', label: 'Food' }, { what: 'tyres', label: 'Tyres' }])
+    await w.get('[data-kind="tyres"] button').trigger('click')
+    expect(api.find).toHaveBeenLastCalledWith(expect.objectContaining({ what: 'tyres' }))
+    expect(w.find('#places-kinds').exists()).toBe(false)
+  })
+
+  it('keeps words of the owner as a category of their own', async () => {
+    api.setQuick.mockResolvedValue([])
+    const w = await board()
+    await w.get('[data-test="kinds-more"]').trigger('click')
+    await w.get('#places-kinds input').setValue('Parcelforce')
+    await w.findAll('[data-test="kinds-own"] button')[1]!.trigger('click')
+    expect(api.setQuick).toHaveBeenCalledWith(expect.arrayContaining([{ what: 'Parcelforce', label: 'Parcelforce' }]))
+  })
+
+  it('shows in the row what was searched last, even when the row does not hold it', async () => {
+    const w = await board()
+    await w.get('[data-test="kinds-more"]').trigger('click')
+    await w.get('[data-kind="tyres"] button').trigger('click')
+    expect(w.get('[data-test="quick-row"] [aria-checked="true"]').text()).toBe('Tyres')
+  })
+
+  it('counts the filters that are on, and clears them', async () => {
+    const w = await board()
+    await w.get('[data-test="places-filters"]').trigger('click')
+    await w.get('#places-filters input[type="checkbox"]').setValue(true)
+    expect(api.find).toHaveBeenLastCalledWith(expect.objectContaining({ needs: ['open'] }))
+    expect(w.get('[data-test="places-filters"]').text()).toBe('Filters (1)')
+    await w.findAll('#places-filters button').find((b) => b.text() === 'Clear filters')!.trigger('click')
+    expect(w.get('[data-test="places-filters"]').text()).toBe('Filters')
+  })
+
+  it('goes straight to a saved place, and to typed coordinates', async () => {
+    api.state.mockResolvedValue(state({ pins: [{ id: 1, name: 'Bench', lat: 5, lon: 6 }, { id: 2, name: 'Home', lat: 7, lon: 8, favourite: true }] }))
+    const w = await board()
+    const looks = api.find.mock.calls.length
+    await w.get('[data-test="places-saved"]').trigger('click')
+    expect(w.get('[data-test="saved-list"]').text()).toMatch(/Station.*Favourites.*Home.*Other places.*Bench/s)
+    await w.findAll('[data-test="saved-list"] button').find((b) => b.text() === 'Bench')!.trigger('click')
+    expect(map(w).props('scene').focus).toEqual({ lat: 5, lon: 6, name: 'Bench' })
+    expect(api.find).toHaveBeenCalledTimes(looks)
+    await w.get('[data-test="places-saved"]').trigger('click')
+    await w.get('[data-test="point-input"]').setValue('north of here')
+    await w.get('#places-saved form').trigger('submit')
+    expect(w.get('#places-saved [role="alert"]').text()).toContain('latitude and longitude')
+    await w.get('[data-test="point-input"]').setValue('51.5, -0.12')
+    await w.get('#places-saved form').trigger('submit')
+    expect(goTo).toHaveBeenCalledWith({ lat: 51.5, lon: -0.12 })
+    expect(w.find('[data-test="pin-panel"]').exists()).toBe(true)
+  })
+
+  it('offers to search the map in sight once it was moved away', async () => {
+    const w = await board()
+    map(w).vm.$emit('sight', { at: { lat: 1, lon: 1 }, meters: 1600 })
+    await flushPromises()
+    expect(map(w).props('offer')).toBe(false)
+    map(w).vm.$emit('sight', { at: { lat: 1.03, lon: 1 }, meters: 1600 })
+    await flushPromises()
+    expect(map(w).props('offer')).toBe(true)
+    map(w).vm.$emit('search')
+    expect(api.find).toHaveBeenLastCalledWith(expect.objectContaining({ lat: 1.03, meters: 1600 }))
+  })
+
+  it('gives everything back when removing a saved place is undone', async () => {
+    const pin = { id: 1, name: 'Park', lat: 1, lon: 1, place: 'n2', note: 'x', favourite: true }
+    api.state.mockResolvedValue(state({ pins: [pin] }))
+    const w = await board()
+    await w.get('[data-key="n2#1"] button').trigger('click')
+    await flushPromises()
+    await w.get('[data-test="place-remove"]').trigger('click')
+    await flushPromises()
+    expect(api.remove).toHaveBeenCalledWith(1)
+    toast.undoable.mock.calls[0]![1]()
+    await flushPromises()
+    expect(api.save).toHaveBeenCalledWith({ lat: 1, lon: 1 }, 'Park', { place: 'n2', note: 'x', favourite: true })
   })
 
   it('drops a pin from the map or without a pointer, and saves it under a name', async () => {
@@ -62,7 +191,7 @@ describe('PlacesBoard', () => {
     await panel.get('input').setValue(' Bench ')
     await panel.get('form').trigger('submit')
     await flushPromises()
-    expect(api.save).toHaveBeenCalledWith({ lat: 9, lon: 9 }, 'Bench')
+    expect(api.save).toHaveBeenCalledWith({ lat: 9, lon: 9 }, 'Bench', {})
     expect(toast.success).toHaveBeenCalledWith('Saved Bench')
     expect(w.find('[data-test="pin-panel"]').exists()).toBe(false)
   })
