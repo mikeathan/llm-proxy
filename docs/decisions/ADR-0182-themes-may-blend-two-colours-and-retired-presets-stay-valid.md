@@ -18,7 +18,7 @@ The owner asked for more themes and colours, for "blended colours", and to remov
 - **The gradients are written once**, in `style.css` (`.wash`, `--brand-line`). In a plain theme the washes are the canvas and the second accent is the first, so the same code draws a flat page.
 - **The wash is a fixed layer behind the page**, so scrolling does not repaint it. Panels stay flat.
 - **A preset that is no longer offered keeps its id and colours** (`RETIRED_PRESET_IDS`). It is hidden from the picker unless it is in use. Retired: Retro dark · lifted, Retro plum, Retro paper · cool, Retro sand, each close to a better one.
-- **A custom theme's missing tokens are worked out from what it changes** (`theme/complete.ts`): a new brand colour blends into itself, and a new canvas has no wash of the old preset.
+- **A custom theme's missing tokens are worked out from what it changes** (`theme/complete.ts`): a new brand colour blends into itself, and a new canvas has no wash of the old preset. The chart colours are moved until they read on its backgrounds, because its owner cannot edit them.
 - **Eight data hues per scheme** (`--data-1` to `--data-8`) for the parts of a whole. They are not editable: they must stay apart from each other.
 - **Local is warm and cloud is cool** (`--surface-local`, `--surface-cloud`), always with a picture and words beside the tint.
 

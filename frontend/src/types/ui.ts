@@ -64,7 +64,6 @@ export interface DataTableColumn<T> {
   wide?: boolean
 }
 
-// One choice in a SegmentedControl or SelectInput.
 /** One part of a ShareBar; colour is its hue (constants/dataColours), null for none. */
 export interface SharePart {
   id: string
@@ -90,6 +89,7 @@ export interface DataColour {
   tile: string
 }
 
+// One choice in a SegmentedControl or SelectInput.
 export interface ChoiceOption {
   value: string
   label: string

@@ -16,13 +16,13 @@ const parts = computed(() => shares.value.map((k, i) => ({ id: k.kind, label: k.
 
 <template>
   <div class="flex flex-col gap-2">
-  <ShareBar :parts="parts" />
-  <ul class="m-0 flex list-none flex-col gap-1 p-0" :aria-label="TRAFFIC_KINDS_LABEL" data-test="kinds-bars">
-    <li v-for="(k, i) in shares" :key="k.kind" class="flex flex-wrap items-center gap-x-2" data-test="kinds-bar">
+    <ShareBar :parts="parts" />
+    <ul class="m-0 flex list-none flex-col gap-1 p-0" :aria-label="TRAFFIC_KINDS_LABEL" data-test="kinds-bars">
+      <li v-for="(k, i) in shares" :key="k.kind" class="flex flex-wrap items-center gap-x-2" data-test="kinds-bar">
         <span aria-hidden="true" :class="['h-2.5 w-2.5 flex-none rounded-full', dataColour(i).fill]"></span>
         <span class="text-secondary">{{ k.label }}</span>
         <span class="ml-auto text-[length:var(--text-small)] tabular-nums text-muted">{{ k.percent < 1 ? "under 1" : k.percent }}% · {{ formatBytes(k.bytes) }}</span>
-    </li>
-  </ul>
+      </li>
+    </ul>
   </div>
 </template>

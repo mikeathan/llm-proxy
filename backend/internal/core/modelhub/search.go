@@ -100,7 +100,7 @@ func (m Memory) Limits() Limits {
 	return Limits{GPUParameters: largest(m.GPUBytes), SharedParameters: largest(m.SharedBytes)}
 }
 
-// largest turns Memory.Need around.
+// largest turns needBytes around.
 func largest(memory int64) int64 {
 	file := float64(memory-contextReserve) / (1 + workingShareRatio)
 	return max(0, int64(file*bitsPerByte/commonBits))

@@ -24,9 +24,11 @@ export const ACCENTS: Readonly<Record<AccentId, { label: string; rgb: Channels; 
   meadow: { label: 'Meadow', rgb: [110, 205, 120], blend: [235, 200, 80] },
 }
 
-const SURFACES: readonly TokenName[] = ['canvas', 'surface', 'surface-raised', 'surface-hover', 'surface-local', 'surface-cloud', 'wash-1', 'wash-2']
+/** Every background a colour must read on. */
+export const SURFACES: readonly TokenName[] = ['canvas', 'surface', 'surface-raised', 'surface-hover', 'surface-local', 'surface-cloud', 'wash-1', 'wash-2']
 const BODY_TEXT_MIN = 4.5
-const GRAPHIC_MIN = 3
+/** What a mark that is not text needs against its background. */
+export const GRAPHIC_MIN = 3
 const STEP = 0.05
 const MAX_STEPS = 40
 const BLACK: Channels = [0, 0, 0]
@@ -48,18 +50,21 @@ function channelsOf(tokens: ResolvedTokens, name: TokenName): Channels {
   return rgb
 }
 
+/** `from` moved toward white on a dark canvas, or black on a light one, until it is `ok`. */
+export function adjustOn(canvas: Channels, from: Channels, ok: (colour: Channels) => boolean): Channels {
+  const toward = contrastRatio(canvas, WHITE) > contrastRatio(canvas, BLACK) ? WHITE : BLACK
+  let colour = from
+  for (let step = 0; step < MAX_STEPS && !ok(colour); step++) colour = mixChannels(colour, toward, STEP)
+  return colour
+}
+
 /** The token overrides that put `base` (running into `blend`) on a preset, adjusted until the preset's pairs hold. */
 export function accentOverrides(tokens: ResolvedTokens, base: Channels, blend?: Channels): ThemeTokens {
   const surfaces = SURFACES.map((name) => channelsOf(tokens, name))
   const label = channelsOf(tokens, 'text-on-accent')
   const canvas = channelsOf(tokens, 'canvas')
-  const toward = contrastRatio(canvas, WHITE) > contrastRatio(canvas, BLACK) ? WHITE : BLACK
   const clears = (colour: Channels, min: number) => surfaces.every((surface) => contrastRatio(colour, surface) >= min)
-  const adjust = (from: Channels, ok: (colour: Channels) => boolean) => {
-    let colour = from
-    for (let step = 0; step < MAX_STEPS && !ok(colour); step++) colour = mixChannels(colour, toward, STEP)
-    return formatChannels(colour)
-  }
+  const adjust = (from: Channels, ok: (colour: Channels) => boolean) => formatChannels(adjustOn(canvas, from, ok))
 
   const holdsLabel = (colour: Channels) => contrastRatio(label, colour) >= BODY_TEXT_MIN
   const value = adjust(base, (c) => clears(c, BODY_TEXT_MIN) && holdsLabel(c))

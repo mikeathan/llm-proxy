@@ -153,7 +153,13 @@ async function download(choice: string) {
     </ErrorState>
     <LoadingState v-else-if="!searched" label="Asking Hugging Face" />
     <EmptyState v-else-if="!results.length && filtered" title="No model found" body="Nothing matches these filters. A model whose size is not known is left out when a size is chosen.">
-      <template #action><BaseButton variant="secondary" @click="clearFilters">Clear filters</BaseButton></template>
+      <template #action>
+        <span class="flex flex-wrap justify-center gap-2">
+          <!-- A page of the hub's answer can hold nothing that fits while a later one does. -->
+          <BaseButton v-if="canShowMore" variant="secondary" :disabled="searching" @click="hub.showMore">Look further</BaseButton>
+          <BaseButton variant="secondary" @click="clearFilters">Clear filters</BaseButton>
+        </span>
+      </template>
     </EmptyState>
     <EmptyState v-else-if="!results.length" title="No model found" body="Try fewer words, such as the model's family and size: “qwen 8b”. Only models in the GGUF format, which llama.cpp runs, are listed." />
     <Panel v-else :title="heading" flush>

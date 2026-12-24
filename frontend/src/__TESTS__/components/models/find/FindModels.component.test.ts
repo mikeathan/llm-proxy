@@ -58,6 +58,15 @@ describe('Find models', () => {
     expect(router.currentRoute.value.query.q).toBe('qwen 8b')
     w.unmount()
   })
+  it('looks further when a page held nothing that fits but the hub has more', async () => {
+    api.search.mockResolvedValue({ models: [], more: true })
+    const { w } = await open('/models/find?size=small')
+    await w.findAll('button').find((b) => b.text() === 'Look further')!.trigger('click')
+    await flushPromises()
+    expect(api.search).toHaveBeenLastCalledWith(expect.objectContaining({ size: 'small', limit: 48 }))
+    w.unmount()
+  })
+
   it('narrows by what a model does and by what fits here, keeps it in the address, and clears it', async () => {
     api.overview.mockResolvedValue({ ...READY, limits: { gpu_parameters: 24.5e9, shared_parameters: 92e9 } })
     api.search.mockResolvedValue({ models: [], more: false })

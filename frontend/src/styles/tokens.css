@@ -343,7 +343,7 @@
 }
 
 /* ── Themes with a character of their own ──────────────────────────────
-   Five dark and four light. A blended one lets two soft colours (--wash-1, --wash-2) fall over the top of the page and runs its accent
+   Five dark and four light. A blended one lets two soft colours (--wash-1, --wash-2) fall into the page from two corners and runs its accent
    into a second one (--accent-blend); a plain one has both washes equal to its canvas and the blend equal to its brand, so nothing shows.
    The washes are opaque and the strongest colour the page reaches, so the contrast gate covers every point between them and the canvas. */
 

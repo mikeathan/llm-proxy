@@ -88,7 +88,7 @@ watch(() => props.id, () => { helpersOpen.value = othersOpen.value = false; });
           <HubAccountForm @changed="emit('retry')" />
         </section>
         <ModelFolderNotice v-else :overview="overview" @recheck="emit('recheck')" />
-        <Callout v-if="task" tone="info" :title="`This model is for ${task}`">It needs a program made for that; it will not chat here.</Callout>
+        <Callout v-if="task" tone="info" :title="`This model is for ${task}`">It is not for chatting.</Callout>
 
         <section v-if="models.length" aria-label="Files to choose from" class="flex flex-col gap-2">
           <span class="flex items-center gap-1"><MicroLabel>Choose one</MicroLabel><InfoTip text="They are the same model in different sizes. A larger file gives better answers and needs more memory. The bar under each shows how much of this computer's memory it takes; the mark on it is where the graphics memory ends." /></span>
