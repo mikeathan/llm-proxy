@@ -29,7 +29,7 @@ import { toPlaces, toSettings } from "../../router/routes"
 import {
   PLACES_DISTANCE_LABEL, PLACES_DISTANCES, PLACES_FAILED, PLACES_FAILED_NEXT, PLACES_FORGET_LOCATION, PLACES_FROM_WORDS, PLACES_HERE, PLACES_HTTPS_LINK, PLACES_LOADING,
   PLACES_NOTHING_BODY, PLACES_NOTHING_TITLE, PLACES_NOWHERE_BODY, PLACES_NOWHERE_TITLE, PLACES_OFF_BODY, PLACES_OFF_LINK, PLACES_OFF_TITLE, PLACES_PIN, PLACES_PIN_MIDDLE,
-  PLACES_REMOVED, PLACES_RETRY, PLACES_SAVED, PLACES_START, PLACES_START_SAVED, PLACES_USE_LOCATION, PLACES_WHAT_HINT, PLACES_WHAT_LABEL, POSITION_PROBLEMS, ROUTE_MAP_POINT, STORAGE_TITLE, placesFoundLine,
+  PLACES_REMOVED, PLACES_RETRY, PLACES_SAVED, PLACES_START, PLACES_START_SAVED, PLACES_USE_LOCATION, PLACES_WHAT_HINT, PLACES_WHAT_LABEL, POSITION_PROBLEMS, ROUTE_MAP_POINT, ROUTE_TITLE, STORAGE_TITLE, placesFoundLine,
 } from "../../constants/places"
 import type { GeoPoint, MapScene, MapSight, PinWords, PlacesPin, RouteEnd } from "../../types/places"
 
@@ -40,6 +40,7 @@ const route = useRoute()
 const toast = useToast()
 const p = usePlaces()
 const way = useDirections()
+const wayButton = ref<InstanceType<typeof BaseButton> | null>(null)
 const map = ref<InstanceType<typeof PlacesMap> | null>(null)
 const words = ref("")
 const saving = ref(false)
@@ -54,7 +55,7 @@ watch(wanted, (id) => { if (id) void p.load(id) })
 
 const distanceOptions = computed(() => [...new Set([...PLACES_DISTANCES, p.meters.value])].sort((a, b) => a - b).map((m) => ({ value: String(m), label: formatDistance(m) })))
 const scene = computed<MapScene>(() => ({
-  centre: p.centre.value?.point ?? null, meters: p.meters.value, places: underway.value ? NONE : p.result.value?.places ?? NONE, saved: p.saved.value, pin: p.pin.value, selected: p.selected.value,
+  centre: p.centre.value?.point ?? null, meters: p.meters.value, places: underway.value ? NONE : p.result.value?.places ?? NONE, saved: p.saved.value, pin: way.active.value ? null : p.pin.value, selected: p.selected.value,
   focus: way.active.value ? null : focus.value, trip: way.trip.value,
 }))
 // With both ends of a route known the map is about the way; what was found comes back when the route is closed.
@@ -102,12 +103,26 @@ function openWay() {
   const s = p.subject.value!
   way.open({ name: p.savedSubject.value?.name ?? s.name, lat: s.lat, lon: s.lon }, knownStart())
 }
+const openWayToPin = () => way.open({ name: PLACES_PIN, ...p.pin.value! }, knownStart())
+/** The board's own button: to what is open, a pin or a place, else from any address to any other. */
+function toggleWay() {
+  if (way.active.value) way.close()
+  else if (p.pin.value) openWayToPin()
+  else if (p.subject.value) openWay()
+  else way.open(null, knownStart())
+}
+/** Back takes its own button away, so the keyboard goes on at the one that opens directions. */
+async function backFromWay() {
+  way.close()
+  await nextTick()
+  if (document.activeElement === document.body) wayButton.value?.$el.focus({ preventScroll: true })
+}
 // A new look around takes the place of the route, as it does of an open place.
 watch(() => p.busy.value, (busy) => { if (busy) way.close() })
 watch(() => p.result.value, () => { last.value = null })
 // A panel opens at its top, on a phone too, where the list may be scrolled far below the map.
-watch([() => p.subject.value, () => way.active.value], async ([s]) => {
-  if (!s) return
+watch([() => p.subject.value, () => way.active.value], async ([s, onTheWay]) => {
+  if (!s && !onTheWay) return
   await nextTick()
   const el = side.value
   if (!el) return
@@ -190,7 +205,8 @@ const forget = () => change(p.forgetLocation)
       </div>
       <div class="flex min-w-0 flex-wrap items-center gap-2">
         <PlacesKinds class="max-sm:w-full" :kinds="p.kinds.value" :quick="p.state.value?.quick ?? []" :what="p.what.value" :busy="saving" @pick="pickKind" @toggle="change(() => p.toggleQuick($event))" @reset="change(p.resetQuick)" />
-        <div class="ml-auto flex gap-2 max-sm:ml-0">
+        <div class="ml-auto flex flex-wrap gap-2 max-sm:ml-0">
+          <BaseButton ref="wayButton" variant="secondary" icon="route" :aria-expanded="way.active.value" data-test="places-directions" @click="toggleWay">{{ ROUTE_TITLE }}</BaseButton>
           <PlacesFilters :needs="p.state.value?.needs ?? []" :chosen="p.needs.value" :check="p.check.value" @update:chosen="p.setNeeds($event)" @update:check="p.setCheck($event)" />
           <PlacesSaved :saved="p.saved.value" :start="p.state.value?.start" @go="goToSaved" @around="p.lookAround($event)" @point="goToPoint" />
         </div>
@@ -212,13 +228,13 @@ const forget = () => change(p.forgetLocation)
         <div ref="side" class="flex min-h-0 flex-col bg-surface lg:overflow-y-auto lg:border-l lg:border-strong" data-test="places-side">
           <PlacesPinPanel
             v-if="p.pin.value && !way.active.value" :pin="p.pin.value" :from="p.centre.value?.point ?? null" :busy="saving"
-            @look="p.lookAroundPin()" @save="save(p.pin.value!, $event)" @start="startHere(p.pin.value!, $event)" @remove="p.dropPin(null)"
+            @look="p.lookAroundPin()" @save="save(p.pin.value!, $event)" @start="startHere(p.pin.value!, $event)" @remove="p.dropPin(null)" @directions="openWayToPin"
           />
           <RoutePanel
             v-if="way.active.value" class="max-lg:scroll-mb-20 max-lg:scroll-mt-[calc(38dvh+3.5rem)]" :from="way.from.value" :to="way.to.value" :by="way.by.value" :editing="way.editing.value"
             :route="way.route.value" :busy="way.busy.value" :error="way.error.value" :problem="way.problem.value" :locating="way.locating.value"
             :start="p.state.value?.start" :saved="p.saved.value" :near="p.centre.value?.point ?? null"
-            @close="way.close()" @edit="way.editing.value = $event" @pick="way.setEnd" @locate="way.locate($event)" @swap="way.swap()" @travel="way.setBy($event)" @retry="way.read()" @show="map?.goTo($event)"
+            @close="backFromWay" @edit="way.editing.value = $event" @pick="way.setEnd" @locate="way.locate($event)" @swap="way.swap()" @travel="way.setBy($event)" @retry="way.read()" @show="map?.goTo($event)"
           />
           <PlaceDetails
             v-else-if="p.subject.value" class="max-lg:scroll-mb-20 max-lg:scroll-mt-[calc(38dvh+3.5rem)]" :subject="p.subject.value" :saved="p.savedSubject.value" :saving="saving" :groups="groups"

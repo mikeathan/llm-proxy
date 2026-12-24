@@ -51,6 +51,8 @@ type TuneMeasurement struct {
 	Model   string      `json:"model"`
 	Subject TuneSubject `json:"subject"`
 	Args    []string    `json:"args"`
+	// Questions is the version of the speed questions; speeds of different ones cannot be compared.
+	Questions int `json:"questions,omitempty"`
 	// Lengths are the chat lengths that were asked for; only measurements of the same lengths can be compared.
 	Lengths  []int     `json:"lengths"`
 	At       time.Time `json:"at"`
@@ -164,6 +166,10 @@ type ModelTune struct {
 	Prepared         bool     `json:"prepared,omitempty"`
 	Lengths          []int    `json:"lengths,omitempty"`
 	Layers           int      `json:"layers,omitempty"`
+	// DraftLayers is how many layers the model file has for drafting its own next words; 0 when it cannot.
+	DraftLayers int `json:"draft_layers,omitempty"`
+	// Cores is how many real cores the processor has; 0 when that is not known.
+	Cores int `json:"cores,omitempty"`
 	// ContextRoom is the longest context the free memory held when the tune began.
 	ContextRoom int `json:"context_room,omitempty"`
 	// ShortContext is the context to use because the baseline's does not fit; 0 when it fits.

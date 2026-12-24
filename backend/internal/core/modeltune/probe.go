@@ -8,6 +8,7 @@ import (
 	"fmt"
 	"io"
 	"net/http"
+	"slices"
 	"strings"
 	"time"
 
@@ -15,12 +16,20 @@ import (
 )
 
 const (
-	// answerTokens is how much is written to each question: enough for a steady speed, and short beside the reading.
-	answerTokens = 128
+	// speedQuestions is the version of the speed questions: raise it when their text, their lengths or answerTokens change.
+	speedQuestions = 2
+	// answerTokens is how much is written to each question: about as long as the reading takes, so that neither decides alone.
+	answerTokens = 256
 	readyPoll    = 500 * time.Millisecond
 	maxReply     = 8 << 20
 	maxErrorText = 300
 )
+
+// requests end the questions, one each. The answers to them are ordinary ones, because drafting guesses a text that repeats itself far better.
+var requests = []string{
+	"Forget the text above. Write a long letter to a friend about moving to a town by the sea: the house, the neighbours, the weather and what you miss.",
+	"Forget the text above. Write a Python program that reads a file of bank payments, groups them by month and shop, and prints a table. Then explain how it works.",
+}
 
 var errExited = errors.New("the server stopped")
 
@@ -72,17 +81,21 @@ func (p probe) context(ctx context.Context) int {
 }
 
 // measure asks one question of each length. Nothing is read from the cache and the answer always has the same length,
-// so every set of arguments does the same work.
-func (p probe) measure(ctx context.Context, lengths []int) ([]models.TunePoint, error) {
-	var text struct {
-		Tokens []int `json:"tokens"`
-	}
-	if err := p.call(ctx, http.MethodPost, "/tokenize", map[string]any{"content": sampleText(lengths)}, &text); err != nil {
+// so every set of arguments does the same work. temperature is the one the app sends, 0 for none.
+func (p probe) measure(ctx context.Context, lengths []int, temperature float64) ([]models.TunePoint, error) {
+	text, err := p.tokens(ctx, sampleText(lengths))
+	if err != nil {
 		return nil, err
 	}
 	points := make([]models.TunePoint, 0, len(lengths))
-	for _, n := range lengths {
-		point, err := p.ask(ctx, text.Tokens[:min(n, len(text.Tokens))])
+	for i, n := range lengths {
+		request, err := p.request(ctx, requests[i%len(requests)])
+		if err != nil {
+			return nil, err
+		}
+		request = request[max(0, len(request)-n):]
+		before := text[:min(n-len(request), len(text))]
+		point, err := p.ask(ctx, slices.Concat(before, request), temperature)
 		if err != nil {
 			return nil, err
 		}
@@ -91,7 +104,26 @@ func (p probe) measure(ctx context.Context, lengths []int) ([]models.TunePoint, 
 	return points, nil
 }
 
-func (p probe) ask(ctx context.Context, prompt []int) (models.TunePoint, error) {
+// request is the tokens of what a chat would send for these words, up to where the answer begins.
+func (p probe) request(ctx context.Context, words string) ([]int, error) {
+	var chat struct {
+		Prompt string `json:"prompt"`
+	}
+	if err := p.call(ctx, http.MethodPost, "/apply-template", map[string]any{"messages": asks(words)}, &chat); err != nil {
+		return nil, err
+	}
+	return p.tokens(ctx, chat.Prompt)
+}
+
+func (p probe) tokens(ctx context.Context, content string) ([]int, error) {
+	var text struct {
+		Tokens []int `json:"tokens"`
+	}
+	err := p.call(ctx, http.MethodPost, "/tokenize", map[string]any{"content": content}, &text)
+	return text.Tokens, err
+}
+
+func (p probe) ask(ctx context.Context, prompt []int, temperature float64) (models.TunePoint, error) {
 	var answer struct {
 		Timings struct {
 			PromptN     int     `json:"prompt_n"`
@@ -100,7 +132,10 @@ func (p probe) ask(ctx context.Context, prompt []int) (models.TunePoint, error) 
 			PredictedMS float64 `json:"predicted_ms"`
 		} `json:"timings"`
 	}
-	question := map[string]any{"prompt": prompt, "n_predict": answerTokens, "cache_prompt": false, "ignore_eos": true, "temperature": 0}
+	question := map[string]any{"prompt": prompt, "n_predict": answerTokens, "cache_prompt": false, "ignore_eos": true}
+	if temperature > 0 {
+		question["temperature"] = temperature
+	}
 	if err := p.call(ctx, http.MethodPost, "/completion", question, &answer); err != nil {
 		return models.TunePoint{}, err
 	}

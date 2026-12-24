@@ -20,6 +20,7 @@ type fakeLlama struct {
 	wrong      func(task int) bool
 	tasks      int
 	taskSays   []map[string]any
+	requests   []string
 }
 
 func (f *fakeLlama) ServeHTTP(w http.ResponseWriter, r *http.Request) {
@@ -36,10 +37,19 @@ func (f *fakeLlama) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 		reply(map[string]any{"default_generation_settings": map[string]any{"n_ctx": 16384}})
 	case "/slots":
 		reply([]map[string]any{{"n_ctx": 16384, "is_processing": false}})
+	case "/apply-template":
+		said := body["messages"].([]any)[0].(map[string]any)["content"].(string)
+		f.requests = append(f.requests, said)
+		reply(map[string]any{"prompt": "<user> " + said + " <assistant>"})
 	case "/tokenize":
 		tokens := make([]int, len(strings.Fields(body["content"].(string))))
 		for i := range tokens {
 			tokens[i] = i
+		}
+		if strings.HasPrefix(body["content"].(string), "<user>") {
+			for i := range tokens {
+				tokens[i] = -1 // of the request, to tell it from the text before it
+			}
 		}
 		reply(map[string]any{"tokens": tokens})
 	case "/completion":
@@ -82,7 +92,7 @@ func TestProbe(t *testing.T) {
 		if got := p.context(context.Background()); got != 16384 {
 			t.Errorf("context = %d", got)
 		}
-		points, err := p.measure(context.Background(), []int{512, 2048})
+		points, err := p.measure(context.Background(), []int{512, 2048}, 0)
 		if err != nil || len(points) != 2 {
 			t.Fatalf("%+v, %v", points, err)
 		}
@@ -91,9 +101,26 @@ func TestProbe(t *testing.T) {
 			t.Errorf("point %+v, want 2048 tokens at 100 and 10 a second in %v s", pt, want)
 		}
 		for _, q := range f.asked {
-			if q["cache_prompt"] != false || q["ignore_eos"] != true || q["temperature"] != 0.0 {
+			if q["cache_prompt"] != false || q["ignore_eos"] != true || q["temperature"] != nil {
 				t.Errorf("asked with %v", q)
 			}
+			// Each ends on a request, so what is written is an answer and not more of the text that repeats.
+			prompt := q["prompt"].([]any)
+			if prompt[0] != 0.0 || prompt[len(prompt)-1] != -1.0 {
+				t.Errorf("the prompt goes from %v to %v", prompt[0], prompt[len(prompt)-1])
+			}
+		}
+		if len(f.requests) != 2 || f.requests[0] == f.requests[1] {
+			t.Errorf("requests %q, want one of its own for each length", f.requests)
+		}
+	})
+	t.Run("the temperature the app sends is sent, and a context smaller than the request is not passed", func(t *testing.T) {
+		f := &fakeLlama{}
+		if _, err := newProbe(t, f).measure(context.Background(), []int{5}, 0.3); err != nil {
+			t.Fatal(err)
+		}
+		if q := f.asked[0]; q["temperature"] != 0.3 || len(q["prompt"].([]any)) != 5 {
+			t.Errorf("asked with %v", q)
 		}
 	})
 	t.Run("a server that exits while loading ends the wait", func(t *testing.T) {
@@ -104,7 +131,7 @@ func TestProbe(t *testing.T) {
 		}
 	})
 	t.Run("a refusal carries the server's words", func(t *testing.T) {
-		if _, err := newProbe(t, &fakeLlama{broken: true}).measure(context.Background(), []int{512}); err == nil || !strings.Contains(err.Error(), "context shift is off") {
+		if _, err := newProbe(t, &fakeLlama{broken: true}).measure(context.Background(), []int{512}, 0); err == nil || !strings.Contains(err.Error(), "context shift is off") {
 			t.Fatalf("measure = %v", err)
 		}
 	})

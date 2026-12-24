@@ -15,7 +15,7 @@ The owner asked for a way to find a route from a start to a destination in *Arou
 
 ## Decision
 - **Walking, cycling and driving routes come from FOSSGIS's OSRM server** (`routing.openstreetmap.de`), through the guarded fetch. Its [terms](https://routing.openstreetmap.de/about.html) ask for one request a second at most, no heavy use, a valid User-Agent, the credit and a link to mend the map; the stack and the page keep them.
-- **The only way in is *Directions* in a place's details.** The route view takes the place of the details. Closing it puts the map back. Nothing on the resting board mentions routes.
+- **The way in is *Directions* in a place's details, in the panel of a dropped pin, and one button on the board** (the last two added the same day: the owner pressed points on the map and found no directions, and wanted a way from address to address). The route view takes the place of that panel. Closing it puts the map back. Nothing else on the resting board mentions routes; both ends and everything about the way stay in the view.
 - **Both ends are sent rounded to four decimals** (about 10 m). The 100 m used for the name search would start a route in the wrong street. The page says so where the route is shown.
 - **The server keeps no route.** A kept start would outlive the promise that a position is forgotten.
 - **A time is never shown without what it leaves out**: there is no live traffic.
@@ -30,8 +30,8 @@ The owner asked for a way to find a route from a start to a destination in *Arou
 - **FOSSGIS's Valhalla.** Free too, but published apps are [asked](https://github.com/valhalla/valhalla) to announce themselves and send a header of their own, which the fetch port cannot. It would add nothing the three ways of travelling need.
 - **Commercial route services.** Accounts, keys and allowances; ruled out by the owner. The only source found for live traffic.
 - **A route engine on this computer.** Gigabytes of memory for a country, for a few routes a week.
-- **A Directions button on the board, on a dropped pin and in the saved list.** Noise on a page with another purpose. A saved place has the button in its details, and any point can be typed or pressed once the view is open.
+- **A Directions button in every row of the list and of the saved places.** Noise on a page with another purpose. A saved place has the button in its details, and any point can be typed or pressed once the view is open.
 - **Other ways beside the best one, and an assistant tool.** More to read on a small map, and no room left for tool texts (learnings).
 
 ## Links
-- SPEC-017 1.3; ADR-0178; ADR-0180; learnings `places.md`.
+- SPEC-017 1.4; ADR-0178; ADR-0180; learnings `places.md`.

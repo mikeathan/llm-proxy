@@ -49,6 +49,8 @@ describe('speedLines', () => {
 describe('words', () => {
   it('a changed value is one difference, not two', () => expect(argsDifference(['-ngl', '40'], ['-ngl', '20'])).toBe('-ngl 40'))
   it('names what is left to llama-server', () => expect(changeText({ setting: 'micro_batch', from: '', to: '1024' })).toBe('Micro batch size: left to llama-server → 1024'))
+  it('says that drafting is off, which llama-server does not decide', () =>
+    expect(changeText({ setting: 'drafting', from: 'draft-mtp', to: '' })).toBe('Drafting ahead: draft-mtp → off'))
 })
 
 describe('tuneChoices', () => {

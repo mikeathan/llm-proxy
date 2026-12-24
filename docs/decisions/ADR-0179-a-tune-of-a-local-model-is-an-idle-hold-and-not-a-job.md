@@ -21,6 +21,7 @@ llama-server has to be started again for each set of arguments. The plan named `
 - **After giving way, or a restart of the service, it waits until the models were unused for 5 minutes**, the time background calls already keep (ADR-0071).
 - **Two kinds, chosen by the owner on each start.** Quick measures speed and takes at most 10 minutes. Full also checks the answers and takes as long as the owner picks, 5 to 240 minutes, 30 unless changed. Both end sooner when nothing is left to try.
 - **A setting that can change answers is suggested only after its answers were checked**, on ten tasks with a fixed right answer, three times each. A difference within the luck of repeated runs does not count.
+- **Speculative decoding is tested, on ordinary requests.** It was left out at first, because the sample text repeats itself and is easy to guess; the questions now end on a request of their own.
 - **How much of the graphics card stays free is the owner's choice** on each start, 1 GB unless changed. It outranks speed: arguments that leave less are never suggested, and slower ones that keep it are.
 
 ## Alternatives
@@ -29,7 +30,7 @@ llama-server has to be started again for each set of arguments. The plan named `
 
 - *A model that judges the answers*: it would need a second model in memory, or judge itself, and its verdict varies too.
 - *Searching the number of GPU layers for the wished free memory*: llama-server works it out itself (`--fit-target`) when the layers are not set, in one load instead of several.
-- *Testing speculative decoding*: the sample text of the speed questions repeats itself, which would make it look faster than in a real chat.
+- *Taking the arguments from the model's page on Hugging Face*: the pages looked at (three, 2026-12-24) give sampling values, which the model file often holds already, and at most the flag for drafting. The speed arguments depend on the card, the memory and the processor of this computer.
 
 ## Consequences
 - The check errs on the safe side: a small real gain is not suggested, and an equally good faster set is sometimes passed over (numbers in the learnings of the orchestrator).

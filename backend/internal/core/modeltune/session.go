@@ -170,11 +170,11 @@ func (s *Service) keep(model string, add func(*models.ModelTunes)) {
 // measureSpeed loads the model once and measures how fast it is.
 func (s *Service) measureSpeed(ctx context.Context, tune models.ModelTune, args []string, fit fitter, since time.Time) error {
 	s.begin(tune, models.TuneMeasuresSpeed, args)
-	got := models.TuneMeasurement{Model: tune.Model, Subject: tune.Subject, Args: args, Lengths: tune.Lengths, At: time.Now()}
+	got := models.TuneMeasurement{Model: tune.Model, Subject: tune.Subject, Args: args, Questions: speedQuestions, Lengths: tune.Lengths, At: time.Now()}
 	failure, err := s.trial(ctx, tune.Model, args, fit, since, func(p probe, found before) (err error) {
 		got.BusyPercent = found.busy
 		got.Context = p.context(ctx)
-		if got.Points, err = p.measure(ctx, got.Lengths); err != nil {
+		if got.Points, err = p.measure(ctx, got.Lengths, tune.Temperature); err != nil {
 			return err
 		}
 		if after, err := s.cfg.Room(); err == nil && found.room > after {
@@ -242,6 +242,7 @@ func (s *Service) prepare(ctx context.Context, tune models.ModelTune, fit fitter
 	}
 	s.update(tune.Model, func(t *models.ModelTune) {
 		t.Prepared, t.Layers, t.ContextRoom = true, fit.file.Layers, longest
+		t.DraftLayers, t.Cores = fit.file.DraftLayers, s.cfg.Cores()
 		served := fit.contextOf(tune.BaseArgs)
 		if need > room {
 			t.ShortContext, served = longest, longest

@@ -1,7 +1,7 @@
 ---
 id: SPEC-017
 title: Places
-version: "1.3"
+version: "1.4"
 status: stable
 last_updated: 2026-12-24
 constitution_references: [I.1, II.15, IV.6]
@@ -13,6 +13,7 @@ supersedes:
 
 ## Changelog
 
+- **1.4 (2026-12-24)** — *Directions* on a dropped pin too, and one button on the board for a way between any two addresses (2.3c).
 - **1.3 (2026-12-24)** — ADR-0181: the way to a place, walking, cycling or driving, in a view that opens from the place's details (2.3c).
 - **1.2 (2026-12-24)** — Satellite says where its pictures end, and links to the same spot in Google Maps.
 - **1.1 (2026-12-24)** — ADR-0180: views of the map (City, Transit, Terrain, Satellite, 3D), a panel with what is known of a place, filters on what a place must have, more kinds and a row of quick searches the owner chooses, saved places with notes and a quick panel, the map kept on this computer with a limit, and areas saved for use offline; `place_details`.
@@ -48,9 +49,9 @@ Choosing a place in the list, on the map, among the saved ones or by name opens 
 From there the owner saves it, looks around it, asks the assistant or presses *Directions* (2.3c). An entry is kept for 14 days. Hours that cannot be read are shown as written and never guessed.
 
 ### 2.3c The way to a place
-*Directions* in a place's details is the only way in; the resting board shows nothing of routes. The route view takes the place of the details and holds everything about the route: the two ends, how to travel (walk, cycle or drive, remembered in the browser), the time, the distance and the steps, which are folded until asked for.
+*Directions* stands in a place's details and in the panel of a dropped pin, which fill in the destination, and once on the board, which takes the pin or place that is open and otherwise leaves it to be chosen; the resting board shows nothing else of routes. The route view takes the place of the panel or the list and holds everything about the route: the two ends, how to travel (walk, cycle or drive, remembered in the browser), the time, the distance and the steps, which are folded until asked for.
 - The start is the browser's position while it is remembered, else the start point, else nothing. Either end can be changed to the browser's position, the start point, a saved place, a place by name, or a press on the map; the ends can be swapped. A position asked for here is used for the route only and is not told to the server's memory or the assistant.
-- While both ends are known the map shows the route alone, with the saved places, and fits it. A press on the map then changes nothing. *Back to the place*, or a new search, closes the route: its line and marks go, and *Back* also puts the map where it was. The search, the filters and the map's view stay as they were.
+- While both ends are known the map shows the route alone, with the saved places, and fits it. A press on the map then changes nothing. *Back*, or a new search, closes the route: its line and marks go, and *Back* also puts the map where it was. The search, the filters and the map's view stay as they were.
 - A time is always shown with what it does not know: there is no live traffic, and closures are not known. There are no bus or train times.
 - An end that is more than 100 m from any way is said; more than 5 km is refused, because the service moves a point at sea to a far coast. The ends may be 100 km (walk), 300 km (cycle) or 1,000 km (drive) apart in a straight line.
 

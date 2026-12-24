@@ -93,6 +93,8 @@ type Config struct {
 	CardFree func() (mb int, known bool)
 	// Busy is how busy the processor was since a moment ago, in percent.
 	Busy func() float64
+	// Cores is how many real cores the processor has, 0 when that is not known.
+	Cores func() int
 	// Take asks for the local model as its lowest user. quiet asks for a while without use as well. why says what is
 	// in the way when there is no hold.
 	Take func(quiet bool) (hold *Hold, why string)
@@ -238,11 +240,12 @@ func (s *Service) Start(ctx context.Context, name string, wish Wish) (models.Mod
 
 // dropLocked forgets the loads that failed, or everything, of the model and of the same file under another name. A measurement that says nothing
 // of the graphics card goes too when there is one: its memory was read from before the last model had left.
+// So does one made with other questions.
 func (s *Service) dropLocked(name string, subject models.TuneSubject, everything bool) {
 	_, card := s.cfg.CardFree()
 	same := func(model string, of models.TuneSubject) bool { return model == name || of.Equal(subject) }
 	s.data.Measurements = slices.DeleteFunc(s.data.Measurements, func(m models.TuneMeasurement) bool {
-		return same(m.Model, m.Subject) && (everything || m.Failure != "" || card && m.CardFreeMB == nil)
+		return same(m.Model, m.Subject) && (everything || m.Failure != "" || m.Questions != speedQuestions || card && m.CardFreeMB == nil)
 	})
 	s.data.Checks = slices.DeleteFunc(s.data.Checks, func(c models.TuneCheck) bool { return same(c.Model, c.Subject) && (everything || c.Failure != "") })
 }
@@ -360,7 +363,7 @@ func (s *Service) checksLocked(t models.ModelTune) []models.TuneCheck {
 func (s *Service) knownLocked(t models.ModelTune) []models.TuneMeasurement {
 	var out []models.TuneMeasurement
 	for _, m := range s.data.Measurements {
-		if m.Subject.Equal(t.Subject) && slices.Equal(m.Lengths, t.Lengths) {
+		if m.Subject.Equal(t.Subject) && m.Questions == speedQuestions && slices.Equal(m.Lengths, t.Lengths) {
 			out = append(out, m)
 		}
 	}

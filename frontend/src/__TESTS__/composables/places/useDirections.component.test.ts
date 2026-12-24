@@ -68,6 +68,21 @@ describe('useDirections', () => {
     expect(make().by.value).toBe('drive')
   })
 
+  it('asks once for each way of travelling, also when it is switched before the answer', async () => {
+    const d = make()
+    let answer!: (d: Directions) => void
+    api.directions.mockReturnValueOnce(new Promise<Directions>((done) => { answer = done }))
+    d.open(PARK, HOME)
+    d.setBy('cycle')
+    d.setBy('walk')
+    expect(d.busy.value).toBe(true)
+    answer(route({ seconds: 77 }))
+    await flushPromises()
+    expect(d.route.value?.seconds).toBe(77)
+    expect(d.busy.value).toBe(false)
+    expect(api.directions).toHaveBeenCalledTimes(2)
+  })
+
   it('drops an answer that a newer question or closing overtook', async () => {
     let first!: (v: Directions) => void
     api.directions.mockReturnValueOnce(new Promise((r) => { first = r }))

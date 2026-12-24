@@ -4,6 +4,7 @@ import (
 	"math"
 	"slices"
 	"strconv"
+	"strings"
 
 	"llm-proxy/models"
 )
@@ -21,6 +22,11 @@ var (
 	fitFlags         = []string{"-fit", "--fit"}
 	fitTargetFlags   = []string{"-fitt", "--fit-target"}
 	temperatureFlags = []string{"--temperature", "--temp"}
+	threadFlags      = []string{"-t", "--threads"}
+	batchThreadFlags = []string{"-tb", "--threads-batch"}
+	specTypeFlags    = []string{"--spec-type"}
+	draftModelFlags  = []string{"-md", "--spec-draft-model", "--model-draft"}
+	draftSizeFlags   = []string{"--spec-draft-n-max"}
 	defaultBatch     = 2048 // llama-server's own, as is the next
 	defaultMicroSize = 512
 )
@@ -34,6 +40,11 @@ const (
 	cardSlackMB   = 256
 	minMicroBatch = 128
 	maxMicroBatch = 2048
+	// ownDrafting is the kind that uses the layers a model file has for it (multi-token prediction).
+	ownDrafting = "draft-mtp"
+	// defaultDraftSize is llama-server's own; maxDraftSize is where more guesses are mostly wrong ones.
+	defaultDraftSize = 3
+	maxDraftSize     = 6
 )
 
 // changeable are the settings a preset's difference is shown for.
@@ -46,6 +57,11 @@ var changeable = []setting{
 	{"micro_batch", microBatchFlags, ""},
 	{"cache_keys", cacheKeyFlags, ""},
 	{"cache_values", cacheValueFlags, ""},
+	{"threads", threadFlags, ""},
+	{"batch_threads", batchThreadFlags, ""},
+	{"drafting", specTypeFlags, ""},
+	{"draft_model", draftModelFlags, ""},
+	{"draft_size", draftSizeFlags, ""},
 	{settingTemperature, temperatureFlags, ""},
 }
 
@@ -65,8 +81,13 @@ func climbed(t models.ModelTune, known []models.TuneMeasurement) *climb {
 	}
 	s.fitOntoCard(t.ShortContext)
 	s.leaveCardFree()
+	// What can change the speed most comes first, because the time of a quick tune holds about eight loads.
 	s.fitLayers(t.Layers)
-	s.sizeMicroBatch()
+	s.draft(t.DraftLayers)
+	s.setThreads(t.Cores, t.Layers)
+	s.growMicroBatch()
+	s.sizeDraft()
+	s.shrinkMicroBatch()
 	return s
 }
 
@@ -150,35 +171,119 @@ func (s *climb) leaveCardFree() {
 // fitted leaves the layers to llama-server, which looks at the free memory of the card only for what is not set.
 func (s *climb) fitted(args []string) []string {
 	args = withArg(args, layerFlags, "")
-	if s.keepFree == 0 {
-		return args
-	}
 	if argValue(args, fitFlags) == "off" {
 		args = withArg(args, fitFlags, "on")
+	}
+	if s.keepFree == 0 {
+		return args
 	}
 	return withArg(args, fitTargetFlags, strconv.Itoa(s.keepFree))
 }
 
-// fitLayers leaves the number of layers on the graphics processor to llama-server when the arguments hold some back.
+// fitLayers leaves the number of layers on the graphics processor to llama-server when the arguments hold some back, or when they fill the
+// card to the brim: what did not fit is then read from the main memory by the card, which can be slower than leaving it to the processor.
 func (s *climb) fitLayers(layers int) {
 	set, err := strconv.Atoi(argValue(s.args, layerFlags))
-	if err != nil || set < 0 || set >= layers {
+	free, known := s.cardFree()
+	full := known && free < cardSlackMB
+	if err != nil || set < 0 || set >= layers && !full {
 		return
 	}
 	s.keepIfFaster(s.fitted(s.args))
 }
 
-// sizeMicroBatch doubles the micro batch while that helps, or halves it when doubling does not.
-func (s *climb) sizeMicroBatch() {
-	size, err := strconv.Atoi(argValue(s.args, microBatchFlags))
-	if err != nil || size <= 0 {
-		size = defaultMicroSize
+// draft leaves out a drafting that does not pay, or uses the layers the model file has for it. Drafting changes how fast an answer
+// comes and not which one. Another kind that the owner chose stays.
+func (s *climb) draft(layers int) {
+	switch {
+	case drafts(s.args):
+		s.keepIfFaster(withArg(withArg(s.args, specTypeFlags, ""), draftModelFlags, ""))
+	case layers > 0 && argValue(s.args, specTypeFlags) == "":
+		s.keepIfFaster(withArg(s.args, specTypeFlags, ownDrafting))
 	}
+}
+
+// drafts reports whether a model, or layers of the model itself, guess the next words.
+func drafts(args []string) bool {
+	kind := argValue(args, specTypeFlags)
+	return strings.HasPrefix(kind, "draft-") || kind == "" && argValue(args, draftModelFlags) != ""
+}
+
+// sizeDraft guesses more words at a time while that helps, or fewer when it does not.
+func (s *climb) sizeDraft() {
+	if !drafts(s.args) {
+		return
+	}
+	size := argNumber(s.args, draftSizeFlags)
+	if size <= 0 {
+		size = defaultDraftSize
+	}
+	sized := func(n int) bool { return s.keepIfFaster(withArg(s.args, draftSizeFlags, strconv.Itoa(n))) }
 	grew := false
-	for n := size * 2; n <= maxMicroBatch && s.keepIfFaster(withMicroBatch(s.args, n)); n *= 2 {
+	for n := size + 1; n <= maxDraftSize && sized(n); n++ {
 		grew = true
 	}
-	for n := size / 2; !grew && n >= minMicroBatch && s.keepIfFaster(withMicroBatch(s.args, n)); n /= 2 {
+	for n := size - 1; !grew && n >= 1 && sized(n); n-- {
+	}
+}
+
+// setThreads tries one thread for each real core, or fewer when that is what there is: the memory is often what holds the processor up.
+// It says nothing of a model that is on the card as a whole.
+func (s *climb) setThreads(cores, layers int) {
+	if cores <= 0 || s.onCard(layers) {
+		return
+	}
+	threads := cores
+	if set := argNumber(s.args, threadFlags); set <= 0 || set == cores {
+		threads = cores * 3 / 4
+	}
+	if threads < 1 {
+		return
+	}
+	args := withArg(s.args, threadFlags, strconv.Itoa(threads))
+	if argValue(args, batchThreadFlags) != "" {
+		args = withArg(args, batchThreadFlags, strconv.Itoa(threads))
+	}
+	s.keepIfFaster(args)
+}
+
+// onCard reports whether all layers are on a card that had room for them.
+func (s *climb) onCard(layers int) bool {
+	free, known := s.cardFree()
+	return known && free >= cardSlackMB && layers > 0 && argNumber(s.args, layerFlags) >= layers
+}
+
+// cardFree is what the best arguments so far left free on the card.
+func (s *climb) cardFree() (mb int, known bool) {
+	if s.args == nil {
+		return 0, false
+	}
+	runs := measurementsOf(s.known, s.args)
+	if len(runs) == 0 || runs[0].CardFreeMB == nil {
+		return 0, false
+	}
+	return *runs[0].CardFreeMB, true
+}
+
+func (s *climb) microBatch() int {
+	if size := argNumber(s.args, microBatchFlags); size > 0 {
+		return size
+	}
+	return defaultMicroSize
+}
+
+// growMicroBatch doubles the micro batch while that helps.
+func (s *climb) growMicroBatch() {
+	for n := s.microBatch() * 2; n <= maxMicroBatch && s.keepIfFaster(withMicroBatch(s.args, n)); n *= 2 {
+	}
+}
+
+// shrinkMicroBatch halves it while that helps, when doubling did not.
+func (s *climb) shrinkMicroBatch() {
+	if argValue(s.args, microBatchFlags) != argValue(s.base, microBatchFlags) {
+		return
+	}
+	for n := s.microBatch() / 2; n >= minMicroBatch && s.keepIfFaster(withMicroBatch(s.args, n)); n /= 2 {
 	}
 }
 

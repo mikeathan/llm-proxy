@@ -130,7 +130,7 @@ func (b *bench) service() *Service {
 			}
 			return b.card(append([]string{""}, b.loads...)[len(b.loads)]), true
 		},
-		Busy: func() float64 { return b.busy },
+		Busy: func() float64 { return b.busy }, Cores: func() int { return 0 },
 		Take: b.take, Free: func(context.Context, time.Time) error { return nil }, Start: b.start, Store: b, HTTP: httptest.NewServer(nil).Client(),
 	})
 	s.waitPoll, s.readyPoll, s.roomPoll, s.roomWait, s.settle = time.Millisecond, time.Millisecond, time.Millisecond, time.Millisecond, 0
@@ -241,7 +241,7 @@ func TestTuneLeavesTheCardFree(t *testing.T) {
 	if _, err := s.Start(context.Background(), "qwen", Wish{Kind: models.ModelTuneQuick, KeepFreeMB: new(0), Again: true}); err != nil {
 		t.Fatal(err)
 	}
-	if tune = until(t, s, ended); tune.Preset != nil || len(b.loads) != loads+4 {
+	if tune = until(t, s, ended); tune.Preset != nil || len(b.loads) != loads+5 { // a card that is this full also gets the split of llama-server tried
 		t.Errorf("no limit, everything again: %+v after %q", tune, b.loads[loads:])
 	}
 }
@@ -259,6 +259,25 @@ func TestAMeasurementWithoutTheCardIsMadeAgain(t *testing.T) {
 	quick(t, s)
 	until(t, s, ended)
 	if _, measured := s.Of("qwen"); len(measured) != 4 || measured[0].CardFreeMB == nil || len(b.loads) != 8 {
+		t.Errorf("%d measurements from %d loads", len(measured), len(b.loads))
+	}
+}
+
+// Speeds of other questions would stand beside the new ones as if they could be compared.
+func TestAMeasurementWithOldQuestionsIsMadeAgain(t *testing.T) {
+	b := newBench()
+	s := b.service()
+	attach(t, s)
+	quick(t, s)
+	until(t, s, ended)
+	s.mu.Lock()
+	for i := range s.data.Measurements {
+		s.data.Measurements[i].Questions = 0
+	}
+	s.mu.Unlock()
+	quick(t, s)
+	until(t, s, ended)
+	if _, measured := s.Of("qwen"); len(measured) != 4 || measured[0].Questions != speedQuestions || len(b.loads) != 8 {
 		t.Errorf("%d measurements from %d loads", len(measured), len(b.loads))
 	}
 }
@@ -436,7 +455,7 @@ func TestLengthsFor(t *testing.T) {
 		args    []string
 		want    string
 	}{
-		{32768, nil, "512 2048 8192"}, {32768, []string{"-np", "4"}, "512 2048"}, {8192, nil, "512 2048"}, {512, nil, "256"},
+		{32768, nil, "512 4096"}, {32768, []string{"-np", "4"}, "512 4096"}, {4096, nil, "512"}, {512, nil, "192"},
 	} {
 		var got []string
 		for _, n := range lengthsFor(tc.context, tc.args) {

@@ -4,12 +4,12 @@ import BaseButton from "../common/buttons/BaseButton.vue"
 import { metersBetween } from "../../utils/places/geo"
 import { formatDistance } from "../../utils/format/distance"
 import { motionScroll } from "../../utils/motion"
-import { PLACES_LOOK_HERE, PLACES_MAKE_START, PLACES_PIN, PLACES_PIN_NAME_LABEL, PLACES_REMOVE_PIN, PLACES_SAVE } from "../../constants/places"
+import { PLACES_LOOK_HERE, PLACES_MAKE_START, PLACES_PIN, PLACES_PIN_NAME_LABEL, PLACES_REMOVE_PIN, PLACES_SAVE, ROUTE_TITLE } from "../../constants/places"
 import type { GeoPoint } from "../../types/places"
 
-// What a dropped pin is for: look around it, keep it under a name, or make it the start point.
+// What a dropped pin is for: look around it, find the way there, keep it under a name, or make it the start point.
 const props = defineProps<{ pin: GeoPoint; from: GeoPoint | null; busy: boolean }>()
-const emit = defineEmits<{ look: []; save: [name: string]; start: [name: string]; remove: [] }>()
+const emit = defineEmits<{ look: []; save: [name: string]; start: [name: string]; remove: []; directions: [] }>()
 
 const name = ref("")
 const panel = ref<HTMLElement | null>(null)
@@ -45,6 +45,7 @@ const away = computed(() => (props.from ? `${formatDistance(metersBetween(props.
     </form>
     <div class="flex flex-wrap gap-1.5">
       <BaseButton size="sm" :disabled="busy" @click="emit('look')">{{ PLACES_LOOK_HERE }}</BaseButton>
+      <BaseButton size="sm" variant="secondary" icon="route" data-test="pin-directions" @click="emit('directions')">{{ ROUTE_TITLE }}</BaseButton>
       <BaseButton size="sm" variant="ghost" :disabled="busy" @click="emit('start', name.trim())">{{ PLACES_MAKE_START }}</BaseButton>
     </div>
   </section>

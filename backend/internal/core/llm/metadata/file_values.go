@@ -10,7 +10,11 @@ import (
 	"llm-proxy/models"
 )
 
-const samplingPrefix = "general.sampling."
+const (
+	samplingPrefix = "general.sampling."
+	// draftLayersKey follows the name of the architecture.
+	draftLayersKey = ".nextn_predict_layers"
+)
 
 // FileValues reads the settings the model's file recommends for itself. It reads the header only, like Scan.
 func (s *GGUFScanner) FileValues(ctx context.Context, path string) (models.ModelFileValues, error) {
@@ -25,6 +29,9 @@ func (s *GGUFScanner) FileValues(ctx context.Context, path string) (models.Model
 		Sampling:      map[string]string{},
 	}
 	for _, kv := range gf.Header.MetadataKV {
+		if strings.HasSuffix(kv.Key, draftLayersKey) {
+			out.DraftLayers, _ = strconv.Atoi(scalarText(kv)) // 0 when it is no number
+		}
 		if name, ok := strings.CutPrefix(kv.Key, samplingPrefix); ok {
 			if text := scalarText(kv); text != "" {
 				out.Sampling[name] = text

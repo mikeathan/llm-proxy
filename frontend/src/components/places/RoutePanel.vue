@@ -44,7 +44,7 @@ const why = computed(() => (props.problem ? POSITION_PROBLEMS[props.problem] : n
       <div class="flex items-center gap-1.5">
         <div class="flex min-w-0 flex-1 flex-col gap-1.5">
           <RouteEndField
-            v-for="e in ENDS" :key="e.id" :label="e.label" :end="props[e.id]" :editing="editing === e.id" :start="start" :saved="saved" :near="near" :locating="locating"
+            v-for="e in ENDS" :key="e.id" :label="e.label" :end="props[e.id]" :other="e.id === 'from' ? to : from" :editing="editing === e.id" :start="start" :saved="saved" :near="near" :locating="locating"
             :data-test="`route-${e.id}`" @edit="emit('edit', $event ? e.id : null)" @pick="emit('pick', e.id, $event)" @locate="emit('locate', e.id)"
           />
         </div>

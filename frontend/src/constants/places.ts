@@ -145,7 +145,7 @@ export const placeQuestion = (name: string, type: string, address: string): stri
 
 // The way to a place: all of it is in the route view, which a place's Directions opens.
 export const ROUTE_TITLE = 'Directions'
-export const ROUTE_BACK = 'Back to the place'
+export const ROUTE_BACK = 'Back'
 export const ROUTE_FROM = 'From'
 export const ROUTE_TO = 'To'
 export const ROUTE_SWAP = 'Swap start and destination'

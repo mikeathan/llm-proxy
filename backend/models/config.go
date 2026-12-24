@@ -1035,6 +1035,8 @@ type ModelFileValues struct {
 	ContextLength int
 	// Layers is how many layers the model has.
 	Layers int
+	// DraftLayers is how many layers it has to draft its own next words with (multi-token prediction).
+	DraftLayers int
 	// Sampling holds the general.sampling.* keys by their last part ("temp", "top_k"), as text.
 	Sampling map[string]string
 }

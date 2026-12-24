@@ -223,9 +223,9 @@ describe('PlacesBoard', () => {
       api.directions.mockResolvedValue(WAY)
     })
 
-    it('leaves no trace on the board until a place is asked for', async () => {
+    it('is one button on the board until it is asked for', async () => {
       const w = await board()
-      expect(w.text()).not.toMatch(/Directions|route/i)
+      expect(w.text().match(/directions|route/gi)).toEqual(['Directions']) // the button alone
       expect(map(w).props('scene').trip).toBeNull()
       expect(api.directions).not.toHaveBeenCalled()
     })
@@ -239,6 +239,64 @@ describe('PlacesBoard', () => {
       expect(panel.get('[data-test="route-to"]').text()).toContain('Park')
       expect(panel.get('[data-test="route-found"]').text()).toMatch(/1 h 20 min.*1\.2 km/)
       expect(map(w).props('scene')).toMatchObject({ places: [], focus: null, trip: { line: WAY.line } })
+    })
+
+    it('goes from any address to any other, opened from the board', async () => {
+      const w = await board()
+      const button = w.get('[data-test="places-directions"]')
+      await button.trigger('click')
+      await flushPromises()
+      expect(button.attributes('aria-expanded')).toBe('true')
+      expect(w.get('[data-test="route-from"]').text()).toContain('Station')
+      expect(api.directions).not.toHaveBeenCalled()
+      expect(map(w).props('scene').places).toHaveLength(2)
+      api.names.mockResolvedValue([{ name: '1 High Street', lat: 3, lon: 4 }])
+      const search = async (end: string) => {
+        await w.get(`[data-test="route-${end}"] input`).setValue('1 High Street')
+        await w.get(`[data-test="route-${end}"] form`).trigger('submit')
+        await flushPromises()
+        await w.findAll(`[data-test="route-${end}"] li button`).find((b) => b.text().includes('1 High Street'))!.trigger('click')
+        await flushPromises()
+      }
+      await search('to')
+      expect(api.directions).toHaveBeenLastCalledWith({ from: { lat: 1, lon: 1 }, to: { lat: 3, lon: 4 }, by: 'walk' })
+      api.names.mockResolvedValue([{ name: '1 High Street', lat: 5, lon: 6 }])
+      await w.get('[data-test="route-from"] button').trigger('click')
+      await search('from')
+      expect(api.directions).toHaveBeenLastCalledWith({ from: { lat: 5, lon: 6 }, to: { lat: 3, lon: 4 }, by: 'walk' })
+      await button.trigger('click')
+      expect(w.find('[data-test="route-panel"]').exists()).toBe(false)
+      expect(w.find('[data-test="places-list"]').exists()).toBe(true)
+    })
+
+    it('takes the place that is open as the destination, and never offers the other end', async () => {
+      const w = await board()
+      await w.get('[data-key="n2#1"] button').trigger('click')
+      await flushPromises()
+      await w.get('[data-test="places-directions"]').trigger('click')
+      await flushPromises()
+      expect(api.directions).toHaveBeenLastCalledWith({ from: { lat: 1, lon: 1 }, to: { lat: 1.001, lon: 1 }, by: 'walk' })
+      await w.get('[data-test="route-to"] button').trigger('click')
+      expect(w.get('[data-test="route-to"]').text()).not.toContain('Station')
+      await w.get('[data-test="route-to"] form').trigger('keydown', { key: 'Escape' })
+      await w.get('[data-test="route-from"] button').trigger('click')
+      expect(w.get('[data-test="route-from"]').text()).toContain('Station')
+    })
+
+    it('opens from a pin dropped anywhere, and goes back to it', async () => {
+      const w = await board()
+      map(w).vm.$emit('drop', { lat: 1.003, lon: 1 })
+      await flushPromises()
+      await w.get('[data-test="pin-directions"]').trigger('click')
+      await flushPromises()
+      expect(api.directions).toHaveBeenCalledWith({ from: { lat: 1, lon: 1 }, to: { lat: 1.003, lon: 1 }, by: 'walk' })
+      expect(w.get('[data-test="route-to"]').text()).toContain('Dropped pin')
+      expect(w.find('[data-test="pin-panel"]').exists()).toBe(false)
+      expect(map(w).props('scene').pin).toBeNull() // the end of the route stands there
+      await w.get('[data-test="route-close"]').trigger('click')
+      await flushPromises()
+      expect(w.find('[data-test="pin-panel"]').exists()).toBe(true)
+      expect(map(w).props('scene')).toMatchObject({ trip: null, pin: { lat: 1.003, lon: 1 } })
     })
 
     it('says beside the time that traffic is not known', async () => {

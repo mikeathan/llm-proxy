@@ -28,6 +28,12 @@ func TestGGUFScanner_FileValues(t *testing.T) {
 			t.Fatalf("got %+v, want sampling %v and context 32768", got, want)
 		}
 	})
+	t.Run("says how many layers are for drafting", func(t *testing.T) {
+		got, err := scanner.FileValues(context.Background(), utils.WriteGGUF(t, 4096, utils.GGUFKey{Key: "llama.nextn_predict_layers", Type: utils.GGUFUint32, Value: uint32(1)}))
+		if err != nil || got.DraftLayers != 1 {
+			t.Fatalf("got %+v, %v", got, err)
+		}
+	})
 	t.Run("a file without them has none", func(t *testing.T) {
 		got, err := scanner.FileValues(context.Background(), utils.WriteGGUF(t, 4096))
 		if err != nil || len(got.Sampling) != 0 {
