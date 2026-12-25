@@ -17,6 +17,8 @@ type followUpRig struct {
 	sent    []string
 	busy    bool
 	enabled bool
+	ports   []Port // what the scanned device has open
+	log     *PortLog
 	clock   *monitorClock
 }
 
@@ -28,7 +30,7 @@ func (r *followUpRig) scan(_ context.Context, addr string) (Result, error) {
 	}
 	r.scans = append(r.scans, addr)
 	a := netip.MustParseAddr(addr)
-	return Result{Hosts: []Host{{Addr: a, Up: true, Ports: []Port{{Number: 23, Proto: "tcp", State: "open", Service: "telnet"}, {Number: 80, Proto: "tcp", State: "open"}}}}}, nil
+	return Result{Hosts: []Host{{Addr: a, Up: true, Ports: r.ports}}}, nil
 }
 
 func (r *followUpRig) notify(_ context.Context, m string) error {
@@ -39,12 +41,16 @@ func (r *followUpRig) notify(_ context.Context, m string) error {
 }
 
 func newFollowUpRig() (*FollowUp, *followUpRig) {
-	rig := &followUpRig{enabled: true, clock: &monitorClock{at: time.Date(2026, 11, 4, 12, 0, 0, 0, time.UTC)}}
-	f := NewFollowUp(FollowUpDeps{
-		Enabled: func() bool { rig.mu.Lock(); defer rig.mu.Unlock(); return rig.enabled },
-		Scan:    rig.scan, Notify: rig.notify, Now: rig.clock.now,
+	rig := &followUpRig{enabled: true, log: NewPortLog(&memPortStore{}), ports: []Port{{Number: 23, Proto: "tcp", State: "open", Service: "telnet"}, {Number: 80, Proto: "tcp", State: "open"}}, clock: &monitorClock{at: time.Date(2026, 11, 4, 12, 0, 0, 0, time.UTC)}}
+	return rig.start(), rig
+}
+
+// start builds a follow-up over the rig's port record, as a start of the service does.
+func (r *followUpRig) start() *FollowUp {
+	return NewFollowUp(FollowUpDeps{
+		Enabled: func() bool { r.mu.Lock(); defer r.mu.Unlock(); return r.enabled },
+		Scan:    r.scan, Notify: r.notify, Now: r.clock.now, Ports: r.log,
 	})
-	return f, rig
 }
 
 func snapWith(now time.Time, devices ...models.NetworkDevice) Snapshot {
@@ -69,6 +75,37 @@ func TestFollowUp_ANewDeviceGetsOneScanAndOneAlertWithItsCounts(t *testing.T) {
 	}
 	if len(rig.sent) != 1 || !strings.Contains(rig.sent[0], "10.0.0.5") || !strings.Contains(rig.sent[0], "2 open ports") {
 		t.Fatalf("sent = %q", rig.sent)
+	}
+}
+
+// The presence alert already told of the arrival (vertex, 2026-12-25: every new device gave two messages, the second mostly "0 open ports").
+func TestFollowUp_ADeviceWithNothingWorthALookIsKeptOnTheDeviceAndNotTold(t *testing.T) {
+	for name, ports := range map[string][]Port{"no port": nil, "a harmless port": {{Number: 8009, Proto: "tcp", State: "open"}}} {
+		t.Run(name, func(t *testing.T) {
+			f, rig := newFollowUpRig()
+			rig.ports = ports
+			f.Offer(snapWith(rig.clock.now(), models.NetworkDevice{MAC: "aa:bb:cc:00:00:01", IP: "10.0.0.5"}))
+			f.Step(t.Context())
+			if len(rig.scans) != 1 || len(rig.sent) != 0 {
+				t.Fatalf("scans = %v, sent = %q, want one silent scan", rig.scans, rig.sent)
+			}
+			if rec := rig.log.For("aa:bb:cc:00:00:01"); !rec.ScannedAt.Equal(rig.clock.now()) || len(rec.Ports) != len(ports) {
+				t.Fatalf("the device's record = %+v, want the scan's time and ports", rec)
+			}
+		})
+	}
+}
+
+func TestFollowUp_ARestartDoesNotScanOrTellAgain(t *testing.T) {
+	f, rig := newFollowUpRig()
+	snap := snapWith(rig.clock.now(), models.NetworkDevice{MAC: "aa:bb:cc:00:00:01", IP: "10.0.0.5"})
+	f.Offer(snap)
+	f.Step(t.Context())
+	g := rig.start()
+	g.Offer(snap)
+	g.Step(t.Context())
+	if len(rig.scans) != 1 || len(rig.sent) != 1 {
+		t.Fatalf("scans = %v, sent = %q, want one of each across the restart", rig.scans, rig.sent)
 	}
 }
 

@@ -21,7 +21,7 @@ func settingsWith(ids ...string) models.HostSettings {
 }
 
 func TestAHelperActionMustBeInTheCatalogueToBeTurnedOn(t *testing.T) {
-	for _, ok := range [][]string{nil, {}, {"scan_udp"}, {"scan_udp", "os_detect"}} {
+	for _, ok := range [][]string{nil, {}, {"scan_udp"}, {"scan_udp", "os_detect"}, {"scan_udp", "capture_window"}} { // the last is left on by a former version
 		if err := validateHelperActions(settingsWith(ok...)); err != nil {
 			t.Errorf("%v refused: %v", ok, err)
 		}

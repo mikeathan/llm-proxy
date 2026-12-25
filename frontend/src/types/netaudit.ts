@@ -114,6 +114,8 @@ export interface ScanFinding {
   came_back?: number
   /** When "Check again" found the problem gone after the scan that still lists it; the next audit confirms it. */
   verified_fixed_at?: string
+  /** Set while the device does not answer: the finding was kept from an earlier scan and has not been checked since. */
+  away_since?: string
   /** Whether "Check again" can judge this finding on its own device. */
   recheckable?: boolean
 }
@@ -414,6 +416,8 @@ export interface NetworkDevice {
   name?: string
   /** The maker of the network card, from the IEEE registry bundled with the program; absent for a private address or an unlisted prefix. */
   vendor?: string
+  /** What it probably is, from the person's name for it, its maker, its ports and what it announces; absent when nothing says. */
+  kind?: RadioDeviceKind
   /** What the device called itself when asked; a hint to confirm, shown only while the person has not named it. */
   suggested_name?: string
   first_seen: string
@@ -516,11 +520,11 @@ export interface IPv6DiscoveryState {
   problem?: IPv6DiscoveryProblem
 }
 
-/** Where a device sits in the list: needs a decision, was on the network lately, or was not. */
-export type DeviceStatus = 'attention' | 'online' | 'offline'
+/** Where a device sits in the list: needs a decision, was on the network lately, was not, or has not been seen for a month. */
+export type DeviceStatus = 'attention' | 'online' | 'offline' | 'away'
 
 /** The chips above the device list. */
-export type DeviceFilter = 'all' | 'attention' | 'online' | 'offline' | 'unnamed'
+export type DeviceFilter = 'all' | 'attention' | 'problems' | 'online' | 'offline' | 'unnamed'
 
 export interface DeviceListGroup {
   status: DeviceStatus
@@ -873,6 +877,29 @@ export interface NetworkOverview {
   attack_paths_on?: boolean
   /** How long the open problems have lasted and how the last week compared with the one before, from the finding history. */
   standing?: NetworkStanding
+  /** The few problems to deal with first, grouped by fix, and how many more kinds there are. */
+  next?: NetworkStep[]
+  next_more?: number
+  /** The switched-on parts that are not working: while there are any, a quiet network may only be an unwatched one. */
+  stopped?: StoppedMonitor[]
+}
+
+/** One kind of problem with its fix, in the server's words; `key` is the first place it was found. */
+export interface NetworkStep {
+  check: string
+  title: string
+  fix: string
+  severity: string
+  places: number
+  exploited?: boolean
+  key: string
+}
+
+/** A monitor that is switched on and has not worked since `since`. */
+export interface StoppedMonitor {
+  id: string
+  words: string
+  since: string
 }
 
 export type StandingTrend = 'better' | 'worse' | 'same' | 'unknown'
@@ -1014,41 +1041,14 @@ export type NearbyStatus = 'attention' | 'new' | 'heard' | 'quiet'
 
 export type NearbyFilter = 'all' | 'attention' | 'new' | 'quiet'
 
-/** What one capture_window run saw: typed counts of broadcast and multicast frames (the server's models.CaptureSummary). A snapshot of one link, not a finding. */
-export interface CaptureSummary {
-  at: string
-  interface: string
-  wireless: boolean
-  stopped_by: 'window' | 'frame_limit' | 'cut' | 'interface_missing' | 'interface_down' | 'socket_error' | 'unsupported'
-  elapsed_ms: number
-  frames: number
-  /** Frames that were copies of one message heard moments before (an access point repeating a broadcast); the counts below leave them out. */
-  repeated_copies: number
-  max_per_second: number
-  kernel_seen: number
-  kernel_dropped: number
-  counts: {
-    arp_requests: number; arp_replies: number; arp_gratuitous: number; dhcp_from_server: number; dhcp_from_client: number; mdns: number
-    nd_router_solicit: number; nd_router_advert: number; nd_neighbor_solicit: number; nd_neighbor_advert: number; nd_redirect: number; unreadable: number
-  }
-  claims: { mac: string; ip: string; gratuitous: boolean; off_network: boolean }[]
-  dhcp_server_macs: string[]
-  conflicting_addresses: number
-  /** Announced addresses outside every range this link has itself, 0 when the link's own ranges are unknown. */
-  off_network_addresses: number
-}
-
-/** The answer of the capture route: the parsed summary, or why there is none. */
-export interface CaptureRunResult {
-  parsed?: CaptureSummary
-  parse_error?: string
-}
+/** Why a look at the traffic ended; anything but the first two read nothing or was cut. */
+export type CaptureStop = 'window' | 'frame_limit' | 'cut' | 'interface_missing' | 'interface_down' | 'socket_error' | 'unsupported'
 
 /** What one look at this computer's own traffic saw. Names are text a peer chose, so they appear only here, on this view. */
 export interface HostTraffic {
   at: string
   interface: string
-  stopped_by: CaptureSummary['stopped_by']
+  stopped_by: CaptureStop
   elapsed_ms: number
   frames: number
   unreadable: number

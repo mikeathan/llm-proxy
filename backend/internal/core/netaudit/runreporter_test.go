@@ -115,16 +115,22 @@ func TestRunReporter_AnAddressNotScannedThisTimeIsNotReportedResolved(t *testing
 	}
 }
 
-func TestRunReporter_AHostNowDownResolvesItsPorts(t *testing.T) {
-	store := &memBaselines{data: map[string]models.ScanBaseline{}}
-	r := reporter(store, reportTime)
-	r.Augment(scanned(finding("10.0.0.2", 445, "")), "ws", "nightly", "")
+// fixedAcks hands the reporter one acceptance.
+type fixedAcks struct{ acks []models.ScanAck }
 
-	ctx, c := WithCollector(context.Background())
-	c.Add(Result{Engine: "nmap", Hosts: []Host{{Addr: netip.MustParseAddr("10.0.0.2"), Up: false}}})
-	got := r.Augment(ctx, "ws", "nightly", "")
-	if !strings.Contains(got, "0 new, 1 resolved") || !strings.Contains(got, "0 up, 1 down") {
-		t.Errorf("a host that no longer answers:\n%s", got)
+func (a *fixedAcks) ReadAcks(string) ([]models.ScanAck, error)       { return a.acks, nil }
+func (a *fixedAcks) WriteAcks(_ string, acks []models.ScanAck) error { a.acks = acks; return nil }
+
+// The daily count behind the trend and the weekly summary is the same number the overview shows: accepted findings are not in it.
+func TestRunReporter_TheDailyCountLeavesOutWhatTheOperatorAccepted(t *testing.T) {
+	accepted, open := finding("10.0.0.1", 445, ""), finding("10.0.0.1", 80, "")
+	spy := &auditSpy{}
+	r := reporter(&memBaselines{data: map[string]models.ScanBaseline{}}, reportTime)
+	r.hist = spy
+	r.acks = &fixedAcks{acks: []models.ScanAck{{Key: accepted.Key(), AcceptedAt: reportTime.Add(-time.Hour), ExpiresAt: reportTime.Add(time.Hour), LastSeen: reportTime}}}
+	r.Augment(scanned(accepted, open), "ws", "nightly", "")
+	if len(spy.got) != 1 || len(spy.got[0]) != 1 || spy.got[0][0].Key() != open.Key() {
+		t.Fatalf("recorded = %+v, want only the finding that is not accepted", spy.got)
 	}
 }
 

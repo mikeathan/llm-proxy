@@ -245,13 +245,19 @@ export const DEVICES_NONE_YET = 'none yet'
 /** A device counts as online when it was seen this recently. The server keeps when a device was last seen, not whether it is there now; 30 minutes is the longest gap the new-device check can be set to. */
 export const DEVICE_ONLINE_WINDOW_MS = 30 * 60 * 1000
 export const DEVICE_FILTER_LABEL = 'Show devices'
-export const DEVICE_FILTERS: readonly DeviceFilter[] = ['all', 'attention', 'online', 'offline', 'unnamed']
-export const DEVICE_FILTER_LABELS: Record<DeviceFilter, string> = { all: 'All', attention: 'Needs a look', online: 'Online', offline: 'Offline', unnamed: 'Unnamed' }
-export const DEVICE_GROUP_TITLES: Record<DeviceStatus, string> = { attention: 'Needs a look', online: 'Online', offline: 'Offline' }
+export const DEVICE_FILTERS: readonly DeviceFilter[] = ['all', 'attention', 'problems', 'online', 'offline', 'unnamed']
+export const DEVICE_FILTER_LABELS: Record<DeviceFilter, string> = { all: 'All', attention: 'New', problems: 'With problems', online: 'Online', offline: 'Offline', unnamed: 'Unnamed' }
+export const DEVICE_GROUP_TITLES: Record<DeviceStatus, string> = { attention: 'New, is it yours?', online: 'Online', offline: 'Offline', away: 'Not seen for a month' }
+/** A device not seen for this long moves out of Offline into its own folded group, unless it is important or has a problem. */
+export const DEVICE_AWAY_AFTER_MS = 30 * 24 * 60 * 60 * 1000
+export const DEVICE_NOT_SCANNED = 'Not scanned yet'
+export const DEVICE_FACTS = { kind: 'Looks like', maker: 'Maker', hardware: 'Hardware address', ipv6: 'IPv6', seen: 'First seen', ports: 'Ports', dns: 'Lookups' } as const
+export const DEVICE_MORE_LABEL = (name: string): string => `More for ${name}`
+export const DEVICE_REMOVE = 'Remove from the list'
 export const DEVICE_SEARCH_LABEL = 'Search devices'
-export const DEVICE_SEARCH_PLACEHOLDER = 'Search by name or address'
+export const DEVICE_SEARCH_PLACEHOLDER = 'Name, maker or address'
 export const DEVICES_NO_MATCH = 'No device matches. Clear the search or choose All.'
-export const DEVICES_CHECK_OFF = 'The new-device check is off, so Online is only as fresh as the last scan. Turn it on in Network → Settings.'
+export const DEVICES_CHECK_OFF = 'The new-device check is off, so Online is only as fresh as the last scan. Turn it on in Settings.'
 export const deviceCount = (count: number) => `${count} ${count === 1 ? 'device' : 'devices'}`
 export const DEVICE_NAME_MAX = 40
 export const DEVICE_UNNAMED = 'Unknown device'
@@ -297,6 +303,9 @@ export const NETWORK_POSTURE_HEADLINES = {
   quiet: 'Your network looks as you left it',
   attention: 'Something needs a look',
 } as const
+/** Nothing was seen, but a part that is switched on has stopped: a quiet network and an unwatched one look the same, so it is said. */
+export const NETWORK_BLIND_HEADLINE = 'Part of the watch is not working'
+export const NETWORK_NEXT_STOPPED = 'See what stopped'
 export const NETWORK_POSTURE_UNKNOWN_NEXT = 'Turn on the new-device check in Devices, or set up a network audit, and this page fills in.'
 export const NETWORK_NO_AUDIT = 'No network audit is set up, so findings are not shown.'
 export const DEVICE_SETTINGS_TITLE = 'Devices'
@@ -338,7 +347,6 @@ export const NETWORK_RECENT_TITLE = 'What changed lately'
 export const NETWORK_RECENT_NONE = 'Nothing has changed in the last two weeks.'
 export const NETWORK_AUDITS_TITLE = 'Network audits'
 export const NETWORK_FINDINGS_NEEDS_AUDIT = 'Findings come from a network audit. Set one up and its results appear here.'
-export const NETWORK_TREND_NOTE = 'Counts only, kept 13 months. From checks that already run.'
 export const NETWORK_POINTER_BODY = 'Part of Network: the devices, findings and what changed are on its board; this one runs and schedules the audit.'
 export const NETWORK_POINTER_LINK = 'Open the Network board'
 
@@ -352,7 +360,7 @@ export const NAMES_LOAD_FAILED = 'The device names setting could not be read.'
 export const NAMES_HINT = 'Asks devices you have not named what they call themselves.'
 export const NAMES_DETAILS = 'Asks an unnamed device what it calls itself, at most weekly, and offers the answer for you to confirm.'
 export const FOLLOW_UP_HINT = 'Scans a device once, as soon as the new-device check finds it.'
-export const FOLLOW_UP_DETAILS = 'Scans a new, unapproved device once, so you learn within minutes what it offers. Only inside your scan networks, at most once a day per device and three an hour; phones with private addresses are skipped. Needs the new-device check. Turning it on asks for your passphrase.'
+export const FOLLOW_UP_DETAILS = 'Scans a new, unapproved device once, and messages you only if something is worth a look. The ports show on the device. Only inside your scan networks, at most once a day per device and three an hour; phones with private addresses are skipped. Needs the new-device check. Turning it on asks for your passphrase.'
 export const FOLLOW_UP_LOAD_FAILED = 'The scan-on-arrival setting could not be read.'
 
 export const ROUTER_LOG_TITLE = 'Router log'
@@ -523,7 +531,16 @@ export { ACTIVITY_TITLE } from './shellEager'
 export const OVERVIEW_CHANGES_TITLE = 'What changed'
 export const OVERVIEW_ALL_ACTIVITY = 'All activity'
 export const OVERVIEW_COVERAGE_TITLE = 'What is watching'
-export const OVERVIEW_STANDING_PENDING = 'This fills in after the first audit has run.'
+export const OVERVIEW_NEXT_TITLE = 'Do this first'
+/** The "do this first" list: what it says when it is empty depends on why. */
+export const NEXT_PENDING = 'Fills in after the first audit.'
+export const NEXT_NONE_OPEN = 'No open problems.'
+export const NEXT_NONE_URGENT = 'Nothing urgent.'
+export const NEXT_SERIOUS = 'Serious problems found: see all problems.'
+export const NEXT_EXPLOITED = 'Attackers use this'
+export const NEXT_NOT_PROOF = 'Matched by version, not proven.'
+export const NEXT_PLACES = (n: number): string => `${n} places`
+export const NEXT_MORE = (n: number): string => `${n} more under Findings.`
 export const DEVICES_VIEW_LABEL = 'Which devices'
 export const DEVICES_VIEW_OPTIONS: ChoiceOption[] = [
   { value: 'network', label: 'On your network' },
@@ -654,7 +671,6 @@ export const HELPER_ACTION_LABELS: Readonly<Record<string, { title: string; hint
   scan_udp: { title: 'UDP scan', hint: 'Finds UDP services (DNS, SNMP, NTP) on one device.' },
   os_detect: { title: 'OS detection', hint: 'Guesses what kind of device it is.' },
   capture_host: { title: 'Traffic on this computer', hint: 'Listens for up to 60 seconds to this computer\'s own traffic and shows where it went. The Traffic tab uses it.' },
-  capture_window: { title: 'Listen on this network', hint: 'Listens for up to 60 seconds for broadcast frames on this computer\'s link and counts them.' },
   radio_probe: { title: 'Read Wi-Fi adapters', hint: 'Asks the system what each Wi-Fi adapter can do. Sends nothing and listens to nothing.' },
   radio_listen: { title: 'Listen to nearby Wi-Fi', hint: 'Puts one USB Wi-Fi adapter in listen mode for up to 30 seconds and keeps frame headers only. Never the built-in card.' },
 }
@@ -677,34 +693,7 @@ export const HELPER_RANGES_ONLY = 'It scans only these ranges. A change applies 
 export const HELPER_PASSPHRASE_NOTE = 'Turning an action on needs your passphrase.'
 
 
-// Network · Devices · Advanced: listen on this computer's link for up to 60 seconds (the helper's capture_window).
-export const CAPTURE_TITLE = 'Listen on this network'
-export const CAPTURE_BUTTON = 'Listen for 60 seconds'
-export const CAPTURE_RUNNING = 'Listening. This takes up to a minute.'
-export const CAPTURE_FAILED = 'The listen could not be run.'
-export const CAPTURE_PASSPHRASE_NOTE = 'Asks for your passphrase each time.'
-export const CAPTURE_SNAPSHOT_NOTE = 'A snapshot of broadcast frames on this computer\'s link. It can\'t see other devices\' private traffic, sends nothing and keeps at most 64 bytes per frame.'
-export const CAPTURE_NEVER = 'No frames yet. Press the button to listen once.'
-export const CAPTURE_STOPPED: Readonly<Record<string, string>> = {
-  window: 'Ran the full time.',
-  frame_limit: 'Stopped at the frame limit (4,096 frames) before the time was up.',
-  cut: 'The run was cut off before it finished, so the numbers are partial.',
-  interface_missing: 'The network interface was not found, so nothing was heard.',
-  interface_down: 'The network interface is down, so nothing was heard.',
-  socket_error: 'The listen stopped because of an error reading the link; the numbers are partial.',
-  unsupported: 'This computer cannot listen this way (it needs Linux).',
-}
-export const CAPTURE_DHCP_NOTE = 'More than one DHCP source is worth a look (a router and a repeater can both answer); it is not proof of a problem.'
-export const CAPTURE_CONFLICT_NOTE = (n: number): string => `${n} ${n === 1 ? 'address was' : 'addresses were'} announced by more than one device. Repeaters and bonded connections can do this on purpose.`
-export const CAPTURE_CLAIMS_TITLE = (n: number): string => `Who announced an address (${n})`
-export const CAPTURE_CLAIM_SELF = 'announced its own address'
-export const CAPTURE_CLAIM_USED = 'was named as the sender of an address request'
-export const CAPTURE_OFFNET_TAG = 'outside this network'
-export const CAPTURE_OFFNET_NOTE = (n: number): string => `${n} ${n === 1 ? 'address was' : 'addresses were'} outside this network's own range. That usually means a device on another network (a separate VLAN or a guest network) is reaching this link. It is a reason to look at that device and at how the networks are separated, not proof of a problem.`
-export const CAPTURE_COPIES = (n: number): string => `${n} of them copies of the same message`
-
 /** The note on a device the router has not heard ask for a name: a fact with its harmless reasons, not a finding to accept. */
-export const DEVICE_DNS_TAG = 'Not heard on router DNS'
 export const DEVICE_DNS_NOTE =
   'No lookups through the router for a day. Normal for Private DNS or secure-DNS browsers; worth a look otherwise.'
 
@@ -836,18 +825,6 @@ export const FOOTPRINT_CHECK_TITLES: Record<string, string> = {
   breaches: 'Breaches',
 }
 
-/** Standing: are we getting better? Every figure says where it comes from. */
-export const STANDING_TITLE = 'Are we getting better?'
-export const STANDING_NO_HISTORY = 'There is no history yet. It starts with the next audit and fills in as audits run.'
-export const STANDING_SOURCE = 'Counted from the history this program keeps of each problem the audit finds. It started on'
-export const STANDING_TOO_SHORT = 'There is less than two weeks of history, so there is no comparison yet.'
-export const STANDING_NONE_OPEN = 'No problem is open that has a history.'
-export const STANDING_TREND_WORDS: Record<'better' | 'worse' | 'same', string> = {
-  better: 'Better: more problems went away than appeared.',
-  worse: 'Worse: more problems appeared than went away.',
-  same: 'About the same: as many appeared as went away.',
-}
-
 /** Who runs the servers the traffic went to: a public table of address ranges, downloaded once and looked up on this computer. */
 export const DESTINATION_DATA_TITLE = 'Who runs each internet address'
 export const DESTINATION_DATA_INTRO = 'Names who runs each internet address and the country it\'s registered in, for Traffic. Downloaded once; lookups stay on this computer.'
@@ -903,6 +880,8 @@ export const TRAFFIC_DETAIL_NAME_FROM: Readonly<Record<'dns' | 'tls', string>> =
 
 /** Said on the Findings tab when a link names a finding that the latest report does not hold. */
 export const FINDING_NOT_OPEN = 'That problem is not in the latest report any more. It may have been fixed, or marked as fine.'
+/** On a problem kept from an earlier audit because its device is off or away. */
+export const FINDING_AWAY = (since: string): string => `Not checked since ${since}: device offline.`
 /** The words of the links that lead to a finding or to a device's findings. */
 export const FINDING_LINK_LABEL = (title: string): string => `Show ${title} in the findings`
 export const DEVICE_PROBLEMS_LINK = (count: number): string => `${count} ${count === 1 ? 'problem' : 'problems'}`

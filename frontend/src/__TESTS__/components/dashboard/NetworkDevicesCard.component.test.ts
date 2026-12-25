@@ -2,13 +2,10 @@ import { beforeEach, describe, expect, it, vi } from 'vitest'
 import { RouterLinkStub, flushPromises, mount } from '@vue/test-utils'
 import { ref } from 'vue'
 
-const service = vi.hoisted(() => ({ devices: vi.fn(), presence: vi.fn(), ipv6Discovery: vi.fn(), captureWindow: vi.fn() }))
+const service = vi.hoisted(() => ({ devices: vi.fn(), presence: vi.fn(), ipv6Discovery: vi.fn() }))
 vi.mock('../../../services/netaudit/netauditService', () => ({ NetauditService: service }))
 // The card asks which audit is the owner's, to link a device to its problems; here there is none.
 vi.mock('../../../composables/netaudit/useNetworkAudit', () => ({ useNetworkAudit: () => ({ audit: ref(null), loaded: ref(true) }) }))
-vi.mock('../../../composables/netaudit/useCaptureWindow', () => ({
-  useCaptureWindow: () => ({ available: ref(false), summary: ref(null), loaded: ref(true), running: ref(false), error: ref(''), load: vi.fn(), listen: vi.fn() }),
-}))
 
 import NetworkDevicesCard from '../../../components/dashboard/cards/NetworkDevicesCard.vue'
 

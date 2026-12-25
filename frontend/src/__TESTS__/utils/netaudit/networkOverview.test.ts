@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { attentionReasons, changeText, hasRouterCounts, nextAction, postureHeadline, refusedToday, seriesOf } from '../../../utils/netaudit/networkOverview'
+import { attentionReasons, blindOnly, changeText, hasRouterCounts, nextAction, postureHeadline, refusedToday, seriesOf } from '../../../utils/netaudit/networkOverview'
 import { toNetwork, toNetworkCard } from '../../../router/routes'
 import type { NetworkDay, NetworkOverview } from '../../../types/netaudit'
 
@@ -23,6 +23,24 @@ describe('attentionReasons', () => {
       '2 new devices nobody has approved',
       'Two addresses answer as one device',
     ])
+  })
+})
+
+describe('a monitor that has stopped', () => {
+  const stopped = [{ id: 'dns', words: 'the DNS comparison (nothing received for a day)', since: '2026-12-01T10:00:00Z' }]
+
+  it('is a reason to look, so a network nobody is watching is not called quiet', () => {
+    expect(attentionReasons(overview({ stopped }))[0]).toMatch(/^Stopped .+: the DNS comparison$/)
+    expect(postureHeadline(overview({ stopped }))).toBe('Part of the watch is not working')
+    expect(blindOnly(overview({ stopped }))).toBe(true)
+  })
+
+  it('does not hide a stronger reason, and sends the reader to the modules only when it is the one reason', () => {
+    const o = overview({ posture: 'attention', gateway_changed: true, stopped })
+    expect(postureHeadline(o)).toBe('Something needs a look')
+    expect(nextAction(o, true)?.to).toEqual(toNetworkCard('network-devices'))
+    expect(nextAction(overview({ stopped }), true)).toEqual({ label: 'See what stopped', to: toNetwork('modules') })
+    expect(blindOnly(overview())).toBe(false)
   })
 })
 

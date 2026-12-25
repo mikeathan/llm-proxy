@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { ageSentence, trendSentence } from '../../../utils/netaudit/standing'
+import { ageSentence, weekSentence } from '../../../utils/netaudit/standing'
 import type { NetworkStanding } from '../../../types/netaudit'
 
 const standing = (over: Partial<NetworkStanding> = {}): NetworkStanding => ({
@@ -8,14 +8,14 @@ const standing = (over: Partial<NetworkStanding> = {}): NetworkStanding => ({
 })
 
 describe('standing sentences', () => {
-  it('says how long the open problems have lasted, and that some came back', () => {
-    expect(ageSentence(standing())).toBe('3 open problems have been there for 10 days in the middle, the oldest for 90 days. 1 has lasted over a month. 1 came back after going away.')
-    expect(ageSentence(standing({ tracked: 0 }))).toBe('No problem is open that has a history.')
+  it('says how long the open problems have lasted', () => {
+    expect(ageSentence(standing())).toBe('Half have been open 10 days or more, the oldest 90.')
+    expect(ageSentence(standing({ tracked: 1, median_days: 1, oldest_days: 1 }))).toBe('Open for 1 day.')
+    expect(ageSentence(standing({ tracked: 0 }))).toBe('')
   })
 
-  it('compares the last week with nothing guessed: no arrow words while the history is short', () => {
-    expect(trendSentence(standing())).toBe('In the last 7 days 2 problems appeared and 3 went away. Better: more problems went away than appeared.')
-    expect(trendSentence(standing({ trend: 'unknown', enough: false }))).toContain('less than two weeks of history')
-    expect(trendSentence(standing({ history_since: undefined, trend: 'unknown' }))).toContain('no history yet')
+  it('counts the last week, and says nothing without a history', () => {
+    expect(weekSentence(standing())).toBe('Last 7 days: 2 new, 3 gone.')
+    expect(weekSentence(standing({ history_since: undefined }))).toBe('')
   })
 })

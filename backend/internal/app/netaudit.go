@@ -154,9 +154,6 @@ type netauditServices struct {
 	RadioNetworks stackport.Networks
 	// Monitors watches the module's own parts and alerts when one that is switched on stops working (monitor_stalled).
 	Monitors *netaudit.MonitorWatch
-	// CheckIn sends the daily "still running" note while CheckInConfig has it switched on.
-	CheckIn       *netaudit.CheckIn
-	CheckInConfig *netaudit.CheckInConfig
 	// Stacks describes every switchable capability as a module of a stack; its switches are adapters over the settings above.
 	Stacks *stack.Registry
 	// KnownBadConfig is the switch for comparing names with abuse.ch's malware list; KnownBad holds the list; KnownBadList is the handlers' view of it.
@@ -564,7 +561,6 @@ func (s AppServices) netauditLoops() []func(context.Context) {
 	})
 	add(n.Newsroom != nil, func(ctx context.Context) { n.Newsroom.Run(ctx) })
 	add(n.Places != nil, func(ctx context.Context) { n.Places.Run(ctx) })
-	add(n.CheckIn != nil, func(ctx context.Context) { n.CheckIn.Run(ctx) })
 	return loops
 }
 
@@ -828,16 +824,9 @@ func (s *AppServices) wireNetaudit(dataMgr *storage.DataManager) {
 		Notify:  s.alertNotifier(alerts.Log, models.NetworkAlertPhoneHome),
 		OnError: func(err error) { logging.Warn("network phone-home alerts", "error", err.Error()) },
 	})
-	s.netaudit.Monitors = newMonitorWatch(s.netaudit, s.alertNotifier(alerts.Log, models.NetworkAlertMonitor))
+	s.netaudit.Monitors = newMonitorWatch(s.netaudit, s.alertNotifier(alerts.Log, models.NetworkAlertMonitor),
+		withReset(s.AppCtx, "What the watch over the Network module's own parts remembers", persistence.NewNetworkMonitorStore(s.AppCtx.RootDir())))
 	s.netaudit.SignIns = netaudit.NewSignInAlerts(s.alertNotifier(alerts.Log, models.NetworkAlertSignIn), time.Now)
-	s.netaudit.CheckInConfig = netaudit.NewCheckInConfig(store)
-	s.netaudit.CheckIn = netaudit.NewCheckIn(netaudit.CheckInDeps{
-		Enabled: s.netaudit.CheckInConfig.Enabled, History: known.History, Stalled: s.netaudit.Monitors.Stalled,
-		// Straight to the connectors, not through the alert log: its only reader is the operator's phone, and a daily entry would
-		// be noise in the bell and the Timeline.
-		Notify:  s.sendToConnectors,
-		OnError: func(err error) { logging.Warn("network daily check-in", "error", err.Error()) },
-	})
 	agents := dataMgr.Agents()
 	// The record lives in the Agents stack; the feed hands it what the bus carries, gated by the operator's switch (read on every event, never cached).
 	if err := migrateMCPServers(dataMgr, agents); err != nil {
@@ -970,6 +959,7 @@ func (s *AppServices) newTracking(store netaudit.PolicyStore, scope *netaudit.Sc
 	root := s.AppCtx.RootDir()
 	historyStore := withReset(s.AppCtx, "The daily counts behind the Network page's trends", persistence.NewNetworkHistoryStore(root))
 	history := netaudit.NewHistory(historyStore)
+	withReset(s.AppCtx, "Files of removed Network features", persistence.NewRetiredFiles(root))
 	portStore := withReset(s.AppCtx, "The ports each device had open at its last scan", persistence.NewDevicePortStore(root))
 	discovery6 := netaudit.NewDiscovery6Config(store)
 	namesConfig := netaudit.NewNamesConfig(store)

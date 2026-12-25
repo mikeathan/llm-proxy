@@ -4,6 +4,7 @@ import (
 	"cmp"
 	"fmt"
 	"slices"
+	"sync"
 	"time"
 
 	"llm-proxy/models"
@@ -25,6 +26,8 @@ type PortHistory interface {
 
 // PortLog keeps the ports each device had open at its last completed scan.
 type PortLog struct {
+	// mu makes a fold one step: the audit and the scan on arrival both write the record.
+	mu      sync.Mutex
 	store   PortStore
 	history PortHistory
 }
@@ -46,6 +49,8 @@ func (l *PortLog) WithHistory(h PortHistory) *PortLog {
 // answer closes nothing. A device with no earlier record is a baseline, not "everything opened". The record is keyed by the
 // hardware address macOf gives for the host's IP address, so it follows the device; a host with none is skipped.
 func (l *PortLog) Record(hosts []Host, macOf func(ip string) string, at time.Time) (PortChange, error) {
+	l.mu.Lock()
+	defer l.mu.Unlock()
 	rec, err := l.store.Read()
 	if err != nil {
 		return PortChange{}, fmt.Errorf("failed to read the port record: %w", err)

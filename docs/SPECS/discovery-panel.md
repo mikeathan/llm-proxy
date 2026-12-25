@@ -1,7 +1,7 @@
 ---
 id: SPEC-003
 title: Admin UI (formerly Discovery Panel)
-version: "2.160"
+version: "2.162"
 status: stable
 last_updated: 2026-12-25
 constitution_references: []
@@ -13,6 +13,16 @@ supersedes:
 
 ## Changelog
 
+- **2.162 (2026-12-25)** — **The Network overview says what to do first, and never calls an unwatched network quiet (ADR-0189).** (2.161 is the Lab's, on another branch.)
+  (a) *Verdict.* While a switched-on monitor has stopped the tag is **Partly blind** and each stopped part is named. (b) *Do this first*
+  (`OverviewNextSteps.vue`): up to four kinds of problem with their fix, from `next`, `next_more` and `stopped` of `GET /admin/api/netaudit/overview`.
+  (c) *Removed:* the "Are we getting better?" panel (one line now) and the New-device check tile (now under Last audit). (d) A problem on a device
+  that does not answer stays listed: "Not checked since … : device offline" (`away_since`). (e) **Daily check-in** is removed, with
+  `/admin/api/netaudit/daily-check-in`. (f) *Devices.* A row shows the device's probable kind (`kind` in `GET /admin/api/netaudit/devices`), maker,
+  address and whether it is online; *Mark as important* and *Remove from the list* are behind More; filter *With problems*; a device not seen for a
+  month is in a folded group, unless it is new, important or has a problem. (g) *One message per new device* (ADR-0190): the scan on arrival
+  records the ports on the device and sends a message only when something is worth a look. (h) *Removed:* the capture window
+  (`GET /admin/api/netaudit/capture-window`, helper action `capture_window`). The traffic look stays.
 - **2.160 (2026-12-25)** — **The Lab: Play, switches on the picture, effects and code (ADR-0188 amended).** (a) *Play.* An experiment that is opened, or whose build ends while it is open, shows a cover with *Play*; nothing is loaded or run before the
   press. *Stop* ends it, also when its code never returns, and *Start again* runs it afresh. (b) *View* on a 3D picture unfolds *Move*, *Axes*, *Grid*, *Wireframe*, *Shadows* and *Reset view*. (c) *Picture.* Light, soft shadows, reflections and tone mapping are the chat
   scenes' own (ADR-0128); a camera the page placed is kept, otherwise the scene fills the picture. (d) *Library.* Three parts (`src/lab/library.ts`, `effects.ts`, `codepad.ts`), of which the frame is handed those the code names. (e) *Code.* `codepad` is an editor with Start and Stop and a

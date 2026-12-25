@@ -44,8 +44,17 @@ func TestTheFirstCatalogueIsTheOneTheOwnerApproved(t *testing.T) {
 	for _, a := range All() {
 		ids = append(ids, a.ID)
 	}
-	if want := []string{"scan_udp", "os_detect", "capture_window", "capture_host", "radio_probe", "radio_listen"}; !slices.Equal(ids, want) {
-		t.Errorf("actions = %v, want %v (D1: read_auth_log is deferred; capture_window was added 2026-11-08 by the owner's go-ahead, plan network-capture-window-plan; capture_host on 2026-11-09 with the owner's approval of Constitution I.13, plan network-host-traffic-and-findings-ui; radio_probe and radio_listen on 2026-11-13 with the owner's approval of Constitution I.16, plan radio-stack)", ids, want)
+	if want := []string{"scan_udp", "os_detect", "capture_host", "radio_probe", "radio_listen"}; !slices.Equal(ids, want) {
+		t.Errorf("actions = %v, want %v (D1: read_auth_log is deferred; capture_window was added 2026-11-08 and removed 2026-12-25, ADR-0190; capture_host on 2026-11-09 with the owner's approval of Constitution I.13, plan network-host-traffic-and-findings-ui; radio_probe and radio_listen on 2026-11-13 with the owner's approval of Constitution I.16, plan radio-stack)", ids, want)
+	}
+}
+
+func TestARetiredActionIsRecognisedAndNeverServed(t *testing.T) {
+	if !Retired("capture_window") || Retired("capture_host") || Retired("rm_rf") {
+		t.Error("only a former action is retired")
+	}
+	if _, err := Lookup("capture_window"); !errors.Is(err, ErrUnknown) {
+		t.Errorf("a retired action must stay out of the catalogue: %v", err)
 	}
 }
 

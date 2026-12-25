@@ -43,6 +43,8 @@ type Finding struct {
 	// VerifiedFixedAt is when a recheck found the problem gone after the scan that still shows it; the next audit confirms it
 	// (and the finding leaves the list) or it comes back.
 	VerifiedFixedAt string `json:"verified_fixed_at,omitempty"`
+	// AwaySince is set while the device does not answer: the finding was kept from an earlier scan and not checked since.
+	AwaySince string `json:"away_since,omitempty"`
 	// Recheckable is whether "Check again" can judge this finding on its own (see netaudit.CanRecheck).
 	Recheckable bool `json:"recheckable,omitempty"`
 }
@@ -139,6 +141,9 @@ func (v viewer) finding(f models.ScanFinding) Finding {
 	view := Finding{ScanFinding: f, Key: key, New: v.isNew[key], CheckTitle: netaudit.CheckTitle(f.Check), Fix: netaudit.RemediationFor(f.Check)}
 	view.PreviousVersion, view.Changed = v.in.Baseline.ChangedFrom[key]
 	view.Recheckable = netaudit.CanRecheck(f)
+	if at, away := v.in.Baseline.Away[f.Device]; away && f.Port != 0 {
+		view.AwaySince = at.UTC().Format(time.RFC3339)
+	}
 	if g, ok := v.guide(f.Check); ok {
 		view.Guide = &g
 		if rec, marked := v.in.Fixes[key]; marked {

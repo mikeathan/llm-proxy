@@ -66,7 +66,6 @@ type HandlerSet struct {
 	Summary       *handlers.NetauditSwitchHandlers
 	DeviceNames   *handlers.NetauditSwitchHandlers
 	FollowUp      *handlers.NetauditSwitchHandlers
-	CheckIn       *handlers.NetauditSwitchHandlers
 	Decoys        *handlers.NetauditDecoyHandlers
 	ScanProfiles  *handlers.NetauditProfileHandlers
 	Grants        *handlers.GrantHandlers
@@ -198,21 +197,20 @@ func wireHandlers(s *AppServices, disp *automation.Dispatcher, buildInfo *buildi
 	hs.Alerts = handlers.NewNetauditAlertHandlers(s.netaudit.Alerts)
 	hs.Lockdown = handlers.NewLockdownHandlers(s.AppCtx.Lockdown())
 	hs.Dashboard = handlers.NewDashboardHandlers(s.AppCtx.Dashboard())
-	hs.Helper = newHelperRoutes(s.AppCtx, scopePolicy(s), helperSinks{Probes: s.netaudit.Inventory, Captures: newCaptureStore(s.AppCtx), Traffic: newHostTrafficStore(s.AppCtx), Owners: s.netaudit.currentOwners, Self: trafficSelf(s.netaudit.Scope, func() string { return bindAddress(s.AppCtx.dataMgr.System().Get()) })})
+	hs.Helper = newHelperRoutes(s.AppCtx, scopePolicy(s), helperSinks{Probes: s.netaudit.Inventory, Traffic: newHostTrafficStore(s.AppCtx), Owners: s.netaudit.currentOwners, Self: trafficSelf(s.netaudit.Scope, func() string { return bindAddress(s.AppCtx.dataMgr.System().Get()) })})
 	if s.netaudit.RadioPrivileged != nil {
 		s.netaudit.RadioPrivileged.Set(hs.Helper.StackPrivileged("radio"))
 	}
 	hs.Hosted = append(hs.Hosted, s.netaudit.hostedStacks()...)
 	hs.Discovery6 = handlers.NewNetauditDiscovery6Handlers(s.netaudit.Discovery6, s.netaudit.Inventory)
-	hs.Devices = handlers.NewNetauditDevicesHandlers(s.netaudit.Inventory, netauditPresence{s.netaudit.PresenceConfig, s.netaudit.Presence}).WithSuggestions(s.netaudit.Names).WithPorts(s.netaudit.Ports).WithVendors(cardMakerOf).WithDNSSilence(dnsSilence{source: s.NetauditPhoneHome}).WithAir(s.netaudit.Join)
+	hs.Devices = handlers.NewNetauditDevicesHandlers(s.netaudit.Inventory, netauditPresence{s.netaudit.PresenceConfig, s.netaudit.Presence}).WithSuggestions(s.netaudit.Names).WithPorts(s.netaudit.Ports).WithVendors(cardMakerOf).WithDNSSilence(dnsSilence{source: s.NetauditPhoneHome}).WithAir(s.netaudit.Join).WithNearby(s.netaudit.Nearby.Collector.State)
 	hs.Summary = handlers.NewNetauditSwitchHandlers(s.netaudit.Summary)
 	hs.DeviceNames = handlers.NewNetauditSwitchHandlers(s.netaudit.NamesConfig)
 	hs.FollowUp = handlers.NewNetauditSwitchHandlers(s.netaudit.FollowUpConfig)
-	hs.CheckIn = handlers.NewNetauditSwitchHandlers(s.netaudit.CheckInConfig)
 	hs.UbuntuData = handlers.NewUbuntuDataHandlers(s.netaudit.Ubuntu)
 	hs.Activity = handlers.NewNetauditActivityHandlers(s.netaudit.Inventory, s.netaudit.Alerts, s.netaudit.History, s.Persistence()).WithLife(s.Persistence())
 	hs.Timeline = handlers.NewNetauditSummaryHandlers(hs.Activity, hs.Turns, s.modelIsLocal)
-	hs.Overview = handlers.NewNetauditOverviewHandlers(s.netaudit.Inventory, netauditPresence{s.netaudit.PresenceConfig, s.netaudit.Presence}, s.netaudit.History, s.Persistence()).WithAttackPaths(s.netaudit.AttackPathsConfig.Enabled, s.netaudit.DecoyStore)
+	hs.Overview = handlers.NewNetauditOverviewHandlers(s.netaudit.Inventory, netauditPresence{s.netaudit.PresenceConfig, s.netaudit.Presence}, s.netaudit.History, s.Persistence()).WithAttackPaths(s.netaudit.AttackPathsConfig.Enabled, s.netaudit.DecoyStore).WithMonitors(s.netaudit.Monitors.Stalled)
 
 	// Register recording routes unconditionally. The handler safely returns
 	// enabled:false when no --record is configured.
@@ -343,7 +341,6 @@ func buildRouter(hs *HandlerSet) http.Handler {
 	router.Post("/admin/api/system/clear-runtime-data", hs.System.AdminClearRuntimeDataHandler, jsonMethodNotAllowed)
 	router.Post("/admin/api/system/wipeout", hs.System.AdminWipeoutHandler, jsonMethodNotAllowed)
 	router.Get("/admin/api/helper", hs.Helper.status, jsonMethodNotAllowed)
-	router.Get("/admin/api/netaudit/capture-window", hs.Helper.capture, jsonMethodNotAllowed)
 	router.Get("/admin/api/netaudit/host-traffic", hs.Helper.traffic, jsonMethodNotAllowed)
 	router.Get(api.HelperSessionsPath, hs.Helper.sessionList, jsonMethodNotAllowed)
 	router.Post(api.HelperSessionsPath, hs.Helper.sessionBegin, jsonMethodNotAllowed)
@@ -582,8 +579,6 @@ func buildRouter(hs *HandlerSet) http.Handler {
 	router.Put("/admin/api/netaudit/device-names", hs.DeviceNames.Put, jsonMethodNotAllowed)
 	router.Get("/admin/api/netaudit/follow-up-scan", hs.FollowUp.Get, jsonMethodNotAllowed)
 	router.Put("/admin/api/netaudit/follow-up-scan", hs.FollowUp.Put, jsonMethodNotAllowed)
-	router.Get("/admin/api/netaudit/daily-check-in", hs.CheckIn.Get, jsonMethodNotAllowed)
-	router.Put("/admin/api/netaudit/daily-check-in", hs.CheckIn.Put, jsonMethodNotAllowed)
 	router.Get("/admin/api/netaudit/devices", hs.Devices.List, jsonMethodNotAllowed)
 	router.Put("/admin/api/netaudit/devices/{mac}", hs.Devices.Update, jsonMethodNotAllowed)
 	router.Delete("/admin/api/netaudit/devices/{mac}", hs.Devices.Forget, jsonMethodNotAllowed)

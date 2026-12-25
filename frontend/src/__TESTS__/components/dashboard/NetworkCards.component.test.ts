@@ -18,6 +18,7 @@ vi.mock('../../../services/stacks/stacksService', () => ({ StacksService: { stac
 
 import OverviewVerdict from '../../../components/netaudit/overview/OverviewVerdict.vue'
 import OverviewFigures from '../../../components/netaudit/overview/OverviewFigures.vue'
+import OverviewNextSteps from '../../../components/netaudit/overview/OverviewNextSteps.vue'
 import OverviewChanges from '../../../components/netaudit/overview/OverviewChanges.vue'
 import NetworkOverviewCard from '../../../components/dashboard/cards/NetworkOverviewCard.vue'
 import NetworkFindingsCard from '../../../components/dashboard/cards/NetworkFindingsCard.vue'
@@ -59,6 +60,15 @@ describe('OverviewVerdict', () => {
     expect(next.attributes('href')).toBe('/dashboard?board=network-devices&card=network-devices')
   })
 
+  it('never calls a network quiet while a monitor has stopped, and links to it', () => {
+    overview.value = make({ findings: { scanned: true, open: 0, serious: 0, new: 0 }, stopped: [{ id: 'dns', words: 'the DNS comparison', since: '2026-12-01T10:00:00Z' }] })
+    const w = show(OverviewVerdict)
+    expect(w.text()).toContain('Partly blind')
+    expect(w.text()).not.toContain('Quiet')
+    expect(w.get('[aria-label="What needs a look"]').text()).toContain('the DNS comparison')
+    expect(w.get('[data-test="next-action"]').attributes('href')).toBe('/network/modules')
+  })
+
   it('says it has not looked yet instead of calling an unwatched network quiet', () => {
     overview.value = make({ posture: 'unknown', series: [], recent: [], devices: { known: 0, unnamed: 0, new: 0, active: 0 }, findings: { scanned: false, open: 0, serious: 0, new: 0 }, presence: {} })
     hasAudit.value = false
@@ -75,6 +85,42 @@ describe('OverviewVerdict', () => {
     expect(show(OverviewVerdict).text()).toContain('Reading the network')
     error.value = 'the server is down'
     expect(show(OverviewVerdict).text()).toContain('the server is down')
+  })
+})
+
+describe('OverviewNextSteps', () => {
+  const step = (over: object = {}) => ({ check: 'ssh_password', title: 'SSH accepts password login', fix: 'Turn password login off.', severity: 'medium', places: 2, key: '192.0.2.5|22|tcp|ssh_password', ...over })
+
+  it('lists the few problems to deal with, each with its fix and a link to where it was found', () => {
+    overview.value = make({ next: [step(), step({ check: 'known_vulns', title: 'Known flaws', places: 1, exploited: true, key: 'k2' })], next_more: 3 })
+    const w = show(OverviewNextSteps)
+    const rows = w.findAll('[data-test="next-step"]')
+    expect(rows).toHaveLength(2)
+    expect(rows[0]!.text()).toContain('Turn password login off.')
+    expect(rows[0]!.text()).toContain('2 places')
+    expect(rows[0]!.get('a').attributes('href')).toContain('finding=192.0.2.5')
+    expect(rows[0]!.text()).not.toContain('Attackers use this')
+    expect(rows[1]!.text()).toContain('Attackers use this')
+    expect(w.text()).toContain('not proven')
+    expect(w.text()).toContain('3 more under Findings')
+  })
+
+  it('tells "nothing urgent" from "nothing open" and from "never audited"', () => {
+    overview.value = make({ next: [] })
+    expect(show(OverviewNextSteps).text()).toContain('Serious problems')
+    overview.value = make({ next: [], findings: { scanned: true, open: 4, serious: 0, new: 0 } })
+    expect(show(OverviewNextSteps).text()).toContain('Nothing urgent')
+    overview.value = make({ next: [], findings: { scanned: true, open: 0, serious: 0, new: 0 } })
+    expect(show(OverviewNextSteps).text()).toContain('No open problems')
+    overview.value = make({ next: [], findings: { scanned: false, open: 0, serious: 0, new: 0 } })
+    expect(show(OverviewNextSteps).text()).toContain('after the first audit')
+  })
+
+  it('says in one line how long the problems have lasted, and nothing while there is no history', () => {
+    overview.value = make({ next: [step()], standing: { tracked: 4, oldest_days: 40, median_days: 12, over_month: 1, came_back: 0, week: { opened: 1, resolved: 2 }, previous: { opened: 0, resolved: 0 }, trend: 'better', history_since: '2026-10-20T00:00:00Z', enough: true } })
+    expect(show(OverviewNextSteps).get('[data-test="next-footer"]').text()).toBe('Half have been open 12 days or more, the oldest 40. Last 7 days: 1 new, 2 gone.')
+    overview.value = make({ next: [step()] })
+    expect(show(OverviewNextSteps).find('[data-test="next-footer"]').exists()).toBe(false)
   })
 })
 
@@ -105,15 +151,10 @@ describe('OverviewChanges', () => {
 })
 
 describe('NetworkOverviewCard', () => {
-  it('puts the verdict, the changes, the figures, the standing and the coverage in one card, and links to the rest of the activity', () => {
+  it('puts the verdict, the changes, what to do first, the figures and the coverage in one card, and links to the rest of the activity', () => {
     const w = show(NetworkOverviewCard)
-    for (const part of ['network-overview-verdict', 'network-overview-changes', 'network-overview-figures']) expect(w.find(`[data-test="${part}"]`).exists()).toBe(true)
+    for (const part of ['network-overview-verdict', 'network-overview-changes', 'network-overview-next', 'network-overview-figures']) expect(w.find(`[data-test="${part}"]`).exists()).toBe(true)
     expect(w.get('[data-test="all-activity"]').attributes('href')).toBe('/dashboard?board=network-activity&card=network-timeline')
-  })
-
-  it('says the standing fills in after the first audit', () => {
-    overview.value = make({ findings: { scanned: false, open: 0, serious: 0, new: 0 } })
-    expect(show(NetworkOverviewCard).find('[data-test="network-standing-none"]').exists()).toBe(true)
   })
 
   it('shows only the latest few changes', () => {

@@ -198,7 +198,8 @@ func networkModules(d stackDeps) []stack.Module {
 		{ID: "wifi_lookalikes", Title: "Wi-Fi look-alikes", Purpose: "Tells you when a Wi-Fi network copies yours.", Stack: stack.Network, Layer: "discover", Sends: stack.SendsNothing,
 			Switch: n.WifiConfig, Monitors: []string{netaudit.MonitorWifi}, Ready: n.WifiReady},
 		{ID: "known_bad", Title: "Known-bad names", Purpose: "Warns when a device asks for a host that serves malware.", Stack: stack.Network, Layer: "listen", Sends: stack.SendsNothing,
-			Needs: []string{"phone_home"}, Switch: n.KnownBadConfig, Ready: n.KnownBadList.Ready},
+			// It reads the names the phone-home watch hears, so it is stopped whenever that one is.
+			Needs: []string{"phone_home"}, Switch: n.KnownBadConfig, Monitors: []string{netaudit.MonitorPhoneHome}, Ready: n.KnownBadList.Ready},
 		{ID: "scan_on_arrival", Title: "Scan on arrival", Purpose: "Scan a new device once.", Stack: stack.Network, Layer: "test", Sends: stack.SendsLAN, StepUp: true,
 			Needs: []string{"presence"}, Switch: n.FollowUpConfig},
 		{ID: networkWebModule, Title: "Web and certificate checks, nightly", Purpose: "Looks at the web page and certificate of every device the audit finds.", Stack: stack.Network, Layer: "test", Sends: stack.SendsLAN, StepUp: true,
@@ -213,8 +214,6 @@ func networkModules(d stackDeps) []stack.Module {
 			Switch: n.AttackPathsConfig},
 		{ID: "weekly_summary", Title: "Weekly summary", Purpose: "Counts of the week to your phone.", Stack: stack.Network, Layer: "tell", Sends: stack.SendsMessage,
 			Needs: []string{"presence"}, Switch: n.Summary},
-		{ID: "daily_check_in", Title: "Daily check-in", Purpose: "A daily “still running” note.", Stack: stack.Network, Layer: "tell", Sends: stack.SendsMessage,
-			Switch: n.CheckInConfig},
 	}
 }
 

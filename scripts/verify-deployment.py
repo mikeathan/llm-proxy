@@ -114,7 +114,6 @@ STATUS_ROUTES = [
     ("nearby", "/admin/api/netaudit/nearby"),
     ("known-bad list", "/admin/api/netaudit/known-bad"),
     ("outside lookup", "/admin/api/netaudit/outside-lookup"),
-    ("capture window", "/admin/api/netaudit/capture-window"),
     ("readiness", "/admin/api/netaudit/readiness"),
 ]
 

@@ -234,9 +234,9 @@ be 0; install and helper both refuse while it is.
 ```bash
 sudo ./setup.sh --install --build --unattended --helper
 ```
-Every class (net and radio) is installed, so all six actions (`scan_udp`, `os_detect`, `capture_window`, `capture_host`, `radio_probe`, `radio_listen`) are present, and each stays off until you turn it on with your passphrase (step 2). The helper scans
+Every class (net and radio) is installed, so all five actions (`scan_udp`, `os_detect`, `capture_host`, `radio_probe`, `radio_listen`) are present, and each stays off until you turn it on with your passphrase (step 2). The helper scans
 only the ranges you declared in the Network settings (Network, Settings, "What may be scanned"): the service holds every call to them, a change
-there applies at once, and while none is declared nothing can be scanned. `--helper` is remembered: later `--install --build --unattended` runs
+there applies at once, and while none is declared nothing can be scanned. An install made before 2026-12-25 may still list `capture_window`: it was removed (ADR-0190) and the helper ignores it. `--helper` is remembered: later `--install --build --unattended` runs
 keep the helper and refresh its binary.
 `sudo ./setup.sh --install --unattended --no-helper` removes only the helper; `--uninstall` removes it with the service. Every build also compiles
 `backend/llm-proxy-helper`; building installs nothing. Without `setup.sh`: `sudo scripts/install-helper.sh net --install --bin backend/llm-proxy-helper --group llm-proxy` (`--actions` defaults to all of the class's actions).

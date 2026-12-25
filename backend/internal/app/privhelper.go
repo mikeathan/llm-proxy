@@ -12,7 +12,6 @@ import (
 
 	stacksdk "llm-proxy-stacks/sdk"
 
-	"llm-proxy/internal/core/netaudit/framewire"
 	"llm-proxy/internal/core/netaudit/nmap"
 	"llm-proxy/internal/platform/isolation"
 	"llm-proxy/internal/platform/logging"
@@ -47,8 +46,6 @@ const helperRadioGatesFile = "/etc/systemd/system/llm-proxy-helper-radio@.servic
 type helperRoutes struct {
 	handlers map[string]http.HandlerFunc
 	status   http.HandlerFunc
-	// capture answers the last capture_window summary (GET /admin/api/netaudit/capture-window).
-	capture http.HandlerFunc
 	// traffic answers the last capture_host summary (GET /admin/api/netaudit/host-traffic).
 	traffic http.HandlerFunc
 	// sessions are the routes of bounded sessions (Constitution I.17): list, begin (a step-up route), end one, end all.
@@ -84,12 +81,11 @@ func (s switchedOffSessions) Open() (open, ended []session.View) {
 	return s.Store.Open()
 }
 
-// helperSinks is where the helper's results are kept: scan results on the device inventory, and the last summary of each look. Any may be
+// helperSinks is where the helper's results are kept: scan results on the device inventory, and the last look at this computer's traffic. Any may be
 // nil (a test, or a Network module that is not wired): a result with no place to go is shown and not kept.
 type helperSinks struct {
-	Probes   probeSink
-	Captures captureSink
-	Traffic  hostTrafficSink
+	Probes  probeSink
+	Traffic hostTrafficSink
 	// Owners gives, at the moment of each look, the way to say who holds an internet address, for the traffic view: nil until the operator has
 	// downloaded the table, and whenever the table is empty.
 	Owners func() hosttraffic.Owners
@@ -129,7 +125,6 @@ func newHelperRoutes(ctx *AppContext, policy func() scanscope.Policy, sinks help
 		id := rt.Path[len("/admin/api/helper/"):]
 		h.handlers[rt.Path] = api.HelperHandler(id, api.HelperDeps{Grants: grants, Run: helper, On: on, Parse: helperParser{owners: sinks.Owners, self: sinks.Self}.parse, Keep: keep, Defaults: helperDefaults(defaultInterface), OmitRaw: keepsToItself, Running: running})
 	}
-	h.capture = captureWindowHandler(sinks.Captures)
 	h.traffic = hostTrafficHandler(sinks.Traffic)
 	h.status = api.HelperStatusHandler(api.HelperSource{
 		Supported: func() bool { return runtime.GOOS == "linux" },
@@ -147,7 +142,7 @@ func newHelperRoutes(ctx *AppContext, policy func() scanscope.Policy, sinks help
 // browser is the parsed summary and never the bytes (Constitution I.13). A scan's raw output is still sent, so the operator can read what came
 // back when the parser could not.
 func keepsToItself(action string) bool {
-	return action == "capture_window" || action == "capture_host" || action == "radio_listen"
+	return action == "capture_host" || action == "radio_listen"
 }
 
 // helperParser reads each action's raw output. owners, when set, gives the way to name the holders of the internet addresses a traffic look saw.
@@ -171,8 +166,6 @@ func (p helperParser) parse(action string, data []byte) (any, error) {
 	switch action {
 	case "scan_udp", "os_detect":
 		return nmap.ParseProbe(data)
-	case "capture_window":
-		return framewire.Summarize(data)
 	case "radio_listen":
 		return summarizeRadioWindow(data)
 	case "capture_host":
@@ -200,10 +193,6 @@ type helperTarget struct {
 // target no device holds) is logged and dropped: the operator already has the answer on screen, and a failed save must not fail the scan.
 func keepHelperResult(sinks helperSinks) api.HelperKeeper {
 	return func(action string, params []byte, parsed any) {
-		if sum, ok := parsed.(models.CaptureSummary); ok {
-			keepCapture(sinks.Captures, linkPrefixes, params, sum)
-			return
-		}
 		if traffic, ok := parsed.(models.HostTraffic); ok {
 			keepHostTraffic(sinks.Traffic, params, traffic)
 			return
@@ -319,6 +308,9 @@ func scopePolicy(s *AppServices) func() scanscope.Policy {
 // that is on.
 func validateHelperActions(s models.HostSettings) error {
 	for _, id := range s.Sandboxing.HelperActions {
+		if catalog.Retired(id) {
+			continue // a switch left on by a former version does nothing
+		}
 		if _, err := catalog.Lookup(id); err != nil {
 			return fmt.Errorf("helper_actions names %q, which is not an action of the privileged helper", id)
 		}

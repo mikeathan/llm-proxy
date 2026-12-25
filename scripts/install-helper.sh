@@ -25,7 +25,7 @@ say() { printf '  %s\n' "$*"; }
 [[ $# -ge 1 ]] || die "usage: install-helper.sh net|radio --install [--actions a,b] --bin PATH | net|radio --uninstall"
 CLASS="$1"; shift
 case "$CLASS" in
-  net) DEFAULT_ACTIONS="scan_udp,os_detect,capture_window,capture_host" ;;
+  net) DEFAULT_ACTIONS="scan_udp,os_detect,capture_host" ;;
   radio) DEFAULT_ACTIONS="radio_probe,radio_listen" ;;
   *) die "the class must be net or radio (the log class is deferred)" ;;
 esac

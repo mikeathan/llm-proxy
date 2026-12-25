@@ -2,6 +2,9 @@
 import { computed, inject, useId } from "vue"
 import BaseButton from "../common/buttons/BaseButton.vue"
 import StatusTag from "../common/display/StatusTag.vue"
+import FactList from "../common/display/FactList.vue"
+import FactRow from "../common/display/FactRow.vue"
+import OverflowMenu from "../common/buttons/OverflowMenu.vue"
 import Icon from "../icons/Icon.vue"
 import DeviceProbe from "./DeviceProbe.vue"
 import { DEVICE_PROBLEMS_INJECTION } from "../../composables/netaudit/useDeviceProblems"
@@ -9,17 +12,19 @@ import { toDeviceFindings, toNewSourceAt, toRadioDevice } from "../../router/rou
 import { webPortsOf } from "../../domain/foundServices"
 import { DEVICE_USE_AS_SOURCE, deviceUseAsSourceLabel } from "../../constants/panels"
 import { severityState } from "../../utils/netaudit/friendly"
-import { DEVICE_AIR_PAGE_LABEL, DEVICE_PROBLEMS_LINK, DEVICE_PROBLEMS_LINK_LABEL, DEVICE_DNS_NOTE, DEVICE_DNS_TAG, DEVICE_IMPORTANT_NOTE, DEVICE_MARK_IMPORTANT, DEVICE_NAME_MAX, DEVICE_UNMARK_IMPORTANT, SUGGESTION_ACCEPT, SUGGESTION_APPROVED, SUGGESTION_DISMISS, SUGGESTION_NEW_DEVICE } from "../../constants/netaudit"
+import { DEVICE_AIR_PAGE_LABEL, DEVICE_PROBLEMS_LINK, DEVICE_PROBLEMS_LINK_LABEL, DEVICE_DNS_NOTE, DEVICE_FACTS, DEVICE_IMPORTANT_NOTE, DEVICE_MARK_IMPORTANT, DEVICE_MORE_LABEL, DEVICE_NAME_MAX, DEVICE_NOT_SCANNED, DEVICE_REMOVE, DEVICE_UNMARK_IMPORTANT, SUGGESTION_ACCEPT, SUGGESTION_APPROVED, SUGGESTION_DISMISS, SUGGESTION_NEW_DEVICE } from "../../constants/netaudit"
+import { RADIO_KIND_ICON, RADIO_KIND_WORDS } from "../../constants/radioIdentity"
 import { isRecorded } from "../../utils/format/time"
-import { deviceAddress, deviceLabel, deviceSeen, deviceStatus, portsLine, portsSummary } from "../../utils/netaudit/devices"
+import { deviceLabel, deviceLine, deviceSeen, isOnline, portsLine, portsSummary } from "../../utils/netaudit/devices"
 import { formatRelativeTime } from "../../utils/format/time"
 import { airWords } from "../../utils/netaudit/air"
 import type { AirState, NetworkDevice } from "../../types/netaudit"
+import type { OverflowMenuItem } from "../../types/ui"
 
-// One device in the list: its name, address and status on one line, and everything else folded under it. Opening a row shows
-// what can be done about the device (claim it, name it, remove it) in place, so there is no second screen. Advanced adds the
-// hardware address, every IPv6 address and the list of open ports. Naming state is held by the list, so a saved name closes
-// the form only once the server has accepted it.
+// One device in the list: a picture of what it probably is, its name, its maker and address under it, and whether it is online. Everything
+// else is folded: what can be done about it first (claim it, name it; the rare actions are behind More), then the facts, then the scans a
+// person can run. Advanced adds the hardware address, every IPv6 address and the list of open ports. Naming state is held by the list, so
+// a saved name closes the form only once the server has accepted it.
 const props = defineProps<{
   device: NetworkDevice
   expanded: boolean
@@ -50,7 +55,9 @@ const bodyId = useId()
 // The open problems the latest audit found on this device, when the Network page knows them: a link to them, beside the row and not inside it.
 const problems = inject(DEVICE_PROBLEMS_INJECTION, null)
 const own = computed(() => (props.device.ip ? (problems?.of(props.device.ip) ?? null) : null))
-const status = computed(() => deviceStatus(props.device))
+const online = computed(() => isOnline(props.device))
+const presence = computed(() => (online.value ? "Online" : deviceSeen(props.device)))
+const kind = computed(() => props.device.kind ?? "unknown")
 const ports = computed(() => (props.advanced ? portsLine(props.device) : portsSummary(props.device)))
 const portsRecorded = computed(() => isRecorded(props.device.ports_scanned_at))
 // What Radio heard of it, as a phrase that follows "First seen" (ADR-0061): no new line, and nothing while Radio is off or not listening.
@@ -59,7 +66,16 @@ const air = computed(() => airWords(props.device.air, props.airState, props.adva
 const airPage = computed(() => (air.value && /^[0-9a-f]{8}$/.test(props.device.air?.page ?? "") ? props.device.air!.page! : ""))
 // Its web ports, each a way to start an HTTP source on it (plan http-sources-from-the-network): at most three, the usual ones first.
 const webPorts = computed(() => webPortsOf(props.device).slice(0, 3))
-const extraIPv6 = computed(() => (props.advanced && props.device.ip && props.device.ipv6?.length ? props.device.ipv6.join(", ") : ""))
+const ipv6 = computed(() => (props.advanced ? (props.device.ipv6 ?? []).join(", ") : ""))
+
+const menu = computed<OverflowMenuItem[]>(() => [
+  { id: "important", label: props.device.important ? DEVICE_UNMARK_IMPORTANT : DEVICE_MARK_IMPORTANT, disabled: props.busy, dataTest: "device-important-toggle" },
+  { id: "remove", label: DEVICE_REMOVE, disabled: props.busy, danger: true, separated: true, dataTest: "device-remove" },
+])
+function pick(id: string) {
+  if (id === "remove") emit("remove")
+  else emit("toggle-important")
+}
 </script>
 
 <template>
@@ -73,55 +89,26 @@ const extraIPv6 = computed(() => (props.advanced && props.device.ip && props.dev
       data-test="device-toggle"
       @click="emit('toggle')"
     >
-      <Icon name="chevron-right" size="xs" :class-name="['flex-none text-muted transition-transform duration-fast', expanded ? 'rotate-90' : ''].join(' ')" />
-      <span class="flex min-w-0 flex-1 flex-col gap-0.5 sm:flex-row sm:items-center sm:gap-3">
+      <Icon :name="RADIO_KIND_ICON[kind]" size="md" :class-name="['flex-none', online ? 'text-secondary' : 'text-faint'].join(' ')" />
+      <span class="flex min-w-0 flex-1 flex-col gap-0.5">
         <span class="flex min-w-0 flex-wrap items-center gap-2">
           <span class="min-w-0 break-words text-primary">{{ deviceLabel(device) }}</span>
           <StatusTag v-if="device.new" state="running" label="New" />
-          <span v-if="device.dns_silent" class="text-[length:var(--text-small)] text-muted" data-test="device-dns-tag">{{ DEVICE_DNS_TAG }}</span>
         </span>
-        <span class="min-w-0 break-all text-[length:var(--text-small)] text-muted sm:ml-auto" data-test="device-line">{{ deviceAddress(device, false) }}</span>
+        <span class="min-w-0 break-words text-[length:var(--text-small)] text-muted" data-test="device-line">{{ deviceLine(device) }}<span v-if="!online" class="sm:hidden" aria-hidden="true"> · {{ presence }}</span></span>
       </span>
       <span class="flex flex-none items-center gap-1.5 text-[length:var(--text-small)] text-muted" data-test="device-status">
-        <span aria-hidden="true" :class="['h-1.5 w-1.5 flex-none', status === 'online' ? 'bg-state-success' : 'bg-transparent shadow-[inset_0_0_0_1px_currentColor]']"></span>
-        <span class="max-sm:sr-only">{{ status === "online" ? "Online" : deviceSeen(device) }}</span>
+        <span aria-hidden="true" :class="['h-1.5 w-1.5 flex-none', online ? 'bg-state-success' : 'bg-transparent shadow-[inset_0_0_0_1px_currentColor]']"></span>
+        <span class="max-sm:sr-only">{{ presence }}</span>
       </span>
+      <Icon name="chevron-right" size="xs" :class-name="['flex-none text-muted transition-transform duration-fast', expanded ? 'rotate-90' : ''].join(' ')" />
     </button>
     <RouterLink v-if="own" :to="toDeviceFindings(device.ip!)" :aria-label="DEVICE_PROBLEMS_LINK_LABEL(deviceLabel(device), own.count)" class="flex min-h-11 flex-none items-center px-1 sm:min-h-8" data-test="device-problems">
       <StatusTag :state="severityState(own.severity)" :label="DEVICE_PROBLEMS_LINK(own.count)" />
     </RouterLink>
     </div>
 
-    <div v-if="expanded" :id="bodyId" class="flex flex-col gap-2 pb-3 pl-7 pr-2">
-      <p class="m-0 text-[length:var(--text-small)] text-muted">
-        First seen {{ formatRelativeTime(device.first_seen) }}<span v-if="air" data-test="device-air"> · <RouterLink v-if="airPage" :to="toRadioDevice(airPage)" :aria-label="DEVICE_AIR_PAGE_LABEL(deviceLabel(device))" class="text-secondary underline decoration-dotted underline-offset-2 hover:text-primary focus-visible:outline focus-visible:outline-2 focus-visible:outline-focus-ring" data-test="device-air-link">{{ air.heard }}</RouterLink><template v-else>{{ air.heard }}</template><template v-if="air.rest">, {{ air.rest }}</template></span>
-        <span v-if="advanced" class="font-mono"> · {{ device.mac }}</span>
-      </p>
-      <p v-if="device.vendor && !device.randomized" class="m-0 text-[length:var(--text-small)] text-muted" data-test="device-maker">Made by {{ device.vendor }}</p>
-      <p v-if="advanced && !device.ip" class="m-0 break-all font-mono text-[length:var(--text-small)] text-muted" data-test="device-ipv6">{{ deviceAddress(device, true) }}</p>
-      <p v-if="extraIPv6" class="m-0 break-all font-mono text-[length:var(--text-small)] text-muted" data-test="device-ipv6">{{ extraIPv6 }}</p>
-      <p v-if="ports" class="m-0 text-[length:var(--text-small)] text-muted" data-test="device-ports">{{ ports }}</p>
-      <p v-if="webPorts.length" class="m-0 flex flex-wrap items-center gap-x-2 gap-y-1 text-[length:var(--text-small)]" data-test="device-web-ports">
-        <span class="text-muted">{{ DEVICE_USE_AS_SOURCE }}:</span>
-        <RouterLink
-          v-for="w in webPorts" :key="w.port" :to="toNewSourceAt(w.base)" :aria-label="deviceUseAsSourceLabel(w.port)"
-          class="flex min-h-11 items-center gap-1 rounded-[var(--radius-sm)] border border-hairline px-2 text-accent-info-text transition-colors duration-fast hover:border-accent-brand hover:bg-surface-hover focus-visible:outline focus-visible:outline-2 focus-visible:outline-focus-ring sm:min-h-7" data-test="device-use-as-source"
-        ><span class="font-mono">:{{ w.port }}</span><span v-if="w.kind" class="text-muted">{{ w.kind }}</span><span aria-hidden="true">→</span></RouterLink>
-      </p>
-      <DeviceProbe
-        v-if="device.ip"
-        :ip="device.ip"
-        :mac="device.mac"
-        :udp-ports="device.udp_ports"
-        :udp-at="device.udp_scanned_at"
-        :os-guesses="device.os_guesses"
-        :os-at="device.os_detected_at"
-        :no-open-ports="portsRecorded && !device.open_ports?.length"
-        @probed="emit('probed')"
-      />
-      <p v-if="device.dns_silent" class="m-0 text-[length:var(--text-small)] text-secondary" data-test="device-dns-note">{{ DEVICE_DNS_NOTE }}</p>
-      <p v-if="device.important" class="m-0 text-[length:var(--text-small)] text-secondary" data-test="device-important">{{ DEVICE_IMPORTANT_NOTE }}</p>
-
+    <div v-if="expanded" :id="bodyId" class="flex flex-col gap-3 pb-4 pl-10 pr-2 pt-1 max-sm:pl-2">
       <p v-if="device.suggested_name && !device.name" class="m-0 flex flex-wrap items-center gap-2 text-[length:var(--text-small)] text-secondary" data-test="suggestion">
         <span class="min-w-0 break-words">{{ device.approved ? SUGGESTION_APPROVED(device.suggested_name) : SUGGESTION_NEW_DEVICE(device.suggested_name) }}</span>
         <BaseButton v-if="device.approved" variant="secondary" size="sm" :disabled="busy" @click="emit('accept-suggestion')">{{ SUGGESTION_ACCEPT }}</BaseButton>
@@ -141,12 +128,43 @@ const extraIPv6 = computed(() => (props.advanced && props.device.ip && props.dev
         <BaseButton type="submit" size="sm" :loading="busy">Save</BaseButton>
         <BaseButton variant="ghost" size="sm" @click="emit('cancel-naming')">Cancel</BaseButton>
       </form>
-      <div v-else class="flex flex-wrap gap-2">
-        <BaseButton v-if="!device.approved" variant="secondary" size="sm" :disabled="busy" @click="emit('approve')">It's mine</BaseButton>
-        <BaseButton variant="ghost" size="sm" :disabled="busy" @click="emit('start-naming')">{{ device.name ? "Rename" : "Name it" }}</BaseButton>
-        <BaseButton variant="ghost" size="sm" :disabled="busy" data-test="device-important-toggle" @click="emit('toggle-important')">{{ device.important ? DEVICE_UNMARK_IMPORTANT : DEVICE_MARK_IMPORTANT }}</BaseButton>
-        <BaseButton variant="ghost" size="sm" :disabled="busy" @click="emit('remove')">Remove</BaseButton>
+      <div v-else class="flex flex-wrap items-center gap-2">
+        <BaseButton v-if="!device.approved" size="sm" :disabled="busy" @click="emit('approve')">It's mine</BaseButton>
+        <BaseButton variant="secondary" size="sm" :disabled="busy" @click="emit('start-naming')">{{ device.name ? "Rename" : "Name it" }}</BaseButton>
+        <OverflowMenu :label="DEVICE_MORE_LABEL(deviceLabel(device))" :items="menu" align="left" data-test="device-more" @select="pick" />
+        <span v-if="device.important" class="text-[length:var(--text-small)] text-secondary" data-test="device-important">{{ DEVICE_IMPORTANT_NOTE }}</span>
       </div>
+
+      <FactList>
+        <FactRow v-if="device.kind" :label="DEVICE_FACTS.kind"><span data-test="device-kind">{{ RADIO_KIND_WORDS[device.kind] }}</span></FactRow>
+        <FactRow v-if="device.vendor && !device.randomized" :label="DEVICE_FACTS.maker"><span data-test="device-maker">{{ device.vendor }}</span></FactRow>
+        <FactRow :label="DEVICE_FACTS.seen">
+          {{ formatRelativeTime(device.first_seen) }}<span v-if="air" data-test="device-air"> · <RouterLink v-if="airPage" :to="toRadioDevice(airPage)" :aria-label="DEVICE_AIR_PAGE_LABEL(deviceLabel(device))" class="text-secondary underline decoration-dotted underline-offset-2 hover:text-primary focus-visible:outline focus-visible:outline-2 focus-visible:outline-focus-ring" data-test="device-air-link">{{ air.heard }}</RouterLink><template v-else>{{ air.heard }}</template><template v-if="air.rest">, {{ air.rest }}</template></span>
+        </FactRow>
+        <FactRow v-if="device.ip" :label="DEVICE_FACTS.ports"><span data-test="device-ports">{{ ports || DEVICE_NOT_SCANNED }}</span></FactRow>
+        <FactRow v-if="advanced" :label="DEVICE_FACTS.hardware"><span class="font-mono">{{ device.mac }}</span></FactRow>
+        <FactRow v-if="ipv6" :label="DEVICE_FACTS.ipv6"><span class="break-all font-mono" data-test="device-ipv6">{{ ipv6 }}</span></FactRow>
+        <FactRow v-if="device.dns_silent" :label="DEVICE_FACTS.dns"><span data-test="device-dns-note">{{ DEVICE_DNS_NOTE }}</span></FactRow>
+      </FactList>
+
+      <p v-if="webPorts.length" class="m-0 flex flex-wrap items-center gap-x-2 gap-y-1 text-[length:var(--text-small)]" data-test="device-web-ports">
+        <span class="text-muted">{{ DEVICE_USE_AS_SOURCE }}:</span>
+        <RouterLink
+          v-for="w in webPorts" :key="w.port" :to="toNewSourceAt(w.base)" :aria-label="deviceUseAsSourceLabel(w.port)"
+          class="flex min-h-11 items-center gap-1 rounded-[var(--radius-sm)] border border-hairline px-2 text-accent-info-text transition-colors duration-fast hover:border-accent-brand hover:bg-surface-hover focus-visible:outline focus-visible:outline-2 focus-visible:outline-focus-ring sm:min-h-7" data-test="device-use-as-source"
+        ><span class="font-mono">:{{ w.port }}</span><span v-if="w.kind" class="text-muted">{{ w.kind }}</span><span aria-hidden="true">→</span></RouterLink>
+      </p>
+      <DeviceProbe
+        v-if="device.ip"
+        :ip="device.ip"
+        :mac="device.mac"
+        :udp-ports="device.udp_ports"
+        :udp-at="device.udp_scanned_at"
+        :os-guesses="device.os_guesses"
+        :os-at="device.os_detected_at"
+        :no-open-ports="portsRecorded && !device.open_ports?.length"
+        @probed="emit('probed')"
+      />
     </div>
   </li>
 </template>

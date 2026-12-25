@@ -52,7 +52,7 @@ type CurrentScan struct {
 func CurrentOf(res Result) *CurrentScan {
 	c := &CurrentScan{Open: map[string]bool{}, Unscanned: map[string]bool{}}
 	for _, h := range res.Hosts {
-		if h.Unscanned {
+		if h.Unscanned || !h.Up { // a device that did not answer was not checked either
 			c.Unscanned[h.Addr.String()] = true
 		}
 		for _, p := range h.Ports {

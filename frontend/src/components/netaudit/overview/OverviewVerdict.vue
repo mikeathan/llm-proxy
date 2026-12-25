@@ -6,7 +6,7 @@ import ErrorState from "../../common/feedback/ErrorState.vue"
 import { CARD_LIST_SCROLL } from "../../../constants/dashboard"
 import { useCardSize } from "../../../composables/dashboard/useCardSize"
 import { useNetworkSnapshot } from "../../../composables/netaudit/useNetworkSnapshot"
-import { attentionReasons, nextAction, postureHeadline } from "../../../utils/netaudit/networkOverview"
+import { attentionReasons, blindOnly, nextAction, postureHeadline } from "../../../utils/netaudit/networkOverview"
 import { NETWORK_CHECK_PROBLEM, NETWORK_POSTURE_UNKNOWN_NEXT } from "../../../constants/netaudit"
 import type { NetworkPosture } from "../../../types/netaudit"
 import type { StatusState } from "../../../types/ui"
@@ -18,9 +18,13 @@ const POSTURE_TAG: Record<NetworkPosture, { state: StatusState; label: string }>
   quiet: { state: "success", label: "Quiet" },
   attention: { state: "warning", label: "Needs a look" },
 }
+const BLIND_TAG: { state: StatusState; label: string } = { state: "warning", label: "Partly blind" }
 const size = useCardSize()
 const { overview, error, hasAudit } = useNetworkSnapshot()
-const tag = computed(() => (overview.value ? POSTURE_TAG[overview.value.posture] : null))
+const tag = computed(() => {
+  if (!overview.value) return null
+  return blindOnly(overview.value) ? BLIND_TAG : POSTURE_TAG[overview.value.posture]
+})
 const reasons = computed(() => (overview.value ? attentionReasons(overview.value) : []))
 const next = computed(() => (overview.value ? nextAction(overview.value, hasAudit.value) : null))
 </script>

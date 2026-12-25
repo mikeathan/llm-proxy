@@ -16,6 +16,8 @@ type DeviceView struct {
 	// Vendor is the maker of the network card, read from the bundled IEEE registry by the first three bytes of the address. It is
 	// empty for a randomized address and for a prefix the registry does not list. It never comes from the device.
 	Vendor string `json:"vendor,omitempty"`
+	// Kind is what the device probably is, for the picture beside it (DeviceKindOf); empty when nothing says. Shown on screen only.
+	Kind DeviceKind `json:"kind,omitempty"`
 	// SuggestedName is what the device called itself when asked, offered for the operator to confirm. It is shown on screen
 	// only, and only while the device has no name of its own from the operator.
 	SuggestedName string    `json:"suggested_name,omitempty"`

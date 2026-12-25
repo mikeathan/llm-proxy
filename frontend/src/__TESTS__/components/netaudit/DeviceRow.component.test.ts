@@ -1,6 +1,7 @@
 import { describe, expect, it } from 'vitest'
 import { mount } from '@vue/test-utils'
 import DeviceRow from '../../../components/netaudit/DeviceRow.vue'
+import Icon from '../../../components/icons/Icon.vue'
 import type { NetworkDevice } from '../../../types/netaudit'
 
 const device = (over: Partial<NetworkDevice> = {}): NetworkDevice => ({
@@ -10,19 +11,29 @@ const row = (d: NetworkDevice, expanded = false) => mount(DeviceRow, { props: { 
 
 // A device the router never hears ask for a name is a note on its row, not a finding to accept (vertex, 2026-11-09: nine of them).
 describe('DeviceRow DNS note', () => {
-  it('shows a quiet tag on the row and the harmless reasons once opened, only for a silent device', () => {
-    const silent = row(device({ dns_silent: true }), true)
-    expect(silent.get('[data-test="device-dns-tag"]').text()).toBe('Not heard on router DNS')
-    expect(silent.get('[data-test="device-dns-note"]').text()).toContain('Private DNS')
-    const normal = row(device(), true)
-    expect(normal.find('[data-test="device-dns-tag"]').exists()).toBe(false)
-    expect(normal.find('[data-test="device-dns-note"]').exists()).toBe(false)
+  it('gives the note and its harmless reasons in the opened row only, for a silent device only', () => {
+    expect(row(device({ dns_silent: true }), true).get('[data-test="device-dns-note"]').text()).toContain('Private DNS')
+    expect(row(device(), true).find('[data-test="device-dns-note"]').exists()).toBe(false)
+    const folded = row(device({ dns_silent: true }), false)
+    expect(folded.find('[data-test="device-dns-note"]').exists()).toBe(false)
+    expect(folded.text()).not.toContain('DNS')
+  })
+})
+
+describe('DeviceRow picture and facts', () => {
+  it('draws what the device probably is, and a plain device when nothing says', () => {
+    const icon = (d: NetworkDevice) => row(d).get('[data-test="device-toggle"]').findComponent(Icon).props('name')
+    expect(icon(device({ kind: 'printer' }))).toBe('printer')
+    expect(icon(device())).toBe('device')
   })
 
-  it('keeps the explanation out of a folded row', () => {
-    const folded = row(device({ dns_silent: true }), false)
-    expect(folded.find('[data-test="device-dns-tag"]').exists()).toBe(true)
-    expect(folded.find('[data-test="device-dns-note"]').exists()).toBe(false)
+  it('says what it looks like as a likeness, and nothing when it is not known', () => {
+    expect(row(device({ kind: 'tv' }), true).get('[data-test="device-kind"]').text()).toBe('TV or streamer')
+    expect(row(device(), true).find('[data-test="device-kind"]').exists()).toBe(false)
+  })
+
+  it('says a device was never scanned instead of leaving the ports out', () => {
+    expect(row(device(), true).get('[data-test="device-ports"]').text()).toBe('Not scanned yet')
   })
 })
 
@@ -69,7 +80,7 @@ describe('DeviceRow air phrase', () => {
     const phrase = w.get('[data-test="device-air"]')
     expect(phrase.text()).toContain('heard over the air')
     expect(phrase.text()).toContain('in the house')
-    expect(phrase.element.parentElement?.textContent).toContain('First seen')
+    expect(phrase.element.closest('dd')?.previousElementSibling?.textContent).toBe('First seen')
   })
 
   it('keeps the band for Advanced and says nothing while Radio is off or on a folded row', () => {

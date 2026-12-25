@@ -112,11 +112,6 @@ var moduleAbout = map[string]stack.About{
 		Never:   "It names no device and no address.",
 		ShowsUp: "As a message to your phone once a week.",
 	},
-	"daily_check_in": {
-		Watches: "That the Network module itself is still running.",
-		Never:   "It tells you nothing else.",
-		ShowsUp: "As a short message once a day.",
-	},
 	"mcp_servers": {
 		Watches: "The MCP servers you list, and the tools each one offers.",
 		Never:   "No server is contacted until you add one and switch it on, and a tool asks you first unless you set its server to Allow.",

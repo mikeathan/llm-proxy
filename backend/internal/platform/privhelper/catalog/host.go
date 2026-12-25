@@ -2,6 +2,7 @@ package catalog
 
 import (
 	"fmt"
+	"regexp"
 	"strconv"
 	"time"
 
@@ -28,6 +29,9 @@ type CaptureHostParams struct {
 
 // Host is "": a capture touches no host, so there is no target for a scan range to check.
 func (CaptureHostParams) Host() string { return "" }
+
+// captureIface is the shape of an interface name.
+var captureIface = regexp.MustCompile(`^[A-Za-z0-9][A-Za-z0-9._-]{0,14}$`)
 
 func captureHost() Action {
 	return row(Action{

@@ -124,7 +124,6 @@ var stepUpExact = []StepUpRoute{
 	{http.MethodDelete, "/admin/api/lockdown"},                       // lifting it reopens the terminal, the network and the automations
 	{http.MethodPost, "/admin/api/helper/scan_udp"},                  // runs a UDP scan of one device with a raw-packet capability the service does not hold (Constitution I.11); one route per catalogue action, held to HelperRoutes by a test
 	{http.MethodPost, "/admin/api/helper/os_detect"},                 // the same for OS detection
-	{http.MethodPost, "/admin/api/helper/capture_window"},            // listens on the link for up to 60 seconds with a raw-packet capability and keeps the first 64 bytes of broadcast frames (Constitution I.11)
 	{http.MethodPost, "/admin/api/helper/capture_host"},              // listens on the link for up to 60 seconds with a raw-packet capability and keeps the headers of this computer's own traffic and its DNS messages (Constitution I.13)
 	{http.MethodPost, "/admin/api/helper/radio_probe"},               // reads which wireless adapters this computer has and what each can do; sends nothing (Constitution I.16)
 	{http.MethodPost, "/admin/api/helper/radio_listen"},              // puts one USB Wi-Fi adapter in monitor mode for up to 30 seconds with CAP_NET_ADMIN and keeps the headers of the frames it hears (Constitution I.16)

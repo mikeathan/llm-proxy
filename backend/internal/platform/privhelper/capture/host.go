@@ -10,8 +10,7 @@ import (
 )
 
 // This file is the program the privileged helper runs for the capture_host action (Constitution I.13): it listens on one interface for a short
-// window and writes, for each frame that passes the fixed host filter (filter_host.go), the first bytes the filter kept. Like the
-// capture_window program it parses no frame, sends nothing, never turns on promiscuous mode and stops at the window or a limit. What it adds is
+// window and writes, for each frame that passes the fixed host filter (filter_host.go), the first bytes the filter kept. It parses no frame, sends nothing, never turns on promiscuous mode and stops at the window or a limit. It also holds
 // a bound on how many frames it keeps without reading any: it counts the frames it kept in a second, and when that passes a budget it
 // asks the kernel filter to keep one more in twice as many ordinary frames. A DNS message is never sampled away, so the names stay.
 // The sampling rate in force is written in every record, so the service can multiply the bytes back and say they are an estimate.

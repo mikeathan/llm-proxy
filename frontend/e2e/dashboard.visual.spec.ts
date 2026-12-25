@@ -16,6 +16,8 @@ const OVERVIEW = {
   gateway_changed: true, shared_address: false, presence: { last_check: seen },
   series: [day(4, 7, 10, 6), day(3, 8, 11, 5), day(2, 8, 11, 5), day(1, 9, 12, 4), day(0, 9, 12, 4)],
   recent: [{ kind: 'address_changed', at: seen, ip: '192.168.1.9' }, { kind: 'new_device', at: seen, ip: '192.168.1.77' }],
+  next: [{ check: 'admin_service_open', title: 'An admin page is open to the whole network', fix: 'Limit the page to the one computer you manage it from, or switch it off.', severity: 'high', places: 2, key: '192.168.1.1|80|tcp|admin_service_open' }],
+  next_more: 0, stopped: [],
 }
 const METRICS = { llm_tokens_per_sec: 42.1, load_percent: 31, mem_used_mb: 9_400, mem_total_mb: 32_000, gpu_error: 'No GPU detected' }
 

@@ -7,8 +7,7 @@ import ErrorState from "../../common/feedback/ErrorState.vue"
 import { useNetworkSnapshot } from "../../../composables/netaudit/useNetworkSnapshot"
 import { hasRouterCounts, refusedToday, seriesOf } from "../../../utils/netaudit/networkOverview"
 import { formatRelativeTime, isRecorded } from "../../../utils/format/time"
-import { NETWORK_NO_AUDIT, NETWORK_TREND_NOTE, PROBLEMS_SEE_ALL, ROUTER_STAT_CAPTION, ROUTER_STAT_LABEL } from "../../../constants/netaudit"
-import { toNetworkCard } from "../../../router/routes"
+import { NETWORK_NO_AUDIT, ROUTER_STAT_CAPTION, ROUTER_STAT_LABEL } from "../../../constants/netaudit"
 
 // Network overview · the figures: the devices and problems with their 30-day trend, the router's refused attempts, and when the audit and
 // the new-device check last looked. It only shows what the server already knows, so it adds no scanning.
@@ -20,7 +19,7 @@ const showRouter = computed(() => !!overview.value && hasRouterCounts(overview.v
 const refused = computed(() => (overview.value ? refusedToday(overview.value.series) : 0))
 const refusedTrend = computed(() => (overview.value ? seriesOf(overview.value.series, (d) => d.blocked ?? 0) : []))
 const lastAudit = computed(() => (overview.value?.findings.scanned && isRecorded(overview.value.findings.scanned_at) ? formatRelativeTime(overview.value.findings.scanned_at) : "Never"))
-const lastCheck = computed(() => (overview.value && isRecorded(overview.value.presence.last_check) ? formatRelativeTime(overview.value.presence.last_check) : NO_VALUE))
+const lastCheck = computed(() => (overview.value && isRecorded(overview.value.presence.last_check) ? `Device check ${formatRelativeTime(overview.value.presence.last_check)}` : "No device check yet"))
 const problemsCaption = computed(() => {
   const f = overview.value?.findings
   if (!f) return ""
@@ -42,13 +41,10 @@ const devicesCaption = computed(() => {
         <StatCard label="Devices" :value="String(overview.devices.known)" :caption="devicesCaption"><Sparkline :values="devicesTrend" label="Devices known" unit="devices" state="info" /></StatCard>
         <StatCard label="Problems" :value="hasAudit ? String(overview.findings.open) : NO_VALUE" :caption="hasAudit ? problemsCaption : NETWORK_NO_AUDIT">
           <Sparkline v-if="hasAudit" :values="findingsTrend" label="Problems" unit="problems" state="success" />
-          <RouterLink v-if="hasAudit && overview.findings.open > 0" :to="toNetworkCard('network-findings')" class="inline-flex min-h-8 items-center self-start text-[length:var(--text-small)] text-accent-info-text underline-offset-2 hover:underline max-sm:min-h-11" data-test="problems-link">{{ PROBLEMS_SEE_ALL }}</RouterLink>
         </StatCard>
         <StatCard v-if="showRouter" :label="ROUTER_STAT_LABEL" :value="refused.toLocaleString('en-US')" :caption="ROUTER_STAT_CAPTION" data-test="router-stat"><Sparkline :values="refusedTrend" label="Attempts the router refused" unit="a day" state="info" /></StatCard>
-        <StatCard label="Last audit" :value="lastAudit" plain />
-        <StatCard label="New-device check" :value="lastCheck" plain :caption="isRecorded(overview.presence.last_check) ? 'last look' : 'has not looked yet'" />
+        <StatCard label="Last audit" :value="lastAudit" plain :caption="lastCheck" />
       </div>
-      <p class="m-0 mt-2 text-[length:var(--text-small)] text-muted">{{ NETWORK_TREND_NOTE }}</p>
     </template>
   </div>
 </template>

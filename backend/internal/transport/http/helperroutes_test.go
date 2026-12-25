@@ -151,7 +151,7 @@ func TestACaptureRouteNeverSendsTheRawFramesToTheBrowser(t *testing.T) {
 		mux := http.NewServeMux()
 		for _, rt := range HelperRoutes() {
 			mux.HandleFunc(rt.Method+" "+rt.Path, HelperHandler(strings.TrimPrefix(rt.Path, helperPathPrefix), HelperDeps{
-				Grants: &recordingMinter{}, Run: run, On: allOn, Parse: parse, OmitRaw: func(a string) bool { return a == "capture_host" || a == "capture_window" },
+				Grants: &recordingMinter{}, Run: run, On: allOn, Parse: parse, OmitRaw: func(a string) bool { return a == "capture_host" },
 			}))
 		}
 		return AuthenticateWith(mux, newFake(), nil)
@@ -359,7 +359,7 @@ func TestADefaultsHookCompletesTheBodyBeforeTheGrantIsMinted(t *testing.T) {
 	run := &recordingRun{res: stacksdk.PrivilegedResult{Kind: "bytes", Data: []byte("x")}}
 	mux := http.NewServeMux()
 	deps := HelperDeps{Grants: &recordingMinter{}, Run: run, On: allOn, Defaults: func(action string, body []byte) ([]byte, error) {
-		if action != "capture_window" {
+		if action != "capture_host" {
 			t.Errorf("action %q", action)
 		}
 		if strings.TrimSpace(string(body)) == "" {
@@ -367,12 +367,12 @@ func TestADefaultsHookCompletesTheBodyBeforeTheGrantIsMinted(t *testing.T) {
 		}
 		return nil, errors.New("pick no interface yourself")
 	}}
-	mux.HandleFunc("POST /admin/api/helper/capture_window", HelperHandler("capture_window", deps))
+	mux.HandleFunc("POST /admin/api/helper/capture_host", HelperHandler("capture_host", deps))
 	h := AuthenticateWith(mux, newFake(), nil)
-	if rec := postHelper(h, "/admin/api/helper/capture_window", "", cookie("elevated")); rec.Code != 200 || len(run.got) != 1 || string(run.got[0].Params) != `{"iface":"wlp2s0","seconds":60}` {
+	if rec := postHelper(h, "/admin/api/helper/capture_host", "", cookie("elevated")); rec.Code != 200 || len(run.got) != 1 || string(run.got[0].Params) != `{"iface":"wlp2s0","seconds":60}` {
 		t.Fatalf("%d %s, params %v", rec.Code, rec.Body, run.got)
 	}
-	if rec := postHelper(h, "/admin/api/helper/capture_window", `{"iface":"x"}`, cookie("elevated")); rec.Code != 400 || !strings.Contains(rec.Body.String(), "pick no interface") || len(run.got) != 1 {
+	if rec := postHelper(h, "/admin/api/helper/capture_host", `{"iface":"x"}`, cookie("elevated")); rec.Code != 400 || !strings.Contains(rec.Body.String(), "pick no interface") || len(run.got) != 1 {
 		t.Fatalf("a refused default must stop the run: %d %s", rec.Code, rec.Body)
 	}
 }
