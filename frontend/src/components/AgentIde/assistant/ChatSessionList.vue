@@ -1,6 +1,6 @@
 <script setup lang="ts">
 import { computed, nextTick, ref } from 'vue'
-import type { SessionBrief } from '../../../types/assistant'
+import type { ChatListWords, SessionBrief } from '../../../types/assistant'
 import { formatAbsoluteTime } from '../../../utils/format/time'
 import { buildSessionSections } from '../../../utils/assistant/sessionSections'
 import { sourceIcon } from '../../../utils/assistant/source'
@@ -15,11 +15,18 @@ import Icon from '../../icons/Icon.vue'
 // The workspace's chats (plan D14, ADR-0168): plain titles, grouped Pinned · Today · Yesterday · This week · Older, with webhook conversations in their own
 // folder. A row says in a word when it runs, builds or failed; its actions sit in one ⋯ menu, shown on hover, on keyboard focus, on the open chat and
 // always on a touch screen. Search opens from its icon, and the bin beside it deletes every chat. Pins are kept per workspace in this browser. Deleting is confirmed by the chat. It draws no frame of
-// its own: the sidebar, the phone's menu and the ask panel's drawer each hold it.
+// its own: the sidebar, the phone's menu and the ask panel's drawer each hold it. The Lab lists its experiments with it too: `words` are then its own, and `pins`
+// are the ones its server keeps, so a pin is asked for (`pin`) and not kept here.
+const CHATS: ChatListWords = {
+  heading: 'Chats', search: 'Search chats', clear: 'Delete all chats…', empty: 'No chats yet. Ask something to start one.', noMatch: 'No chat matches',
+  untitled: 'Empty conversation', title: 'Conversation title', running: 'Running', stop: 'Stop the run',
+}
 const props = defineProps<{
   sessions: SessionBrief[]
   currentSessionId: string | null
   workspaceId: string
+  words?: ChatListWords
+  pins?: ReadonlySet<string>
 }>()
 
 const emit = defineEmits<{
@@ -27,16 +34,18 @@ const emit = defineEmits<{
   (e: 'delete', sessionId: string): void
   (e: 'rename', sessionId: string, title: string): void
   (e: 'cancel', sessionId: string): void
+  (e: 'pin', sessionId: string): void
   (e: 'clear-all'): void
   (e: 'delete-group', ids: string[]): void
 }>()
 
-const UNTITLED = 'Empty conversation'
-
+const words = computed(() => props.words ?? CHATS)
 const query = ref('')
-const { pinned, toggle: togglePin } = usePinnedSessions(() => props.workspaceId)
+const kept = usePinnedSessions(() => props.workspaceId)
+const pinned = computed(() => props.pins ?? kept.pinned.value)
+const togglePin = (id: string) => (props.pins ? emit('pin', id) : kept.toggle(id))
 const sections = computed(() => buildSessionSections(props.sessions, { pinned: pinned.value, query: query.value, now: Date.now() }))
-const titleOf = (session: SessionBrief) => session.snippet || UNTITLED
+const titleOf = (session: SessionBrief) => session.snippet || words.value.untitled
 
 const collapsed = ref(new Set<string>())
 function toggleSection(key: string) {
@@ -73,7 +82,7 @@ const DELETE = 'delete'
 const rowMenu = (session: SessionBrief): OverflowMenuItem[] => [
   { id: PIN, label: pinned.value.has(session.id) ? 'Unpin' : 'Pin', dataTest: 'session-pin' },
   { id: RENAME, label: 'Rename', dataTest: 'session-rename' },
-  ...(session.running ? [{ id: STOP, label: 'Stop the run', dataTest: 'session-stop' }] : []),
+  ...(session.running ? [{ id: STOP, label: words.value.stop, dataTest: 'session-stop' }] : []),
   { id: DELETE, label: 'Delete…', danger: true, separated: true, dataTest: 'session-delete' },
 ]
 function rowAction(id: string, session: SessionBrief) {
@@ -85,7 +94,7 @@ function rowAction(id: string, session: SessionBrief) {
 
 // One word beside the title, only when there is something to say.
 const stateOf = (s: SessionBrief) => {
-  if (s.running) return { word: 'Running', dot: 'bg-state-live' }
+  if (s.running) return { word: words.value.running, dot: 'bg-state-live' }
   if (isBuilding(s.id)) return { word: 'Building', dot: 'bg-state-live' }
   return s.failed ? { word: 'Failed', dot: 'bg-state-error' } : null
 }
@@ -104,20 +113,20 @@ async function toggleSearch() {
 <template>
   <div class="flex h-full w-full flex-col">
     <div class="flex h-10 flex-none items-center justify-between pl-4 pr-2 max-sm:h-12">
-      <h2 class="m-0 text-[length:var(--text-small)] font-medium text-muted">Chats</h2>
+      <h2 class="m-0 text-[length:var(--text-small)] font-medium text-muted">{{ words.heading }}</h2>
       <span v-if="sessions.length" class="flex items-center">
-        <BaseButton variant="ghost" icon="search" icon-only :label="searching ? 'Close search' : 'Search chats'" :aria-expanded="searching" data-test="sessions-search" @click="toggleSearch" />
-        <BaseButton variant="ghost" icon="trash" icon-only label="Delete all chats…" class-name="hover:enabled:!text-state-error" data-test="sessions-clear" @click="emit('clear-all')" />
+        <BaseButton variant="ghost" icon="search" icon-only :label="searching ? 'Close search' : words.search" :aria-expanded="searching" data-test="sessions-search" @click="toggleSearch" />
+        <BaseButton variant="ghost" icon="trash" icon-only :label="words.clear" class-name="hover:enabled:!text-state-error" data-test="sessions-clear" @click="emit('clear-all')" />
       </span>
     </div>
 
-    <p v-if="!sessions.length" class="m-0 px-4 py-2 text-[length:var(--text-small)] text-muted">No chats yet. Ask something to start one.</p>
+    <p v-if="!sessions.length" class="m-0 px-4 py-2 text-[length:var(--text-small)] text-muted">{{ words.empty }}</p>
 
     <template v-else>
       <div v-if="searching" ref="searchBox" class="flex-none px-3 pb-2" @keydown.escape.stop="toggleSearch">
-        <SearchInput v-model="query" label="Search chats" />
+        <SearchInput v-model="query" :label="words.search" />
       </div>
-      <p v-if="!sections.length" role="status" class="m-0 px-4 py-2 text-[length:var(--text-small)] text-muted">No chat matches “{{ query.trim() }}”.</p>
+      <p v-if="!sections.length" role="status" class="m-0 px-4 py-2 text-[length:var(--text-small)] text-muted">{{ words.noMatch }} “{{ query.trim() }}”.</p>
 
       <div class="min-h-0 flex-1 overflow-y-auto px-2 pb-3">
         <section v-for="section in sections" :key="section.key" :aria-label="section.label" class="pb-2">
@@ -154,7 +163,7 @@ async function toggleSearch() {
                 v-if="renaming === session.id"
                 ref="renameField"
                 v-model="renameInput"
-                aria-label="Conversation title"
+                :aria-label="words.title"
                 class="form-control flex-1"
                 @keydown.enter="confirmRename"
                 @keydown.escape.stop="cancelRename"

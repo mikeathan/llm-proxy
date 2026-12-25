@@ -5,6 +5,9 @@ package models
 // defaults": the screen then builds Home and the stack boards itself, and nothing is stored until the owner changes one.
 type Dashboard struct {
 	Boards []DashboardBoard `json:"boards"`
+	// Introduced are the shipped boards that were put on this saved layout once because they are newer than it (the Lab, ADR-0188). One that is named here
+	// and is not on the layout was removed by the owner. A save that leaves it out keeps what was stored.
+	Introduced []string `json:"introduced,omitempty"`
 }
 
 // DashboardBoard is one tab of the dashboard.

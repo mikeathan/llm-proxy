@@ -230,3 +230,21 @@ func TestReset_ForgetsTheLayout(t *testing.T) {
 		t.Fatalf("Reset() = %v, deleted = %v", err, st.deleted)
 	}
 }
+
+// A page that knows nothing of introduced boards saves the layout too (a pinned canvas, a drafted board): it must not make a removed board come back.
+func TestPut_KeepsTheIntroducedBoardsOfASaveThatLeavesThemOut(t *testing.T) {
+	m := New(&memStore{})
+	boards := []models.DashboardBoard{{ID: "home", Name: "Home"}}
+	if _, err := m.Put(models.Dashboard{Boards: boards, Introduced: []string{"lab"}}); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := m.Put(models.Dashboard{Boards: boards}); err != nil {
+		t.Fatal(err)
+	}
+	if got, err := m.Get(); err != nil || len(got.Introduced) != 1 || got.Introduced[0] != "lab" {
+		t.Errorf("introduced = %v, %v", got.Introduced, err)
+	}
+	if _, err := m.Put(models.Dashboard{Boards: boards, Introduced: []string{"Not An Id"}}); !errors.Is(err, ErrInvalid) {
+		t.Errorf("a bad id: %v", err)
+	}
+}

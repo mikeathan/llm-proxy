@@ -11,6 +11,7 @@ import (
 	"llm-proxy/internal/platform/backup"
 	"llm-proxy/internal/platform/datausage"
 	"llm-proxy/internal/platform/hostwatch"
+	"llm-proxy/internal/platform/labstore"
 	"llm-proxy/internal/platform/sizewatch"
 	"llm-proxy/models"
 )
@@ -29,6 +30,8 @@ var coreStoreKinds = []datausage.Kind{
 		Clean: "Clear finished, or cancel a download, on Models → Find models. The models themselves are in your model folder, not here."},
 	{ID: "model-tunes", Title: "Model tunes and their measurements", Owner: "core", Names: []string{"model-tunes.json"},
 		Clean: "A factory reset removes them (Settings → Safety → Limits & reset)."},
+	{ID: "lab", Title: "Your experiments", Owner: "core", Names: []string{labstore.DirName},
+		Clean: "Delete one, or all of them, on the dashboard's Lab board. Clear runtime data leaves them; a factory reset removes them."},
 	{ID: "database", Title: "Memory and ledger database", Owner: "core", Names: []string{"orchestrator.db*"}},
 	{ID: "meta", Title: "Conversations and workspace state", Owner: "core", Names: []string{"meta"},
 		Clean: "Delete a conversation from its menu; Clear runtime data removes every conversation (Settings → Safety → Limits & reset)."},

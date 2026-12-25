@@ -1,0 +1,128 @@
+import { computed, onMounted, ref, watch } from 'vue'
+import { LAB_NOT_READ, LAB_NOT_SAVED, LAB_NOT_STARTED, LAB_POLL_MS } from '../../constants/lab'
+import { LabService } from '../../services/lab/labService'
+import { HttpError } from '../../services/httpClient'
+import { errorMessage } from '../../utils/errors'
+import { usePersistedState } from '../ui/usePersistedState'
+import { usePolling } from '../ui/usePolling'
+import type { LabBrief, LabChange, LabExperiment, LabVersion } from '../../types/lab'
+
+const NOT_THERE = 404
+const newest = (versions: readonly LabVersion[]): LabVersion | null => versions[versions.length - 1] ?? null
+
+/**
+ * The Lab's experiments and the one that is open (ADR-0188). The server keeps them and goes on building when this page is closed, so everything here is read
+ * from it: the list, the open experiment while its build runs, and a version's page when it is first shown. The page shown is the newest finished one until
+ * the owner picks another, so a change that is being built, or that failed, leaves what they had on the screen.
+ */
+export function useLab() {
+  const list = ref<LabBrief[]>([])
+  const loading = ref(true)
+  /** Why the last read failed, gone with the next that works, and why the last thing the owner asked for was refused, which stays until they ask again. */
+  const unread = ref('')
+  const refused = ref('')
+  const problem = computed(() => refused.value || unread.value)
+  const busy = ref(false)
+  const openId = usePersistedState<string>('lab-open', { version: 1, parse: (d) => (typeof d === 'string' ? d : null), fallback: '' })
+  const experiment = ref<LabExperiment | null>(null)
+  const picked = ref(0)
+  const code = ref('')
+  // A version never changes once it is finished, so its page is read once.
+  const pages = new Map<string, string>()
+
+  const last = computed<LabVersion | null>(() => newest(experiment.value?.versions ?? []))
+  const building = computed(() => last.value?.state === 'building')
+  const shown = computed<LabVersion | null>(() => {
+    const ready = experiment.value?.versions.filter((v) => v.state === 'ready') ?? []
+    return ready.find((v) => v.n === picked.value) ?? newest(ready)
+  })
+
+  function close(): void {
+    openId.value = ''
+    experiment.value = null
+    picked.value = 0
+    refused.value = ''
+  }
+
+  /** Shows an answer about the experiment that is open; one that comes late, after another was opened, is dropped. */
+  function take(e: LabExperiment): void {
+    if (e.id === openId.value) experiment.value = e
+  }
+
+  async function refresh(): Promise<void> {
+    try {
+      const id = openId.value
+      const [briefs, open] = await Promise.all([LabService.list(), id ? LabService.open(id).catch(goneOr) : null])
+      list.value = briefs
+      if (open) take(open)
+      else if (id && id === openId.value) close()
+      unread.value = ''
+    } catch (e) {
+      unread.value = errorMessage(e, LAB_NOT_READ)
+    } finally {
+      loading.value = false
+    }
+  }
+  /** An experiment deleted in another browser is simply no longer open here. */
+  function goneOr(e: unknown): null {
+    if (e instanceof HttpError && e.status === NOT_THERE) return null
+    throw e
+  }
+
+  async function open(id: string): Promise<void> {
+    close()
+    openId.value = id
+    await refresh()
+  }
+
+  watch(() => (experiment.value && shown.value ? `${experiment.value.id}/${shown.value.n}` : ''), async (key) => {
+    code.value = pages.get(key) ?? ''
+    if (!key || code.value || !experiment.value || !shown.value) return
+    try {
+      const page = await LabService.code(experiment.value.id, shown.value.n)
+      pages.set(key, page)
+      if (experiment.value && shown.value && key === `${experiment.value.id}/${shown.value.n}`) code.value = page
+    } catch (e) {
+      unread.value = errorMessage(e, LAB_NOT_READ)
+    }
+  })
+
+  /** Runs something the owner asked for and reads the list again; false, with why, when it was refused. */
+  async function act(run: () => Promise<unknown>, failed: string): Promise<boolean> {
+    if (busy.value) return false
+    busy.value = true
+    refused.value = ''
+    try {
+      await run()
+      await refresh()
+      return true
+    } catch (e) {
+      refused.value = errorMessage(e, failed)
+      return false
+    } finally {
+      busy.value = false
+    }
+  }
+  /** Starts a build and follows it: the newest finished version is shown again once it is done. */
+  const build = (start: () => Promise<LabExperiment>) => act(async () => {
+    const e = await start()
+    openId.value = e.id
+    picked.value = 0
+    take(e)
+  }, LAB_NOT_STARTED)
+
+  const create = (request: string, model: string) => build(() => LabService.create(request, model))
+  const change = (asked: LabChange) => build(() => LabService.change(openId.value, shown.value?.n ?? 0, asked))
+  const retry = () => build(() => LabService.retry(openId.value))
+  const stop = (id: string) => act(() => LabService.stop(id), LAB_NOT_SAVED)
+  const update = (id: string, edit: { title?: string; pinned?: boolean }) => act(() => LabService.update(id, edit), LAB_NOT_SAVED)
+  const remove = (id: string) => act(() => LabService.remove(id), LAB_NOT_SAVED)
+  const removeAll = () => act(() => LabService.removeAll(), LAB_NOT_SAVED)
+  const pick = (n: number) => { picked.value = n }
+
+  const anyBuilding = computed(() => building.value || list.value.some((e) => e.state === 'building'))
+  usePolling(() => { if (anyBuilding.value || unread.value) void refresh() }, LAB_POLL_MS)
+  onMounted(refresh)
+
+  return { list, loading, problem, busy, openId, experiment, last, building, shown, code, open, close, create, change, retry, stop, update, remove, removeAll, pick, refresh }
+}

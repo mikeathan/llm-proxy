@@ -1,4 +1,4 @@
-// Package scriptbuild writes code with the builder model in the background: a widget (widget.go, ADR-0159) or a scripted source (ADR-0152): the request and the shape of a source's answer go to the builder model,
+// Package scriptbuild writes code with the builder model in the background: a widget (widget.go, ADR-0159), an experiment of the Lab (ADR-0188) or a scripted source (ADR-0152): the request and the shape of a source's answer go to the builder model,
 // never a value of it; the script it writes is dry-run on today's answer in the jail; the result waits, by id, to be read and saved by the owner. A build
 // takes one to four minutes on a local model, longer than a chat tool call may wait, so it runs on its own and the chat only starts and reads it.
 package scriptbuild
@@ -25,6 +25,8 @@ import (
 const (
 	// MaxRequestRunes is the longest request a build takes.
 	MaxRequestRunes = 600
+	// MaxExperimentRunes is the longest request for an experiment: a simulation is described with its rules.
+	MaxExperimentRunes = 2000
 	// MaxKept is how many builds are remembered at once (the one running and recent results).
 	MaxKept = 8
 	// TTL is how long a build is remembered after it finished.
@@ -113,20 +115,31 @@ const (
 	KindScript Kind = ""
 	// KindWidget is a widget for a dashboard card (ADR-0159): markup with its own style and script, written from the request alone.
 	KindWidget Kind = "widget"
+	// KindExperiment is a page of the Lab (ADR-0188): written as a widget is, with the frame's library at hand.
+	KindExperiment Kind = "experiment"
 )
 
-// widgetSentences are the sentences that differ for a widget.
-var widgetSentences = map[Failure]string{
-	FailureCannot:     "A widget cannot do this: it has no internet, and only the readings listed for it. Ask for something it can work out from those or by itself.",
-	FailureNoScript:   "The model did not write a usable widget. Try again, or say it another way.",
-	FailureUnfinished: "The model kept writing and never finished the widget. Try again, ask for something simpler, or choose another model under Models.",
-	FailureNoModel:    "No model is chosen to write widgets. Choose one under Models.",
-	FailureTooLong:    "This widget does not fit the model's window. Ask for a simpler one, or choose a model with a larger window under Models.",
+// kindSentences are the sentences that differ for a kind that is not a script.
+var kindSentences = map[Kind]map[Failure]string{
+	KindWidget: {
+		FailureCannot:     "A widget cannot do this: it has no internet, and only the readings listed for it. Ask for something it can work out from those or by itself.",
+		FailureNoScript:   "The model did not write a usable widget. Try again, or say it another way.",
+		FailureUnfinished: "The model kept writing and never finished the widget. Try again, ask for something simpler, or choose another model under Models.",
+		FailureNoModel:    "No model is chosen to write widgets. Choose one under Models.",
+		FailureTooLong:    "This widget does not fit the model's window. Ask for a simpler one, or choose a model with a larger window under Models.",
+	},
+	KindExperiment: {
+		FailureCannot:     "An experiment cannot do this: it runs in the browser with no internet and none of your data. Ask for something it can work out by itself.",
+		FailureNoScript:   "The model did not write a usable experiment. Try again, or say it another way.",
+		FailureUnfinished: "The model kept writing and never finished the experiment. Try again, ask for something simpler, or choose another model.",
+		FailureNoModel:    "No model is chosen to write experiments. Choose one under Models.",
+		FailureTooLong:    "This experiment does not fit the model's window. Ask for a simpler one, or choose a model with a larger window.",
+	},
 }
 
 func sentenceOf(k Kind, f Failure) string {
-	if k == KindWidget && widgetSentences[f] != "" {
-		return widgetSentences[f]
+	if own := kindSentences[k][f]; own != "" {
+		return own
 	}
 	return sentences[f]
 }
@@ -264,6 +277,8 @@ type build struct {
 	previous string
 	// readings are the values a widget will be given, by name and shape.
 	readings []widgetsource.Reading
+	// done is closed when the build has settled.
+	done chan struct{}
 	// byOwner is set when the owner cancelled the build, to tell that from a lane taking the model back.
 	byOwner bool
 }
@@ -304,7 +319,7 @@ func (s *Service) Start(request string, input json.RawMessage) (string, error) {
 // Request is what a build is started with: the owner's request, a note about the data, the data, and the values the script is built to read (a script
 // over MCP calls declares them; its passing dry run is then checked against them).
 type Request struct {
-	// Kind is what to write. A widget takes only Text, Previous, Readings and Model.
+	// Kind is what to write. A widget takes only Text, Previous, Readings and Model; an experiment the same without Readings.
 	Kind Kind
 	// Previous is the code of the widget or the script to change, "" for a new one.
 	Previous string
@@ -322,7 +337,7 @@ type Request struct {
 func (s *Service) StartWith(r Request) (string, error) {
 	request, hint, input := strings.TrimSpace(r.Text), r.Hint, r.Input
 	fields, ok := cleanFields(r.Fields)
-	if !ok || request == "" || utf8.RuneCountInString(request) > MaxRequestRunes || !r.fits() {
+	if !ok || request == "" || utf8.RuneCountInString(request) > r.Kind.maxRequest() || !r.fits() {
 		return "", ErrInvalid
 	}
 	s.mu.Lock()
@@ -343,7 +358,7 @@ func (s *Service) StartWith(r Request) (string, error) {
 	}
 	ctx, cancel := context.WithCancel(s.ctx)
 	now := s.cfg.Now()
-	b := &build{view: View{ID: id, Kind: r.Kind, State: StateWaiting, Stage: StageWaiting, Request: request, Try: 1}, started: now, active: now, cancel: cancel, input: append(json.RawMessage(nil), input...), hint: scriptsource.CleanHint(hint), fields: fields, previous: r.Previous, readings: r.Readings, model: r.Model}
+	b := &build{view: View{ID: id, Kind: r.Kind, State: StateWaiting, Stage: StageWaiting, Request: request, Try: 1}, started: now, active: now, cancel: cancel, done: make(chan struct{}), input: append(json.RawMessage(nil), input...), hint: scriptsource.CleanHint(hint), fields: fields, previous: r.Previous, readings: r.Readings, model: r.Model}
 	s.builds[id] = b
 	s.wg.Add(1)
 	go s.run(ctx, b)
@@ -361,15 +376,30 @@ func (s *Service) modelOfLocked(code string) string {
 	return ""
 }
 
+// maxRequest is the longest request a build of this kind takes.
+func (k Kind) maxRequest() int {
+	if k == KindExperiment {
+		return MaxExperimentRunes
+	}
+	return MaxRequestRunes
+}
+
 // fits says whether what a build of this kind works on is within its bounds: a script's data, the older code of either.
 func (r Request) fits() bool {
 	switch r.Kind {
 	case KindScript:
 		return len(r.Previous) <= scriptsource.MaxCodeBytes && len(r.Readings) == 0 && len(r.Input) <= scriptsource.MaxInputBytes && json.Valid(r.Input)
 	case KindWidget:
-		return len(r.Input) == 0 && len(r.Fields) == 0 && len(r.Previous) <= widgetsource.MaxCodeBytes && len(r.Readings) <= widgetsource.MaxReadings
+		return r.isPage() && len(r.Readings) <= widgetsource.MaxReadings
+	case KindExperiment:
+		return r.isPage() && len(r.Readings) == 0
 	}
 	return false
+}
+
+// isPage says whether the request holds only what a page is written from: no data, and older code that is not too long.
+func (r Request) isPage() bool {
+	return len(r.Input) == 0 && len(r.Fields) == 0 && len(r.Previous) <= widgetsource.MaxCodeBytes
 }
 
 func newID() (string, error) {
@@ -399,6 +429,7 @@ func (s *Service) run(ctx context.Context, b *build) {
 	b.finished = s.cfg.Now()
 	b.input = nil
 	b.view = view
+	close(b.done)
 }
 
 func (b *build) running() bool { return b.view.State == StateWaiting || b.view.State == StateBuilding }
@@ -456,8 +487,8 @@ func (s *Service) turn(ctx context.Context, b *build) (View, Failure) {
 	ctx = WithProgress(ctx, func(u Update) { s.progress(b, u) })
 	var view View
 	var failure Failure
-	if b.view.Kind == KindWidget {
-		view, failure = s.composeWidget(ctx, b)
+	if b.view.Kind == KindWidget || b.view.Kind == KindExperiment {
+		view, failure = s.composePage(ctx, b)
 	} else {
 		view, failure = s.compose(ctx, b, request, b.hint, input)
 	}
@@ -841,6 +872,25 @@ func (s *Service) Get(id string) (View, bool) {
 		v.ExpiresInSeconds = max(1, int((TTL-s.cfg.Now().Sub(b.finished))/time.Second))
 	}
 	return v, true
+}
+
+// Wait returns a build once it has settled, however long that takes; false when there is no such build or ctx ended first. It is for whoever keeps the
+// result, since the service itself forgets a build after a while.
+func (s *Service) Wait(ctx context.Context, id string) (View, bool) {
+	s.mu.Lock()
+	b, ok := s.builds[id]
+	s.mu.Unlock()
+	if !ok {
+		return View{}, false
+	}
+	select {
+	case <-b.done:
+	case <-ctx.Done():
+		return View{}, false
+	}
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	return b.view, true
 }
 
 // Cancel stops a running build. It says whether the build was found.

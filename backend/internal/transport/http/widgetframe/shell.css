@@ -26,6 +26,8 @@ button:disabled { cursor: default; opacity: 0.5; }
 button.primary { border-color: var(--accent); background: var(--accent); color: var(--on-accent); }
 input[type='checkbox'], input[type='radio'], input[type='range'], input[type='color'] { min-height: 0; padding: 0; accent-color: var(--accent); }
 input[type='range'] { width: 100%; }
+/* A slider takes the whole line, and must not break the words beside it into letters. */
+label { overflow-wrap: break-word; }
 :focus-visible { outline: 2px solid var(--accent); outline-offset: 1px; }
 table { width: 100%; border-collapse: collapse; }
 th, td { padding: 4px 8px; border-bottom: 1px solid var(--line); text-align: left; }

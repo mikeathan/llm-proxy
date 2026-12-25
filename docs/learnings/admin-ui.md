@@ -1,6 +1,6 @@
 ---
 subsystem: admin-ui
-last_updated: 2026-12-23
+last_updated: 2026-12-25
 ---
 
 # Learnings — Admin UI and chat rendering (SPEC-003)
@@ -266,3 +266,6 @@ eval, audit or merged phase teaches something (newest last within each section).
 - 2026-12-24: an SVG drawn with `slice` in a box of another shape loses its sides: the sample's moon was gone on every screen. Keep what matters near the middle and look at the narrowest and the widest box.
 - 2026-12-25 (owner: "text is squished ... unreadable in mobile"): **the phone specs passed because their data is short.** "No sideways scroll" and "finger-sized" say nothing about a 13-line value in a 100 px column (`max-content` label column, Sandboxing). What found the places: every page at 384 px over the **live service's** data (browser on a dev server whose `/admin/api` proxies to the service, GET only, token header added in `page.route`, `/auth/status` answered as signed in because a token is not a browser session), listing text of 3 or more lines with under 17 characters a line, and then **looking at the pictures**: cut words, dropped spaces and clipped selects were found only by eye. A new layout's spec uses the long strings the service sends (`e2e/phone-text.visual.spec.ts`).
 - 2026-12-25 (panel tables): a wide first column pushes the numbers off a phone's card. 11 rem for a station's name read best and hid every price; 9.5 rem keeps it to four lines at most and shows that the table goes on.
+- 2026-12-25: **the widget frame had no size when its code started** (`innerWidth` 0 in 24 of 24 opens on the real server; a sandboxed frame is another process and hears its size after it has loaded). A canvas measured once was one pixel wide: 200 dots started in one column. The browser specs never saw it, because the mocked frame page answers later. Now the frame asks for its code only when it has a size (`widgetframe/shell.js`). Try a frame on a running service, not only in the specs.
+- 2026-12-25 (scripts that drive the UI): a full-page screenshot resizes the page, so a frame grows and a WebGL canvas is empty in the picture. Take the window only. A click right after a scroll can land in a frame that was under the pointer before it: wait half a second.
+- 2026-12-25 (the Lab's 3D stage): a paused scene was drawn 91 times in 1.5 s, and is now drawn 3 times at most. "Draw only when `onFrame` runs" would have frozen pages that move things from their own loop or timer, so those wake the stage too (`frontend/src/lab/library.ts`; the cases are in `frontend/e2e/lab.visual.spec.ts`).

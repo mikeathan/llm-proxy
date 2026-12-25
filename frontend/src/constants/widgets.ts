@@ -83,7 +83,17 @@ export const WIDGET_TRY_READINGS = 'Try it with my readings'
 export const WIDGET_TRY_READINGS_AGAIN = 'Read them again'
 export const widgetReadingProblem = (title: string, problem: string) => `${title}: ${problem}`
 export const WIDGET_SETTINGS_HINT = 'A widget may keep a little of what you do in it, in this browser only; the rest is gone when you leave the page. Deleting it takes its card off every board.'
-export const widgetProblem = (text: string) => `The widget reported a problem: ${text}`
+/** What the frame says of what it runs. The Lab's experiments run in the same frame, and are not called widgets. */
+export const FRAME_WORDS = {
+  widget: { chip: WIDGET_CHIP, loading: WIDGET_LOADING, left: WIDGET_LEFT, silent: WIDGET_SILENT, problem: 'The widget reported a problem:' },
+  experiment: {
+    chip: 'experiment',
+    loading: 'Starting the experiment',
+    left: 'This experiment tried to leave its page, so it was stopped.',
+    silent: 'This experiment did not start.',
+    problem: 'The experiment reported a problem:',
+  },
+}
 /** The start of the sentence the Change button puts in the assistant's box; the owner finishes it. */
 export const widgetChangePrompt = (title: string, id: string) => `Change my "${title}" widget (panel id ${id}): `
 export const BUILDER_IS_WIDGET = 'This is a widget: it has no pieces to edit. Use Change on the Panels page to ask the assistant for a new version.'

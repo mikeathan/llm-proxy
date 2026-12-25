@@ -4,13 +4,10 @@ import { existsSync, readdirSync, readFileSync } from 'node:fs'
 import type { AddressInfo } from 'node:net'
 import { expect, test, type Locator, type Page } from '@playwright/test'
 import { expectNoSidewaysScroll, expectTapArea, lookAt, mockAdminApi } from './support/adminApi'
+import { FRAME, OPEN_BODY, inFrame, serveFrame } from './support/widgetFrame'
 
 // Widgets (ADR-0159): code a model wrote, run in the server's frame page. The page and headers are the server's own (the fixture is held to them by
 // TestWidgetFrame_TheBrowserSpecRunsThisPage), so what is attacked here is what ships. A listener on this machine counts whatever gets out.
-const FRAME = JSON.parse(readFileSync(new URL('./fixtures/widget-frame.json', import.meta.url), 'utf8')) as { admin_csp: string; headers: Record<string, string>; body: string; probe: { headers: Record<string, string>; body: string } }
-// The same page with its protections taken out, to show that the listener hears each attack when nothing stops it.
-const OPEN_BODY = FRAME.body.replace(/for \(const name of \['RTCPeerConnection'[^{]*\{[^}]*\}[^}]*\}/, '')
-const FRAME_SRC = FRAME.admin_csp.split('; ').find((d) => d.startsWith('frame-src'))!
 
 const WORKSPACE = 'workspace-1'
 const CONV = 'conv_widget'
@@ -20,26 +17,6 @@ const live = (data: unknown) => `event: ping\ndata: {}\n\nevent: agent_update\nd
 
 // Chrome refuses a page's requests to this machine by itself, which would hide what the frame's own policy does: the listener is on this machine.
 test.use({ launchOptions: { args: ['--disable-features=LocalNetworkAccessChecks,LocalNetworkAccessChecksWebRTC,BlockInsecurePrivateNetworkRequests,PrivateNetworkAccessSendPreflights'] } })
-
-/** The real frame page, and the one directive of the UI's own policy the frame depends on (the dev server's page needs inline scripts, so not the rest). */
-async function serveFrame(page: Page, open = false, ruleKept = true) {
-  // The browser check of a widget with readings (services/agents/widgetProbe): the page with the rule, and the same without it. "ruleKept" false is a browser
-  // that does not know the rule: it goes through both.
-  await page.route('**/admin/api/widgets/probe*', (route) => {
-    const { 'Connection-Allowlist': rule, ...rest } = FRAME.probe.headers
-    const free = !ruleKept || route.request().url().includes('open')
-    return route.fulfill({ status: 200, headers: free ? rest : { ...rest, 'Connection-Allowlist': rule! }, body: FRAME.probe.body })
-  })
-  await page.route('**/admin/api/widgets/frame', (route) => route.fulfill(open
-    ? { status: 200, contentType: 'text/html', body: OPEN_BODY }
-    : { status: 200, headers: FRAME.headers, body: FRAME.body }))
-  if (open) return
-  await page.route((url) => url.pathname.startsWith('/admin/') && !url.pathname.startsWith('/admin/api/'), async (route) => {
-    if (route.request().resourceType() !== 'document') return route.fallback()
-    const answer = await route.fetch()
-    await route.fulfill({ response: answer, headers: { ...answer.headers(), 'content-security-policy': FRAME_SRC } })
-  })
-}
 
 /** The chat shows a row while it connects and scrolls to its end, which moves the card for a moment: a press meanwhile lands beside what it was meant for. */
 async function settled(card: Locator) {
@@ -69,7 +46,6 @@ async function openCard(page: Page, code: string, open = false, more: object = {
   await expect(page.locator('[data-test="widget-draft-card"]')).toBeVisible()
   await settled(page.locator('[data-test="widget-draft-card"]'))
 }
-const inFrame = (page: Page) => page.frameLocator('[data-test="widget-frame"] iframe')
 
 const CALCULATOR = `<style>
 .calc{display:grid;grid-template-columns:repeat(4,1fr);gap:8px;max-width:320px}
@@ -147,6 +123,25 @@ for (const [when, code, line] of [
     expect(sent).toEqual([{ build: 'b1', error: { name: 'SyntaxError', line } }])
   })
 }
+
+test('the frame asks for its code only once it has a size, so a drawing measured once is right', async ({ page }) => {
+  await openCard(page, '<p>one</p>')
+  // On the real server the frame's process hears its size after it has loaded; here a frame with none stands for that moment.
+  const asked = await page.evaluate(async () => {
+    const frame = Object.assign(document.createElement('iframe'), { src: '/admin/api/widgets/frame', style: 'width:0;height:0;border:0' })
+    frame.setAttribute('sandbox', 'allow-scripts')
+    let ready = 0
+    addEventListener('message', (e) => { if (e.source === frame.contentWindow && e.data?.type === 'widget-ready') ready++ })
+    document.body.append(frame)
+    await new Promise((done) => frame.addEventListener('load', done))
+    await new Promise((done) => setTimeout(done, 150))
+    const before = ready
+    frame.style.cssText = 'width:300px;height:200px;border:0'
+    await new Promise((done) => setTimeout(done, 1000))
+    return [before, ready]
+  })
+  expect(asked).toEqual([0, 1])
+})
 
 test('a widget that never stops does not freeze the page, and is taken away', async ({ page }) => {
   await openCard(page, '<script>for(;;){}</script>')

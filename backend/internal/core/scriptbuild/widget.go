@@ -3,6 +3,7 @@ package scriptbuild
 import (
 	"context"
 	"strconv"
+	"time"
 
 	"llm-proxy/internal/core/scriptsource"
 	"llm-proxy/internal/core/widgetsource"
@@ -19,7 +20,17 @@ const (
 	widgetSmaller = "Write a much smaller widget this time: under 150 lines, only what was asked for, no comments, and anything that repeats built in a loop."
 	// changeSmaller is for a change, whose answer is the whole widget again and cannot be asked to be small.
 	changeSmaller = "Write the widget once, no longer than it is now plus the change."
+
+	experimentSmaller       = "Write a much smaller experiment this time: under 200 lines, only what was asked for, no comments, and anything that repeats built in a loop."
+	changeExperimentSmaller = "Write the experiment once, no longer than it is now plus the change."
 )
+
+// experimentOutput is the room an experiment is given: with 8,192 tokens a cloud model that thinks first finished 3 to 7 pages of 12, with 32,768 18 of 19
+// (docs/PLANS/cross-cutting/lab-experiments.md).
+const experimentOutput = 32768
+
+// experimentTimeout is the time for that room: a local model that writes 30 to 40 tokens a second needs 14 to 18 minutes for it. It leaves TotalTimeout some.
+const experimentTimeout = 20 * time.Minute
 
 // widgetFormat is a widget's.
 func widgetFormat(b *build) format {
@@ -35,12 +46,27 @@ func widgetFormat(b *build) format {
 	return f
 }
 
-// composeWidget writes a widget: the builder call, a static check, and one repair told what the check found. Nothing is run here: the owner's own browser
-// runs it, in the widget frame, when they look at the card.
-func (s *Service) composeWidget(ctx context.Context, b *build) (View, Failure) {
-	ask := widgetsource.Ask{Request: b.view.Request, Previous: b.previous, Readings: b.readings}
+// experimentFormat is an experiment's.
+func experimentFormat(b *build) format {
+	f := widgetFormat(b)
+	f.trace, f.output, f.timeout, f.smaller = "experiment build reply", experimentOutput, experimentTimeout, experimentSmaller
+	f.noCode = "Your last reply held no experiment."
+	f.form = "Reply with the whole experiment in one fenced code block marked html. Start with the block and write nothing after it."
+	if b.previous != "" {
+		f.smaller = changeExperimentSmaller
+	}
+	return f
+}
+
+// composePage writes a widget or an experiment: the builder call, a static check, and one repair told what the check found. Nothing is run here: the owner's own browser
+// runs it, in the widget frame, when they look at it.
+func (s *Service) composePage(ctx context.Context, b *build) (View, Failure) {
+	ask := widgetsource.Ask{Request: b.view.Request, Previous: b.previous, Readings: b.readings, Experiment: b.view.Kind == KindExperiment}
 	system, user := ask.Prompt()
 	f := widgetFormat(b)
+	if ask.Experiment {
+		f = experimentFormat(b)
+	}
 	// kept is a first widget that only the check doubted: it is the build if the repair fails.
 	var kept *View
 	for try := 1; ; try++ {

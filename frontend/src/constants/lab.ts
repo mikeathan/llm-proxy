@@ -1,0 +1,67 @@
+import type { LabExample } from '../types/lab'
+import type { ChatListWords } from '../types/assistant'
+
+export const LAB_BOARD = 'lab-view'
+export const LAB_BOARD_NAME = 'Lab'
+
+export const LAB_POLL_MS = 2000
+/** The most of a request; the server holds the same number (core/scriptbuild, MaxExperimentRunes). */
+export const LAB_REQUEST_MAX = 2000
+/** How many versions one experiment keeps (core/lab, MaxVersions). */
+export const LAB_VERSIONS_KEPT = 30
+
+export const LAB_TITLE = 'What do you want to try?'
+export const LAB_CAN = 'Describe something to see, simulate or play with. The model writes one page that runs here, in 3D or flat, with sliders and buttons that work. Then say what to change, as often as you like.'
+export const LAB_CANNOT = 'It runs in your browser with no internet and none of your data. It cannot run Python or use your files.'
+export const LAB_REQUEST_LABEL = 'Your experiment'
+export const LAB_REQUEST_HINT = 'Name what moves, the rules it follows and the controls you want.'
+export const LAB_MODEL = 'Model'
+export const LAB_MAKE = 'Make it'
+export const LAB_STARTING = 'Starting…'
+export const LAB_EXAMPLES = 'Or start from an example'
+export const LAB_NEW = 'New experiment'
+export const LAB_ALL = 'All experiments'
+export const LAB_RUNS_CLOSED = 'It runs in a closed frame: no internet and none of your data. Start again runs it from the beginning.'
+export const LAB_AGAIN = 'Start again'
+export const LAB_CHANGE_LABEL = 'What to change'
+export const LAB_CHANGE = 'Change it'
+export const LAB_FIX = 'Fix it'
+export const LAB_FIX_NOTE = 'It stopped with an error. Fix it tells the model the kind of error and the line, nothing else.'
+export const LAB_RETRY = 'Try again'
+export const LAB_STOP = 'Stop'
+export const LAB_HISTORY = 'Requests'
+export const LAB_FIXED = 'Fix the error it stopped with'
+export const LAB_NOT_STARTED = 'The experiment was not started.'
+export const LAB_NOT_READ = 'The experiments could not be read.'
+export const LAB_NOT_SAVED = 'That was not saved.'
+export const LAB_BUILDING = 'Building'
+
+export const LAB_LIST_WORDS: ChatListWords = {
+  heading: 'Experiments',
+  search: 'Search experiments',
+  clear: 'Delete all experiments…',
+  empty: 'No experiments yet. They are kept here until you delete them.',
+  noMatch: 'No experiment matches',
+  untitled: 'Untitled experiment',
+  title: 'Experiment title',
+  running: LAB_BUILDING,
+  stop: 'Stop the build',
+}
+
+export const labDeleteQuestion = (title: string) => ({
+  title: `Delete “${title}”?`, message: 'The experiment goes with all its requests and versions. A build that is running is stopped. This cannot be undone.', type: 'warning' as const, confirmText: 'Delete',
+})
+export const labDeleteAllQuestion = (n: number) => ({
+  title: 'Delete every experiment?', message: `All ${n} experiments go with their requests and versions, and a build that is running is stopped. This cannot be undone.`, type: 'warning' as const, confirmText: 'Delete all',
+})
+
+export const LAB_EXAMPLE_LIST: readonly LabExample[] = [
+  { kind: '3D', title: 'Solar system', request: 'A 3D solar system: the sun and the eight planets on flat orbits, each in its own colour and moving at its real speed compared with the others. Distances and sizes are made smaller so that all fit; say so. A slider for the speed, a Pause button, and a checkbox that shows the orbits.' },
+  { kind: '3D', title: 'Molecules', request: 'A 3D ball-and-stick model of a molecule. A dropdown chooses water, methane, ammonia or benzene, with the right angles between the bonds. Colour the atoms by element and show which colour is which.' },
+  { kind: '3D', title: 'Surface of a formula', request: 'A 3D surface of z = sin(a·x)·cos(b·y) over x and y from -5 to 5, coloured by height. Sliders for a and b change it at once.' },
+  { kind: 'Simulation', title: 'Bouncing balls', request: '30 balls of different sizes fall into a 3D glass box, bounce off the walls, the floor and each other, and lose a little energy each time. Sliders for gravity and bounciness, and buttons for Pause and Drop again.' },
+  { kind: 'Simulation', title: 'Double pendulum', request: 'A double pendulum on a 2D canvas, simulated with its real equations. The end draws a trail that fades. Sliders for the two lengths and the two masses, and buttons for Pause and Start again. A second pendulum in another colour starts a hundredth of a degree away, to show chaos.' },
+  { kind: 'Simulation', title: 'Spread of an illness', request: '200 dots move about on a 2D canvas. One is ill at the start; an ill dot can infect one it touches and recovers after a while. Below, a chart draws how many are healthy, ill and recovered as time goes on. Sliders for the chance to infect and the time to recover, and a Start again button.' },
+  { kind: 'Explore', title: 'Waves that meet', request: 'Two sources in water seen from above on a 2D canvas, sending round waves that add up and cancel out. Sliders for the distance between the sources and the wavelength. The sources can be dragged.' },
+  { kind: 'Explore', title: 'Sorting, side by side', request: 'Bubble sort, insertion sort, merge sort and quicksort run side by side on the same shuffled bars, one step at a time, with the number of comparisons under each. A speed slider, and buttons for Pause and Shuffle again.' },
+]

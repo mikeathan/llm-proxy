@@ -5,11 +5,12 @@ import (
 	"errors"
 	"fmt"
 	"strconv"
+	"time"
 
 	"llm-proxy/internal/core/scriptsource"
 )
 
-// How a build gets a usable reply out of a model it knows nothing about (ADR-0167). One policy for widgets and scripts: a reply that did not end is still read for
+// How a build gets a usable reply out of a model it knows nothing about (ADR-0167). One policy for widgets, experiments and scripts: a reply that did not end is still read for
 // code that is whole; one that holds none is asked for again in other words, told what was wrong with it; and what cannot be put right by asking again
 // (a refused key, a limit, no room) ends the build at once with its own reason.
 
@@ -44,10 +45,22 @@ type Call struct {
 	// AnswerBytes is the least length of the answer, 0 when nothing is known. An Ask that sees the model's window has less room than that returns ErrTooLong
 	// at once, instead of minutes of writing that is then cut off.
 	AnswerBytes int
+	// Output is the most tokens the kind of build may need, thinking included, 0 for the usual room; the model's window still bounds it.
+	Output int
+	// Timeout bounds the call where the usual time (BuildTimeout) is too short for that room, 0 for the usual time. Read it with Limit.
+	Timeout time.Duration
 	// Temperature is how freely the model may write. A question asked again is asked at a higher one: at the first, a model that looped loops again.
 	Temperature float64
 	// Watch is shown the answer as it grows and ends the call with the error it returns.
 	Watch func(answer string) error
+}
+
+// Limit is how long the call may take.
+func (c Call) Limit() time.Duration {
+	if c.Timeout > 0 {
+		return c.Timeout
+	}
+	return BuildTimeout
 }
 
 const (
@@ -74,6 +87,9 @@ func CallFrom(ctx context.Context) Call {
 
 // format is what a kind of build reads out of a reply, and the words that ask for it again.
 type format struct {
+	// output is the room to write (Call.Output), and timeout the time for it (Call.Timeout).
+	output  int
+	timeout time.Duration
 	// trace opens the reply's line in the log.
 	trace   string
 	parse   func(text string) scriptsource.Parsed
@@ -91,7 +107,7 @@ type question struct {
 
 // ask puts a question until its reply holds code or a "cannot", at most q.asks times. A failure is what stopped the last ask; its view carries the detail.
 func (s *Service) ask(ctx context.Context, b *build, f format, q question) (scriptsource.Parsed, View, Failure) {
-	call, told := Call{AnswerBytes: q.answerBytes, Temperature: firstTemperature}, ""
+	call, told := Call{AnswerBytes: q.answerBytes, Output: f.output, Timeout: f.timeout, Temperature: firstTemperature}, ""
 	for n := 1; ; n++ {
 		call.Watch = watchFor(f)
 		text, err := s.cfg.Ask(withCall(ctx, call), q.system, q.user+told)

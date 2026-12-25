@@ -11,7 +11,7 @@ export type DashboardCols = number
 export type DashboardRows = -1 | 1 | 2 | 3
 
 /** Where a card's facts come from; shown as the chip in its header and used to group the catalogue. */
-export type DashboardSource = 'host' | 'assistant' | 'automations' | 'reminders' | 'network' | 'radio' | 'agents' | 'newsroom' | 'places'
+export type DashboardSource = 'host' | 'assistant' | 'automations' | 'reminders' | 'network' | 'radio' | 'agents' | 'newsroom' | 'places' | 'lab'
 
 /** One card on a board, as the server stores it. */
 export interface DashboardPlacement {
@@ -77,6 +77,8 @@ export interface DashboardArrangement {
 
 export interface DashboardLayout {
   boards: DashboardBoard[]
+  /** The newer shipped boards this saved layout was given once: one that is named here and not on it was removed by the owner. */
+  introduced?: string[]
 }
 
 /** What the card catalogue knows about a card: where it comes from, its title, its default size and where its arrow goes. */
@@ -105,8 +107,8 @@ export interface DashboardCardDef {
 /** A stack whose shipped boards are shown as one tab with a row of sub-tabs under it, not one tab each. */
 export type DashboardGroup = 'network' | 'newsroom'
 
-/** A shipped board that is one page to read rather than a grid of cards (ADR-0089): the Newsroom's brief and its feed, and the map of what is around the owner. */
-export type DashboardBoardView = 'newsroom-brief' | 'newsroom-feed' | 'places-map'
+/** A shipped board that is one page to read rather than a grid of cards (ADR-0089): the Newsroom's brief and its feed, the map of what is around the owner, and the Lab. */
+export type DashboardBoardView = 'newsroom-brief' | 'newsroom-feed' | 'places-map' | 'lab'
 
 /** How a board view is drawn: its component, and whether it takes the whole width (a page to read) or the usual page width (lists). */
 export interface DashboardBoardViewDef {

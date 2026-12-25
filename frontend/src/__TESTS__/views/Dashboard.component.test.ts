@@ -84,7 +84,7 @@ async function open(path?: string) {
 describe('DashboardView', () => {
   it('opens on Home with the shipped boards, drawing only the cards it knows', async () => {
     const { w } = await open()
-    expect(tabs(w).map((t) => t.text())).toEqual(['Home', 'LLM and host', 'Network', 'Radio', 'Automations'])
+    expect(tabs(w).map((t) => t.text())).toEqual(['Home', 'LLM and host', 'Network', 'Radio', 'Lab', 'Automations'])
     expect(current(w)).toEqual(['Home'])
     expect(cardTitles(w).map((t) => t.toLowerCase())).toEqual(['recent conversations']) // Home ships minimal: nothing a stack board already shows
     expect(service.save).not.toHaveBeenCalled() // nothing is stored until the owner changes something
@@ -101,7 +101,7 @@ describe('DashboardView', () => {
 
   it('shows Network as one tab with its sub-tabs under it, and moves between them without more tabs', async () => {
     const { w, router } = await open('/dashboard?board=network')
-    expect(tabs(w).map((t) => t.text())).toEqual(['Home', 'LLM and host', 'Network', 'Radio', 'Automations'])
+    expect(tabs(w).map((t) => t.text())).toEqual(['Home', 'LLM and host', 'Network', 'Radio', 'Lab', 'Automations'])
     expect(current(w)).toEqual(['Network'])
     const subs = () => w.findAll('[data-test="sub-tab"]')
     expect(subs().map((s) => s.text())).toEqual(['Overview', 'Devices', 'Traffic', 'Findings', 'Activity'])
@@ -257,7 +257,7 @@ describe('DashboardView', () => {
   it('hides the board and the cards of a stack that has nothing on, and shows them again when it is back on', async () => {
     stacksService.list.mockResolvedValue([{ id: 'network', title: 'Network', purpose: '', on: 3, total: 5, stopped: 0, blocked: 0 }, { id: 'radio', title: 'Radio', purpose: '', on: 0, total: 4, stopped: 0, blocked: 0 }])
     const { w } = await open()
-    expect(tabs(w).map((t) => t.text())).toEqual(['Home', 'LLM and host', 'Network', 'Automations'])
+    expect(tabs(w).map((t) => t.text())).toEqual(['Home', 'LLM and host', 'Network', 'Lab', 'Automations'])
     expect(cardTitles(w).map((t) => t.toLowerCase())).toEqual(['recent conversations'])
     expect(service.save).not.toHaveBeenCalled() // hidden, not deleted
   })
@@ -347,7 +347,7 @@ describe('DashboardView', () => {
     service.layout.mockRejectedValue(new Error('the server is down'))
     const { w } = await open()
     expect(w.get('[data-test="dashboard-error"]').text()).toBe('the server is down')
-    expect(tabs(w)).toHaveLength(5)
+    expect(tabs(w)).toHaveLength(6)
   })
 
   describe('the Newsroom tab (ADR-0089)', () => {

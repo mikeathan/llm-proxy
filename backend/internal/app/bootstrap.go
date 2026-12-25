@@ -24,6 +24,7 @@ import (
 	"llm-proxy/internal/core/assistant/profile"
 	"llm-proxy/internal/core/automation"
 	"llm-proxy/internal/core/delegation"
+	"llm-proxy/internal/core/lab"
 	"llm-proxy/internal/core/llm"
 	"llm-proxy/internal/core/modeltune"
 	"llm-proxy/internal/core/orchestrator"
@@ -268,6 +269,7 @@ func (c *Container) BuildAppServices() *AppServices {
 	s.wireNetaudit(c.Core.AppCtx.dataMgr)
 	s.wireModelHub(c.Core.AppCtx.dataMgr)
 	s.wireModelTune()
+	s.wireLab() // after wireNetaudit, whose Agents host makes the build service
 	s.wireAuth(c.Core.AppCtx.dataMgr.RootDir())
 	c.watchConnectorConfig(s)
 	c.initReminders(s)
@@ -580,6 +582,8 @@ type AppServices struct {
 	modelHub *modelHubServices
 	// modelTune measures local models while nobody uses one; nil when the runtime starts no servers itself. Its loop is tethered to the app lifecycle.
 	modelTune *modeltune.Service
+	// lab keeps the owner's experiments (ADR-0188); nil without the build service.
+	lab *lab.Service
 }
 
 // flushNetaudit writes now, synchronously, what the Network module holds in memory: the router's refused attempts of the last
@@ -624,6 +628,7 @@ func (s AppServices) Shutdown(ctx context.Context) {
 		logging.Info("Shutting down LLM runtime...")
 		s.Runtime.Shutdown()
 	}
+	s.lab.Close() // before the builds, so that one this shutdown ends is settled at the next start
 	if s.scriptBuilds != nil {
 		s.scriptBuilds.Close() // stops a build that is still thinking
 	}

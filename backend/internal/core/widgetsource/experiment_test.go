@@ -1,0 +1,69 @@
+package widgetsource
+
+import (
+	"strings"
+	"testing"
+)
+
+func TestExperiment_IsToldOfTheLibraryAndNotToProjectByHand(t *testing.T) {
+	system, user := Ask{Request: "a turning 3D globe", Experiment: true}.Prompt()
+	for _, want := range []string{"stage3d(", "THREE", "EdgesGeometry", "no network at all", "addEventListener", "var(--accent)"} {
+		if !strings.Contains(system, want) {
+			t.Errorf("the system prompt lacks %q", want)
+		}
+	}
+	for _, never := range []string{"write WebGL yourself", "dashboard card", "most widgets"} {
+		if strings.Contains(system, never) {
+			t.Errorf("the system prompt holds %q", never)
+		}
+	}
+	if !strings.HasPrefix(user, "The experiment: a turning 3D globe\n") {
+		t.Errorf("user = %q", user)
+	}
+	for _, never := range []string{"const place", "widgetMemory", "widget"} {
+		if strings.Contains(user, never) {
+			t.Errorf("the request holds %q", never)
+		}
+	}
+}
+
+func TestExperiment_AChangeAndARepairKeepTheLibrary(t *testing.T) {
+	ask := Ask{Request: "make it red", Previous: "<div></div>", Experiment: true}
+	system, user := ask.Prompt()
+	again, repair := ask.Repair("<p></p>", "it is broken")
+	if system != ExperimentPrompt || again != ExperimentPrompt {
+		t.Error("a change or a repair is not told of the library")
+	}
+	if !strings.Contains(user, "This is the experiment now") || !strings.Contains(user, "<div></div>") || !strings.Contains(repair, "You were asked to change an experiment: make it red") {
+		t.Errorf("user = %q, repair = %q", user, repair)
+	}
+}
+
+// The library is there before the script runs, so what the check has against a widget that imports holds here too, and its globals are no fault.
+func TestExperiment_TheCheckKnowsTheLibraryIsThere(t *testing.T) {
+	ask := Ask{Request: "a cube", Experiment: true}
+	good := "<div id=\"view\"></div><script>const stage = stage3d(document.getElementById('view'), { height: 420 })\nstage.scene.add(new THREE.Mesh(new THREE.BoxGeometry(1, 1, 1)))</script>"
+	if d := ask.Check(good); d.Words != "" {
+		t.Errorf("doubt = %q", d.Words)
+	}
+	if d := ask.Check("<script type=\"module\">import * as THREE from 'three'</script>"); !strings.Contains(d.Words, "imports a file") {
+		t.Errorf("doubt = %q", d.Words)
+	}
+}
+
+func TestFixRequest(t *testing.T) {
+	code := "<p>x</p>\n<script>\nconst a = 1\nnothing.here()\n</script>"
+	got, ok := FixRequest(code, "TypeError", 3)
+	if !ok || !strings.Contains(got, "a TypeError at this line of its script: nothing.here()") {
+		t.Errorf("%q, %v", got, ok)
+	}
+	if got, ok := FixRequest(code, "Error", 0); !ok || !strings.HasSuffix(got, "raises a Error") {
+		t.Errorf("%q, %v", got, ok)
+	}
+	if _, ok := FixRequest(code, "my secret 42", 1); ok {
+		t.Error("a word that is no kind of error was taken")
+	}
+	if got, _ := FixRequest(code, "TypeError", 99); strings.Contains(got, "at this line") {
+		t.Errorf("a line that is not there was quoted: %q", got)
+	}
+}

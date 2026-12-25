@@ -47,6 +47,20 @@ describe('WidgetFrame', () => {
     expect(post.mock.calls[0][0]).toMatchObject({ type: 'widget-show', code: '<p>one</p>' })
   })
 
+  it('hands over a library only when this page gave it one', async () => {
+    let { post, win } = standIn()
+    await say(win, { type: 'widget-ready' })
+    expect(post.mock.calls[0][0]).not.toHaveProperty('library')
+    w.unmount()
+    w = mount(WidgetFrame, { props: { code: '<p>one</p>', title: 'Globe', library: 'lib()' }, attachTo: document.body })
+    await nextTick()
+    ;({ post, win } = standIn())
+    await say(win, { type: 'widget-ready' })
+    expect(post.mock.calls[0][0]).toMatchObject({ type: 'widget-show', library: 'lib()' })
+    await say(win, { type: 'widget-error', text: 'x is not defined' })
+    expect(w.get('[data-test="widget-problem"]').text()).toBe('The experiment reported a problem: x is not defined')
+  })
+
   it('gives a widget back what it saved, and passes on what it saves', async () => {
     await w.setProps({ memory: '{"a":1}' })
     const { post, win } = standIn()

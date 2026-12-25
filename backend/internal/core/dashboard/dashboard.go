@@ -82,6 +82,13 @@ func (m *Manager) Put(d models.Dashboard) (models.Dashboard, error) {
 	if err := validate(d); err != nil {
 		return models.Dashboard{}, err
 	}
+	if d.Introduced == nil {
+		stored, err := m.store.Read()
+		if err != nil {
+			return models.Dashboard{}, fmt.Errorf("failed to read the dashboard layout: %w", err)
+		}
+		d.Introduced = stored.Introduced
+	}
 	if err := m.store.Write(d); err != nil {
 		return models.Dashboard{}, fmt.Errorf("failed to save the dashboard layout: %w", err)
 	}
@@ -93,7 +100,7 @@ func (m *Manager) Reset() error { return m.store.Delete() }
 
 // normalise trims names and makes every list non-nil so the JSON always has [] and never null.
 func normalise(d models.Dashboard) models.Dashboard {
-	out := models.Dashboard{Boards: make([]models.DashboardBoard, 0, len(d.Boards))}
+	out := models.Dashboard{Boards: make([]models.DashboardBoard, 0, len(d.Boards)), Introduced: d.Introduced}
 	for _, b := range d.Boards {
 		b.Name = strings.TrimSpace(b.Name)
 		cards := make([]models.DashboardCard, 0, len(b.Cards))
@@ -115,6 +122,9 @@ func invalid(format string, args ...any) error {
 func validate(d models.Dashboard) error {
 	if len(d.Boards) > MaxBoards {
 		return invalid("at most %d boards", MaxBoards)
+	}
+	if err := validateIntroduced(d.Introduced); err != nil {
+		return err
 	}
 	seen := map[string]bool{}
 	canvases := 0
@@ -142,6 +152,18 @@ func validate(d models.Dashboard) error {
 	}
 	if canvases > MaxCanvases {
 		return invalid("at most %d canvas cards", MaxCanvases)
+	}
+	return nil
+}
+
+func validateIntroduced(ids []string) error {
+	if len(ids) > MaxBoards {
+		return invalid("at most %d introduced boards", MaxBoards)
+	}
+	for _, id := range ids {
+		if err := validateID("board", id); err != nil {
+			return err
+		}
 	}
 	return nil
 }
