@@ -65,7 +65,7 @@ func (a Ask) Check(code string) Doubt {
 			doubt(r.problem, r.pattern.FindStringIndex(live))
 		}
 	}
-	if fault := syntaxError(code, live); fault.line > 0 {
+	for _, fault := range scriptFaults(code, live) {
 		said, shown := fault.doubt(code)
 		words, quoted = append(words, said), append(quoted, shown)
 	}

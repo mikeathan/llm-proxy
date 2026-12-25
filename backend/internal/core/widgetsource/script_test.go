@@ -62,3 +62,59 @@ func TestAskCheck_ADeepScriptEnds(t *testing.T) {
 		Ask{}.Check("<script>x=" + strings.Repeat(open, MaxCodeBytes/len(open)) + "</script>")
 	}
 }
+
+// Code can parse and still be sure to fail: the Pause button of conv_20261225100325 set a const at every press, in the widget and again in its fix. The list
+// is what the parser is sure of, whatever the widget is; a new version of it that renames one of them fails here.
+func TestAskCheck_CodeThatParsesAndCannotWork(t *testing.T) {
+	cases := map[string]struct{ script, problem, line string }{
+		"a const that is set":            {"const paused = false\nb.addEventListener('click', () => {\n  paused = !paused\n})", alwaysThrows, "line 4"},
+		"a const that is counted":        {"for (const i = 0; i < 3; i++) {}", alwaysThrows, "line 2"},
+		"a const set through a pattern":  {"const [a] = [1];\n[a] = [2]", alwaysThrows, "line 3"},
+		"a class named in its own key":   {"class A {\n [A.x] = 1 }", alwaysThrows, "line 3"},
+		"a private method that is set":   {"class A { #m() {}\n f() { this.#m = 1 } }", alwaysThrows, "line 3"},
+		"a delete of super":              {"class A extends B { f() { delete super.x } }", alwaysThrows, "line 2"},
+		"a comparison with NaN":          {"let x = 1\nif (x === NaN) f()", neverRight, "line 3"},
+		"a comparison with a new object": {"let x = 1\nif (x === {}) f()", neverRight, "line 3"},
+		"a type there is not":            {"let x = 1\nif (typeof x === 'array') f()", neverRight, "line 3"},
+		"a return on its own line":       {"function f() {\n return\n 1 }", neverRight, "line 3"},
+		"a not before in":                {"let x = 1\nif (!x in {}) f()", neverRight, "line 3"},
+	}
+	for name, c := range cases {
+		got := Ask{}.Check("<script>\n" + c.script + "\n</script>")
+		if !strings.Contains(got.Words, c.problem+" ("+c.line+")") || strings.Contains(got.Words, cannotParse) {
+			t.Errorf("%s: words = %q, want %s", name, got.Words, c.line)
+		}
+	}
+}
+
+func TestAskCheck_CodeThatOnlyLooksWrong(t *testing.T) {
+	for name, script := range map[string]string{
+		"an inner let of the same name": `const a = 1; { let a = 2; a = 3 }`,
+		"an argument of the same name":  `const a = 1; function f(a) { a = 2 }`,
+		"a const's field":               `const s = { n: 0 }; s.n++; const l = []; l[0] = 1`,
+		"a const of each turn":          `for (const x of [1, 2]) { f(x) }`,
+		"a key written twice":           `const s = { a: 1, a: 2 }`,
+		"a case written twice":          `switch (f()) { case 1: break; case 1: break }`,
+		"a comparison with minus zero":  `if (f() === -0) f()`,
+		"this outside a function":       `this.a = 1`,
+		"a return with no semicolon":    "function f(a) {\n if (a) return\n g()\n}",
+	} {
+		if got := (Ask{}).Check("<script>" + script + "</script>"); got.Words != "" {
+			t.Errorf("%s: %q", name, got.Quoted)
+		}
+	}
+}
+
+// There is one repair, so every fault is told at once, each at its own line of the widget; a script full of them does not fill the model's window.
+func TestAskCheck_TellsEveryFaultOfAScript(t *testing.T) {
+	got := Ask{}.Check("<script>\nconst speed = 1\nspeed = 2\n</script>\n<p>x</p>\n<script>\nconst paused = 1\npaused = 2\n</script>")
+	if !strings.Contains(got.Words, "line 3") || !strings.Contains(got.Words, "line 8") || !strings.Contains(got.Quoted, `line 8: paused = 2; the parser says: This assignment will throw because "paused" is a constant, which comes from line 7: const paused = 1`) {
+		t.Errorf("doubt = %+v", got)
+	}
+	if strings.Contains(got.Words, "paused") || strings.Contains(got.Words, "speed") {
+		t.Errorf("the owner and the log get fixed words: %q", got.Words)
+	}
+	if many := (Ask{}).Check("<script>const a = 1\n" + strings.Repeat("a = 2\n", 500) + "</script>"); strings.Count(many.Words, alwaysThrows) != maxFaults {
+		t.Errorf("faults told = %d", strings.Count(many.Words, alwaysThrows))
+	}
+}

@@ -38,6 +38,10 @@ One policy for both kinds of build (`core/scriptbuild/attempt.go`), which knows 
 10. **A widget's script is parsed before the widget is "ready"** (added 2026-12-25, after `conv_20261225073336`: a script no browser can parse was "ready" twice). `widgetsource/script.go` joins the
    scripts as the frame does and gives them to esbuild's Go package, which parses and never runs them. A syntax error is a problem like any other: asked for once more with the line and the parser's words, then kept and
    named on the card. The owner and the log get fixed words and the line.
+11. **What the parser is sure of is used in full, and told to every change** (added 2026-12-25, after `conv_20261225100325`: a Pause button set a `const` at every press, was "ready", and was "ready" again with the same
+   line after *Fix it*). The parser had said so in a warning that was dropped. Nine of its warnings hold whatever a widget is meant to do (`sureFaults`); those are problems like any other, up to five at once, since there is one repair. The rest are
+   about style and are left out. A change is also told what the check has against the code it starts from: *Fix it* sends only the kind of error and the line (ADR-0160), and a model that must guess the reason guesses wrong.
+12. **A request for 3D is given the step all of it shares** (same day): code that turns a point, tilts it and scales the drawing by its farthest point (`widgetsource/depth.go`). It names no shape, and only a request with a word for 3D is sent it.
 
 A reply whose model said it was done may lack its last fence; one that was cut off may not. Styles and script written in blocks of their own are joined to the widget.
 
@@ -49,8 +53,9 @@ A reply whose model said it was done may lack its last fence; one that was cut o
 - Point 8 reads English words and four controls. It does not see whether a widget does the right thing: made-up or wrong content still passes, and the owner judges it on the card.
 - Point 9 sees text (also text below the box it is in and text with a line through it or broken into a column) and, of a canvas, only that all of it is a speck in the corner: not a layout that is merely ugly. The frame can lie about its six names; a widget with readings could say a few bits that way, only when the
   owner presses the button and only to the owner's own model, as with the error's line (ADR-0159, second amendment). A saved widget is not measured.
-- Point 10 costs a dependency and about 5 MB of binary, and under 1 ms a widget. It says nothing of code that parses and then fails, or draws the wrong thing.
+- Point 10 costs a dependency and about 5 MB of binary, and under 1 ms a widget. It says nothing of code that draws the wrong thing, and of code that parses and then fails only what point 11 lists: a name that is not defined, a field read of null or a call of what is no function still reach the owner.
   The parser does not read inside a regular expression and takes `export` and `import.meta`, which the frame does not: those still reach the owner, with *Fix it* and the line.
+- Point 12 gives depth and a fitting size, not a right drawing: a small model still joins the wrong points (numbers in `docs/learnings/mcp.md`, 2026-12-25).
 - `TestWidgetEval` runs real models through the shipped path. It is run by hand after a change of the prompt or the policy.
 
 ## Alternatives considered
@@ -63,6 +68,9 @@ A reply whose model said it was done may lack its last fence; one that was cut o
 - **A browser on the server to measure in** (point 9) — a heavy dependency to run model-written code beside the owner's data, for what the owner's own browser can tell.
 - **Style rules for SVG text in the frame** (point 9) — a stylesheet beats an SVG's own `fill` and `font-size`, so they would break sound widgets.
 - **A rule for each syntax error seen** (point 10) — there was one for a bare `var(--text)`; the next error was another.
+- **A recipe for a globe** (point 12) — before the change cubes and orbits failed as often as globes (0 of 9).
+- **All the parser's warnings** (point 11) — a key or a case written twice runs, and a doubt costs a second reply.
+- **Passing the browser's message on** (point 11) — a widget with readings can put a value in it (ADR-0160). A fixed list of kinds, as for how a widget looks, could say more of the errors no parser sees; it changes the frame and the route, and is not built.
 - **`goja`'s parser** (point 10) — not tried: it follows the language later than esbuild, and a sound widget it cannot read would cost a second reply.
 - **Settings for each model** — someone has to keep them, and the next model has none.
 

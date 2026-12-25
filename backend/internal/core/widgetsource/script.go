@@ -13,7 +13,29 @@ import (
 // A script with one slip that no parser accepts runs not at all, and a check that looks for known words does not see it (conv_20261225073336: `{ dragRx = 0 }`,
 // twice "ready"). So the script is parsed here, as the frame would run it, and never run.
 
-const cannotParse = "its script has a syntax error, so none of it runs"
+const (
+	cannotParse = "its script has a syntax error, so none of it runs"
+	// alwaysThrows and neverRight are of code that parses, so the rest of the script does run.
+	alwaysThrows = "its script has a line that fails whenever it runs"
+	neverRight   = "its script has a line that never does what it says"
+)
+
+// maxFaults is the most faults told of one script: there is one repair, so it is told more than the first, and a small window has no room for hundreds.
+const maxFaults = 5
+
+// sureFaults are the parser's warnings that hold whatever the widget is meant to do. Its others are about style, or code that may be meant (a key written
+// twice): a doubt costs another reply of the model, so they are left out.
+var sureFaults = map[string]string{
+	"assign-to-constant":      alwaysThrows,
+	"class-name-will-throw":   alwaysThrows,
+	"private-name-will-throw": alwaysThrows,
+	"delete-super-property":   alwaysThrows,
+	"equals-nan":              neverRight,
+	"equals-new-object":       neverRight,
+	"impossible-typeof":       neverRight,
+	"semicolon-after-return":  neverRight,
+	"suspicious-boolean-not":  neverRight,
+}
 
 var (
 	// scriptBody is a script and what is in it; one that is not closed goes on to the end, as in a browser.
@@ -43,53 +65,78 @@ func joinScripts(code, live string) (string, []scriptPart) {
 	return strings.Join(bodies, "\n;\n"), parts
 }
 
-// scriptFault is where a script cannot be parsed.
+// scriptFault is a place where a script cannot work.
 type scriptFault struct {
-	// says is the parser's own sentence.
-	says string
-	// line is the widget's, from 1; 0 for a script that parses.
+	// problem is the core's own sentence, says the parser's.
+	problem, says string
+	// line is the widget's, from 1.
 	line int
+	// cause is the line the parser's note points at, where a fault may have to be mended (the const and not what sets it); 0 for none.
+	cause int
 	// opens says that the parser stopped at the first word of the line: what is wrong is then often the end of the line before.
 	opens bool
 }
 
-// syntaxError is the first place where the script cannot be parsed.
-func syntaxError(code, live string) scriptFault {
+// scriptFaults is what the parser is sure cannot work: the first place where the script cannot be parsed or, in one that can be, the lines that fail
+// whenever they run or never do what they say.
+func scriptFaults(code, live string) []scriptFault {
 	script, parts := joinScripts(code, live)
 	if len(parts) == 0 {
-		return scriptFault{}
+		return nil
 	}
-	fault, found := parseFault(script)
-	if !found {
-		return scriptFault{}
+	broken, warnings := parse(script)
+	if broken != nil {
+		f := faultAt(*broken, cannotParse, parts)
+		f.opens = broken.Location != nil && strings.TrimSpace(broken.Location.LineText[:min(broken.Location.Column, len(broken.Location.LineText))]) == ""
+		return []scriptFault{f}
 	}
+	var faults []scriptFault
+	for _, w := range warnings {
+		if problem := sureFaults[w.ID]; problem != "" && len(faults) < maxFaults {
+			faults = append(faults, faultAt(w, problem, parts))
+		}
+	}
+	return faults
+}
+
+// faultAt is the parser's message at its line of the widget.
+func faultAt(m api.Message, problem string, parts []scriptPart) scriptFault {
+	f := scriptFault{problem: problem, says: m.Text, line: widgetLine(m.Location, parts)}
+	if len(m.Notes) > 0 && m.Notes[0].Location != nil {
+		f.cause = widgetLine(m.Notes[0].Location, parts)
+	}
+	return f
+}
+
+// widgetLine is the line of the widget, from 1, for a place in the joined scripts; one with no place is at their start.
+func widgetLine(l *api.Location, parts []scriptPart) int {
 	at := 0
-	var opens bool
-	if l := fault.Location; l != nil {
-		at, opens = l.Line-1, strings.TrimSpace(l.LineText[:min(l.Column, len(l.LineText))]) == ""
+	if l != nil {
+		at = l.Line - 1
 	}
 	i, exact := slices.BinarySearchFunc(parts, at, func(p scriptPart, at int) int { return cmp.Compare(p.joined, at) })
 	if !exact {
 		i = max(0, i-1)
 	}
-	return scriptFault{says: fault.Text, line: parts[i].widget + at - parts[i].joined + 1, opens: opens}
+	return parts[i].widget + at - parts[i].joined + 1
 }
 
 // strayReturn is what the parser says of a return outside a function, and only of a module's: in other text it takes the return for a CommonJS file's.
 const strayReturn = "Top-level return cannot be used inside an ECMAScript module"
 
-// parseFault is the parser's first error. The format makes an await outside a function an error, as it is in the frame. A module is held to more than the
-// frame asks, so of the second look only the stray return counts.
-func parseFault(script string) (api.Message, bool) {
+// parse is the parser's first error, nil for a script that parses, and else its warnings. The format makes an await outside a function an error, as it is in
+// the frame. A module is held to more than the frame asks, so of the second look only the stray return counts.
+func parse(script string) (*api.Message, []api.Message) {
 	options := api.TransformOptions{Loader: api.LoaderJS, Format: api.FormatIIFE, LogLevel: api.LogLevelSilent}
-	if errs := api.Transform(script, options).Errors; len(errs) > 0 {
-		return errs[0], true
+	first := api.Transform(script, options)
+	if len(first.Errors) > 0 {
+		return &first.Errors[0], nil
 	}
 	errs := api.Transform(script+"\nexport {}", options).Errors
 	if i := slices.IndexFunc(errs, func(m api.Message) bool { return m.Text == strayReturn }); i >= 0 {
-		return errs[i], true
+		return &errs[i], nil
 	}
-	return api.Message{}, false
+	return nil, first.Warnings
 }
 
 // doubt is the fault in words for the owner, and with the parser's sentence and the code for the builder.
@@ -98,5 +145,9 @@ func (f scriptFault) doubt(code string) (words, quoted string) {
 	if f.opens && f.line > 1 {
 		place = lineAt(code, f.line-1) + " ⏎ " + place
 	}
-	return fmt.Sprintf("%s (line %d)", cannotParse, f.line), fmt.Sprintf("%s (line %d: %s; the parser says: %s)", cannotParse, f.line, place, f.says)
+	says := f.says
+	if f.cause > 0 && f.cause != f.line {
+		says += fmt.Sprintf(", which comes from line %d: %s", f.cause, lineAt(code, f.cause))
+	}
+	return fmt.Sprintf("%s (line %d)", f.problem, f.line), fmt.Sprintf("%s (line %d: %s; the parser says: %s)", f.problem, f.line, place, says)
 }
