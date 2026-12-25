@@ -35,6 +35,9 @@ One policy for both kinds of build (`core/scriptbuild/attempt.go`), which knows 
    class for steps joined by arrows, with a line to copy, so that no model works out coordinates for sentences; a static check of text written into an SVG
    (`widgetsource/drawing.go`), with the one repair every problem gets; and the frame, which measures the drawn draft and tells fixed names (four, and since 2026-12-24 two more, for words squeezed into a column and for a drawing). The last starts nothing by
    itself: the owner sees what is wrong and presses *Fix how it looks*.
+10. **A widget's script is parsed before the widget is "ready"** (added 2026-12-25, after `conv_20261225073336`: a script no browser can parse was "ready" twice). `widgetsource/script.go` joins the
+   scripts as the frame does and gives them to esbuild's Go package, which parses and never runs them. A syntax error is a problem like any other: asked for once more with the line and the parser's words, then kept and
+   named on the card. The owner and the log get fixed words and the line.
 
 A reply whose model said it was done may lack its last fence; one that was cut off may not. Styles and script written in blocks of their own are joined to the widget.
 
@@ -46,6 +49,8 @@ A reply whose model said it was done may lack its last fence; one that was cut o
 - Point 8 reads English words and four controls. It does not see whether a widget does the right thing: made-up or wrong content still passes, and the owner judges it on the card.
 - Point 9 sees text (also text below the box it is in and text with a line through it or broken into a column) and, of a canvas, only that all of it is a speck in the corner: not a layout that is merely ugly. The frame can lie about its six names; a widget with readings could say a few bits that way, only when the
   owner presses the button and only to the owner's own model, as with the error's line (ADR-0159, second amendment). A saved widget is not measured.
+- Point 10 costs a dependency and about 5 MB of binary, and under 1 ms a widget. It says nothing of code that parses and then fails, or draws the wrong thing.
+  The parser does not read inside a regular expression and takes `export` and `import.meta`, which the frame does not: those still reach the owner, with *Fix it* and the line.
 - `TestWidgetEval` runs real models through the shipped path. It is run by hand after a change of the prompt or the policy.
 
 ## Alternatives considered
@@ -57,6 +62,8 @@ A reply whose model said it was done may lack its last fence; one that was cut o
 - **Repairing by itself from what the frame saw** (point 9) — the build is over before any browser draws it, and a message from a widget's code would start work on the model.
 - **A browser on the server to measure in** (point 9) — a heavy dependency to run model-written code beside the owner's data, for what the owner's own browser can tell.
 - **Style rules for SVG text in the frame** (point 9) — a stylesheet beats an SVG's own `fill` and `font-size`, so they would break sound widgets.
+- **A rule for each syntax error seen** (point 10) — there was one for a bare `var(--text)`; the next error was another.
+- **`goja`'s parser** (point 10) — not tried: it follows the language later than esbuild, and a sound widget it cannot read would cost a second reply.
 - **Settings for each model** — someone has to keep them, and the next model has none.
 
 ## Links

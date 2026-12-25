@@ -130,6 +130,24 @@ for (const [when, code] of Object.entries({
   })
 }
 
+// Code that cannot be read never runs, and its error's stack names no line of it: the line comes from the browser's report of the error. Both globes of
+// conv_20261225073336 stopped so, and the builder, told of no line, blamed another one.
+for (const [when, code, line] of [
+  ['its one script', '<p>Globe</p><script>\nlet a = 1\nlet state = { spin: 1, drag = 0 }\n</script>', 3],
+  ['its second script', '<script>\nlet a = 1\n</script><script>\nlet b = {\n  c = 1 }\n</script>', 7],
+] as const) {
+  test(`a draft whose code cannot be read, in ${when}, is sent back with the line`, async ({ page }) => {
+    await openCard(page, code)
+    const sent: unknown[] = []
+    await page.route('**/admin/api/widgets/change', (route) => { sent.push(route.request().postDataJSON()); return route.fulfill({ status: 200, json: { build: 'b2' } }) })
+    await expect(page.locator('[data-test="widget-problem"]')).toContainText('Invalid shorthand property initializer')
+    await expect(page.locator('[data-test="widget-problem"]')).not.toContainText('Uncaught')
+    await page.locator('[data-test="widget-draft-fix"]').click()
+    await expect(page.locator('[data-test="widget-draft-back"]')).toBeVisible()
+    expect(sent).toEqual([{ build: 'b1', error: { name: 'SyntaxError', line } }])
+  })
+}
+
 test('a widget that never stops does not freeze the page, and is taken away', async ({ page }) => {
   await openCard(page, '<script>for(;;){}</script>')
   await expect(page.locator('[data-test="widget-stopped"]')).toBeVisible({ timeout: 20_000 })

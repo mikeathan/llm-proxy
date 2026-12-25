@@ -65,6 +65,10 @@ func (a Ask) Check(code string) Doubt {
 			doubt(r.problem, r.pattern.FindStringIndex(live))
 		}
 	}
+	if fault := syntaxError(code, live); fault.line > 0 {
+		said, shown := fault.doubt(code)
+		words, quoted = append(words, said), append(quoted, shown)
+	}
 	doubt(readsEmptyMemory, emptyMemory(live))
 	doubt(textPastDrawing, cutText(live))
 	if len(a.Readings) > 0 && !strings.Contains(live, "readings") {
@@ -73,6 +77,16 @@ func (a Ask) Check(code string) Doubt {
 	absent := a.missing(live)
 	words, quoted = append(words, absent...), append(quoted, absent...)
 	return Doubt{Words: strings.Join(words, "; and "), Quoted: strings.Join(quoted, "; and ")}
+}
+
+// lineAt is a line of the code by its number, cut to its start when it is long.
+func lineAt(code string, line int) string {
+	lines := strings.Split(code, "\n")
+	if line > len(lines) {
+		return ""
+	}
+	text := []rune(strings.TrimSpace(lines[line-1]))
+	return string(text[:min(len(text), maxQuotedRunes)])
 }
 
 // lineAround is the line that holds the byte before end, cut to the part around it when it is long.

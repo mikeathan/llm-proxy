@@ -1,7 +1,7 @@
 ---
 status: partial
 date: 2026-12-23
-last_reviewed: 2026-12-24
+last_reviewed: 2026-12-25
 related_specs: [SPEC-008, SPEC-003]
 related_plans: []
 evidence: Merged as d4fd1858 (#520) and live as v0.208.78; the decision is ADR-0167, what was tried is in docs/learnings/mcp.md (2026-12-23 entries).
@@ -74,6 +74,8 @@ Not committed; it goes with the panel fix (`weather-panel-and-around-me-handoff-
 2. The eval has run on both local models; a cloud model was not run. To run it again, about 5 minutes a case on LFM2.5 and 1 on Qwen3.6:
    `WIDGET_EVAL_URL=http://127.0.0.1:<port> WIDGET_EVAL_OUT=<folder> go test ./internal/app -run TestWidgetEval -v -timeout 60m` in `backend/`, then
    `WIDGET_EVAL_DIR=<folder> npx playwright test widgets --grep eval:` in `frontend/`. `WIDGET_EVAL_ONLY=token` runs one case.
+3. MiniCPM5 15B A2.5B, which the owner is trying in place of Qwen3.6 (2026-12-25): run `TestWidgetEval` and its browser half on it as in 2, beside the Qwen3.6 numbers in `docs/learnings/mcp.md`. Its first globe did not parse
+   (`conv_20261225073336`); the syntax check and the line for *Fix it* are built on the branch `widget-syntax-error-line` (ADR-0167 point 10), not merged, not deployed. Only that one request was run on it.
 
 ## Traps
 - "Ready" means the code is whole and passed the static check, not that it works: run the browser half.

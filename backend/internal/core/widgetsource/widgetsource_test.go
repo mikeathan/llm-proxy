@@ -17,7 +17,7 @@ func TestProblem(t *testing.T) {
 		"a data image is fine":     {`<img src="data:image/png;base64,AA==" alt="">`, ""},
 		"an address in the words":  {`<p>Docs are at https://example.com</p>`, ""},
 		"words with on":            {`<p>carbon = "x"</p><input name="on" value="1">`, ""},
-		"a comparison in a script": {`<script>if (a<b && on = "x") {}</script>`, ""},
+		"a comparison in a script": {`<script>if (a<b && (on = "x")) {}</script>`, ""},
 		"an inline handler":        {`<button class="x" onclick="go()">Go</button>`, "addEventListener"},
 		"a remote script":          {`<script src="https://cdn.example/three.js"></script>`, "internet"},
 		"a protocol-less image":    {`<img src=//evil.example/a.png>`, "internet"},

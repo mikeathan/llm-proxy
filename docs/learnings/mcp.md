@@ -1,6 +1,6 @@
 ---
 subsystem: mcp
-last_updated: 2026-12-23
+last_updated: 2026-12-25
 ---
 
 # Learnings — MCP integration (SPEC-008)
@@ -296,3 +296,6 @@ _None recorded yet._
   A piece's own `"show"` was ignored, so a "Rain sensor" piece showed all of the weather. `"tool":"propose_panel"` on a piece stands for a value found nowhere; its refusal cost the right pieces beside it. "Garden temperature" is a saved piece's title, and the matcher gave the word to the weather. All fixed, see ADR-0177.
 - 2026-12-24 (same): **a card can be right in every value and still not be what was asked**: "Music Library Size" over the films. No check of ours can know that films are not music, so the card now says what it reads ("Read from jellyfin: films.").
 - 2026-12-24 (same): "Write a script that adds up …" is answered with a file in the workspace and not with a saved script: only a request for a panel, or one that names the script tool, starts a build. Not changed.
+- 2026-12-25 (`conv_20261225073336`, MiniCPM5 15B A2.5B, "a rotating 3D globe drawn on a canvas"): **an error in code that cannot be parsed has no line of it in its stack.** The widget held `{ …, dragRx = 0 }`, was "ready" (nothing parses a widget before the owner's browser does), and *Fix it* said only "raises a SyntaxError", with no line: the model blamed `widgetMemory`, took it out and kept the fault. The line is in the browser's `error` event of an error nobody caught, so the frame now runs the code uncaught from a listener (`show`, `problem`, `backend/internal/transport/http/widgetframe/shell.js`); measured in Chrome 158 and Firefox 161. The browser spec had only errors of code that runs. The builder now parses the script before "ready" too (`widgetsource/script.go`, ADR-0167 point 10): against V8 on 1,503 one-character changes of three real widgets it found all 583 broken ones and doubted no sound one. Traps: esbuild takes a `return` outside a function unless the text is a module, and an `await` there unless the format is IIFE; the frame takes neither.
+- 2026-12-25 (same): with the three `=` put right by hand the globe ran and was no globe: off-centre, cut off, straight lines for a grid, its label below the canvas. The frame's look check named nothing, since in a canvas it looks only for a drawing left in the corner (`isSpeck`).
+- 2026-12-25 (same model, through the live `/v1`): **told the line, it repairs a syntax error.** The broken globe came back parsing and running in 3 of 3 automatic repairs (36 to 41 s) and 3 of 3 *Fix it* requests (40 to 43 s). The repairs were nearly the same text each time (temperature 0.2), so this is one fault repaired, not six. They mend the slip and not the drawing: all six were still the globe above. Asked afresh, 2 of 2 parsed at the first try (33 and 43 s): one a good globe, one with a stray line and pole marks. A drawing that is wrong is better asked for again than fixed.
