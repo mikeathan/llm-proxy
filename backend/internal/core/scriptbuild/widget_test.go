@@ -87,6 +87,18 @@ func TestWidget_TheSecondTryIsShownTheLine(t *testing.T) {
 	}
 }
 
+// conv_20261225073336: a script no browser can parse was "ready", so the owner was the first to see that nothing of it ran.
+func TestWidget_AScriptThatCannotBeParsedIsAskedAgain(t *testing.T) {
+	var sent []string
+	s, id := startWidget(t, replies(&sent, fenced("<script>\nlet state = { yaw: 0, dragRx = 0 }\n</script>"), fenced(goodWidget)), Request{Text: "a globe"})
+	if v := waitFor(t, s, id, StateReady); v.Try != 2 || v.Detail != "" || v.Code != goodWidget+"\n" {
+		t.Errorf("view = %+v", v)
+	}
+	if len(sent) != 2 || !strings.Contains(sent[1], "line 2: let state = { yaw: 0, dragRx = 0 }") {
+		t.Errorf("asks = %q", sent)
+	}
+}
+
 func TestWidget_Failures(t *testing.T) {
 	cases := map[string]struct {
 		replies []string

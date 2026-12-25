@@ -29,7 +29,7 @@ func TestCheck_AWidgetSurvivesAnEmptyMemory(t *testing.T) {
 		"asked first":                    {`<script>const s = widgetMemory.value; if (s) n = s.count</script>`, false},
 		"asked with typeof":              {`<script>const s = widgetMemory.value; if (s && typeof s === 'object') n = s.count</script>`, false},
 		"typeof, then null":              {`<script>const s = widgetMemory.value; if (typeof s === 'object' && s !== null) n = s.count</script>`, false},
-		"left when empty":                {"<script>const s = widgetMemory.value\nif (!s) return\nn = s.count</script>", false},
+		"left when empty":                {"<script>function f() {\nconst s = widgetMemory.value\nif (!s) return\nn = s.count\n}</script>", false},
 		"optional":                       {`<script>n = widgetMemory.value?.count ?? 0</script>`, false},
 		"asked before it is given on":    {`<script>let s = { count: 0 }; if (widgetMemory.value) s = widgetMemory.value; n = s.count</script>`, false},
 		"handed to a check of its own":   {`<script>const s = widgetMemory.value; if (valid(s)) n = s.count</script>`, false},

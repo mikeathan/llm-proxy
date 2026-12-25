@@ -3,6 +3,7 @@ module llm-proxy
 go 1.26.12
 
 require (
+	github.com/evanw/esbuild v0.28.2
 	github.com/fsnotify/fsnotify v1.10.1
 	github.com/gpustack/gguf-parser-go v0.31.1
 	github.com/joho/godotenv v1.5.1
