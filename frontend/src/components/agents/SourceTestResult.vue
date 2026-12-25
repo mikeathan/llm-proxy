@@ -35,10 +35,10 @@ const tree = computed(() => props.pickable && props.test.answer !== undefined &&
     </p>
     <SourceUntrusted v-if="test.untrusted" :untrusted="test.untrusted" @trust="emit('trust', $event)" />
     <TrustFindings :findings="test.findings" />
-    <dl v-if="test.values?.length" class="m-0 grid grid-cols-[auto_1fr] gap-x-4 gap-y-1 text-[length:var(--text-small)]">
+    <dl v-if="test.values?.length" class="m-0 grid grid-cols-[fit-content(40%)_minmax(0,1fr)] gap-x-4 gap-y-1 text-[length:var(--text-small)]">
       <template v-for="v in test.values" :key="v.label">
-        <dt class="text-muted">{{ v.label }}</dt>
-        <dd class="m-0 break-words font-mono" :class="v.missing ? 'text-state-error' : 'text-primary'">{{ v.missing ? "not found" : show(v.value) }}<template v-if="v.unit && !v.missing"> {{ v.unit }}</template></dd>
+        <dt class="text-muted [overflow-wrap:anywhere]">{{ v.label }}</dt>
+        <dd class="m-0 break-words font-mono" :class="v.missing ? 'text-state-error' : 'text-primary'">{{ v.missing ? "not found" : show(v.value) }}<template v-if="v.unit && !v.missing">{{ " " }}{{ v.unit }}</template></dd>
       </template>
     </dl>
     <div v-if="tree" class="flex flex-col gap-1 rounded-[var(--radius-md)] bg-canvas px-3 py-2" data-test="source-pick">

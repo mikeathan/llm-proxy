@@ -72,7 +72,7 @@ const gpu = computed(() => {
     <div class="mb-3 flex flex-wrap items-center gap-2" data-test="host-model">
       <template v-if="activeModel">
         <StatusTag :state="activeModel.ready ? 'success' : 'running'" :label="activeModel.ready ? 'Ready' : 'Loading'" />
-        <span class="max-w-[24ch] truncate font-mono text-[length:var(--text-small)] text-primary" :title="activeModel.name">{{ activeModel.name }}</span>
+        <span class="min-w-0 font-mono text-[length:var(--text-small)] text-primary [overflow-wrap:anywhere] sm:max-w-[24ch] sm:truncate" :title="activeModel.name">{{ activeModel.name }}</span>
         <span v-if="running && size !== 'xs'" class="font-mono text-[length:var(--text-small)] text-muted" data-test="host-model-running">{{ running }}</span>
         <StopRunningModelButton class="ml-auto" :name="activeModel.name" />
       </template>
@@ -104,7 +104,7 @@ const gpu = computed(() => {
           <p v-if="!today.length" class="m-0 text-[length:var(--text-small)] text-muted">{{ MODEL_USE_NONE_TODAY }}</p>
           <ul v-else class="m-0 flex list-none flex-col p-0">
             <li v-for="m in today" :key="m.model" class="flex flex-wrap items-baseline gap-x-3 border-t border-hairline py-1.5 font-mono text-[length:var(--text-small)] first:border-t-0">
-              <span class="min-w-0 flex-1 truncate text-primary" :title="m.model">{{ m.model }}</span>
+              <span class="min-w-0 flex-1 text-primary [overflow-wrap:anywhere] max-sm:basis-full sm:truncate" :title="m.model">{{ m.model }}</span>
               <span class="text-muted">{{ MODEL_USE_KIND(m.local) }}</span>
               <span class="tabular-nums text-secondary">{{ m.calls }} {{ m.calls === 1 ? "call" : "calls" }}<template v-if="m.failed"> · {{ MODEL_USE_FAILED(m.failed) }}</template></span>
               <span class="tabular-nums text-muted">{{ m.local ? speedOf(m) : formatTokenCount(m.prompt_tokens + m.completion_tokens) + " tokens" }}</span>

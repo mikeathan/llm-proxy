@@ -83,8 +83,8 @@ const inventorySummary = computed(() => seenSentence(devicesIn(props.report.find
     </template>
     <Disclosure v-if="portsToLook.length" data-test="ports-to-look" title="Ports to look at" :summary="portsSummary" :open="portsShown" @update:open="portsOpen = $event">
       <ul class="m-0 flex list-none flex-col divide-y divide-hairline p-0">
-        <li v-for="f in portsToLook" :key="f.key" class="flex items-center justify-between gap-3 py-1.5 first:pt-0 last:pb-0">
-          <span class="flex min-w-0 flex-col gap-0.5">
+        <li v-for="f in portsToLook" :key="f.key" class="flex flex-wrap items-center justify-between gap-x-3 py-1.5 first:pt-0 last:pb-0 sm:flex-nowrap">
+          <span class="flex min-w-0 flex-col gap-0.5 max-sm:basis-full">
             <span class="block break-words text-primary">{{ lookSentence(f) }}</span>
             <span v-if="isPlainText(f)" class="flex flex-wrap items-center gap-2 text-[length:var(--text-small)] text-state-error">
               It sends everything unencrypted.
@@ -100,15 +100,15 @@ const inventorySummary = computed(() => seenSentence(devicesIn(props.report.find
     </Disclosure>
     <Disclosure v-if="summary.accepted.length" aria-label="Marked as fine" data-test="accepted" title="Marked as fine" :summary="String(summary.accepted.length)" :open="acceptedOpen" @update:open="acceptedOpen = $event">
       <ul class="m-0 flex list-none flex-col divide-y divide-hairline p-0">
-        <li v-for="f in summary.accepted" :key="f.key" :data-key="f.key" class="flex items-center justify-between gap-3 py-1 first:pt-0 last:pb-0">
-          <span class="min-w-0 break-words text-[length:var(--text-small)] text-secondary">{{ shortTitle(f) }}<template v-if="f.accepted_note"> · {{ f.accepted_note }}</template></span>
+        <li v-for="f in summary.accepted" :key="f.key" :data-key="f.key" class="flex flex-wrap items-center justify-between gap-x-3 py-1 first:pt-0 last:pb-0 sm:flex-nowrap">
+          <span class="min-w-0 break-words text-[length:var(--text-small)] text-secondary max-sm:basis-full">{{ shortTitle(f) }}<template v-if="f.accepted_note"> · {{ f.accepted_note }}</template></span>
           <BaseButton variant="ghost" size="sm" class-name="flex-none" @click="emit('revoke', f)">Take back</BaseButton>
         </li>
       </ul>
     </Disclosure>
     <Disclosure v-if="summary.resolved.length" aria-label="Gone since last time" data-test="resolved" title="Gone since last time" :summary="String(summary.resolved.length)" :open="resolvedOpen" @update:open="resolvedOpen = $event">
       <p v-for="r in summary.resolved" :key="describeResolved(r)" class="m-0 break-words text-[length:var(--text-small)] text-secondary">
-        {{ describeResolved(r) }}<template v-if="r.fixed_at"> <span class="text-state-success" data-test="fixed-confirmed">· fixed: you marked it on {{ formatAbsoluteTime(r.fixed_at) }} and the scan confirms it</span></template>
+        {{ describeResolved(r) }}<template v-if="r.fixed_at">{{ " " }}<span class="text-state-success" data-test="fixed-confirmed">· fixed: you marked it on {{ formatAbsoluteTime(r.fixed_at) }} and the scan confirms it</span></template>
       </p>
     </Disclosure>
   </div>

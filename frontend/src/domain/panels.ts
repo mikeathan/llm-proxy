@@ -234,6 +234,15 @@ export function numericColumns(rows: readonly string[][], keys: readonly (readon
   })
 }
 
+// A cell longer than this wraps into a tall sliver when the other columns take the width.
+const LONG_CELL = 24
+
+/** Which table columns hold long text, so they keep a readable width and the table scrolls instead. An ISO time is drawn short, so it does not count. */
+export function longTextColumns(rows: readonly string[][]): boolean[] {
+  const width = rows.reduce((w, r) => Math.max(w, r.length), 0)
+  return Array.from({ length: width }, (_, c) => rows.some((r) => (r[c] ?? '').length > LONG_CELL && !readableTime(r[c]!)))
+}
+
 /** Text cut at a word within max characters, with an ellipsis, and whether it was cut; short text is returned as it is. */
 export function clampedText(text: string, max: number): { text: string; clipped: boolean } {
   if (text.length <= max) return { text, clipped: false }

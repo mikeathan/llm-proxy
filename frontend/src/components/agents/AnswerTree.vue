@@ -92,7 +92,7 @@ const onToggle = (e: Event) => (open.value = (e.target as HTMLDetailsElement).op
       :aria-label="isPicked ? `Unpick ${path}` : `Pick ${path}`" :aria-pressed="isPicked" data-test="answer-leaf" @click="toggle"
     >
       <span v-if="label !== undefined" class="answer-key text-secondary">{{ label }}</span>
-      <span :class="['answer-value break-all', isNumber ? 'tabular-nums text-primary' : isNothing ? 'text-faint' : 'text-primary']">{{ leafText }}</span>
+      <span :class="['answer-value [overflow-wrap:anywhere]', isNumber ? 'tabular-nums text-primary' : isNothing ? 'text-faint' : 'text-primary']">{{ leafText }}</span>
       <span v-if="isPicked" class="ml-auto flex-none text-state-success" data-test="answer-picked">✓</span>
       <span v-else class="answer-pick ml-auto flex-none text-accent-info-text">{{ EXPLORER_PICK }}</span>
     </button>

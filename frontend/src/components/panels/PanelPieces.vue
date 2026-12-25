@@ -2,7 +2,7 @@
 import { computed, ref } from "vue"
 import BaseButton from "../common/buttons/BaseButton.vue"
 import PanelChart from "./PanelChart.vue"
-import { cellText, clampedText, displayOrder, isLongText, readableTime, listBars, meterFraction, nextSort, numericColumns, plainWord, readingNumber, repeatsHeading, readingTime, sortedRows, statColumns, textTime } from "../../domain/panels"
+import { cellText, clampedText, displayOrder, isLongText, readableTime, listBars, longTextColumns, meterFraction, nextSort, numericColumns, plainWord, readingNumber, repeatsHeading, readingTime, sortedRows, statColumns, textTime } from "../../domain/panels"
 import { useCardSize } from "../../composables/dashboard/useCardSize"
 import { formatAbsoluteTime, formatRelativeTime } from "../../utils/format/time"
 import { PIECE_KEPT_AGE, PIECE_KEPT_NOTHING, PIECE_NOT_A_PICTURE, PIECE_SHOW_ALL, PIECE_SHOW_LESS, PIECE_TEXT_CLAMP, pieceRemoveLabel, TABLE_ROWS_SHOWN, TABLE_SHOW_ALL, TABLE_SHOW_FEWER } from "../../constants/panels"
@@ -38,6 +38,8 @@ const stripStyle = computed(() => ({ "--stat-cols": statColumns(readingCount.val
 const cardSize = useCardSize()
 const openTable = ref<Record<number, boolean>>({})
 const toggleTable = (i: number) => { openTable.value = { ...openTable.value, [i]: !openTable.value[i] } }
+// A heading longer than this gets room for two lines at most; the table scrolls sideways when its columns need more than the card has.
+const LONG_HEADING = 12
 const rowLimit = computed(() => TABLE_ROWS_SHOWN[cardSize.value])
 const tableRows = (p: PieceView, i: number) => {
   const sorted = sortedRows(p.rows ?? [], p.keys, sorts.value[i])
@@ -56,6 +58,7 @@ const shaped = computed(() =>
     meter: p.kind === "number" ? meterFraction(p) : null,
     bars: p.kind === "list" ? listBars(p.items ?? []) : null,
     numeric: p.kind === "table" ? numericColumns(p.rows ?? [], p.keys) : [],
+    long: p.kind === "table" ? longTextColumns(p.rows ?? []) : [],
     longText: isLongText(p),
     clipped: p.kind === "text" ? clampedText(p.value ?? "", PIECE_TEXT_CLAMP).clipped : false,
   })),
@@ -168,13 +171,13 @@ const keptNote = (p: PieceView) =>
         <div class="piece-scroll max-h-80 overflow-auto" data-test="panel-table-scroll">
           <table class="w-full border-collapse text-left text-[length:var(--text-small)]">
             <thead>
-              <tr><th v-for="(c, j) in p.columns ?? []" :key="j" scope="col" :aria-sort="ariaSort(i, j)" :class="['sticky top-0 border-b border-hairline bg-surface py-1 pr-3 font-medium text-muted', shaped[i]!.numeric[j] ? 'text-right' : '']">
+              <tr><th v-for="(c, j) in p.columns ?? []" :key="j" scope="col" :aria-sort="ariaSort(i, j)" :class="['sticky top-0 border-b border-hairline bg-surface py-1 pr-3 font-medium text-muted', shaped[i]!.numeric[j] ? 'text-right' : '', c.length > LONG_HEADING ? 'min-w-[4.5rem]' : '']">
                 <button type="button" class="m-0 cursor-pointer border-0 bg-transparent p-0 text-left font-medium text-inherit hover:text-primary" data-test="table-sort" @click="clickHeading(i, j)">{{ c }}<span v-if="arrow(i, j)" class="ml-1" aria-hidden="true">{{ arrow(i, j) }}</span></button>
               </th></tr>
             </thead>
             <tbody>
               <tr v-for="j in tableRows(p, i)" :key="j">
-                <td v-for="(cell, k) in p.rows![j]" :key="k" :class="['border-b border-hairline py-1 pr-3 break-words text-primary', shaped[i]!.numeric[k] ? 'text-right tabular-nums' : '']" :title="shown(cell).title">{{ shown(cellText(cell, p.keys?.[j]?.[k])).text }}</td>
+                <td v-for="(cell, k) in p.rows![j]" :key="k" :class="['border-b border-hairline py-1 pr-3 break-words text-primary', shaped[i]!.numeric[k] ? 'text-right tabular-nums' : '', shaped[i]!.long[k] ? 'min-w-[9.5rem]' : '']" :title="shown(cell).title">{{ shown(cellText(cell, p.keys?.[j]?.[k])).text }}</td>
               </tr>
             </tbody>
           </table>

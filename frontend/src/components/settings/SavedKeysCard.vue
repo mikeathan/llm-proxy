@@ -1,6 +1,8 @@
 <script setup lang="ts">
 import { computed, onMounted } from 'vue'
 import BaseButton from '../common/buttons/BaseButton.vue'
+import FactList from '../common/display/FactList.vue'
+import FactRow from '../common/display/FactRow.vue'
 import StatusTag from '../common/display/StatusTag.vue'
 import Callout from '../common/feedback/Callout.vue'
 import Panel from '../common/layout/Panel.vue'
@@ -59,20 +61,12 @@ async function askStartAgain() {
         <template #actions><BaseButton size="sm" variant="secondary" :disabled="busy" @click="load">Try again</BaseButton></template>
       </Callout>
 
-      <dl v-if="status && tag" class="m-0 grid gap-x-6 gap-y-1.5 text-[length:var(--text-small)] sm:grid-cols-[max-content_minmax(0,1fr)]">
-        <dt class="text-muted">State</dt>
-        <dd class="m-0"><StatusTag :state="tag.state" :label="tag.label" /></dd>
-        <dt class="text-muted">Master key</dt>
-        <dd class="m-0 text-primary">{{ masterKeyPlace(status.key_source) }}</dd>
-        <template v-if="status.state !== 'unreadable'">
-          <dt class="text-muted">Stored</dt>
-          <dd class="m-0 break-words text-primary" data-test="saved-keys-stored">{{ stored }}</dd>
-        </template>
-        <template v-if="status.set_aside.length">
-          <dt class="text-muted">Kept from before</dt>
-          <dd class="m-0 break-all font-mono text-primary">{{ status.set_aside.join(', ') }}</dd>
-        </template>
-      </dl>
+      <FactList v-if="status && tag">
+        <FactRow label="State"><StatusTag :state="tag.state" :label="tag.label" /></FactRow>
+        <FactRow label="Master key">{{ masterKeyPlace(status.key_source) }}</FactRow>
+        <FactRow v-if="status.state !== 'unreadable'" label="Stored"><span data-test="saved-keys-stored">{{ stored }}</span></FactRow>
+        <FactRow v-if="status.set_aside.length" label="Kept from before"><span class="font-mono">{{ status.set_aside.join(', ') }}</span></FactRow>
+      </FactList>
     </div>
   </Panel>
 </template>

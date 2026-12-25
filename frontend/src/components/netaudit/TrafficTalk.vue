@@ -52,7 +52,7 @@ const hasDirection = (r: TalkRow) => r.sent + r.received > 0
             @click="emit('open', r.address)"
           >
             <span class="flex w-full items-baseline justify-between gap-3">
-              <span class="min-w-0 break-all" :class="openAddress === r.address ? 'font-medium text-primary' : 'text-primary'" data-test="talk-name">{{ r.label }}</span>
+              <span class="min-w-0 [overflow-wrap:anywhere]" :class="openAddress === r.address ? 'font-medium text-primary' : 'text-primary'" data-test="talk-name">{{ r.label }}</span>
               <span class="flex-none text-[length:var(--text-small)] text-muted">{{ formatBytes(r.bytes) }}</span>
             </span>
             <span v-if="detail(r)" class="min-w-0 break-words text-[length:var(--text-small)] text-muted" data-test="talk-detail">{{ detail(r) }}</span>

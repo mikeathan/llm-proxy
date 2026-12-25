@@ -118,6 +118,9 @@ Each rule has one owner in `frontend/src`; the contracts are in
     as the actions). Never size a middle cell by its content
     (`basis-auto`, a `flex-1` neighbour of auto-width text): each row then
     starts its text somewhere else. On a phone the cells may wrap.
+-   **Label and value pairs are `FactList` / `FactRow`** when a label or a value can be
+    long: stacked on a phone, two columns from `sm`. Never a `max-content` label
+    column at every width.
 -   **Buttons are `BaseButton`** (icon-only needs `label`); a raw `<button>`
     only where it is not an action (tree rows, tabs, list items).
 

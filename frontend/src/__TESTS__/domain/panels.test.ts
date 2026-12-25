@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest'
 import type { PanelPiece } from '../../types/panels'
-import { isPictureAddress, readableTime, clampedText, listBars, meterFraction, numericColumns, readingNumber, textTime, nextSort, sortedRows, argsText, niceTicks, chartGeometry, xLabels, nearestPoint, fixPanelPrompt, askServerPrompt, fixSourcePrompt, isFailing, panelCardCols, formatNumber, isPanelCard, panelCardId, panelIdOf, parsePanelDef, rankWords, pollMs, readingTime, refreshLabel, refreshOf, withRefresh, displayOrder, statColumns, cellText } from '../../domain/panels'
+import { isPictureAddress, readableTime, clampedText, listBars, longTextColumns, meterFraction, numericColumns, readingNumber, textTime, nextSort, sortedRows, argsText, niceTicks, chartGeometry, xLabels, nearestPoint, fixPanelPrompt, askServerPrompt, fixSourcePrompt, isFailing, panelCardCols, formatNumber, isPanelCard, panelCardId, panelIdOf, parsePanelDef, rankWords, pollMs, readingTime, refreshLabel, refreshOf, withRefresh, displayOrder, statColumns, cellText } from '../../domain/panels'
 import type { PieceView } from '../../types/panels'
 
 describe('panel card ids', () => {
@@ -198,6 +198,12 @@ describe('adaptive piece shaping', () => {
     expect(numericColumns([], keys)).toEqual([])
   })
 
+  it('finds the table columns that hold long text, and not a time that is drawn short', () => {
+    const rows = [['EXAMPLETON RIVERSIDE SUPERSTORE - PETROL FILLING STATION', 'ZZ7 2ZZ', '2026-12-02T09:30:00.000000Z'], ['SAMPLE HILLTOP', 'ZZ8 0ZZ']]
+    expect(longTextColumns(rows)).toEqual([true, false, false])
+    expect(longTextColumns([])).toEqual([])
+  })
+
   it('clips long text at a word and says so, and leaves short text alone', () => {
     expect(clampedText('short', 20)).toEqual({ text: 'short', clipped: false })
     const long = 'one two three four five six seven eight nine ten'
@@ -253,7 +259,7 @@ describe('how a card reads (P1 of the cards redesign)', () => {
     expect(cellText('', null)).toBe('—')
     expect(cellText('15.732', 15.732)).toBe('15.73')
     expect(cellText('2024', 2024)).toBe('2024')
-    expect(cellText('S8 0RS', null)).toBe('S8 0RS')
+    expect(cellText('ZZ8 0ZZ', null)).toBe('ZZ8 0ZZ')
   })
 })
 

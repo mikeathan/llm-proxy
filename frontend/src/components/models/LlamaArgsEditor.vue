@@ -142,6 +142,6 @@ function typeText(value: string) {
 
 <style scoped lang="postcss">
 .arg-grid {
-  @apply grid grid-cols-[repeat(auto-fill,minmax(min(100%,140px),1fr))] items-end gap-x-3 gap-y-4 sm:grid-cols-[repeat(auto-fill,minmax(180px,1fr))] sm:gap-4;
+  @apply grid grid-cols-[repeat(auto-fill,minmax(min(100%,180px),1fr))] items-end gap-x-3 gap-y-4 sm:grid-cols-[repeat(auto-fill,minmax(180px,1fr))] sm:gap-4;
 }
 </style>

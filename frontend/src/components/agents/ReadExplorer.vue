@@ -44,7 +44,7 @@ const toggle = (h: AnswerHit) => (props.picked.includes(h.path) ? emit("unpick",
             data-test="explorer-hit" @click="toggle(h)"
           >
             <span class="min-w-0 truncate text-faint" :title="h.path">{{ h.path }}</span>
-            <span class="text-secondary break-all">{{ h.text }}</span>
+            <span class="text-secondary [overflow-wrap:anywhere]">{{ h.text }}</span>
             <span v-if="picked.includes(h.path)" class="ml-auto text-state-success">✓</span>
             <span v-else class="ml-auto shrink-0 text-accent-info-text">{{ EXPLORER_PICK }}</span>
           </button>

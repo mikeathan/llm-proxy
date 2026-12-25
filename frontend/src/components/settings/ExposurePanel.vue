@@ -59,7 +59,7 @@ const yesNo = (on: boolean, yes: string, no: string) => (on ? yes : no)
         <template #actions><BaseButton variant="primary" icon="check" @click="emit('open-guide')">Review and trust</BaseButton></template>
       </Callout>
 
-      <dl class="m-0 grid grid-cols-[max-content_minmax(0,1fr)] items-baseline gap-x-4 gap-y-2" data-test="exposure-facts">
+      <dl class="m-0 grid grid-cols-[fit-content(40%)_minmax(0,1fr)] items-baseline gap-x-4 gap-y-2" data-test="exposure-facts">
         <dt><MicroLabel>Listening on</MicroLabel></dt>
         <dd class="m-0 break-words"><span class="font-mono">{{ exposure.listening.address }}</span> · {{ yesNo(exposure.listening.network, "other machines can connect", "this machine only") }}</dd>
         <dt><MicroLabel>Connection</MicroLabel></dt>
@@ -69,7 +69,7 @@ const yesNo = (on: boolean, yes: string, no: string) => (on ? yes : no)
         <dt><MicroLabel>Webhook secrets</MicroLabel></dt>
         <dd class="m-0">{{ exposure.webhooks.inbound ? `${exposure.webhooks.with_secret} of ${exposure.webhooks.inbound} connectors that receive messages` : "No connector receives messages" }}</dd>
         <template v-for="w in exposure.webhooks.connectors ?? []" :key="w.name">
-          <dt><MicroLabel>Webhook · {{ w.name }}</MicroLabel></dt>
+          <dt class="[overflow-wrap:anywhere]"><MicroLabel>Webhook · {{ w.name }}</MicroLabel></dt>
           <dd class="m-0 break-words" data-test="exposure-webhook"><span class="font-mono">{{ w.address }}</span> · {{ webhookLine(w) }}</dd>
         </template>
         <dt><MicroLabel>Agent sandbox</MicroLabel></dt>

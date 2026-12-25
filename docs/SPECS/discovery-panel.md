@@ -1,9 +1,9 @@
 ---
 id: SPEC-003
 title: Admin UI (formerly Discovery Panel)
-version: "2.157"
+version: "2.158"
 status: stable
-last_updated: 2026-12-24
+last_updated: 2026-12-25
 constitution_references: []
 related_specs: [SPEC-006, SPEC-007, SPEC-008]
 supersedes:
@@ -13,6 +13,7 @@ supersedes:
 
 ## Changelog
 
+- **2.158 (2026-12-25)** — **Text on a phone uses the width of the screen.** (a) *Facts* (`common/display/FactList.vue`, `FactRow.vue`; Sandboxing and Saved keys): below `sm` a label sits over its value, from `sm` beside it. A list whose labels come from data gives them two fifths of the row at most. (b) *Panel tables* (`PanelPieces.vue`): a column of long text and a long heading keep a readable width, and the table scrolls inside its card. (c) Names and sentences break between words; only an unbroken token (a path, a key) is cut. (d) A model's name is shown whole on the host card, a port to look at has its button under it, and the llama-server fields are one to a row. `e2e/phone-text.visual.spec.ts` holds it.
 - **2.157 (2026-12-24)** — **Appearance is one large sample beside the choices, and the themes have characters (ADR-0185).** The themes are listed by kind (*Dark*, *Light*, *Blended*, *Yours*), in a row that scrolls sideways on a phone; accents are dots; *Surprise me* picks another built-in theme. The editor takes the page's place, starts with six colours in plain words and a colour picker, and has all 38 under *All*; its sample stays in sight. Nine new themes, seven redrawn, two more retired (section 7).
 - **2.156 (2026-12-24)** — **A page may have a phone's whole screen.** A dashboard view with `fillsPhone` (`boardViews.ts`; only *Around me*, SPEC-017 2.4) does without the page's title, its board tabs and the bottom tabs: the top strip holds *Menu*, whose sheet lists every destination, the choice of board and *Edit* (`usePhoneFill`, `BottomTabs` with `compact`). Every other page is as it was.
 - **2.155 (2026-12-24)** — **Calmer colours (ADR-0182 amended).** (a) *Models.* `--surface-local` and `--surface-cloud` are the raised surface with a breath of green or blue, in place of brown and navy; the picture stands on a small tile of the same hue. A model's state and role stand in the row of chips, so its name has the card's whole width. A list row has the tile and no tint. (b) *Blended themes.* Panels, the sidebar and model cards use `.pane`: in a blended theme they are half see-through (`--pane-alpha`), so the page reads as one sheet. The wash colours are quieter. (c) *Theme picker.* Small outlined rows with a sample, in place of large cards; accents are outlined pills. (d) `SegmentedControl variant="pills"`: separate rounded choices on one row that scrolls sideways.

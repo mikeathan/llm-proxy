@@ -44,7 +44,7 @@ onMounted(() => void scope.load())
             <li v-for="r in scope.ranges.value" :key="r.cidr" class="flex flex-wrap items-center justify-between gap-2">
               <span class="min-w-0 break-words text-primary">
                 <span :class="advanced ? 'font-mono' : ''">{{ advanced ? r.cidr : "Your network" }}</span>
-                <span v-if="!advanced && scope.ranges.value.length > 1" class="font-mono text-[length:var(--text-small)]" data-test="range-address"> {{ r.cidr }}</span>
+                <span v-if="!advanced && scope.ranges.value.length > 1" class="font-mono text-[length:var(--text-small)]" data-test="range-address">{{ " " }}{{ r.cidr }}</span>
                 <span class="text-muted"> · {{ devicesLabel(r) }}</span>
               </span>
               <BaseButton variant="ghost" size="sm" @click="scope.removeRange(r.cidr)">{{ advanced ? "Remove" : "Stop allowing" }}</BaseButton>

@@ -52,7 +52,7 @@ async function drop(kind: "udp" | "os") {
       </span>
       <span v-if="!udp.length">{{ PROBE_NO_UDP }}</span>
       <span v-for="p in udp" :key="p.port" class="break-words">
-        <span class="font-mono">{{ p.port }}/udp</span><span v-if="p.service"> {{ p.service }}</span>
+        <span class="font-mono">{{ p.port }}/udp</span><span v-if="p.service">{{ " " }}{{ p.service }}</span>
         <span v-if="p.state !== 'open'" class="text-muted"> · {{ PROBE_UDP_FILTERED }}</span>
       </span>
     </div>

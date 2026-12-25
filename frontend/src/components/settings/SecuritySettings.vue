@@ -4,6 +4,8 @@ import BaseToggle from '../common/buttons/BaseToggle.vue'
 import BaseButton from '../common/buttons/BaseButton.vue'
 import Panel from '../common/layout/Panel.vue'
 import FormField from '../common/forms/FormField.vue'
+import FactList from '../common/display/FactList.vue'
+import FactRow from '../common/display/FactRow.vue'
 import StatusTag from '../common/display/StatusTag.vue'
 import Callout from '../common/feedback/Callout.vue'
 import LoadingState from '../common/feedback/LoadingState.vue'
@@ -304,12 +306,9 @@ const handleWipeout = async () => {
         title="Effective enforcement"
         info="What this computer actually enforces. &quot;Not blocked&quot; comes with the reason. The word in brackets is the system feature that does the blocking."
       >
-        <dl class="m-0 grid grid-cols-[max-content_minmax(0,1fr)] gap-x-6 gap-y-1.5 text-[length:var(--text-small)]">
-          <template v-for="row in effectiveRows" :key="row.key">
-            <dt class="text-muted">{{ row.key }}</dt>
-            <dd class="m-0 font-mono text-primary">{{ row.value }}</dd>
-          </template>
-        </dl>
+        <FactList>
+          <FactRow v-for="row in effectiveRows" :key="row.key" :label="row.key"><span class="font-mono">{{ row.value }}</span></FactRow>
+        </FactList>
       </Panel>
 
       <SavedKeysCard v-if="inSecurity" />

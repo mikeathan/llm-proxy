@@ -62,7 +62,7 @@ const portNote = (f: TrafficFlow) => (f.port && !f.served && !serviceOf(f).inclu
         </thead>
         <tbody>
           <tr v-for="f in rows.shown" :key="`${f.address}|${f.port}|${f.proto}|${f.served ? 's' : 'c'}`" class="cursor-pointer border-t border-hairline hover:bg-surface-hover" data-test="flow" @click="emit('open', f.address)">
-            <td class="max-w-[22rem] break-all px-4 py-2 text-primary"><button type="button" class="break-all bg-transparent p-0 text-left text-primary max-sm:min-h-11" :aria-label="TRAFFIC_OPEN_PLACE(flowName(f))" data-test="flow-open">{{ flowName(f) }}</button><span v-if="ownerLine(f.owner)" class="block text-[length:var(--text-small)] text-muted" data-test="flow-owner">{{ ownerLine(f.owner) }}</span></td>
+            <td class="min-w-[10rem] max-w-[22rem] [overflow-wrap:anywhere] px-4 py-2 text-primary"><button type="button" class="[overflow-wrap:anywhere] bg-transparent p-0 text-left text-primary max-sm:min-h-11" :aria-label="TRAFFIC_OPEN_PLACE(flowName(f))" data-test="flow-open">{{ flowName(f) }}</button><span v-if="ownerLine(f.owner)" class="block text-[length:var(--text-small)] text-muted" data-test="flow-owner">{{ ownerLine(f.owner) }}</span></td>
             <td class="px-2 py-2 text-muted" data-test="flow-service">{{ serviceOf(f) }}<span v-if="portNote(f)" class="ml-1 font-mono text-faint">{{ portNote(f) }}</span></td>
             <td class="px-2 py-2 text-right text-secondary">{{ formatBytes(f.bytes_out) }}</td>
             <td class="px-4 py-2 text-right text-secondary">{{ formatBytes(f.bytes_in) }}</td>

@@ -44,7 +44,7 @@ onMounted(async () => {
       <div class="flex flex-col gap-2 sm:flex-row sm:items-center sm:justify-between">
         <span class="min-w-0">
           <span class="flex flex-wrap items-center gap-2">
-            <span class="break-all font-semibold text-primary">{{ a.name }}</span>
+            <span class="[overflow-wrap:anywhere] font-semibold text-primary">{{ a.name }}</span>
             <span v-if="showWorkspace" class="font-mono text-[length:var(--text-micro)] text-faint">{{ a.workspace }}</span>
             <StatusTag v-bind="automationStatus(a)" />
           </span>

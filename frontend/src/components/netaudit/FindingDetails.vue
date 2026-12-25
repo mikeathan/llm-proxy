@@ -33,7 +33,7 @@ const groups = computed(() => {
       <div v-for="(g, i) in groups" :key="`${g.label}|${i}`" class="grid grid-cols-1 gap-x-4 gap-y-0.5 sm:grid-cols-[8rem_minmax(0,1fr)]" data-test="finding-detail">
         <dt class="text-[length:var(--text-small)] text-muted">{{ g.label }}</dt>
         <dd class="m-0 flex min-w-0 flex-col gap-0.5">
-          <span v-for="(v, k) in g.values" :key="`${v}|${k}`" class="min-w-0 break-all font-mono text-[length:var(--text-small)] text-secondary" data-test="finding-detail-value">{{ v }}</span>
+          <span v-for="(v, k) in g.values" :key="`${v}|${k}`" class="min-w-0 [overflow-wrap:anywhere] font-mono text-[length:var(--text-small)] text-secondary" data-test="finding-detail-value">{{ v }}</span>
         </dd>
       </div>
     </dl>

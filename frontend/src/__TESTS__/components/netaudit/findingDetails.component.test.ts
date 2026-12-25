@@ -31,9 +31,9 @@ describe('FindingDetails', () => {
     expect(w.find('[data-test="details-toggle"]').exists()).toBe(false)
   })
 
-  it('wraps long paths instead of widening the page', () => {
+  it('wraps a long path instead of widening the page, and a sentence between its words', () => {
     const w = mount(FindingDetails, { props: { details: rows(1) } })
-    expect(w.get('[data-test="finding-detail-value"]').classes()).toContain('break-all')
+    expect(w.get('[data-test="finding-detail-value"]').classes()).toContain('[overflow-wrap:anywhere]')
   })
 
   it('names a label once when several rows share it', () => {

@@ -107,8 +107,8 @@ function change(words: PinWords) {
         </dl>
         <section v-if="details.facts?.length">
           <MicroLabel>{{ PLACE_FACTS }}</MicroLabel>
-          <dl class="m-0 grid grid-cols-[auto_minmax(0,1fr)] gap-x-4 gap-y-0.5 text-[length:var(--text-small)]">
-            <template v-for="f in details.facts" :key="f.label"><dt class="text-muted">{{ f.label }}</dt><dd class="m-0 break-words text-primary">{{ f.value }}</dd></template>
+          <dl class="m-0 grid grid-cols-[fit-content(40%)_minmax(0,1fr)] gap-x-4 gap-y-0.5 text-[length:var(--text-small)]">
+            <template v-for="f in details.facts" :key="f.label"><dt class="text-muted [overflow-wrap:anywhere]">{{ f.label }}</dt><dd class="m-0 break-words text-primary">{{ f.value }}</dd></template>
           </dl>
         </section>
         <p v-if="bare" class="m-0 text-[length:var(--text-small)] text-muted">{{ PLACE_BARE }}</p>
