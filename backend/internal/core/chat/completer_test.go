@@ -3,10 +3,12 @@ package chat
 import (
 	"context"
 	"errors"
+	"slices"
 	"strings"
 	"testing"
 	"time"
 
+	"llm-proxy/internal/core/llm/providers"
 	"llm-proxy/internal/core/proxy"
 )
 
@@ -292,3 +294,41 @@ func (c endlessClient) Stream(ctx context.Context, _ proxy.ChatRequest) (<-chan 
 }
 
 func (c endlessClient) ReasoningField() string { return proxy.ReasoningFieldBudget }
+
+// cappedClient refuses a request for more than its model may write, as a provider does.
+type cappedClient struct {
+	streamClient
+	most  int
+	asked *[]int
+}
+
+func (c cappedClient) Stream(ctx context.Context, req proxy.ChatRequest) (<-chan *proxy.ChatResponse, error) {
+	*c.asked = append(*c.asked, req.MaxTokens)
+	if req.MaxTokens > c.most {
+		return nil, &providers.OutputCapError{Requested: req.MaxTokens, Available: c.most}
+	}
+	return c.streamClient.Stream(ctx, req)
+}
+
+// The Lab asks for far more room than many models may write: the refusal names the most, and that is asked for once.
+func TestCompleter_ARefusedLimitIsLoweredOnce(t *testing.T) {
+	for _, tc := range []struct {
+		name  string
+		most  int
+		asked []int
+		fails bool
+	}{
+		{"takes less", 64000, []int{131072, 64000}, false},
+		{"takes it", 200000, []int{131072}, false},
+		{"takes next to nothing", 10, []int{131072}, true},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			var asked []int
+			c := Completer{Client: cappedClient{streamClient: streamClient{chunks: []*proxy.ChatResponse{delta("ok", "stop")}}, most: tc.most, asked: &asked}, Model: "m", MaxTokens: 131072, Stream: true}
+			_, err := c.Complete(context.Background(), "s", "u")
+			if (err != nil) != tc.fails || !slices.Equal(asked, tc.asked) {
+				t.Errorf("asked %v, err %v; want %v, fails %v", asked, err, tc.asked, tc.fails)
+			}
+		})
+	}
+}

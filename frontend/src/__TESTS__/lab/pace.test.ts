@@ -1,0 +1,29 @@
+import { describe, expect, it } from 'vitest'
+import { paceOf } from '../../lab/pace'
+
+/** The ratios a stage goes through when a picture takes `ms(ratio)`. */
+const through = (ms: (ratio: number) => number, start = 2) => {
+  const pace = paceOf(start)
+  const seen = [start]
+  let ratio = start
+  for (let i = 0; i < 800; i++) {
+    const next = pace(ms(ratio))
+    if (next !== ratio) seen.push(next)
+    ratio = next
+  }
+  return seen
+}
+
+describe('the pixels a stage draws', () => {
+  it('stay as they are when it keeps up', () => { expect(through(() => 17)).toEqual([2]) })
+  it('go down until it keeps up, also when the first step shows no gain', () => {
+    expect(through((ratio) => (ratio > 1.2 ? 33.3 : 16.7))).toEqual([2, 1.5, 1.125])
+  })
+  it('are given back when they were not what was slow', () => {
+    const seen = through(() => 33.3)
+    expect(Math.min(...seen)).toBe(0.5)
+    expect(seen[seen.length - 1]).toBe(2)
+  })
+  it('stay few on a computer that is slow even so, but faster for it', () => { expect(through((ratio) => 30 + 40 * ratio).slice(-1)).toEqual([0.5]) })
+  it('do not count the time a page was away', () => { expect(through(() => 5000)).toEqual([2]) })
+})

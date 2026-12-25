@@ -3,6 +3,7 @@ import { type Pass } from 'three/examples/jsm/postprocessing/Pass.js'
 import { EffectComposer } from 'three/examples/jsm/postprocessing/EffectComposer.js'
 import { GTAOPass } from 'three/examples/jsm/postprocessing/GTAOPass.js'
 import { OutputPass } from 'three/examples/jsm/postprocessing/OutputPass.js'
+import { ShaderPass } from 'three/examples/jsm/postprocessing/ShaderPass.js'
 import { RenderPass } from 'three/examples/jsm/postprocessing/RenderPass.js'
 import { UnrealBloomPass } from 'three/examples/jsm/postprocessing/UnrealBloomPass.js'
 import type { Scene, SceneEffects, SceneObject, SceneRig } from '../../types/canvas'
@@ -18,6 +19,16 @@ const hasGlow = (list: readonly SceneObject[]): boolean => list.some((o) => o.ma
 /** The effects a scene asks for by what it holds. Occlusion is a full extra pass over the depth, fine once for a still but too slow for every frame of a turning view (software GL stalled the page), so only a still takes it. */
 export const effectsOf = (scene: Scene, still: boolean): SceneEffects => ({ bloom: scene.background !== null && hasGlow(scene.objects), occlusion: still })
 
+
+// Bloom blurs the picture, so one pixel that is not a number, which a shader's pow() of a slightly negative value gives, turns all of it black (a Lab scene,
+// 2026-12-25). Such a pixel is drawn black by itself instead.
+const ONLY_NUMBERS = {
+  name: 'OnlyNumbers',
+  uniforms: { tDiffuse: { value: null } },
+  vertexShader: 'varying vec2 at; void main() { at = uv; gl_Position = vec4(position.xy, 0.0, 1.0); }',
+  fragmentShader: `uniform sampler2D tDiffuse; varying vec2 at;
+void main() { vec4 c = texture2D(tDiffuse, at); bool bad = any(isnan(c)) || any(isinf(c)); gl_FragColor = bad ? vec4(0.0, 0.0, 0.0, 1.0) : clamp(c, 0.0, 1000.0); }`,
+}
 
 const SAMPLES = 4
 
@@ -38,7 +49,7 @@ export function makeRig(gl: WebGLRenderer, world: ThreeScene, camera: Perspectiv
     composer.setSize(width, height)
     passes.push(new RenderPass(world, camera))
     if (effects.occlusion) passes.push(new GTAOPass(world, camera, width, height))
-    if (effects.bloom) passes.push(new UnrealBloomPass(new Vector2(width, height), BLOOM.strength, BLOOM.radius, BLOOM.threshold))
+    if (effects.bloom) passes.push(new ShaderPass(ONLY_NUMBERS), new UnrealBloomPass(new Vector2(width, height), BLOOM.strength, BLOOM.radius, BLOOM.threshold))
     passes.push(new OutputPass())
     for (const pass of passes) composer.addPass(pass)
     const made = composer

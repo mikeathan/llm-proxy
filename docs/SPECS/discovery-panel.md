@@ -1,7 +1,7 @@
 ---
 id: SPEC-003
 title: Admin UI (formerly Discovery Panel)
-version: "2.159"
+version: "2.160"
 status: stable
 last_updated: 2026-12-25
 constitution_references: []
@@ -13,6 +13,10 @@ supersedes:
 
 ## Changelog
 
+- **2.160 (2026-12-25)** — **The Lab: Play, switches on the picture, effects and code (ADR-0188 amended).** (a) *Play.* An experiment that is opened, or whose build ends while it is open, shows a cover with *Play*; nothing is loaded or run before the
+  press. *Stop* ends it, also when its code never returns, and *Start again* runs it afresh. (b) *View* on a 3D picture unfolds *Move*, *Axes*, *Grid*, *Wireframe*, *Shadows* and *Reset view*. (c) *Picture.* Light, soft shadows, reflections and tone mapping are the chat
+  scenes' own (ADR-0128); a camera the page placed is kept, otherwise the scene fills the picture. (d) *Library.* Three parts (`src/lab/library.ts`, `effects.ts`, `codepad.ts`), of which the frame is handed those the code names. (e) *Code.* `codepad` is an editor with Start and Stop and a
+  terminal that can be hidden and cleared; it runs JavaScript.
 - **2.159 (2026-12-25)** — **The Lab: a dashboard tab for experiments (ADR-0188).** (a) *Tab.* A full-page board (`lab-view`, `components/lab/LabBoard.vue`). A saved dashboard gets it once: `introduced` in `PUT /admin/api/dashboard`
   names the shipped boards a layout was already given, so a removed one stays removed. (b) *Start.* A box for the request (2,000 characters), the model that writes it, and eight examples that fill the box; nothing is built by itself. (c) *List.*
   Kept on the server until deleted: search, rename, pin, delete and delete all, the last two after a question. On a phone it stands above the box. (d) *An open experiment* runs in the widgets' closed frame, which is handed three.js and a stage helper

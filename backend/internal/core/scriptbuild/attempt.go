@@ -5,6 +5,7 @@ import (
 	"errors"
 	"fmt"
 	"strconv"
+	"strings"
 	"time"
 
 	"llm-proxy/internal/core/scriptsource"
@@ -96,6 +97,8 @@ type format struct {
 	maxCode int
 	// noCode is told to a model whose finished reply held no code; form says how the reply must look; smaller asks for less than the reply that never ended.
 	noCode, form, smaller string
+	// brief asks a model that spent its whole reply thinking to think less.
+	brief string
 }
 
 // question is one thing to ask for: the two texts, the least length of its answer, which try of the build it belongs to and how often it may be asked.
@@ -165,7 +168,9 @@ func (f format) read(text string, err error) (scriptsource.Parsed, ending) {
 
 // failed is what a call that gave no code means for the build.
 func (f format) failed(err error) (failure Failure, again bool, tell string) {
-	never := func(what string) string { return "Your last reply " + what + ". " + f.smaller + " " + f.form }
+	never := func(what string) string {
+		return "Your last reply " + strings.TrimSuffix(what, ".") + ". " + f.smaller + " " + f.form
+	}
 	switch {
 	case errors.Is(err, ErrNoModel):
 		return FailureNoModel, false, ""
@@ -180,7 +185,7 @@ func (f format) failed(err error) (failure Failure, again bool, tell string) {
 	case errors.Is(err, errOversize), errors.Is(err, ErrCutOff):
 		return FailureUnfinished, true, never("was far too long and never finished")
 	case errors.Is(err, ErrThought):
-		return FailureUnfinished, true, never("was all thinking and held no code. Do not think it through this time")
+		return FailureUnfinished, true, never("was all thinking and held no code. " + f.brief)
 	case errors.Is(err, ErrSlow):
 		return FailureTimeout, true, never("took too long to write and never finished")
 	case errors.Is(err, ErrBroken):

@@ -26,6 +26,7 @@ describe('the library of the Lab frame', () => {
     frame = { document: { createElement: () => ({ getContext: pen }) }, console }
     frame.globalThis = frame
     runInNewContext(text, frame)
+    for (const part of ['effects', 'code'] as const) runInNewContext(await buildFrameLibrary(part), frame)
   }, 60_000)
 
   it('gives the frame every name the builder is told of', () => {
@@ -34,11 +35,20 @@ describe('the library of the Lab frame', () => {
     expect(names).toContain('EdgesGeometry')
     for (const name of new Set(names)) expect(frame.THREE[name], name).toBeTypeOf('function')
     expect(frame.stage3d).toBeTypeOf('function')
+    expect(frame.codepad).toBeTypeOf('function')
+    const effects = [...prompt.matchAll(/\bfx\.([a-z]\w+)\(/g)].map((m) => m[1]!)
+    expect(new Set(effects)).toEqual(new Set(['sky', 'water', 'particles', 'texture', 'noise']))
+    for (const name of effects) expect(frame.fx[name], name).toBeTypeOf('function')
   })
 
   it('is the release the builder is told of', () => {
     expect(readFileSync(PROMPT, 'utf8')).toContain(`release ${frame.THREE.REVISION}`)
   })
+
+  it('has one three.js, which the effects share with the scene', async () => {
+    expect((await buildFrameLibrary('effects')).length).toBeLessThan(120_000)
+    expect(frame.fx.texture(() => 1, { width: 2, height: 2 })).toBeInstanceOf(frame.THREE.DataTexture)
+  }, 60_000)
 
   it('reads a colour of the page, which three.js alone turns into white', () => {
     expect(new frame.THREE.Color('rgb(255 106 61)').getHexString()).toBe('ff6a3d')

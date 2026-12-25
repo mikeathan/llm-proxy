@@ -7,12 +7,12 @@ import (
 
 func TestExperiment_IsToldOfTheLibraryAndNotToProjectByHand(t *testing.T) {
 	system, user := Ask{Request: "a turning 3D globe", Experiment: true}.Prompt()
-	for _, want := range []string{"stage3d(", "THREE", "EdgesGeometry", "no network at all", "addEventListener", "var(--accent)"} {
+	for _, want := range []string{"stage3d(", "THREE", "EdgesGeometry", "no network at all", "addEventListener", "var(--accent)", "fx.water(", "fx.particles(", "codepad(", "low poly or high poly", "make it high quality"} {
 		if !strings.Contains(system, want) {
 			t.Errorf("the system prompt lacks %q", want)
 		}
 	}
-	for _, never := range []string{"write WebGL yourself", "dashboard card", "most widgets"} {
+	for _, never := range []string{"write WebGL yourself", "dashboard card", "most widgets", "Keep it short", "and no more"} {
 		if strings.Contains(system, never) {
 			t.Errorf("the system prompt holds %q", never)
 		}

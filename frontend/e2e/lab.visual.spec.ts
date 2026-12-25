@@ -32,6 +32,9 @@ async function openLab(page: Page, code: string, open = false) {
 /** Opens the experiment and waits until its frame runs: the dev server builds the library when the first one is opened, which takes some seconds. */
 async function openCube(page: Page) {
   await page.locator('[data-test="lab-board"]').getByRole('button', { name: 'A red cube', exact: true }).click()
+  await expect(page.locator('[data-test="lab-play"]')).toBeVisible()
+  await expect(page.locator('[data-test="widget-frame"]')).toHaveCount(0)
+  await page.locator('[data-test="lab-play"]').click()
   await expect(page.locator('[data-test="widget-frame"] iframe:not(.invisible)')).toBeVisible({ timeout: 25_000 })
 }
 
@@ -87,6 +90,86 @@ const draws = async (page: Page, ms = 1500) => {
   await page.waitForTimeout(ms)
   return (await read()) - before
 }
+
+test('the switches on the picture turn the view, the axes and the shadows on and off', async ({ page }, info) => {
+  await openLab(page, CUBE.replace('stage.fit()', 'globalThis.stage = stage; stage.camera.position.set(3, 4, 9)'))
+  await openCube(page)
+  const frame = page.frames().find((f) => f.url().includes('/widgets/frame'))!
+  type Held = { stage: { camera: { position: { x: number; y: number; z: number } }; controls: { enabled: boolean }; sun: { castShadow: boolean }; scene: { children: { type: string; visible: boolean }[] } } }
+  const read = () => frame.evaluate(() => {
+    const { camera, controls, sun, scene } = (globalThis as unknown as Held).stage
+    return { at: [camera.position.x, camera.position.y, camera.position.z].map(Math.round), moves: controls.enabled, shadows: sun.castShadow, axes: scene.children.some((c) => c.type === 'AxesHelper' && c.visible) }
+  })
+  await page.waitForTimeout(300)
+  // The script's own camera stays where it was put.
+  expect(await read()).toEqual({ at: [3, 4, 9], moves: true, shadows: true, axes: false })
+  const press = (name: string) => inFrame(page).getByRole('button', { name, exact: true }).click()
+  await expect(inFrame(page).getByRole('button', { name: 'Axes' })).toBeHidden()
+  await press('View')
+  await lookAt(page, info, 'lab-switches')
+  for (const name of ['Move', 'Axes', 'Shadows']) await press(name)
+  expect(await read()).toMatchObject({ moves: false, shadows: false, axes: true })
+  for (const name of ['Move', 'Axes', 'Shadows']) await press(name)
+  expect(await read()).toMatchObject({ moves: true, shadows: true, axes: false })
+  const far = () => frame.evaluate(() => {
+    const { camera } = (globalThis as unknown as { stage: { camera: { position: { length(): number } } } }).stage
+    return camera.position.length()
+  })
+  // A turned view goes back to how the picture opened, which here is where the script put it.
+  const was = await far()
+  await frame.locator('canvas').dispatchEvent('wheel', { deltaY: 600 })
+  await expect.poll(far).toBeGreaterThan(was + 0.2)
+  await press('Reset view')
+  await expect.poll(far).toBeCloseTo(was, 1)
+  expect((await read()).at).toEqual([3, 4, 9])
+})
+
+test('a scene of kilometres is not cut off', async ({ page }) => {
+  await openLab(page, `<div id="box"></div><script>
+globalThis.stage = stage3d(document.getElementById('box'), { height: 200 })
+stage.scene.add(new THREE.Mesh(new THREE.BoxGeometry(9000, 9000, 9000), new THREE.MeshStandardMaterial()))
+</script>`)
+  await openCube(page)
+  const frame = page.frames().find((f) => f.url().includes('/widgets/frame'))!
+  await page.waitForTimeout(300)
+  const { far, off } = await frame.evaluate(() => {
+    const { camera, controls } = (globalThis as unknown as { stage: { camera: { far: number; position: { distanceTo(p: unknown): number } }; controls: { target: unknown } } }).stage
+    return { far: camera.far, off: camera.position.distanceTo(controls.target) }
+  })
+  expect(far).toBeGreaterThan(off + 9000)
+})
+
+test('water, sky, smoke and glow draw in the closed frame', async ({ page }, info) => {
+  await openLab(page, `<div id="box"></div><p id="n"></p><script>
+const stage = stage3d(document.getElementById('box'), { height: 360, glow: true })
+fx.sky(stage, { clouds: 0.6 })
+const land = (x, z) => 3 - Math.hypot(x, z) * 0.5
+const sea = fx.water(stage, { size: 30, cells: 48, ground: land })
+sea.wave('left', 1, 3)
+const smoke = fx.particles(stage, { max: 200 })
+stage.onFrame(() => { smoke.emit({ position: [0, 3, 0], velocity: [0, 2, 0] }); document.getElementById('n').textContent = sea.heightAt(-10, 0) > 0.05 ? 'moved' : '' })
+</script>`)
+  await openCube(page)
+  await expect(inFrame(page).locator('#n')).toHaveText('moved', { timeout: 20_000 })
+  await expect(page.locator('[data-test="widget-problem"]')).toHaveCount(0)
+  await lookAt(page, info, 'lab-effects')
+})
+
+test('code runs in its editor when Start is pressed, and Stop ends the frame of a loop that never waits', async ({ page }, info) => {
+  await openLab(page, `<div id="box"></div><script>codepad(document.getElementById('box'), { code: 'print("sum", 1 + 2)\\nif (await ask("Go on?") === "y") for (;;) {}' })</script>`)
+  await openCube(page)
+  const log = inFrame(page).getByRole('log')
+  await expect(log).toHaveText('')
+  await inFrame(page).getByRole('button', { name: 'Start' }).click()
+  await expect(log).toContainText('sum 3')
+  await expectNoSidewaysScroll(page)
+  await lookAt(page, info, 'lab-code')
+  await inFrame(page).getByLabel('Go on?').fill('y')
+  await inFrame(page).getByLabel('Go on?').press('Enter', { noWaitAfter: true })
+  await page.waitForTimeout(500)
+  await page.locator('[data-test="lab-halt"]').click()
+  await expect(page.locator('[data-test="lab-play"]')).toBeVisible()
+})
 
 test('a scene that is paused or still is hardly drawn', async ({ page }) => {
   await openLab(page, counted('stage.onFrame(() => { cube.rotation.y += 0.01 }); stage.paused = true'))

@@ -1,0 +1,218 @@
+import * as three from 'three'
+import { OrbitControls } from 'three/examples/jsm/controls/OrbitControls.js'
+import { aimKeyLight, configureRenderer, environmentFor, KEY_TURN } from '../utils/canvas/sceneLook'
+import { ballOf, frameCamera, isBackdrop, pointsOf } from './framing'
+import { paceOf } from './pace'
+import { addViewSwitches } from './stageView'
+import type { SceneRig } from '../types/canvas'
+import type { LabLight, LabStage, LabStageOptions, LabStep } from '../types/lab'
+
+// The stage of the Lab's frame (ADR-0188): renderer, camera, light, shadows, dragging, resizing and the loop, taken off the experiment's script. Its look is
+// that of the chat's scenes (ADR-0128). It keeps its speed by itself: a computer that cannot keep up is given fewer pixels, not fewer pictures.
+
+const DEFAULT_HEIGHT = 560
+const BACKGROUND = '#10141c'
+const MAX_PIXEL_RATIO = 2
+/** The longest step of time a frame may stand for, so that a page that was in the background does not jump. */
+const MAX_STEP = 0.05
+const VIEW_ANGLE = 45
+const NEAR = 0.05
+const FAR = 5000
+/** Near and far follow how far off the camera stands: fixed ones make surfaces flicker through each other in a city of kilometres, or cut it off. */
+const NEAR_SHARE = 1 / 100
+const FAR_SHARE = 50
+const REACH_CHANGE = 1.2
+/** The sun lights from no lower than this, in degrees, whatever the sky says. */
+const LOWEST_SUN = 4
+/** How long a stage goes on drawing after something happened, for what follows by itself: the view coming to rest, a change the page makes a little later. */
+const AWAKE_MS = 500
+/** A still stage is drawn this often all the same, for a change nothing here could see. New shapes are given their shadow as often. */
+const STILL_MS = 1000
+const VIEW_FROM = new three.Vector3(0.45, 0.4, 1).normalize()
+
+interface Light { sky: number; floor: number; fill: number; key: number; power: number; elevation: number; room: number }
+const LIGHTS: Record<Exclude<LabLight, 'none'>, Light> = {
+  studio: { sky: 0xffffff, floor: 0x8a8f99, fill: 0.35, key: 0xffffff, power: 2.2, elevation: 50, room: 0.6 },
+  sunset: { sky: 0xffc9a0, floor: 0x3a2f4a, fill: 0.4, key: 0xffa860, power: 2.8, elevation: 18, room: 0.4 },
+  night: { sky: 0x7088c8, floor: 0x1c2030, fill: 1.4, key: 0xb4c4ff, power: 2.4, elevation: 45, room: 0.35 },
+  space: { sky: 0x223044, floor: 0x05060a, fill: 0.15, key: 0xffffff, power: 3, elevation: 25, room: 0.05 },
+}
+
+type Glow = (gl: three.WebGLRenderer, scene: three.Scene, camera: three.PerspectiveCamera, width: number, height: number) => SceneRig | null
+
+// A stage draws only while something may have changed (ADR-0188). The page may move its scene without telling the stage, from a control, a timer or a loop of
+// its own, so each of those wakes every stage; what the page does in them is not looked at.
+let awakeUntil = 0
+const wake = () => { awakeUntil = performance.now() + AWAKE_MS }
+const nextFrame = globalThis.requestAnimationFrame?.bind(globalThis)
+function watchPage() {
+  for (const name of ['pointerdown', 'pointermove', 'pointerup', 'wheel', 'click', 'input', 'change', 'keydown']) window.addEventListener(name, wake, { capture: true, passive: true })
+  window.requestAnimationFrame = (step) => nextFrame((now) => { wake(); step(now) })
+  for (const name of ['setTimeout', 'setInterval'] as const) {
+    const start = window[name].bind(window) as (run: () => void, ms?: number) => number
+    const watched = (run: TimerHandler, ms?: number, ...given: unknown[]) => start(() => {
+      wake()
+      if (typeof run === 'function') run(...given)
+      else (0, eval)(run)
+    }, ms)
+    Object.assign(window, { [name]: watched })
+  }
+}
+let watching = false
+
+/** Lets the solids throw and catch shadows; what is see-through or lit by itself throws none. */
+function giveShadows(scene: three.Scene) {
+  scene.traverse((o) => {
+    const mesh = o as three.Mesh
+    if (!mesh.isMesh || o.userData.shadowed || isBackdrop(o)) return
+    o.userData.shadowed = true
+    const [material] = [mesh.material].flat()
+    if (!material || material instanceof three.MeshBasicMaterial || material instanceof three.ShaderMaterial) return
+    mesh.receiveShadow = true
+    mesh.castShadow = !material.transparent
+  })
+}
+
+export function stage3d(host: Element, options: LabStageOptions = {}): LabStage {
+  if (!watching) {
+    watching = true
+    watchPage()
+  }
+  wake()
+  const height = options.height || DEFAULT_HEIGHT
+  const box = document.createElement('div')
+  box.style.position = 'relative'
+  const canvas = document.createElement('canvas')
+  canvas.style.cssText = `display:block;width:100%;height:${height}px`
+  box.appendChild(canvas)
+  host.appendChild(box)
+  const renderer = new three.WebGLRenderer({ canvas, antialias: true })
+  configureRenderer(renderer)
+  let ratio = Math.min(MAX_PIXEL_RATIO, window.devicePixelRatio || 1)
+  renderer.setPixelRatio(ratio)
+  const scene = new three.Scene()
+  scene.background = new three.Color(options.background || BACKGROUND)
+  const camera = new three.PerspectiveCamera(VIEW_ANGLE, 1, NEAR, FAR)
+  const controls = new OrbitControls(camera, canvas)
+  controls.enableDamping = true
+  const look = options.light === 'none' ? null : (LIGHTS[options.light ?? 'studio'] ?? LIGHTS.studio)
+  const sun = look && new three.DirectionalLight(look.key, look.power)
+  if (look && sun) {
+    scene.environment = environmentFor(renderer)
+    scene.environmentIntensity = look.room
+    scene.add(new three.HemisphereLight(look.sky, look.floor, look.fill), sun, sun.target)
+  }
+
+  const steps: LabStep[] = []
+  const stage: LabStage = {
+    scene, camera, controls, renderer, sun, paused: false,
+    onFrame: (step) => { steps.push(step) },
+    fit(subject) {
+      const target = frameCamera(camera, pointsOf(subject ?? scene), VIEW_FROM)
+      if (!target) return
+      controls.target.copy(target)
+      controls.update()
+    },
+  }
+  const ball = () => ballOf(pointsOf(scene))
+  let opening: { camera: three.Vector3; target: three.Vector3 } | null = null
+  const reset = () => {
+    if (!opening) return stage.fit()
+    camera.position.copy(opening.camera)
+    controls.target.copy(opening.target)
+    controls.update()
+  }
+  addViewSwitches(box, stage, { size: () => ball()?.radius ?? 1, reset, wake })
+  const home = { camera: camera.position.clone(), target: controls.target.clone() }
+  const moved = () => !camera.position.equals(home.camera) || !controls.target.equals(home.target)
+
+  let rig: SceneRig | null = null
+  const draw = () => { if (rig) rig.render(); else renderer.render(scene, camera) }
+  let fitted = false
+  let sized = ''
+  let rigged = 0
+  const size = () => {
+    const width = canvas.clientWidth || host.clientWidth || height
+    // The first size is reported once more by the observer: making all of it twice would only delay the first picture.
+    if (sized === `${width}/${ratio}`) return
+    sized = `${width}/${ratio}`
+    renderer.setPixelRatio(ratio)
+    renderer.setSize(width, height, false)
+    camera.aspect = width / height
+    camera.updateProjectionMatrix()
+    if (options.glow) {
+      if (rig && rigged === ratio) rig.resize(width, height)
+      else {
+        rig?.dispose()
+        rigged = ratio
+        rig = (globalThis as { fx?: { glow: Glow } }).fx?.glow(renderer, scene, camera, width, height) ?? null
+      }
+    }
+    // A new size empties the canvas after this frame's own drawing: drawn again at once, or the stage blinks while a window is resized.
+    if (fitted) draw()
+  }
+  new ResizeObserver(size).observe(canvas)
+  size()
+  controls.addEventListener('change', wake)
+
+  const pace = paceOf(ratio)
+  const keepUp = (ms: number) => {
+    const next = pace(ms)
+    if (next === ratio) return
+    ratio = next
+    size()
+  }
+  // Only while the page has not set its own.
+  let [near, far] = [NEAR, FAR]
+  const reach = () => {
+    if (camera.near !== near || camera.far !== far) return
+    const off = camera.position.distanceTo(controls.target)
+    const [wantNear, wantFar] = [Math.max(NEAR / 10, off * NEAR_SHARE), Math.max(FAR, off * FAR_SHARE)]
+    if (wantNear / near < REACH_CHANGE && near / wantNear < REACH_CHANGE && wantFar / far < REACH_CHANGE && far / wantFar < REACH_CHANGE) return
+    camera.near = near = wantNear
+    camera.far = far = wantFar
+    camera.updateProjectionMatrix()
+  }
+
+  let last = 0
+  let drawn = 0
+  let shadowed = -Infinity
+  let time = 0
+  const tick = (now: number) => {
+    const gap = now - last
+    const dt = Math.min(MAX_STEP, gap / 1000 || 0)
+    last = now
+    if (!fitted) {
+      fitted = true
+      const around = ball()
+      if (look && sun && around) {
+        // A sky with a sun in it (effects.ts) says where the light comes from.
+        const from = sun.userData.from as three.Vector3 | undefined
+        if (from) aimKeyLight(sun, Math.max(LOWEST_SUN, three.MathUtils.radToDeg(Math.asin(from.y))), around, Math.atan2(from.x, from.z) - KEY_TURN)
+        else aimKeyLight(sun, look.elevation, around, Math.atan2(VIEW_FROM.x, VIEW_FROM.z))
+      }
+      // A script that placed the camera or its target meant it.
+      if (!moved()) stage.fit()
+      opening = { camera: camera.position.clone(), target: controls.target.clone() }
+    }
+    if (!stage.paused) {
+      time += dt
+      for (const step of steps) step(dt, time)
+    }
+    controls.update()
+    const moving = !stage.paused && steps.length > 0
+    if (moving) keepUp(gap)
+    if (moving || now < awakeUntil || now - drawn >= STILL_MS) {
+      if (now - shadowed >= STILL_MS) {
+        shadowed = now
+        giveShadows(scene)
+      }
+      drawn = now
+      reach()
+      draw()
+    }
+    nextFrame(tick)
+  }
+  nextFrame(tick)
+  return stage
+}

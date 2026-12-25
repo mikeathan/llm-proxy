@@ -10,6 +10,7 @@ import (
 )
 
 const (
+	noThinking     = "Do not think it through this time."
 	widgetTooLarge = "it is too long: write a smaller one"
 	// widgetMayFail opens the detail of a widget that still has a problem after its second try. It is kept, because the frame it runs in is what makes it
 	// safe, and the owner sees it run before adding it.
@@ -21,15 +22,17 @@ const (
 	// changeSmaller is for a change, whose answer is the whole widget again and cannot be asked to be small.
 	changeSmaller = "Write the widget once, no longer than it is now plus the change."
 
-	experimentSmaller       = "Write a much smaller experiment this time: under 200 lines, only what was asked for, no comments, and anything that repeats built in a loop."
+	// experimentAgain keeps what was asked for: told to write "a much smaller experiment", a model answered a request for a realistic explosion with a ball on a
+	// cylinder (2026-12-25).
+	experimentAgain         = "Keep everything the request asks for and its quality. Plan in a few sentences only, use the ready effects where they fit, write no comments, and build anything that repeats in a loop."
 	changeExperimentSmaller = "Write the experiment once, no longer than it is now plus the change."
 )
 
-// experimentOutput is the room an experiment is given: with 8,192 tokens a cloud model that thinks first finished 3 to 7 pages of 12, with 32,768 18 of 19
-// (docs/PLANS/cross-cutting/lab-experiments.md).
-const experimentOutput = 32768
+// experimentOutput is the room an experiment is given, thinking included: detailed scenes took 36,000 to 112,000 tokens of a cloud model that thinks first,
+// 65,536 cut one off near the end of its code, and 32,768 ended two of the owner's first requests before any code (docs/PLANS/cross-cutting/lab-experiments.md).
+const experimentOutput = 131072
 
-// experimentTimeout is the time for that room: a local model that writes 30 to 40 tokens a second needs 14 to 18 minutes for it. It leaves TotalTimeout some.
+// experimentTimeout is the time for that room: a local model that writes 30 to 40 tokens a second gets 36,000 to 48,000 written in it. It leaves TotalTimeout some.
 const experimentTimeout = 20 * time.Minute
 
 // widgetFormat is a widget's.
@@ -38,7 +41,7 @@ func widgetFormat(b *build) format {
 		trace: "widget build reply", parse: scriptsource.ParseMarkupReply, maxCode: widgetsource.MaxCodeBytes,
 		noCode:  "Your last reply held no widget.",
 		form:    "Reply with the whole widget in one fenced code block marked html. Start with the block and write nothing after it.",
-		smaller: widgetSmaller,
+		smaller: widgetSmaller, brief: noThinking,
 	}
 	if b.previous != "" {
 		f.smaller = changeSmaller
@@ -49,7 +52,9 @@ func widgetFormat(b *build) format {
 // experimentFormat is an experiment's.
 func experimentFormat(b *build) format {
 	f := widgetFormat(b)
-	f.trace, f.output, f.timeout, f.smaller = "experiment build reply", experimentOutput, experimentTimeout, experimentSmaller
+	f.maxCode = widgetsource.MaxExperimentBytes
+	f.trace, f.output, f.timeout, f.smaller = "experiment build reply", experimentOutput, experimentTimeout, experimentAgain
+	f.brief = "Think only briefly this time."
 	f.noCode = "Your last reply held no experiment."
 	f.form = "Reply with the whole experiment in one fenced code block marked html. Start with the block and write nothing after it."
 	if b.previous != "" {
@@ -99,7 +104,7 @@ func (s *Service) composePage(ctx context.Context, b *build) (View, Failure) {
 
 // widgetProblem is what the static check has against a widget; empty for none.
 func widgetProblem(ask widgetsource.Ask, code string) widgetsource.Doubt {
-	if len(code) > widgetsource.MaxCodeBytes {
+	if len(code) > ask.MaxBytes() {
 		return widgetsource.Doubt{Words: widgetTooLarge, Quoted: widgetTooLarge}
 	}
 	return ask.Check(code)

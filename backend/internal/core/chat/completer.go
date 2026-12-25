@@ -7,6 +7,7 @@ import (
 	"strings"
 
 	"llm-proxy/internal/core/assistant/reasoning"
+	"llm-proxy/internal/core/llm/providers"
 	"llm-proxy/internal/core/proxy"
 )
 
@@ -80,7 +81,7 @@ func (c Completer) Complete(ctx context.Context, system, user string) (string, e
 			req.ResponseFormat = &proxy.ResponseFormat{Type: "json_object"}
 		}
 	}
-	got, err := c.ask(ctx, req)
+	got, err := c.askWithin(ctx, req)
 	if err != nil {
 		return "", err
 	}
@@ -109,6 +110,18 @@ type reply struct {
 
 func (r reply) unfinished(why error) error {
 	return &UnfinishedError{Err: why, Answer: r.content, ReasoningChars: r.reasoning}
+}
+
+// askWithin asks, and asks once more when the provider refused the limit: it refuses a request for more than its model may write before it writes anything,
+// and says how much it takes.
+func (c Completer) askWithin(ctx context.Context, req proxy.ChatRequest) (reply, error) {
+	got, err := c.ask(ctx, req)
+	var refused *providers.OutputCapError
+	if errors.As(err, &refused) && refused.Available >= AllowanceFloor && refused.Available < req.MaxTokens {
+		req.MaxTokens = refused.Available
+		return c.ask(ctx, req)
+	}
+	return got, err
 }
 
 // ask sends the question, whole or streamed.

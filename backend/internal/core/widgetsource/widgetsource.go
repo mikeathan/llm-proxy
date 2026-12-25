@@ -12,6 +12,17 @@ import (
 // MaxCodeBytes is the longest widget kept: its markup, styles and script together. The SDK's stacksdk.MaxWidgetCodeBytes holds the same number.
 const MaxCodeBytes = 48 << 10
 
+// MaxExperimentBytes is the longest experiment: a detailed scene was 20 to 36 KB in the eval of 2026-12-25, and a change adds to it.
+const MaxExperimentBytes = 96 << 10
+
+// MaxBytes is the longest code of what is asked for.
+func (a Ask) MaxBytes() int {
+	if a.Experiment {
+		return MaxExperimentBytes
+	}
+	return MaxCodeBytes
+}
+
 // The parts of the prompt that hold for whatever runs in the frame: a widget and an experiment (experiment.go).
 const (
 	noStorage = `- Nothing can be kept or opened: no localStorage, sessionStorage, cookies or IndexedDB, no alert, confirm or prompt, no links, new windows, downloads or iframes.
