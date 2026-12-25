@@ -32,7 +32,9 @@ type SandboxEffective struct {
 	Signals SandboxSurface `json:"signals"`
 	// Environments says whether children are refused reading what other programs were started with.
 	Environments SandboxSurface `json:"environments"`
-	Provider     string         `json:"provider"`
+	// ShellPorts says where a shell with its network on is refused to connect.
+	ShellPorts SandboxSurface `json:"shell_ports"`
+	Provider   string         `json:"provider"`
 }
 
 // SandboxSurface reports one enforced surface: the mechanism (""/none or the
@@ -81,6 +83,10 @@ type HostSandboxingConfig struct {
 	// EgressProxy: 0 = off; a non-zero port enables the local egress proxy that
 	// applies domain/CIDR policy to all agent egress (plan D2, Phase 1).
 	EgressProxy int `yaml:"egress_proxy" json:"egress_proxy"`
+	// EgressOnly lets an agent's shell connect to the egress proxy and nowhere else, so a command cannot go round it (ADR-0187). Off by
+	// default: a shell then reaches no server on localhost, and programs that ignore HTTP_PROXY stop working. Without a proxy port it does
+	// nothing. Read at start-up.
+	EgressOnly bool `yaml:"egress_only,omitempty" json:"egress_only,omitempty"`
 	// Operator domain policy for the egress proxy (plan §4.5/1d). When
 	// EgressAllowDomains is non-empty the proxy becomes default-deny (only
 	// listed hosts, exact or ".suffix"); EgressDenyDomains wins over allow and
@@ -122,6 +128,17 @@ func (c HostSandboxingConfig) FilesystemEnabled() bool {
 // default and an operator must write a value to lift it.
 func (c HostSandboxingConfig) UnixSocketsAllowed() bool {
 	return c.UnixSockets != nil && *c.UnixSockets
+}
+
+// maxPort is the highest TCP port.
+const maxPort = 65535
+
+// EgressOnlyPort is the one port an agent's shell may connect to, 0 when shells are not held to the egress proxy.
+func (c HostSandboxingConfig) EgressOnlyPort() int {
+	if !c.EgressOnly || c.EgressProxy <= 0 || c.EgressProxy > maxPort {
+		return 0
+	}
+	return c.EgressProxy
 }
 
 // HelperActionOn reports whether the operator has turned the privileged-helper action on.

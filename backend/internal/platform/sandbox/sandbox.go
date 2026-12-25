@@ -70,12 +70,14 @@ type EffectiveState struct {
 	Signals SurfaceState `json:"signals"`
 	// Environments says whether a child is refused reading the environment another program was started with, where keys often are.
 	Environments SurfaceState `json:"environments"`
-	Provider     string       `json:"provider"`
+	// ShellPorts says where an agent's shell with its network on is refused to connect (PortLimit).
+	ShellPorts SurfaceState `json:"shell_ports"`
+	Provider   string       `json:"provider"`
 }
 
 // String renders Effective for logs (downgrades must be visible, not silent).
 func (e EffectiveState) String() string {
-	return fmt.Sprintf("provider=%s filesystem=%s network=%s unix_sockets=%s signals=%s environments=%s", e.Provider, surface(e.Filesystem), surface(e.Network), surface(e.UnixSockets), surface(e.Signals), surface(e.Environments))
+	return fmt.Sprintf("provider=%s filesystem=%s network=%s unix_sockets=%s signals=%s environments=%s shell_ports=%s", e.Provider, surface(e.Filesystem), surface(e.Network), surface(e.UnixSockets), surface(e.Signals), surface(e.Environments), surface(e.ShellPorts))
 }
 
 func surface(s SurfaceState) string {
@@ -103,6 +105,9 @@ type WorkspaceView struct {
 	// line of every process the kernel shows it; a spawn site that runs untrusted code and needs none of that says so for itself, in code (ADR-0152).
 	// macOS has no /proc; Effective().Environments says what a child can read of other programs there.
 	NoProc bool
+	// AgentShell marks a command an agent wrote: Config.ShellPorts applies to it. A guarded program is not one: the network audit's scanner must be
+	// able to look at any port.
+	AgentShell bool
 }
 
 // Provider wraps a prepared exec.Cmd so the child runs under the OS sandbox.
@@ -124,6 +129,8 @@ type Config struct {
 	// AllowUnixSockets lifts the Unix-socket denial for every child. It is the operator's switch (sandboxing.unix_sockets); the
 	// default, false, refuses them.
 	AllowUnixSockets bool
+	// ShellPorts limits where an agent's shell with its network on may connect.
+	ShellPorts PortLimit
 }
 
 // New selects the Provider for the host from config + capability detection.
@@ -153,6 +160,7 @@ func New(cfg Config) Provider {
 			UnixSockets:  SurfaceState{Mechanism: EnforcementNone, Reason: unixGapReason},
 			Signals:      SurfaceState{Mechanism: EnforcementNone, Reason: signalGapReason},
 			Environments: SurfaceState{Mechanism: EnforcementNone, Reason: environmentGapReason},
+			ShellPorts:   SurfaceState{Mechanism: EnforcementNone, Reason: portsGapReason},
 			Provider:     "noop",
 		},
 	}

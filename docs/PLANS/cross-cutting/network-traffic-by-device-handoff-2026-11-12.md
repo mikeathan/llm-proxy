@@ -33,7 +33,7 @@ of it is in "What is left" below. Read this file first, then `network-traffic-by
 ## What is left, in order
 
 1. **Merge and deploy.** After the deploy, hard-reload the Network page (Cmd+Shift+R): a page opened before keeps the old bundle. Check the version:
-   `curl -s -H "Authorization: Bearer $LLM_PROXY_TOKEN" http://vertex.local:4001/admin/api/version` (the token is the admin token; the UI is under `/admin/`).
+   `curl -s -H @<(printf 'Authorization: Bearer %s' "$LLM_PROXY_TOKEN") http://vertex.local:4001/admin/api/version` (the token is the admin token; the UI is under `/admin/`).
 2. **Look at Network → Traffic on vertex** (the first real run of the page and of the owner's router read). *Owner:* if not done, set up the router (Traffic tab, "The router"
    card: address, user, a key made for this alone, check and trust the router's fingerprint), press **Read the router now**. Expect the router's devices in the list, a map and
    company groups for the busiest one, and a Route under a place. If the router refuses an ed25519 key, try RSA (`ssh-keygen -t rsa -b 3072`). Also press **Listen now** once to see this

@@ -23,6 +23,7 @@ import (
 	"llm-proxy/internal/platform/isolation"
 	"llm-proxy/internal/platform/logging"
 	"llm-proxy/internal/platform/memory"
+	platformnet "llm-proxy/internal/platform/network"
 	"llm-proxy/internal/platform/persistence"
 	"llm-proxy/internal/platform/safe"
 	"llm-proxy/internal/platform/sizewatch"
@@ -205,6 +206,8 @@ type AgentStackDeps struct {
 	// EgressAllows is the operator's host policy, the one the egress proxy enforces; nil when the proxy is off. A
 	// connector that opens its own socket (email) asks it before dialling.
 	EgressAllows func(host string) bool
+	// OwnPort is the port the service listens on: refused to the agent's network tools on this computer's addresses, and to its shells on any.
+	OwnPort *platformnet.OwnPort
 }
 
 // configSecretsReader is the live config + secret read surface the tool
@@ -334,6 +337,15 @@ func scheduleWebhookReregistration(name string, cfg models.ConnectorConfig, conn
 	})
 }
 
+// shellPorts is where an agent's shell with its network on may connect: anywhere but the service's own port, or the egress proxy alone when the operator
+// asked for that. The second holds even when the proxy did not start: its shells then reach nothing, not everything.
+func shellPorts(cfg models.HostSandboxingConfig, own int) isolation.PortLimit {
+	if port := cfg.EgressOnlyPort(); port > 0 {
+		return isolation.PortLimit{Only: port}
+	}
+	return isolation.PortLimit{Except: own}
+}
+
 func initNetworkTools(s stackCtx) *tools.NetworkTools {
 	netTools := tools.NewNetworkTools(func(ctx context.Context) models.NetworkGuardrailsConfig {
 		cfg := getEffectiveConfig(ctx, s.readConfig, s.defaults, func(c *models.AgentGuardrailsConfig) models.NetworkGuardrailsConfig {
@@ -352,6 +364,7 @@ func initNetworkTools(s stackCtx) *tools.NetworkTools {
 		}
 		return cfg
 	}, s.deps.Logger)
+	netTools.SetOwnPort(s.deps.OwnPort)
 	if s.deps.EgressProxy != nil {
 		netTools.SetProxy(s.deps.EgressProxy)
 		netTools.SetEgressPolicy(s.deps.EgressAllows)
@@ -473,6 +486,7 @@ func InitializeAgentStack(
 		MaxStorageGB: appCtx.HostSettings().Sandboxing.MaxStorageGB,
 		// Refused unless the operator wrote sandboxing.unix_sockets: the jail does not control a path-based Unix socket.
 		AllowUnixSockets: appCtx.HostSettings().Sandboxing.UnixSocketsAllowed(),
+		ShellPorts:       shellPorts(appCtx.HostSettings().Sandboxing, deps.OwnPort.Port()),
 	})
 	// Downgrade-never-bypass: make what is actually enforced visible at startup
 	// and on the host-settings surface (SPEC-006 §II.7.4).

@@ -36,6 +36,8 @@ const (
 	// host until 2026-12-18). It follows the spawn's network switch alone, never the Landlock ABI or the Unix-socket switches, and a
 	// runner that is asked for it and cannot apply it fails closed.
 	inetDenyEnvVar = "LLMPROXY_SANDBOX_INET_DENY"
+	// portsEnvVar carries the TCP ports a network-on shell may connect to (PortLimit.encode).
+	portsEnvVar = "LLMPROXY_SANDBOX_TCP_PORTS"
 	// fsizeEnvVar carries the per-file RLIMIT_FSIZE backstop (bytes) derived
 	// from the max_storage_gb accounting boundary; unset/0 = no cap.
 	fsizeEnvVar = "LLMPROXY_SANDBOX_FSIZE_BYTES"
@@ -70,10 +72,16 @@ func EncodeProfile(p Profile) string {
 }
 
 // applyRules is set by OS init()s to the mechanism's confinement application
-// (Linux: Landlock; macOS: a check of the profile that confinedExec applies; other OSes: nil ⇒ runner fails closed). denyNet requests OS
-// network denial for the child (network-off spawns, plan D8); mechanisms that
+// (Linux: Landlock; macOS: a check of the profile that confinedExec applies; other OSes: nil ⇒ runner fails closed). net says what
+// the child is refused of TCP; mechanisms that
 // cannot express it must fail, never silently skip. Overridable in tests.
-var applyRules func(encoded string, denyNet bool) error
+var applyRules func(encoded string, net tcpRule) error
+
+// tcpRule is what a child is refused of TCP: everything (a network-off spawn, plan D8), or the ports its limit does not allow.
+type tcpRule struct {
+	denyAll bool
+	ports   PortLimit
+}
 
 // confinedExec is set where the confinement is applied by a program that then becomes the real one (macOS): it returns what to exec in place
 // of bin and argv. Nil means the runner has confined itself and execs the real program.
@@ -87,14 +95,22 @@ var readProbe func(pid string) int
 type socketDenial struct {
 	unix bool
 	inet bool
+	// plainTCP refuses the stream sockets that reach a TCP port without meeting Landlock's port rule (MPTCP, SMC, and a connection opened by
+	// sending). It goes with every PortLimit.
+	plainTCP bool
+	// tcpOnly also refuses every IP socket that is not a stream: a child that may use the proxy only sends no UDP and asks no name server.
+	tcpOnly bool
 }
 
 // any reports whether the denial asks for anything.
-func (d socketDenial) any() bool { return d.unix || d.inet }
+func (d socketDenial) any() bool { return d.unix || d.inet || d.plainTCP || d.tcpOnly }
 
 // socketDenialFromEnv reads which denials the parent asked this runner for.
-func socketDenialFromEnv() socketDenial {
-	return socketDenial{unix: os.Getenv(unixDenyEnvVar) == "1", inet: os.Getenv(inetDenyEnvVar) == "1"}
+func socketDenialFromEnv(ports PortLimit) socketDenial {
+	return socketDenial{
+		unix: os.Getenv(unixDenyEnvVar) == "1", inet: os.Getenv(inetDenyEnvVar) == "1",
+		plainTCP: ports.any(), tcpOnly: ports.Only > 0,
+	}
 }
 
 // applySocketDenial installs the seccomp filter that refuses the sockets d names (seccomp_linux.go sets it on the architectures that
@@ -127,6 +143,7 @@ var runnerEnvKeys = map[string]bool{
 	netDenyEnvVar:   true,
 	unixDenyEnvVar:  true,
 	inetDenyEnvVar:  true,
+	portsEnvVar:     true,
 	fsizeEnvVar:     true,
 	seatbeltEnvVar:  true,
 }
@@ -226,10 +243,14 @@ func confineSelf() error {
 	} else if len(skipped) > 0 {
 		fmt.Fprintf(os.Stderr, "sandbox-runner: limits skipped by the OS: %v\n", skipped)
 	}
-	if err := applyRules(os.Getenv(rulesEnvVar), os.Getenv(netDenyEnvVar) == "1"); err != nil {
+	ports, err := decodePortLimit(os.Getenv(portsEnvVar))
+	if err != nil {
+		return err
+	}
+	if err := applyRules(os.Getenv(rulesEnvVar), tcpRule{denyAll: os.Getenv(netDenyEnvVar) == "1", ports: ports}); err != nil {
 		return fmt.Errorf("confinement failed: %w", err)
 	}
-	d := socketDenialFromEnv()
+	d := socketDenialFromEnv(ports)
 	if !d.any() {
 		return nil
 	}
@@ -242,9 +263,11 @@ func confineSelf() error {
 	return nil
 }
 
-// String names the denial for an error: "(unix)", "(ip)" or "(unix+ip)".
+// String names the denial for an error: "(unix)", "(ip)", "(unix+ip)" or "(tcp ports)".
 func (d socketDenial) String() string {
 	switch {
+	case d.plainTCP:
+		return "(tcp ports)"
 	case d.unix && d.inet:
 		return "(unix+ip)"
 	case d.inet:

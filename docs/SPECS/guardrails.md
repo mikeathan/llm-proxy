@@ -1,9 +1,9 @@
 ---
 id: SPEC-006
 title: Guardrail Engine
-version: "1.17"
+version: "1.19"
 status: stable
-last_updated: 2026-12-24
+last_updated: 2026-12-25
 constitution_references: [II.3]
 related_specs: [SPEC-001]
 supersedes:
@@ -13,6 +13,8 @@ supersedes:
 
 ## Changelog
 
+- **1.19 (2026-12-25)** — **An agent cannot reach the service's own port, and its shell can be held to the egress proxy (proposed; in force when the owner merges the pull request that carries this text; ADR-0187).** The network tools and the proxy refuse the port on the computer's own addresses, and a shell with its network on is refused it on any. New host setting `sandboxing.egress_only`, off by default. `Effective` gains `shell_ports`. Item 9 in II.7.
+- **1.18 (2026-12-25)** — **No child gets the service's own keys.** The master key and where it lies, the admin script token and the service client's id and secret are left out of every child's environment by exact name (`process.InheritedEnv`), also when `terminal.allowed_env_vars` names one. Every other name on that list is passed as before.
 - **1.17 (2026-12-24)** — **macOS has the file jail too (proposed; in force when the owner merges the pull request that carries this text; ADR-0186).** Every child there now runs under Seatbelt, which is part of macOS, with no install and no setting: files, IP, Unix sockets and signals. `Effective` gains `environments`: whether a child is refused reading what other programs were started with, keys included; macOS measures it at start-up. The Linux jail also reads `/etc/mime.types`, `/usr/include` and `/usr/local/go`, so building code and serving a page need no granted folder. Item 8 in II.7.
 - **1.16 (2026-12-24)** — **A child cannot signal a process outside its own jail (proposed; in force when the owner merges the pull request that carries this text).** Measured on kernel 7.0: a jailed child could signal any process of the service's user, so it could stop the service or a model server. Every child is now under Landlock's signal scope where the kernel has it (ABI 6, kernel 6.12 or later). It has no switch of its own: it is part of the file jail, so turning that off turns it off, and `Effective` says so. `Effective` gains `signals`, which names the gap on an older kernel. Closing a shell now also stops the background programs it started; before, they kept running with nobody able to stop them. Item 7 in II.7.
 - **1.15 (2026-12-18)** — **A child with its network off is refused every IP socket, not only TCP (proposed; in force when the owner merges the pull request that carries this text).** Found by the D0 eval of scripted sources: with `NoNetwork` on and Landlock ABI 4, a TCP connect, a read outside the root and a write outside it were refused, but a UDP `sendto` succeeded, because Landlock's network rule covers TCP bind and connect only. The runner's seccomp filter (item 6) now also refuses `socket(AF_INET)` and `socket(AF_INET6)` (EACCES, any type: TCP, UDP, raw) when the spawn's network is off (`LLMPROXY_SANDBOX_INET_DENY`), on any kernel and whatever the Unix-socket switches say, and refuses `io_uring_setup` whenever any denial is on. A runner asked for it that cannot install it fails before the command runs, with no operator switch to lift it. Netlink, `AF_PACKET` and `socketpair` are not named. `Effective().network` now reports `seccomp` where the filter can be installed. The OS still cannot tell the LAN from the internet: network off is all or nothing (item 5, pitfall 96).
@@ -273,7 +275,7 @@ Host-level OS sandboxing (plan: `docs/PLANS/ARCHIVE/cross-cutting/agent-os-sandb
    the host (kernel/ABI limits, deprecated or absent mechanism), the strongest available
    subset is enforced and `Effective` — a read-time projection surfaced next to `Functional`
    in host settings, never persisted into `settings.yml` — reports requested-vs-actual per
-   surface (filesystem, OS network, Unix sockets, signals and other programs' environments, each a mechanism + reason, and the provider). Memory
+   surface (filesystem, OS network, Unix sockets, signals, other programs' environments and where a shell may connect, each a mechanism + reason, and the provider). Memory
    is deployment-level (Linux systemd unit cgroup `MemoryMax`/`MemoryHigh`; macOS cannot cap
    per-process memory — measured) and is NOT part of the per-process Effective projection.
    Silent absence of enforcement is a bug.
@@ -285,12 +287,12 @@ Host-level OS sandboxing (plan: `docs/PLANS/ARCHIVE/cross-cutting/agent-os-sandb
    (linux/amd64 and linux/arm64, any kernel); where neither can, `Effective` reports the gap and
    enforcement relies on the Go tool layer and the optional egress proxy. A `networkOn=true` shell reaches both LAN and the internet (the OS cannot
    split them) — LAN-vs-internet, including `internet_only`'s LAN ban, is enforced only on the
-   in-process tools; closing the shell path requires the egress proxy (or an OS network jail).
+   in-process tools; closing the shell path requires `sandboxing.egress_only` (item 9).
    The egress proxy additionally refuses, at dial time and regardless of host policy, any resolved
    destination that is unspecified (`0.0.0.0`/`::`), loopback, link-local or multicast (403) — the same
    classifier (`platform/network.CheckAlwaysBlocked`) the in-process tools use; CGNAT (`100.64.0.0/10`,
    e.g. Tailscale) counts as LAN, not internet. This covers traffic that rides the proxy only: shells
-   still bypass it for `127.0.0.1`/`localhost`/`::1` via `NO_PROXY` (sandbox residuals plan, Phase 2).
+   still bypass it unless they are held to it, and always for `127.0.0.1`/`localhost`/`::1` via `NO_PROXY` (item 9).
    With the proxy on, the in-process `fetch_url` applies the LAN/internet policy to the original URL and to
    every redirect target before following it; the proxy re-resolves names without that policy, so a DNS answer
    that changes to a LAN address between the two lookups is a known residual.
@@ -302,6 +304,8 @@ Host-level OS sandboxing (plan: `docs/PLANS/ARCHIVE/cross-cutting/agent-os-sandb
 
 8. **macOS: one Seatbelt profile for every surface (1.17, ADR-0186).** The runner caps the file size and then becomes `/usr/bin/sandbox-exec` with the child's profile (`platform/sandbox/seatbelt.go` writes it, `seatbelt_darwin.go` applies it). The profile starts from `(deny default)`. A child reads and changes its workspace and the write grants; reads the read grants, the system's programs and libraries, the developer tools in use and the program folders of Homebrew and `/usr/local` (not their `etc` and `var`); uses IP only with its network on, and then reaches the name resolver's socket; connects to no other Unix socket unless allowed; signals only processes of its own jail; and reaches no service of another app. A path travels as a parameter, never in the profile's text. That a file exists is visible, as on Linux; its content is not.
    At start-up the service runs `/usr/bin/true` under a real profile, once: if that fails, `Effective` says `none` with the reason. It also tries, from inside a jail, to read how the service itself was started, and `Effective().environments` reports the answer, because the rules that refuse it (`process-info` and `sysctl kern.proc`, both needed) are not documented by Apple. A probe that does not run counts as "can read". Others measured that the rules do not hold between programs of one process group; every child gets a group of its own (`process.AgentCommand`). Not covered: memory (macOS sets no cap), so scripted sources (ADR-0152) stay unavailable there; setuid programs such as `ps` do not start in the jail.
+
+9. **Where a shell may connect (1.19, ADR-0187).** A spawn marked `WorkspaceView.AgentShell` with its network on carries `Config.ShellPorts` (`platform/sandbox/ports.go`). By default it may connect to every TCP port but the service's own, on any computer. With `sandboxing.egress_only: true` and an egress proxy port it may connect to that port alone, UDP and raw IP sockets are refused, and this holds also when the proxy did not start. It may start a server in both cases. On Linux this is Landlock's connect rule (ABI 4) with a seccomp filter that leaves TCP as the only IP stream socket (MPTCP answers EPROTONOSUPPORT, SMC EACCES, a send that opens a connection EOPNOTSUPP); both are needed, or `Effective().shell_ports` says `none`. The rule names a port and not an address, which the reason states. On macOS it is part of the Seatbelt profile, and proxy-only names this computer. Guarded programs carry no such limit. In the service process, `network.OwnPort` refuses the port on the computer's own addresses for the agent's network tools (first check, redirect and dial) and in the egress proxy; the owner's saved sources and the network audit are not limited. Not covered: the service's public name through a tunnel.
 
 6. **Guarded programs (`platform/progexec`).** A tool that runs a known external program does not use the
    shell. The runner: refuses an invocation without an explicit environment (a nil one would inherit the host's), a

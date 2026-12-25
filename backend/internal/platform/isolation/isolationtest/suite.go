@@ -318,7 +318,7 @@ func (s *suite) resourceLimit(t *testing.T) {
 func (s *suite) reported(t *testing.T) {
 	for name, surface := range map[string]isolation.SurfaceState{
 		"filesystem": s.state.Filesystem, "network": s.state.Network, "unix_sockets": s.state.UnixSockets,
-		"signals": s.state.Signals, "environments": s.state.Environments,
+		"signals": s.state.Signals, "environments": s.state.Environments, "shell_ports": s.state.ShellPorts,
 	} {
 		if surface.Mechanism == isolation.EnforcementNone && surface.Reason == "" {
 			t.Errorf("%s: no mechanism and no reason", name)

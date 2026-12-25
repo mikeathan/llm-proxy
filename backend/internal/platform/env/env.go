@@ -70,7 +70,39 @@ func UpdateEnvFile(path string, updates map[string]string) error {
 	}
 
 	// 3. Write back
-	return godotenv.Write(current, path)
+	return writePrivate(path, current)
+}
+
+// envFileMode keeps the file to the service's user: it holds the client secret.
+const envFileMode = 0o600
+
+// writePrivate writes values to path, readable by its owner only, also when the file was readable by others before. It leaves the folder
+// alone (storage.WriteAtomic would tighten it): the file lies beside the program, in a folder that others use too.
+func writePrivate(path string, values map[string]string) (err error) {
+	content, err := godotenv.Marshal(values)
+	if err != nil {
+		return fmt.Errorf("encode env file: %w", err)
+	}
+	f, err := os.OpenFile(path, os.O_WRONLY|os.O_CREATE, envFileMode)
+	if err != nil {
+		return fmt.Errorf("open env file: %w", err)
+	}
+	defer func() {
+		if closeErr := f.Close(); err == nil && closeErr != nil {
+			err = fmt.Errorf("close env file: %w", closeErr)
+		}
+	}()
+	// The mode comes first, so the new secret is never in a file that others can read; the old content goes only after that worked.
+	if err := f.Chmod(envFileMode); err != nil {
+		return fmt.Errorf("make env file private: %w", err)
+	}
+	if err := f.Truncate(0); err != nil {
+		return fmt.Errorf("empty env file: %w", err)
+	}
+	if _, err := f.WriteString(content + "\n"); err != nil {
+		return fmt.Errorf("write env file: %w", err)
+	}
+	return f.Sync()
 }
 
 func envBaseDir() string {

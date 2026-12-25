@@ -633,3 +633,20 @@ func TestHostShellManager_DualScopeIdleReapKeepsOtherScope(t *testing.T) {
 		t.Error("re-requesting the kept scope must return the same pooled session")
 	}
 }
+
+// The operator's list may name any variable except the service's own keys: those never reach an agent's shell.
+func TestPrepareShellEnv_AllowlistCannotNameTheServicesOwnKeys(t *testing.T) {
+	t.Setenv("LLM_MASTER_KEY", "canary")
+	t.Setenv("LLM_PROXY_TOKEN", "canary")
+	t.Setenv("SERVICE_CLIENT_SECRET", "canary")
+	t.Setenv("MY_PROJECT_TOKEN", "chosen")
+
+	env := BuildSandboxEnv(t.TempDir(), []string{"LLM_MASTER_KEY", "LLM_PROXY_TOKEN", "SERVICE_CLIENT_SECRET", "MY_PROJECT_TOKEN"}, nil)
+	joined := strings.Join(env, "\n")
+	if strings.Contains(joined, "canary") {
+		t.Error("one of the service's own keys reached an agent's shell")
+	}
+	if !strings.Contains(joined, "MY_PROJECT_TOKEN=chosen") {
+		t.Error("a variable the operator allowed is missing")
+	}
+}

@@ -291,7 +291,7 @@ func (s *Service) trial(ctx context.Context, model string, args []string, fit fi
 		return "", err
 	}
 	defer server.Stop()
-	logging.Info("model tune loads", "model", model, "args", args)
+	logging.Info("model tune loads", "model", model, "args", logging.MaskArgs(args))
 	p := probe{base: "http://" + server.Address(), http: s.cfg.HTTP, poll: s.readyPoll}
 	if err = s.load(ctx, p, server); err == nil {
 		err = use(p, found)

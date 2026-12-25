@@ -16,12 +16,12 @@ import (
 )
 
 func init() {
-	applyRules = func(encoded string, denyNet bool) error {
+	applyRules = func(encoded string, net tcpRule) error {
 		p, err := DecodeProfile(encoded)
 		if err != nil {
 			return err
 		}
-		return applyLandlock(p, landlockOptions{denyNetwork: denyNet})
+		return applyLandlock(p, landlockOptions{tcp: net})
 	}
 }
 
@@ -136,6 +136,7 @@ type landlockProvider struct {
 	maxFileSizeBytes int64
 	// allowUnixSockets is the operator's switch that lifts the Unix-socket denial for every child (Config.AllowUnixSockets).
 	allowUnixSockets bool
+	shellPorts       PortLimit // Config.ShellPorts
 }
 
 // Wrap rewrites cmd to run through the runner with the serialized profile. A spawn with no workspace root is wrapped too, with a
@@ -200,11 +201,22 @@ func (lp landlockProvider) runnerEnv(p Profile, ws WorkspaceView, abi int) []str
 	if !ws.NetworkOn && socketDenySupported() {
 		env = append(env, inetDenyEnvVar+"=1")
 	}
+	if lp.limitsPorts(ws, abi) {
+		env = append(env, portsEnvVar+"="+lp.shellPorts.encode())
+	}
 	if lp.maxFileSizeBytes > 0 {
 		env = append(env, fsizeEnvVar+"="+strconv.FormatInt(lp.maxFileSizeBytes, 10))
 	}
 	return env
 }
+
+// limitsPorts reports whether this spawn is a shell whose connections are limited.
+func (lp landlockProvider) limitsPorts(ws WorkspaceView, abi int) bool {
+	return ws.AgentShell && ws.NetworkOn && lp.shellPorts.any() && portLimitSupported(abi)
+}
+
+// portLimitSupported reports whether a port limit holds here: Landlock's port rule, and the filter that closes the ways round it.
+func portLimitSupported(abi int) bool { return abi >= 4 && socketDenySupported() }
 
 // ipDenialReason says what a network-off child is refused. The seccomp filter covers every IP socket on any kernel; Landlock adds the TCP
 // rule as a second layer where the kernel has it.
@@ -247,7 +259,12 @@ func (lp landlockProvider) Effective() EffectiveState {
 	case socketDenySupported():
 		unixSockets = SurfaceState{Mechanism: EnforcementSeccomp, Reason: "socket(AF_UNIX) and io_uring_setup refused for children (seccomp); a spawn site that needs a Unix socket allows it for itself"}
 	}
+	shellPorts := SurfaceState{Mechanism: EnforcementNone, Reason: portsGapReason}
+	if portLimitSupported(abi) {
+		shellPorts = shellPortsState(EnforcementLandlock, lp.shellPorts, true)
+	}
 	return EffectiveState{
+		ShellPorts:   shellPorts,
 		Filesystem:   SurfaceState{Mechanism: EnforcementLandlock},
 		Network:      network,
 		UnixSockets:  unixSockets,
@@ -263,7 +280,7 @@ func newFilesystemProvider(cfg Config) (Provider, string) {
 	if _, err := landlockABI(); err != nil {
 		return nil, fmt.Sprintf("Landlock unavailable: %v; filesystem jail not enforced", err)
 	}
-	return landlockProvider{maxFileSizeBytes: units.GiB(cfg.MaxStorageGB), allowUnixSockets: cfg.AllowUnixSockets}, ""
+	return landlockProvider{maxFileSizeBytes: units.GiB(cfg.MaxStorageGB), allowUnixSockets: cfg.AllowUnixSockets, shellPorts: cfg.ShellPorts}, ""
 }
 
 // existing keeps the paths that exist now. A granted folder may be on a drive that is not mounted; Landlock cannot add a rule for a path

@@ -40,6 +40,7 @@ instead. So srt's ideas fit ours closely, although its program does not.
 Every step starts with a probe in `platform/isolation/isolationtest` that fails on today's code. A gap below marked *read* was found by reading, not by running it: if its probe passes, drop the step and write that down.
 
 ### 1. This machine's own addresses are always blocked (small)
+- **Built 2026-12-25 (ADR-0187), the second option:** the service's own port is refused on own addresses, in the tools and the proxy, and to shells on any address. **Left:** the rest of `0.0.0.0/8`, broadcast, metadata addresses outside link-local, IPv4 inside IPv6 beyond the mapped form.
 - **Gap (read):** `network.CheckAlwaysBlocked` (`backend/internal/platform/network/ip.go`) refuses loopback but not the machine's LAN or tailnet address. A service listening on all interfaces answers there too, so with LAN access on, `fetch_url` or the
   proxy can reach the control plane by that address. Also not refused: the rest of `0.0.0.0/8`, broadcast, the metadata addresses outside link-local, and IPv4 inside IPv6 beyond the mapped form.
 - **Do:** add them to the one classifier. Read the interfaces with a short cache, since addresses change. Keep the error's class and never name the address to the caller.
@@ -48,6 +49,7 @@ Every step starts with a probe in `platform/isolation/isolationtest` that fails 
 - **Accept:** the admin port is refused by every address of the machine, in `fetch_url`, through the proxy and after a redirect; a LAN scan and the saved sources work as before.
 
 ### 2. A shell with network goes through the proxy, enforced (large, SPEC-006 II.7 item 5)
+- **Built 2026-12-25 (ADR-0187) with the port rule and the socket filter:** `sandboxing.egress_only`, off by default; the hole below is stated in `Effective`. `curl`, `git` over https, `npm` and `go` were run through it. **Left:** closing the hole (user notification needs a unit change), a SOCKS5 proxy, and git over ssh.
 This is option (b) with (c) of [`sandbox-and-egress-residuals.md`](sandbox-and-egress-residuals.md) Phase 2, which stays the home of that decision. srt shows that it works in daily use, and what it costs.
 - **Do, without namespaces:** a third network state, `proxy only`, beside off and on. Landlock ABI 4 allows TCP connect to the proxy's port alone; the seccomp filter refuses every IP socket that is not a stream, so no UDP and no DNS of its own (names are
   resolved in the proxy).
@@ -103,4 +105,4 @@ This is option (b) with (c) of [`sandbox-and-egress-residuals.md`](sandbox-and-e
 - A setting like srt's weaker nested mode: a switch that quietly weakens the jail is what ADR-0033 forbids.
 
 ## Remaining Work
-Everything but step 4's signal part. First: the owner picks the steps. 1 stands alone, is small and is confirmed (the proxy reached a dummy service on every own address of vertex); 2 decides 3; 5 matters most if folders are granted for writing.
+What is marked left under steps 1, 2 and 4, and steps 3, 5, 6 and 7. The owner picks. 5 matters most if folders are granted for writing.

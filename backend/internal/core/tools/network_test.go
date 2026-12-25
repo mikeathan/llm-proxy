@@ -7,6 +7,7 @@ import (
 	"io"
 	"llm-proxy/internal/core/proxy"
 	"llm-proxy/internal/platform/logging"
+	"llm-proxy/internal/platform/network"
 	"llm-proxy/models"
 	"net"
 	"net/http"
@@ -749,4 +750,48 @@ func TestNetworkTools_OpenUnlogged_NamesTheServerOnlyThroughTheSameGuard(t *test
 	if _, err := n.OpenUnlogged(context.Background(), "http://1.2.3.4/planet/14/8123/5432.pbf", ""); !errors.Is(err, ErrInternetBlocked) {
 		t.Errorf("the same guard must apply, got %v", err)
 	}
+}
+
+// An agent cannot reach the control plane by the computer's own address, at the first check, after a redirect or at the dial.
+func TestNetworkTools_RefusesTheServicesOwnPort(t *testing.T) {
+	ip := lanAddress(t)
+	allow := func(context.Context) models.NetworkGuardrailsConfig {
+		return models.NetworkGuardrailsConfig{Enabled: true, AllowLanAccess: true, AllowInternetAccess: true}
+	}
+	n := NewNetworkTools(allow, &mockLogger{})
+	n.SetOwnPort(network.NewOwnPort(":4001"))
+	own := net.JoinHostPort(ip, "4001")
+	if err := n.validateAddress(context.Background(), "http://"+own+"/admin/", allow(context.Background())); !errors.Is(err, ErrGuardRefused) {
+		t.Errorf("the first check let the service's port through: %v", err)
+	}
+	if err := n.validateAddress(context.Background(), "http://"+net.JoinHostPort(ip, "8123")+"/", allow(context.Background())); err != nil {
+		t.Errorf("another service on this computer was refused: %v", err)
+	}
+	req := &http.Request{URL: &url.URL{Scheme: "http", Host: own}, Header: http.Header{}}
+	first := &http.Request{URL: &url.URL{Scheme: "http", Host: "example.com"}, Header: http.Header{}}
+	if err := n.httpClient.CheckRedirect(req, []*http.Request{first}); !errors.Is(err, ErrGuardRefused) {
+		t.Errorf("a redirect reached the service's port: %v", err)
+	}
+	if conn, err := n.DialContext()(context.Background(), "tcp", own); !errors.Is(err, ErrGuardRefused) {
+		if conn != nil {
+			_ = conn.Close()
+		}
+		t.Errorf("the dial reached the service's port: %v", err)
+	}
+}
+
+// lanAddress is a private address of this computer that is not loopback.
+func lanAddress(t *testing.T) string {
+	t.Helper()
+	addrs, err := net.InterfaceAddrs()
+	if err != nil {
+		t.Skip(err)
+	}
+	for _, a := range addrs {
+		if n, ok := a.(*net.IPNet); ok && n.IP.To4() != nil && n.IP.IsPrivate() {
+			return n.IP.String()
+		}
+	}
+	t.Skip("this computer has no private address")
+	return ""
 }

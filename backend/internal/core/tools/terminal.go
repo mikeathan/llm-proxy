@@ -707,7 +707,7 @@ func (t *TerminalTools) executeLocal(ctx context.Context, shellName, command, cw
 	// OS confinement for one-shots: Landlock on Linux (workspace-rooted
 	// one-shots); no-op elsewhere or for rootless one-shots.
 	if t.sandboxProv != nil {
-		if err := t.sandboxProv.Wrap(cmd, isolation.WorkspaceView{RootPath: workspaceRoot, NetworkOn: t.networkOnValue(), ReadPaths: cfg.GrantedReadPaths, WritePaths: cfg.AllowedExternalPaths}); err != nil {
+		if err := t.sandboxProv.Wrap(cmd, isolation.WorkspaceView{AgentShell: true, RootPath: workspaceRoot, NetworkOn: t.networkOnValue(), ReadPaths: cfg.GrantedReadPaths, WritePaths: cfg.AllowedExternalPaths}); err != nil {
 			return "", fmt.Errorf("failed to sandbox local command: %w", err)
 		}
 	}

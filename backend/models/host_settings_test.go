@@ -352,3 +352,24 @@ func TestHelperActionsSurviveAYAMLRoundTripAndAbsentIsOff(t *testing.T) {
 		t.Errorf("an empty list must not be written: %s", out)
 	}
 }
+
+func TestEgressOnlyPort(t *testing.T) {
+	for name, tc := range map[string]struct {
+		cfg  HostSandboxingConfig
+		want int
+	}{
+		"default":           {DefaultHostSettings().Sandboxing, 0},
+		"proxy, not forced": {HostSandboxingConfig{EgressProxy: 4002}, 0},
+		"forced":            {HostSandboxingConfig{EgressProxy: 4002, EgressOnly: true}, 4002},
+		"forced, no proxy":  {HostSandboxingConfig{EgressOnly: true}, 0},
+		"not a port":        {HostSandboxingConfig{EgressProxy: 70000, EgressOnly: true}, 0},
+	} {
+		if got := tc.cfg.EgressOnlyPort(); got != tc.want {
+			t.Errorf("%s: %d, want %d", name, got, tc.want)
+		}
+	}
+	var c HostSandboxingConfig
+	if err := yaml.Unmarshal([]byte("egress_proxy: 4002\negress_only: true\n"), &c); err != nil || c.EgressOnlyPort() != 4002 {
+		t.Errorf("from the file: %+v, %v", c, err)
+	}
+}

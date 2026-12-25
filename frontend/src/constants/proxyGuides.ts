@@ -124,11 +124,11 @@ export const PROXY_GUIDES: ProxyGuide[] = [
       mode === 'docker'
         ? {
             title: 'No tunnel yet? Run cloudflared in Docker',
-            body: 'Skip this if your tunnel already runs. Create the tunnel in the dashboard (Networking → Tunnels), copy its token, then run it. Inside a container, “localhost” means the container, not this machine: in the next step use this machine’s address, not localhost, unless the container uses --network host.',
+            body: 'Skip this if your tunnel already runs. Create the tunnel in the dashboard (Networking → Tunnels), copy its token, then run this line: it waits for you to paste the token and press Enter, and shows nothing while you do. Inside a container, “localhost” means the container, not this machine: in the next step use this machine’s address, not localhost, unless the container uses --network host.',
             codeLabel: 'Run in a terminal on the machine that will run cloudflared',
-            code: 'docker run -d --name cloudflared --restart unless-stopped cloudflare/cloudflared:latest tunnel --no-autoupdate run --token <TUNNEL_TOKEN>',
-            caution: 'Cloudflare’s page shows the docker run command with the image, tunnel --no-autoupdate run --token; -d, --name and --restart are ordinary Docker options added here.',
-            links: [{ label: 'Cloudflare: create a tunnel (get started)', url: 'https://developers.cloudflare.com/tunnel/get-started/' }],
+            code: 'read -rs TUNNEL_TOKEN && export TUNNEL_TOKEN && docker run -d --name cloudflared --restart unless-stopped -e TUNNEL_TOKEN cloudflare/cloudflared:latest tunnel --no-autoupdate run',
+            caution: 'Cloudflare’s page puts the token on the command line, where other programs on the machine can read it. Here cloudflared gets it as TUNNEL_TOKEN instead. -d, --name and --restart are ordinary Docker options.',
+            links: [{ label: 'Cloudflare: tunnel run parameters', url: 'https://developers.cloudflare.com/tunnel/reference/run-parameters/' }, { label: 'Cloudflare: create a tunnel (get started)', url: 'https://developers.cloudflare.com/tunnel/get-started/' }],
           }
         : {
             title: 'Your tunnel',

@@ -28,3 +28,21 @@ func TestChildrenNeverInheritTheMasterKey(t *testing.T) {
 		}
 	}
 }
+
+// The service's own credentials are of no use to a child; a credential the owner has for another program (a model hub's token) is not ours to drop.
+func TestChildrenNeverInheritTheServicesOwnCredentials(t *testing.T) {
+	own := []string{"LLM_PROXY_TOKEN", "SERVICE_CLIENT_ID", "SERVICE_CLIENT_SECRET"}
+	for _, name := range own {
+		t.Setenv(name, "canary")
+	}
+	t.Setenv("HF_TOKEN", "for the model server")
+	env := InheritedEnv()
+	for _, name := range own {
+		if slices.Contains(env, name+"=canary") {
+			t.Errorf("a child inherits %s", name)
+		}
+	}
+	if !slices.Contains(env, "HF_TOKEN=for the model server") {
+		t.Error("a variable that is not the service's own was dropped")
+	}
+}

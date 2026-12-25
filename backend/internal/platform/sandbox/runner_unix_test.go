@@ -27,7 +27,7 @@ func TestRunnerUnixDenyMissingHelper(t *testing.T) {
 	if os.Getenv("LLMPROXY_UNIX_MISSING") != "1" {
 		return
 	}
-	applyRules = func(string, bool) error { return nil }
+	applyRules = func(string, tcpRule) error { return nil }
 	applySocketDenial = nil
 	os.Args = []string{os.Args[0], runnerFlag, "sh", "-c", "echo SHOULD-NOT-RUN"}
 	RunChildIfRequested()
@@ -65,7 +65,7 @@ func TestRunnerIPDenyMissingHelper(t *testing.T) {
 	if os.Getenv("LLMPROXY_INET_MISSING") != "1" {
 		return
 	}
-	applyRules = func(string, bool) error { return nil }
+	applyRules = func(string, tcpRule) error { return nil }
 	applySocketDenial = nil
 	os.Args = []string{os.Args[0], runnerFlag, "sh", "-c", "echo SHOULD-NOT-RUN"}
 	RunChildIfRequested()

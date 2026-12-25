@@ -32,6 +32,12 @@ const (
 	seccompArchOffset = 4  // seccomp_data.arch
 	seccompArg0Offset = 16 // seccomp_data.args[0], low word (both supported architectures are little-endian)
 
+	seccompArgSize = 8
+
+	bpfAndK      = 0x54 // BPF_ALU | BPF_AND | BPF_K
+	sockTypeMask = 0xf  // the rest of socket's second argument is SOCK_CLOEXEC and SOCK_NONBLOCK
+	afSMC        = 43   // shared memory communications: a stream that opens a TCP connection of its own
+
 	seccompRetAllow = 0x7fff0000
 	seccompRetKill  = 0x80000000 // SECCOMP_RET_KILL_PROCESS
 	seccompRetErrno = 0x00050000
@@ -90,10 +96,20 @@ func socketFilter(d socketDenial) []unix.SockFilter {
 		{code: bpfJsetK, k: x32SyscallBit, jf: "numbered"},
 		{code: bpfRet, k: seccompRetKill},
 		{label: "numbered", code: bpfJeqK, k: unix.SYS_IO_URING_SETUP, jt: "eperm"},
-		{code: bpfJeqK, k: unix.SYS_SOCKET, jf: "allow"},
-		{code: bpfLdAbsW, k: seccompArg0Offset},
 	}
+	if d.plainTCP {
+		prog = append(prog,
+			ins{code: bpfJeqK, k: unix.SYS_SENDTO, jt: "flags3"},
+			ins{code: bpfJeqK, k: unix.SYS_SENDMMSG, jt: "flags3"},
+			ins{code: bpfJeqK, k: unix.SYS_SENDMSG, jt: "flags2"})
+	}
+	prog = append(prog,
+		ins{code: bpfJeqK, k: unix.SYS_SOCKET, jf: "allow"},
+		ins{code: bpfLdAbsW, k: seccompArg0Offset})
 	prog = append(prog, familyChecks(d.families())...)
+	if d.plainTCP {
+		prog = append(prog, plainTCPChecks(d.tcpOnly)...)
+	}
 	return assemble(append(prog,
 		ins{label: "eacces", code: bpfRet, k: seccompRetErrno | uint32(unix.EACCES)},
 		ins{label: "eperm", code: bpfRet, k: seccompRetErrno | uint32(unix.EPERM)},
@@ -101,23 +117,57 @@ func socketFilter(d socketDenial) []unix.SockFilter {
 	))
 }
 
-// families lists the socket families d refuses.
-func (d socketDenial) families() []uint32 {
-	var out []uint32
-	if d.unix {
-		out = append(out, afUnix)
+// plainTCPChecks lets an IP stream socket be TCP and nothing else, and refuses a send that opens a connection (fast open), which older kernels do not
+// show to Landlock. MPTCP reaches a TCP server and Landlock's port rule does not see it (measured on kernel 7.0). The errors are those
+// of a kernel without the feature, so a program falls back to plain TCP. With tcpOnly every IP socket that is not a stream is refused.
+func plainTCPChecks(tcpOnly bool) []ins {
+	other := "allow"
+	if tcpOnly {
+		other = "eacces"
 	}
-	if d.inet {
-		out = append(out, unix.AF_INET, unix.AF_INET6)
+	arg := func(n uint32) uint32 { return seccompArg0Offset + n*seccompArgSize }
+	return []ins{
+		{label: "ip", code: bpfLdAbsW, k: arg(1)},
+		{code: bpfAndK, k: sockTypeMask},
+		{code: bpfJeqK, k: unix.SOCK_STREAM, jf: other},
+		{code: bpfLdAbsW, k: arg(2)},
+		{code: bpfJeqK, k: 0, jt: "allow"},
+		{code: bpfJeqK, k: unix.IPPROTO_TCP, jt: "allow"},
+		{code: bpfRet, k: seccompRetErrno | uint32(unix.EPROTONOSUPPORT)},
+		{label: "flags3", code: bpfLdAbsW, k: arg(3)},
+		{code: bpfJsetK, k: unix.MSG_FASTOPEN, jt: "fastopen", jf: "allow"},
+		{label: "flags2", code: bpfLdAbsW, k: arg(2)},
+		{code: bpfJsetK, k: unix.MSG_FASTOPEN, jt: "fastopen", jf: "allow"},
+		{label: "fastopen", code: bpfRet, k: seccompRetErrno | uint32(unix.EOPNOTSUPP)},
+	}
+}
+
+// familyCheck is a socket family and where the filter goes on for it.
+type familyCheck struct {
+	family uint32
+	then   string
+}
+
+// families lists the socket families d refuses or looks at further.
+func (d socketDenial) families() []familyCheck {
+	var out []familyCheck
+	if d.unix {
+		out = append(out, familyCheck{afUnix, "eacces"})
+	}
+	switch {
+	case d.inet:
+		out = append(out, familyCheck{unix.AF_INET, "eacces"}, familyCheck{unix.AF_INET6, "eacces"})
+	case d.plainTCP:
+		out = append(out, familyCheck{afSMC, "eacces"}, familyCheck{unix.AF_INET, "ip"}, familyCheck{unix.AF_INET6, "ip"})
 	}
 	return out
 }
 
-// familyChecks compares socket's first argument with each family in turn: a match goes to the refusal, the last miss to the allow.
-func familyChecks(families []uint32) []ins {
+// familyChecks compares socket's first argument with each family in turn: a match goes where its check says, the last miss to the allow.
+func familyChecks(families []familyCheck) []ins {
 	out := make([]ins, len(families))
 	for i, f := range families {
-		out[i] = ins{code: bpfJeqK, k: f, jt: "eacces"}
+		out[i] = ins{code: bpfJeqK, k: f.family, jt: f.then}
 		if i == len(families)-1 {
 			out[i].jf = "allow"
 		}

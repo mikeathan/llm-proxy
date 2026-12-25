@@ -124,7 +124,7 @@ reverse any of them.
    kept out of the shell history:
    ```
    read -s K
-   curl -sS -X POST -H "Authorization: ApiKey $K" -H 'Accept: application/json, text/plain;q=0.8, */*;q=0.5' -H 'Content-Type: application/json' https://personal.connectapi.garmin.com/personalapitoken-service/personal-api/personal-api-key/token | cut -c1-20
+   curl -sS -X POST -H @<(printf 'Authorization: ApiKey %s' "$K") -H 'Accept: application/json, text/plain;q=0.8, */*;q=0.5' -H 'Content-Type: application/json' https://personal.connectapi.garmin.com/personalapitoken-service/personal-api/personal-api-key/token | cut -c1-20
    ```
    Expect the start of a JWT (`eyJ…`). A 4xx here means the reader's headers must change.
 2. Add Garmin from the gallery, paste a 30-day key, then Test `today`, `sleep` and `hrv`.

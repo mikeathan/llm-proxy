@@ -187,11 +187,32 @@ describe('SecuritySettings', () => {
     expect(vi.mocked(AdminApiService.updateHostSettings).mock.calls[0]![0].sandboxing.unix_sockets).toBe(true)
   })
 
+  it('holds commands to the egress proxy only while there is a proxy, and saves the choice', async () => {
+    const toggle = (w: Awaited<ReturnType<typeof mountSecurity>>['w']) => w.findAllComponents(BaseToggle).find((t) => t.props('label') === 'Commands may only use the egress proxy')!
+    const without = await mountSecurity(settings({ egress_only: true }), 'security')
+    expect(toggle(without.w).props('disabled')).toBe(true)
+    expect(toggle(without.w).props('modelValue')).toBe(false)
+    expect(without.w.text()).toContain('Set an egress proxy port first')
+
+    const { w, save } = await mountSecurity(settings({ egress_proxy: 4002 }), 'security')
+    toggle(w).vm.$emit('update:modelValue', true)
+    await flushPromises()
+    await save().trigger('click')
+    await flushPromises()
+    expect(vi.mocked(AdminApiService.updateHostSettings).mock.lastCall![0].sandboxing.egress_only).toBe(true)
+  })
+
   it('says what the host enforces for Unix sockets, so a refusal has a visible cause', async () => {
     const host: HostSettings = { ...settings(), effective: { provider: 'landlock', filesystem: { mechanism: 'landlock' }, network: { mechanism: 'none' }, unix_sockets: { mechanism: 'seccomp', reason: 'refused' } } }
     const { w } = await mountSecurity(host, 'security')
     expect(w.text()).toContain('Unix sockets')
     expect(w.text()).toContain('Effective: Blocked')
+  })
+
+  it('says which connections are limited, not that all of them are blocked', async () => {
+    const host: HostSettings = { ...settings(), effective: { provider: 'landlock', filesystem: { mechanism: 'landlock' }, network: { mechanism: 'none' }, shell_ports: { mechanism: 'landlock', reason: 'cannot connect to TCP port 4001' } } }
+    const { w } = await mountSecurity(host, 'security')
+    expect(w.text()).toContain('Limited (landlock): cannot connect to TCP port 4001')
   })
 
   it('says when the host cannot refuse signals to other programs', async () => {

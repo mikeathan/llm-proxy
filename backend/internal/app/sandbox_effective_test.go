@@ -15,6 +15,7 @@ func TestSandboxEffective_CarriesEverySurfaceWithItsReason(t *testing.T) {
 		UnixSockets:  isolation.SurfaceState{Mechanism: isolation.EnforcementSeccomp, Reason: "refused for children"},
 		Signals:      isolation.SurfaceState{Mechanism: isolation.EnforcementNone, Reason: "old kernel"},
 		Environments: isolation.SurfaceState{Mechanism: isolation.EnforcementSeatbelt, Reason: "hidden"},
+		ShellPorts:   isolation.SurfaceState{Mechanism: isolation.EnforcementLandlock, Reason: "the service's port"},
 		Provider:     "landlock",
 	})
 	if got.Filesystem.Mechanism != "landlock" || got.Network.Reason != "gap" || got.Provider != "landlock" {
@@ -25,6 +26,9 @@ func TestSandboxEffective_CarriesEverySurfaceWithItsReason(t *testing.T) {
 	}
 	if got.Environments.Mechanism != "seatbelt" || got.Environments.Reason != "hidden" {
 		t.Errorf("environments = %+v", got.Environments)
+	}
+	if got.ShellPorts.Mechanism != "landlock" || got.ShellPorts.Reason != "the service's port" {
+		t.Errorf("shell ports = %+v", got.ShellPorts)
 	}
 	if got.Signals.Mechanism != "none" || got.Signals.Reason != "old kernel" {
 		t.Errorf("signals = %+v", got.Signals)
