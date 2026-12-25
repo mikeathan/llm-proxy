@@ -113,8 +113,7 @@ func build(class, actions, unit string, log *slog.Logger) (*helper.Helper, error
 	if class != string(catalog.ClassNet) && class != string(catalog.ClassRadio) {
 		return nil, fmt.Errorf("--class must be %q or %q (the log class is deferred)", catalog.ClassNet, catalog.ClassRadio)
 	}
-	// An installed list may still name an action this version no longer has: it is dropped, not a reason to refuse every other action.
-	list := slices.DeleteFunc(splitList(actions), catalog.Retired)
+	list := installedActions(actions)
 	for _, id := range list {
 		if a, err := catalog.Lookup(id); err != nil || string(a.Class) != class {
 			return nil, fmt.Errorf("--actions names %q, which is not an action of the %s class", id, class)
@@ -138,6 +137,12 @@ func build(class, actions, unit string, log *slog.Logger) (*helper.Helper, error
 		cfg.Interface = helper.SystemRadioHost().Check
 	}
 	return helper.New(cfg)
+}
+
+// installedActions is the installed list without the actions this version no longer has: one is dropped, not a reason to refuse every other
+// action. A list left empty allows nothing.
+func installedActions(actions string) []string {
+	return slices.DeleteFunc(splitList(actions), catalog.Retired)
 }
 
 func splitList(s string) []string {

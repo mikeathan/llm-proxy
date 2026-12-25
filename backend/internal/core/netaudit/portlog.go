@@ -63,7 +63,7 @@ func (l *PortLog) Record(hosts []Host, macOf func(ip string) string, at time.Tim
 	touched := false
 	for _, h := range hosts {
 		mac := macOf(h.Addr.String())
-		if !h.Up || h.Unscanned || mac == "" {
+		if !finished(h) || mac == "" {
 			continue
 		}
 		opened, closed := foldHost(&rec, index, mac, openPortRefs(h), at)
@@ -86,8 +86,32 @@ func (l *PortLog) Record(hosts []Host, macOf func(ip string) string, at time.Tim
 	return change, nil
 }
 
+// RecordArrival keeps the scan on arrival of one device. It is compared with nothing and tells the history nothing: it may look at fewer
+// ports than the audit, so a difference between the two is not a port that opened or closed.
+func (l *PortLog) RecordArrival(mac string, hosts []Host, at time.Time) error {
+	i := slices.IndexFunc(hosts, finished)
+	if i < 0 || mac == "" {
+		return nil
+	}
+	l.mu.Lock()
+	defer l.mu.Unlock()
+	rec, err := l.store.Read()
+	if err != nil {
+		return fmt.Errorf("failed to read the port record: %w", err)
+	}
+	kept := slices.DeleteFunc(slices.Clone(rec.Devices), func(d models.DevicePortRecord) bool { return d.MAC == mac })
+	rec.Devices = newestPortRecords(append(kept, models.DevicePortRecord{MAC: mac, Ports: openPortRefs(hosts[i]), ScannedAt: at, Arrival: true}))
+	if err := l.store.Write(rec); err != nil {
+		return fmt.Errorf("failed to save the port record: %w", err)
+	}
+	return nil
+}
+
+// finished reports whether the scan got to the end of a host that is there.
+func finished(h Host) bool { return h.Up && !h.Unscanned }
+
 // foldHost replaces one device's record with the ports it has open now and says how many opened and closed. A device with no
-// record yet is added as a baseline: nothing opened.
+// record yet, or only that of its scan on arrival, is a baseline: nothing opened.
 func foldHost(rec *models.DevicePorts, index map[string]int, mac string, now []models.PortRef, at time.Time) (opened, closed int) {
 	i, known := index[mac]
 	if !known {
@@ -95,8 +119,10 @@ func foldHost(rec *models.DevicePorts, index map[string]int, mac string, now []m
 		rec.Devices = append(rec.Devices, models.DevicePortRecord{MAC: mac, Ports: now, ScannedAt: at})
 		return 0, 0
 	}
-	opened, closed = comparePorts(rec.Devices[i].Ports, now)
-	rec.Devices[i].Ports, rec.Devices[i].ScannedAt = now, at
+	if !rec.Devices[i].Arrival {
+		opened, closed = comparePorts(rec.Devices[i].Ports, now)
+	}
+	rec.Devices[i].Ports, rec.Devices[i].ScannedAt, rec.Devices[i].Arrival = now, at, false
 	return opened, closed
 }
 

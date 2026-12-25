@@ -20,7 +20,9 @@ The owner asked for less noise and for unified tools that do more for less. Meas
 
 ## Decision
 1. **One message per new device.** The scan on arrival writes the open ports to the device's own record and sends a message only when it found
-   something worth a look. A record newer than the device's first sighting means "done", so a restart repeats nothing.
+   something worth a look. A record newer than the device's first sighting means "done", so a restart repeats nothing. A device
+   that did not answer has no record and may be tried again within its first hour. The scan on arrival looks at the short port list, so the first
+   audit after it is the baseline (`DevicePortRecord.Arrival`): ports the arrival scan never looked at do not count as opened.
 2. **The capture window is removed** with its helper action, route, parser and store. This amends SPEC-014 I.11 (a narrower catalogue). The traffic
    look (`capture_host`) stays: it is the only view of what this computer itself talks to.
 3. **`catalog.Retired` names removed actions.** A rebuild replaces the helper's binary and leaves the installed action list as it was
@@ -32,6 +34,10 @@ The owner asked for less noise and for unified tools that do more for less. Meas
 
 ## Consequences
 - A clean scan on arrival is silent; the device's row says "No open ports" with the time, or "Not scanned yet" when it did not answer.
+- **What can no longer be seen:** which devices send ARP, DHCP, mDNS or IPv6 neighbour frames at a given moment, on a press. It never watched by
+  itself. What still covers part of it: a changed router hardware address, one address held by two devices, and IPv6 discovery (all from the
+  neighbour table, at each presence check). Lost with no
+  replacement: the list of DHCP servers that answered during the press, and addresses of another network (a leaking VLAN).
 - `network-capture-window.json` stays on disk until a factory reset, which still deletes it.
 
 ## Alternatives considered

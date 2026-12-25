@@ -167,7 +167,7 @@ func (f *FollowUp) keep(item followUpItem, hosts []Host) {
 	if f.deps.Ports == nil {
 		return
 	}
-	if _, err := f.deps.Ports.Record(hosts, func(string) string { return item.mac }, f.deps.Now()); err != nil {
+	if err := f.deps.Ports.RecordArrival(item.mac, hosts, f.deps.Now()); err != nil {
 		f.report(fmt.Errorf("follow-up scan: %w", err))
 	}
 }

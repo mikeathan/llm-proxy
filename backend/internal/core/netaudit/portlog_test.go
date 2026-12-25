@@ -92,6 +92,38 @@ func TestPortLog_Record(t *testing.T) {
 	})
 }
 
+// The scan on arrival looks at fewer ports than a thorough audit, so the two are not compared: nothing opened, only more was looked at.
+func TestPortLog_TheFirstAuditAfterAScanOnArrivalIsTheBaseline(t *testing.T) {
+	at := time.Date(2026, 12, 25, 20, 0, 0, 0, time.UTC)
+	ip2mac := macs(map[string]string{"192.168.1.5": macTV})
+	spy := &portSpy{}
+	l := NewPortLog(&memPortStore{}).WithHistory(spy)
+	if err := l.RecordArrival(macTV, []Host{openHost("192.168.1.5", 80)}, at); err != nil {
+		t.Fatal(err)
+	}
+	if rec := l.For(macTV); len(rec.Ports) != 1 || !rec.ScannedAt.Equal(at) {
+		t.Fatalf("the arrival scan is kept: %+v", rec)
+	}
+	if got, _ := l.Record([]Host{openHost("192.168.1.5", 80, 7000, 49152)}, ip2mac, at.Add(6*time.Hour)); got != (PortChange{}) {
+		t.Errorf("the first audit is the baseline, got %+v", got)
+	}
+	if got, _ := l.Record([]Host{openHost("192.168.1.5", 80, 7000, 49152, 22)}, ip2mac, at.Add(30*time.Hour)); got != (PortChange{Opened: 1}) {
+		t.Errorf("after it a port that opens counts, got %+v", got)
+	}
+	// A device that was removed and came back: its old, wider record is replaced and nothing "closed".
+	if err := l.RecordArrival(macTV, []Host{openHost("192.168.1.5", 80)}, at.Add(48*time.Hour)); err != nil {
+		t.Fatal(err)
+	}
+	if len(spy.got) != 1 {
+		t.Errorf("only the real change reaches the history: %+v", spy.got)
+	}
+	silent := openHost("192.168.1.5")
+	silent.Up = false
+	if err := l.RecordArrival(macTV, []Host{silent}, at.Add(72*time.Hour)); err != nil || len(l.For(macTV).Ports) != 1 {
+		t.Errorf("a device that did not answer keeps its record: err=%v %+v", err, l.For(macTV))
+	}
+}
+
 func TestHistory_RecordPortsAddsUpOverADaysAudits(t *testing.T) {
 	store := &memHistory{}
 	h := NewHistory(store)

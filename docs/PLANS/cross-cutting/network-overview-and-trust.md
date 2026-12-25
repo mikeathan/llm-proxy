@@ -25,8 +25,8 @@ Why: [ADR-0189](../../decisions/ADR-0189-a-device-that-does-not-answer-is-unchec
 
 ## Remaining Work
 1. **Owner:** point the router's remote log at this computer (UDP 5514) with DNS query logging. Three modules see nothing until then.
-2. **Owner:** merge and deploy. The Lab work in the main checkout also edits `docs/SPECS/discovery-panel.md`, `docs/PLANS/README.md`,
-   `docs/learnings/` and `frontend_dist/index.html`: expect a small conflict, and rebuild `frontend_dist`.
+2. **Owner:** merge and deploy. Branch `lab-player-terminal-cad` conflicts with this one in `docs/PLANS/README.md`, `docs/SPECS/discovery-panel.md`
+   (keep both sides) and `frontend_dist/index.html` (rebuild it, do not merge it by hand).
 3. After a deploy: check the Overview the next morning; that the router-log modules are called stopped after 24 hours; that UDP scan and
    the traffic look still start (the helper ignores the old `capture_window` in its list); and that a new device gives one message.
 4. **Radio, later:** the owner reviews it separately. "Radio listening stopped" is sent once per service restart (19 of about 50 alerts in five weeks);
