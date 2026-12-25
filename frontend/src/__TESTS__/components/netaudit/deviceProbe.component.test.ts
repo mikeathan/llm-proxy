@@ -124,6 +124,11 @@ describe('DeviceProbe', () => {
     expect(w.get('[data-test="probe-os"]').text()).toContain('Linux 5 (90%)')
   })
 
+  it('keeps the space between a port and its service (the template compiler drops one at the start of an element)', async () => {
+    const w = await mountProbe({ ip: '192.168.50.1', udpPorts: [{ port: 5353, state: 'open', service: 'zeroconf' }], udpAt: '2026-11-09T19:00:00Z' })
+    expect(w.get('[data-test="probe-udp"]').text()).toContain('5353/udp zeroconf')
+  })
+
   it('tells a scan that found nothing from one never run', async () => {
     const never = await mountProbe({ ip: '192.168.50.1' })
     expect(never.find('[data-test="probe-udp"]').exists()).toBe(false)

@@ -168,9 +168,9 @@ function onClick() {
 .step-helper-last { @apply min-w-0 flex-1 truncate font-mono text-[11.5px]; }
 
 .step-detail { @apply mb-1 ml-1.5 mt-1 flex flex-col gap-2.5 rounded-[var(--radius-sm)] border border-hairline bg-canvas p-3; }
-.step-args { @apply m-0 grid gap-x-3 gap-y-1; grid-template-columns: max-content minmax(0, 1fr); }
+.step-args { @apply m-0 grid gap-x-3 gap-y-1; grid-template-columns: fit-content(40%) minmax(0, 1fr); }
 .step-arg { display: contents; }
-.step-arg dt { @apply font-mono text-[length:var(--text-micro)] uppercase tracking-[var(--tracking-micro)] leading-5 text-muted; }
+.step-arg dt { @apply [overflow-wrap:anywhere] font-mono text-[length:var(--text-micro)] uppercase tracking-[var(--tracking-micro)] leading-5 text-muted; }
 .step-arg dd { @apply m-0 whitespace-pre-wrap break-words font-mono text-[11.5px] leading-5 text-secondary; }
 
 .step-output {

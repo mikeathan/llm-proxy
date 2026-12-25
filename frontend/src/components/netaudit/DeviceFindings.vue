@@ -54,7 +54,7 @@ const STATE_TONE: Record<string, "info" | "warning" | "neutral"> = { new: "info"
 <template>
   <CollapsibleCard :open="open" :label="group.device" data-test="device" @update:open="emit('toggle')">
     <template #title>
-      <span class="min-w-0 break-all font-mono text-[length:var(--text-heading)] text-primary">{{ deviceLabel(group.device) }}</span>
+      <span class="min-w-0 [overflow-wrap:anywhere] font-mono text-[length:var(--text-heading)] text-primary">{{ deviceLabel(group.device) }}</span>
       <template v-if="!isHost">
         <span class="inline-flex h-5 items-center rounded-[var(--radius-sm)] border border-hairline px-1.5 text-[length:var(--text-micro)] text-secondary">{{ portsLabel(portCount(group.items)) }}</span>
         <StatusTag v-if="problems" state="warning" :label="`${problems} ${problems === 1 ? 'problem' : 'problems'}`" />

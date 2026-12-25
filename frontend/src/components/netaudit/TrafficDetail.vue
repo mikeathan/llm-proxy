@@ -40,7 +40,7 @@ onMounted(load)
       <BaseButton variant="ghost" size="sm" data-test="traffic-detail-close" @click="emit('close')">{{ TRAFFIC_DETAIL_CLOSE }}</BaseButton>
     </template>
     <div class="flex flex-col gap-3">
-      <p class="m-0 break-all text-secondary">
+      <p class="m-0 [overflow-wrap:anywhere] text-secondary">
         <span class="text-muted">{{ TRAFFIC_DETAIL_ADDRESS }}</span> <span class="font-mono" data-test="place-address">{{ place.address }}</span>
         · <span data-test="place-where">{{ place.internet ? TRAFFIC_DETAIL_WHERE.internet : TRAFFIC_DETAIL_WHERE.network }}</span>
       </p>
@@ -59,7 +59,7 @@ onMounted(load)
       <p class="m-0 text-secondary" data-test="place-share">{{ TRAFFIC_DETAIL_SHARE(place.percent, formatBytes(place.bytes)) }}</p>
 
       <div v-if="place.flows.length" class="overflow-x-auto">
-        <table class="w-full min-w-[26rem] border-collapse text-left" data-test="place-flows">
+        <table class="w-full sm:min-w-[26rem] border-collapse text-left" data-test="place-flows">
           <thead>
             <tr class="font-mono text-[length:var(--text-micro)] uppercase tracking-[var(--tracking-micro)] text-muted">
               <th scope="col" class="py-1 pr-2 font-normal">{{ TRAFFIC_COLUMNS.service }}</th>

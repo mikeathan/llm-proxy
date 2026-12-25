@@ -144,7 +144,7 @@ const toggle = (device: string) => { toggled.value = { ...toggled.value, [device
       <p v-if="!resolvedGroups.length" class="m-0 text-muted">Nothing has gone away since the scan before.</p>
       <CollapsibleCard v-for="g in resolvedGroups" :key="g.device" :label="g.device" :open="isOpen(g.device)" @update:open="toggle(g.device)">
         <template #title><span class="font-mono text-[length:var(--text-heading)] text-primary">{{ deviceLabel(g.device) }}</span></template>
-        <p v-for="r in g.items" :key="`${describePort(r)}|${r.check ?? ''}`" class="m-0 border-t border-hairline px-4 py-2.5 text-[length:var(--text-small)] text-secondary first:border-t-0"><span class="font-mono text-primary">{{ isCheck(r) ? (r.evidence || "A check finding") : describePort(r) }}</span> <span class="text-muted">is no longer there</span><template v-if="r.fixed_at"> <span class="text-state-success" data-test="fixed-confirmed">· fixed: you marked it on {{ formatAbsoluteTime(r.fixed_at) }} and the scan confirms it</span></template></p>
+        <p v-for="r in g.items" :key="`${describePort(r)}|${r.check ?? ''}`" class="m-0 border-t border-hairline px-4 py-2.5 text-[length:var(--text-small)] text-secondary first:border-t-0"><span class="font-mono text-primary">{{ isCheck(r) ? (r.evidence || "A check finding") : describePort(r) }}</span> <span class="text-muted">is no longer there</span><template v-if="r.fixed_at">{{ " " }}<span class="text-state-success" data-test="fixed-confirmed">· fixed: you marked it on {{ formatAbsoluteTime(r.fixed_at) }} and the scan confirms it</span></template></p>
       </CollapsibleCard>
     </template>
   </div>

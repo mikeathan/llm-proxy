@@ -79,7 +79,7 @@ const hasWindowBody = computed(() => changeGroups.value.length > 0 || activity.v
             <ul class="m-0 flex list-none flex-col gap-1 p-0">
               <li v-for="(c, i) in g.items" :key="`${c.device}|${c.port}|${c.check}|${i}`" class="flex min-w-0 flex-wrap items-baseline gap-x-3 text-[length:var(--text-small)]">
                 <span class="min-w-0 break-words text-primary">{{ c.check }}</span>
-                <span class="min-w-0 break-all font-mono text-secondary">{{ placeOf(c) }}</span>
+                <span class="min-w-0 [overflow-wrap:anywhere] font-mono text-secondary">{{ placeOf(c) }}</span>
                 <span class="text-muted">{{ formatAbsoluteTime(c.at) }}</span>
               </li>
               <li v-if="g.more" class="text-[length:var(--text-small)] text-muted">and {{ g.more }} more</li>
@@ -94,7 +94,7 @@ const hasWindowBody = computed(() => changeGroups.value.length > 0 || activity.v
       <Disclosure v-if="exposed.length" title="Exposed services worth reviewing" :summary="exposedSummary" :open="!!open[SECTION.exposed]" data-test="overview-exposed" @update:open="setOpen(SECTION.exposed, $event)">
         <ul class="m-0 flex list-none flex-col p-0">
           <li v-for="e in exposed" :key="`${e.device}|${e.port}|${e.proto}`" class="flex min-w-0 flex-wrap items-baseline gap-x-3 gap-y-0.5 border-t border-hairline py-2 text-[length:var(--text-small)] first:border-t-0" data-test="exposed-service">
-            <span class="min-w-0 break-all font-mono text-primary">{{ deviceLabel(e.device) }}</span>
+            <span class="min-w-0 [overflow-wrap:anywhere] font-mono text-primary">{{ deviceLabel(e.device) }}</span>
             <span v-if="nameOf(e.device)" class="min-w-0 break-words text-muted">{{ nameOf(e.device) }}</span>
             <span class="font-mono text-secondary">{{ e.port }}/{{ e.proto }}</span>
             <span class="min-w-0 break-words text-secondary">{{ [e.service, e.detail].filter(Boolean).join(" · ") }}</span>

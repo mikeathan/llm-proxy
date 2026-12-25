@@ -133,7 +133,7 @@ function select(id: PanelMenuAction) {
     </div>
     <ScriptCodeToggle v-if="previewing && reads" :match="(s) => panel.pieces.some((x) => x.tool === s.tool)" class="px-3" />
     <ul v-if="details" class="m-0 flex list-none flex-col gap-0.5 p-0" data-test="panel-details">
-      <li v-for="(x, i) in panel.pieces" :key="i" class="break-all font-mono text-[length:var(--text-micro)] text-secondary">{{ x.title }}: {{ x.tool }}<template v-if="argsText(x.args)"> {{ argsText(x.args) }}</template><template v-if="x.path"> → {{ x.path }}</template></li>
+      <li v-for="(x, i) in panel.pieces" :key="i" class="[overflow-wrap:anywhere] font-mono text-[length:var(--text-micro)] text-secondary">{{ x.title }}: {{ x.tool }}<template v-if="argsText(x.args)">{{ " " }}{{ argsText(x.args) }}</template><template v-if="x.path"> → {{ x.path }}</template></li>
     </ul>
     <ChoiceValues v-if="details && panel.choices?.length" :choices="panel.choices" />
     <IdleNote kind="panel" :name="panel.id" />
@@ -161,7 +161,7 @@ function select(id: PanelMenuAction) {
     </div>
     <ScriptCodeToggle v-if="reads" :match="(s) => panel.pieces.some((x) => x.tool === s.tool)" />
     <ul v-if="details" class="m-0 flex list-none flex-col gap-0.5 p-0" data-test="panel-details">
-      <li v-for="(x, i) in panel.pieces" :key="i" class="break-all font-mono text-[length:var(--text-micro)] text-secondary">{{ x.title }}: {{ x.tool }}<template v-if="argsText(x.args)"> {{ argsText(x.args) }}</template><template v-if="x.path"> → {{ x.path }}</template></li>
+      <li v-for="(x, i) in panel.pieces" :key="i" class="[overflow-wrap:anywhere] font-mono text-[length:var(--text-micro)] text-secondary">{{ x.title }}: {{ x.tool }}<template v-if="argsText(x.args)">{{ " " }}{{ argsText(x.args) }}</template><template v-if="x.path"> → {{ x.path }}</template></li>
     </ul>
     <ChoiceValues v-if="details && panel.choices?.length" :choices="panel.choices" />
     <IdleNote kind="panel" :name="panel.id" />

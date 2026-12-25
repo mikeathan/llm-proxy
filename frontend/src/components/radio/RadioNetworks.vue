@@ -46,7 +46,7 @@ onMounted(() => { void n.load() })
       <ul v-if="groups.length" class="m-0 flex list-none flex-col divide-y divide-hairline p-0">
         <li v-for="g in groups" :key="g.name" class="flex flex-col gap-1.5 py-2" data-test="radio-network">
           <span class="flex min-w-0 flex-col">
-            <span class="break-all font-medium text-primary" data-test="radio-network-name">{{ g.name }}</span>
+            <span class="[overflow-wrap:anywhere] font-medium text-primary" data-test="radio-network-name">{{ g.name }}</span>
             <span class="text-[length:var(--text-small)] text-muted" data-test="radio-network-line">{{ radioNetworkLine(g.channels, g.confirmed.length) }}</span>
           </span>
           <ul v-if="advanced && g.confirmed.length" class="m-0 flex list-none flex-col gap-1.5 p-0 pl-3">

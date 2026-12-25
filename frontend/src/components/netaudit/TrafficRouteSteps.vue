@@ -28,7 +28,7 @@ const stats = (h: RouteHop) => statsWords(h)
         <li v-if="l.kind === 'hop'" class="grid grid-cols-[2rem_1fr_auto] items-baseline gap-x-2 border-t border-hairline py-1.5" data-test="route-hop">
           <span class="font-mono text-[length:var(--text-small)] text-muted">{{ l.hop.ttl }}</span>
           <span class="flex min-w-0 flex-col">
-            <span class="break-all" :class="l.hop.address ? 'font-mono text-primary' : 'text-muted'" data-test="route-hop-who">{{ hopWords(l.hop).who }}</span>
+            <span class="[overflow-wrap:anywhere]" :class="l.hop.address ? 'font-mono text-primary' : 'text-muted'" data-test="route-hop-who">{{ hopWords(l.hop).who }}</span>
             <span v-if="hopWords(l.hop).where" class="break-words text-[length:var(--text-small)] text-muted" data-test="route-hop-where">{{ hopWords(l.hop).where }}</span>
             <span v-if="stats(l.hop)" class="text-[length:var(--text-small)] text-muted" data-test="route-hop-stats">
               {{ ROUTE_STATS_COLUMNS.answered }} {{ stats(l.hop)!.answered }} · {{ ROUTE_STATS_COLUMNS.best }} {{ stats(l.hop)!.best }} · {{ ROUTE_STATS_COLUMNS.average }} {{ stats(l.hop)!.average }} · {{ ROUTE_STATS_COLUMNS.worst }} {{ stats(l.hop)!.worst }}
