@@ -1,0 +1,71 @@
+import { Box3, type InstancedMesh, Matrix4, type Object3D, type PerspectiveCamera, Sphere, Vector3 } from 'three'
+
+// Where the camera of the Lab's stage stands so that a scene fills the picture (ADR-0188). It goes by the points of the shapes, not by a ball round them all: a
+// ball round a flat scene, which most are, is mostly empty, and left the scene a quarter of the picture wide.
+
+const MARGIN = 1.06
+/** The most points looked at for one shape, and the most copies of an instanced one: enough for its outline. */
+const SHAPE_POINTS = 600
+const COPIES = 400
+const COPY_POINTS = 8
+
+/** Whether an object is part of the setting (a sky, stars, the stage's own helpers) and not of what is framed. */
+export const isBackdrop = (o: Object3D) => !!o.userData.backdrop
+
+/** Points on the outline of what is to be seen, in the world. */
+export function pointsOf(root: Object3D): Vector3[] {
+  const points: Vector3[] = []
+  const place = new Matrix4()
+  root.updateWorldMatrix(true, true)
+  const visit = (o: Object3D) => {
+    if (!o.visible || isBackdrop(o)) return
+    const at = (o as { geometry?: InstancedMesh['geometry'] } & Object3D).geometry?.attributes?.position
+    if (at) {
+      const many = (o as InstancedMesh).isInstancedMesh ? (o as InstancedMesh) : null
+      const copies = many ? Math.min(COPIES, many.count) : 1
+      const every = Math.max(1, Math.floor(at.count / (many ? COPY_POINTS : SHAPE_POINTS)))
+      for (let k = 0; k < copies; k++) {
+        if (many) {
+          many.getMatrixAt(Math.floor((k * many.count) / copies), place)
+          place.premultiply(o.matrixWorld)
+        } else place.copy(o.matrixWorld)
+        for (let i = 0; i < at.count; i += every) {
+          const p = new Vector3(at.getX(i), at.getY(i), at.getZ(i)).applyMatrix4(place)
+          if (Number.isFinite(p.x + p.y + p.z)) points.push(p)
+        }
+      }
+    }
+    for (const child of o.children) visit(child)
+  }
+  visit(root)
+  return points
+}
+
+/** The ball round the points, for the light and its shadow; null for a scene with none. */
+export function ballOf(points: Vector3[]): { centre: Vector3; radius: number } | null {
+  if (!points.length) return null
+  const { center, radius } = new Box3().setFromPoints(points).getBoundingSphere(new Sphere())
+  return { centre: center, radius: radius || 1 }
+}
+
+/** Stands the camera in the direction `from` as near as all the points allow, and gives back what it looks at. */
+export function frameCamera(camera: PerspectiveCamera, points: Vector3[], from: Vector3): Vector3 | null {
+  if (!points.length) return null
+  const back = from.clone().normalize()
+  const right = new Vector3(0, 1, 0).cross(back).normalize()
+  const up = back.clone().cross(right)
+  const tall = Math.tan((camera.fov * Math.PI) / 360) / MARGIN
+  const wide = tall * camera.aspect
+  let [r, l, t, b] = [-Infinity, -Infinity, -Infinity, -Infinity]
+  for (const p of points) {
+    const x = p.dot(right), y = p.dot(up), z = p.dot(back)
+    r = Math.max(r, x / wide + z)
+    l = Math.max(l, -x / wide + z)
+    t = Math.max(t, y / tall + z)
+    b = Math.max(b, -y / tall + z)
+  }
+  const depth = new Box3().setFromPoints(points).getCenter(new Vector3()).dot(back)
+  const away = Math.max((r + l) / 2, (t + b) / 2, depth + 0.01)
+  camera.position.set(0, 0, 0).addScaledVector(right, (wide * (r - l)) / 2).addScaledVector(up, (tall * (t - b)) / 2).addScaledVector(back, away)
+  return camera.position.clone().addScaledVector(back, depth - away)
+}

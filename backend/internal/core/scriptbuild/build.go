@@ -390,16 +390,16 @@ func (r Request) fits() bool {
 	case KindScript:
 		return len(r.Previous) <= scriptsource.MaxCodeBytes && len(r.Readings) == 0 && len(r.Input) <= scriptsource.MaxInputBytes && json.Valid(r.Input)
 	case KindWidget:
-		return r.isPage() && len(r.Readings) <= widgetsource.MaxReadings
+		return r.isPage(widgetsource.MaxCodeBytes) && len(r.Readings) <= widgetsource.MaxReadings
 	case KindExperiment:
-		return r.isPage() && len(r.Readings) == 0
+		return r.isPage(widgetsource.MaxExperimentBytes) && len(r.Readings) == 0
 	}
 	return false
 }
 
 // isPage says whether the request holds only what a page is written from: no data, and older code that is not too long.
-func (r Request) isPage() bool {
-	return len(r.Input) == 0 && len(r.Fields) == 0 && len(r.Previous) <= widgetsource.MaxCodeBytes
+func (r Request) isPage(longest int) bool {
+	return len(r.Input) == 0 && len(r.Fields) == 0 && len(r.Previous) <= longest
 }
 
 func newID() (string, error) {
@@ -623,6 +623,7 @@ var scriptFormat = format{
 	noCode:  "Your last reply held no Python script.",
 	form:    "Reply with the script in one fenced code block marked python, and nothing after it.",
 	smaller: "Write a much shorter script this time: only what the request needs, with no comments and no repeated lines.",
+	brief:   noThinking,
 }
 
 // traceCodeStart is how much of the script that was run the trace keeps (its first line or two: a "script" that begins with the input's shape, inside a

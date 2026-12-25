@@ -56,7 +56,7 @@ func TestExperiment_Bounds(t *testing.T) {
 	for name, r := range map[string]Request{
 		"no request":    {},
 		"too long":      {Text: strings.Repeat("a", MaxExperimentRunes+1)},
-		"too much code": {Text: "x", Previous: strings.Repeat("a", widgetsource.MaxCodeBytes+1)},
+		"too much code": {Text: "x", Previous: strings.Repeat("a", widgetsource.MaxExperimentBytes+1)},
 		"readings":      {Text: "x", Readings: make([]widgetsource.Reading, 1)},
 	} {
 		r.Kind = KindExperiment
@@ -90,5 +90,31 @@ func TestWait_EndsWithItsContextAndKnowsNoOtherBuild(t *testing.T) {
 	}
 	if _, ok := s.Wait(context.Background(), "none"); ok {
 		t.Error("a build that is not there was found")
+	}
+}
+
+// A first reply that was all thinking is asked for again with the whole request: told to write a smaller one, a model dropped what the owner had asked for.
+func TestExperiment_AskedAgainKeepsWhatWasAskedFor(t *testing.T) {
+	var users []string
+	s, id := startExperiment(t, func(_ context.Context, _, user string) (string, error) {
+		users = append(users, user)
+		if len(users) == 1 {
+			return "", &Unfinished{Why: ErrThought, Thinking: 9}
+		}
+		return fenced(goodWidget), nil
+	}, Request{Text: "a realistic volcano"})
+	if v, _ := s.Wait(context.Background(), id); v.State != StateReady || len(users) != 2 {
+		t.Fatalf("view = %+v after %d asks", v, len(users))
+	}
+	if again := users[1]; !strings.Contains(again, "a realistic volcano") || !strings.Contains(again, "Keep everything the request asks for") || strings.Contains(again, "smaller") || strings.Contains(again, "..") {
+		t.Errorf("asked again with %q", again)
+	}
+}
+
+func TestExperiment_MayBeLongerThanAWidget(t *testing.T) {
+	page := "<p>" + strings.Repeat("a", widgetsource.MaxCodeBytes) + "</p>"
+	s, id := startExperiment(t, func(context.Context, string, string) (string, error) { return fenced(page), nil }, Request{Text: "a city"})
+	if v, _ := s.Wait(context.Background(), id); v.State != StateReady || len(v.Code) < len(page) {
+		t.Errorf("state = %s, %d bytes", v.State, len(v.Code))
 	}
 }

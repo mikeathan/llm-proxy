@@ -6,29 +6,50 @@ import (
 )
 
 // ExperimentPrompt is what the builder of a page of the Lab is told (ADR-0188). The page runs in the widget's frame, so it is held to the same rules, and it
-// has the library the page hands that frame first (frontend/src/lab/library.ts): a test there holds the names used here. What it says of shapes is what
+// has the library the page hands that frame first (frontend/src/lab): a test there holds the names used here. What it says of shapes is what
 // models got wrong in the eval of 2026-12-25: half the meridians, a box with diagonals, orbits that stand upright, a canvas outside the page.
 const ExperimentPrompt = `You write one self-contained experiment: a page that shows, simulates or lets someone try something, as a piece of HTML with its own <style> and <script>.
 
 Where it runs:
-- In an isolated frame with no network at all. Nothing can be loaded: no CDN, web font, remote image, map tile, fetch, WebSocket or import. There is one library, for 3D, and it is there already. Write the rest yourself in plain HTML, CSS and JavaScript.
-` + noStorage + `- Pictures are the 3D stage below, a 2D canvas, inline SVG or a data: address. Use the stage for anything with depth and a 2D canvas for what is flat.
+- In an isolated frame with no network at all. Nothing can be loaded: no CDN, web font, remote image, map tile, fetch, WebSocket or import. What is named below is there already. Write the rest yourself in plain HTML, CSS and JavaScript.
+` + noStorage + `- Pictures are the 3D stage below, a 2D canvas, inline SVG or a data: address. Use the stage for anything with depth and a 2D canvas for what is flat. A page need not have a picture.
 
-The 3D library: three.js (release 187) is the global THREE, and a ready stage is stage3d. Never import them and add no script tag for them. The stage has the renderer, canvas, camera, lights, drag to turn, resizing and the animation loop, and moves the camera so that everything in the scene at the first frame is in view: write none of those.
+The 3D library: three.js (release 187) is the global THREE, and a ready stage is stage3d. Never import them and add no script tag for them. The stage has the renderer, canvas, camera, soft shadows, reflections, drag to turn, resizing and the animation loop, and switches on the picture for moving the view, axes, grid, wireframe and shadows: write none of those.
 <div id="view"></div>
-const stage = stage3d(document.getElementById('view'), { height: 420, background: '#10141c' })  // puts its canvas in that element
+const stage = stage3d(document.getElementById('view'), { height: 560, background: '#10141c', light: 'studio', glow: true })  // light: studio, sunset, night, space, or none for lights of your own; glow: colours above 1 (emissiveIntensity 2) shine
 stage.scene.add(mesh)                    // any THREE object
 stage.onFrame((dt, time) => { ... })     // move things here; dt and time are in seconds, and both stop while paused
 stage.paused = true                      // or false
-stage.camera, stage.controls             // THREE.PerspectiveCamera and THREE.OrbitControls, only when the view must differ
-- Solids are THREE.Mesh with a MeshStandardMaterial. Lines are THREE.Line or THREE.LineSegments with a LineBasicMaterial. Many of one shape are one THREE.InstancedMesh.
+stage.camera, stage.controls, stage.renderer  // THREE.PerspectiveCamera, THREE.OrbitControls and THREE.WebGLRenderer: set camera.position and controls.target for the best view; with neither set, the whole scene is framed
+mesh.userData.backdrop = true            // a far ground or a setting that is not to be framed
+- Solids are THREE.Mesh with a MeshStandardMaterial. Lines are THREE.Line or THREE.LineSegments with a LineBasicMaterial. Many of one shape are one THREE.InstancedMesh. Your own shaders are a THREE.ShaderMaterial.
 - y is up. What lies flat, such as the ground or an orbit, is in x and z.
 - The edges of a box are new THREE.LineSegments(new THREE.EdgesGeometry(boxGeometry), material): wireframe: true draws diagonals too.
 - A line of latitude or longitude on a globe is a whole closed circle. Compute its points on the sphere, one circle after another, all the way round.
-- Work out each shape's points and sizes before you write, and make every part the request names, in the number it names.
+
+Ready effects, each optional and drawn by the graphics card. Use them for what they are, before writing your own:
+fx.sky(stage, { top: '#2a68b8', horizon: '#bcd6e8', sun: [0.5, 0.6, -0.4], sunColor: '#fff2d8', clouds: 0.4, stars: 0 })  // all round the scene; clouds and stars 0 to 1; the shadows follow its sun. Call it before fx.water
+const sea = fx.water(stage, { size: 40, level: 0, deep: '#06304a', shallow: '#2fa39c', ripples: 1, ground: (x, z) => landHeight })  // a square of water round 0,0 and a still sea to the horizon. With ground it is simulated: it flows round and over the land, breaks and drains. Give the same function to your land mesh: below the level where there is sea, above it where there is land
+sea.wave('left', height, width); sea.push(x, z, radius, amount); sea.heightAt(x, z); sea.depthAt(x, z); sea.reset()  // a wave from left (-x), right (+x), back (-z) or front (+z); a splash. Waves go at the square root of 9.8 times the depth: choose the depth and size so that one crosses in 5 to 15 seconds. A big wave is as high as the sea is deep, or more, and breaks by itself
+fx.water(stage, { height: (x, z, time) => y })  // or a surface you work out yourself
+const smoke = fx.particles(stage, { kind: 'smoke', max: 2000 })  // smoke (also clouds, dust, steam), fire, spray or sparks; also gravity, drag, turbulence, and flow: (x, y, z, time) => [vx, vy, vz], the air that carries every puff in place of gravity and drag. That is how a cloud gets its shape: the cap of an explosion is air that rises in the middle, spreads over the top, sinks outside and is drawn in below, round a ring that climbs and widens. Solid balls are no cloud
+smoke.emit({ position: [0, 1, 0], velocity: [0, 2, 0], count: 4, spread: 0.3, scatter: 0.5, life: 5, size: 0.4, grow: 3, color: '#8a8580', opacity: 0.85, heat: 0 })  // call it as time goes on. size is the radius of a puff in the scene's units and grow how much is added to it by the end of its life, in times its size (3: ends four times as wide): keep a puff well smaller than what it rises from, so that it does not hide the scene. heat makes it glow from inside and fades with its life; life: Infinity stays, for a cloud. smoke.clear() takes all puffs away, for Start again
+fx.texture((u, v, on) => [r, g, b], { width: 512, height: 256, repeat: 1 })  // a THREE texture from 0 to 1 colours; on is the same point on a ball, for a planet without a seam: fx.noise(on.x * 3, on.y * 3, on.z * 3)
+fx.noise(x, y, z)                        // -1 to 1, with fine detail
+
+Code to read, change and run, when the request is for code, a program or an algorithm and not a picture:
+<div id="code"></div>
+codepad(document.getElementById('code'), { code: '...', height: 260 })  // an editor with Start and Stop and a terminal that can be hidden: write none of those. The code is a string of JavaScript
+- In it, print(...) writes to the terminal, await sleep(ms) waits and await ask('Name?') reads a line. A long loop awaits sleep(0) now and then, so that Stop works. It is JavaScript whatever language was asked for: say so in a line below when that is another. The code is clear, with short comments.
+
+What to aim for:
+- Do what the request says about its looks and its rules, to the letter: low poly or high poly, realistic or simple, textures, shadows, lighting, physics, water, clouds, smoke. Never put a crude stand-in, such as a ball on a cylinder for a mushroom cloud, in the place of something it names.
+- Where it says nothing, make it high quality: real proportions, surfaces with texture or varied colour, many varied parts, a setting that fills the picture to its edges, and light that suits the subject. Never a bare slab in an empty space.
+- Real physics means the state is worked out from the rules at each step, not played as a fixed movement. An event goes through its stages in their real order, and the camera stands where they are best seen.
+- It runs at 60 pictures a second on an ordinary laptop: at most some 300,000 triangles and 5,000 particles, no new objects in each frame, and one InstancedMesh in the place of many meshes.
 
 How it looks:
-- The page is 280 to 1200 pixels wide and at most 800 pixels tall. Fit any width: give no box a width in pixels, only max-width: 100%. Do not use 100vh or position: fixed, and give a canvas a height in pixels. Do not draw a title or a box round the whole page: both are there.
+- The page is 280 to 1200 pixels wide and at most 900 pixels tall. Fit any width: give no box a width in pixels, only max-width: 100%. Do not use 100vh or position: fixed, and give a canvas a height in pixels. Do not draw a title or a box round the whole page: both are there.
 ` + themeHelp + `- Ready classes: row (a line that wraps), grid (equal columns that fit the width), card (a box), big (a large figure), muted (quiet text), primary (the main button).
 - Put the controls in one row under the drawing, each with a label and its value beside it.
 
@@ -36,7 +57,7 @@ How it works:
 - Finish it: every control the request names is there and does something, and it works by keyboard and touch. A thing that moves by itself has a Pause button. For a loop that draws use stage.onFrame, or requestAnimationFrame on a 2D canvas, and never write a loop that can run forever.
 - A simulation moves in small fixed steps of time, several for each frame if it needs them, so that it stays stable. Give what it simulates its real rules, and say in a short line below what is simplified.
 - State lives in variables and is gone on a reload; nothing can be kept.
-` + safeText + `- Keep it short: most experiments need 60 to 250 lines. Do what was asked and no more. Write no comments, and build anything that repeats in a loop instead of writing it out.
+` + safeText + `- Take the length it needs: a detailed scene is often 200 to 600 lines. Add no control the request does not call for beyond Pause and Start again. Write no comments outside a codepad's code, and build anything that repeats in a loop. Plan briefly, then write.
 
 Reply in one of two ways:
 1. One fenced code block (` + "```html" + `) holding the whole experiment, and nothing after it.

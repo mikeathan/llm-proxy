@@ -11,8 +11,8 @@ export const LAB_REQUEST_MAX = 2000
 export const LAB_VERSIONS_KEPT = 30
 
 export const LAB_TITLE = 'What do you want to try?'
-export const LAB_CAN = 'Describe something to see, simulate or play with. The model writes one page that runs here, in 3D or flat, with sliders and buttons that work. Then say what to change, as often as you like.'
-export const LAB_CANNOT = 'It runs in your browser with no internet and none of your data. It cannot run Python or use your files.'
+export const LAB_CAN = 'Describe something to see, simulate or play with. The model writes one page that runs here, in 3D or flat, or code with a small editor and terminal. Say how it should look (low poly, realistic, textures, shadows, real physics) and it is followed; say nothing and it aims for high quality. Then say what to change, as often as you like.'
+export const LAB_CANNOT = 'It runs in your browser with no internet and none of your data. Code runs as JavaScript: it cannot run Python or use your files.'
 export const LAB_REQUEST_LABEL = 'Your experiment'
 export const LAB_REQUEST_HINT = 'Name what moves, the rules it follows and the controls you want.'
 export const LAB_MODEL = 'Model'
@@ -23,6 +23,10 @@ export const LAB_NEW = 'New experiment'
 export const LAB_ALL = 'All experiments'
 export const LAB_RUNS_CLOSED = 'It runs in a closed frame: no internet and none of your data. Start again runs it from the beginning.'
 export const LAB_AGAIN = 'Start again'
+export const LAB_PLAY = 'Play'
+export const LAB_LOADING = 'Loading…'
+export const LAB_PLAY_NOTE = 'Nothing runs until you press Play.'
+export const LAB_HALT = 'Stop'
 export const LAB_CHANGE_LABEL = 'What to change'
 export const LAB_CHANGE = 'Change it'
 export const LAB_FIX = 'Fix it'
@@ -63,5 +67,7 @@ export const LAB_EXAMPLE_LIST: readonly LabExample[] = [
   { kind: 'Simulation', title: 'Double pendulum', request: 'A double pendulum on a 2D canvas, simulated with its real equations. The end draws a trail that fades. Sliders for the two lengths and the two masses, and buttons for Pause and Start again. A second pendulum in another colour starts a hundredth of a degree away, to show chaos.' },
   { kind: 'Simulation', title: 'Spread of an illness', request: '200 dots move about on a 2D canvas. One is ill at the start; an ill dot can infect one it touches and recovers after a while. Below, a chart draws how many are healthy, ill and recovered as time goes on. Sliders for the chance to infect and the time to recover, and a Start again button.' },
   { kind: 'Explore', title: 'Waves that meet', request: 'Two sources in water seen from above on a 2D canvas, sending round waves that add up and cancel out. Sliders for the distance between the sources and the wavelength. The sources can be dragged.' },
+  { kind: 'Simulation', title: 'Tsunami', request: 'A tsunami that hits an island, with real water physics: it slows and grows as it nears the shore, breaks, floods the land and drains back. Trees and houses on the island, spray and foam, a stormy sky. A slider for the height of the wave and a button that sends one.' },
+  { kind: 'Code', title: 'Prime numbers', request: 'Code that finds the prime numbers up to a limit with a sieve, and prints how many there are, the last ten and the time it took. In an editor, so that I can change it and run it again.' },
   { kind: 'Explore', title: 'Sorting, side by side', request: 'Bubble sort, insertion sort, merge sort and quicksort run side by side on the same shuffled bars, one step at a time, with the number of comparisons under each. A speed slider, and buttons for Pause and Shuffle again.' },
 ]

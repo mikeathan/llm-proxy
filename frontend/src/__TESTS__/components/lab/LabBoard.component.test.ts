@@ -12,7 +12,8 @@ vi.mock('../../../composables/ui/useConfirm', () => ({ useConfirm: () => ({ conf
 vi.mock('../../../services/lab/labService', () => ({
   LabService: { list: vi.fn(), open: vi.fn(), code: vi.fn(), create: vi.fn(), change: vi.fn(), retry: vi.fn(), stop: vi.fn(), update: vi.fn(), remove: vi.fn(), removeAll: vi.fn() },
 }))
-vi.mock('../../../services/lab/frameLibrary', () => ({ loadFrameLibrary: async () => 'the library' }))
+const library = vi.hoisted(() => vi.fn())
+vi.mock('../../../services/lab/frameLibrary', () => ({ loadFrameLibrary: library }))
 vi.mock('../../../composables/assistant/useAssistantModel', async () => {
   const { ref } = await import('vue')
   return { storedModel: () => ref(''), useModelChoice: () => ({ model: ref('m1'), options: ref([{ value: 'm1', label: 'M1' }]), primary: ref('m1') }) }
@@ -38,6 +39,10 @@ const openFirst = async () => {
   await w.findAll('.session-row button')[0]!.trigger('click')
   await flushPromises()
 }
+const play = async () => {
+  await has('lab-play').trigger('click')
+  await flushPromises()
+}
 const has = (name: string) => w.find(`[data-test="${name}"]`)
 
 describe('the Lab', () => {
@@ -45,6 +50,7 @@ describe('the Lab', () => {
     vi.useFakeTimers()
     vi.resetAllMocks()
     localStorage.clear()
+    library.mockResolvedValue('the library')
     service.list.mockImplementation(async () => kept.map((e) => ({ id: e.id, title: e.title, pinned: !!e.pinned, state: e.versions[e.versions.length - 1]!.state, updated_at: e.updated_at })))
     service.open.mockImplementation(async (id) => {
       const e = kept.find((k) => k.id === id)
@@ -75,6 +81,7 @@ describe('the Lab', () => {
     await vi.advanceTimersByTimeAsync(LAB_POLL_MS)
     await flushPromises()
     expect(has('lab-building').exists()).toBe(false)
+    await play()
     expect(has('frame').text()).toBe('<p>page 1</p>')
     const reads = service.list.mock.calls.length
     await vi.advanceTimersByTimeAsync(LAB_POLL_MS * 3)
@@ -96,6 +103,7 @@ describe('the Lab', () => {
     await show(experiment([version(1, 'ready'), version(2, 'failed', { sentence: 'It did not work.' })]))
     await openFirst()
     expect(has('lab-failed').text()).toContain('It did not work.')
+    await play()
     expect(has('frame').text()).toBe('<p>page 1</p>')
     service.retry.mockImplementation(async () => { kept = [experiment([version(1, 'ready'), version(2, 'failed'), version(3, 'building')])]; return kept[0]! })
     await has('lab-retry').trigger('click')
@@ -107,9 +115,12 @@ describe('the Lab', () => {
   it('changes the version that is shown, not always the last', async () => {
     await show(experiment([version(1, 'ready'), version(2, 'ready')]))
     await openFirst()
+    await play()
     expect(has('frame').text()).toBe('<p>page 2</p>')
     await has('lab-show').trigger('click')
     await flushPromises()
+    expect(has('frame').exists()).toBe(false)
+    await play()
     expect(has('frame').text()).toBe('<p>page 1</p>')
     service.change.mockResolvedValue(experiment([version(1, 'ready'), version(2, 'ready'), version(3, 'building')]))
     await has('lab-change-words').setValue('make it red')
@@ -122,12 +133,26 @@ describe('the Lab', () => {
     await show(experiment([version(1, 'ready')]))
     await openFirst()
     expect(has('lab-fix').exists()).toBe(false)
+    await play()
     w.getComponent(Frame).vm.$emit('fault', { name: 'TypeError', line: 3 })
     await flushPromises()
     expect(service.change).not.toHaveBeenCalled()
     service.change.mockResolvedValue(experiment([version(1, 'ready'), version(2, 'building')]))
     await has('lab-fix').trigger('click')
     expect(service.change).toHaveBeenCalledWith('e1', 1, { error: { name: 'TypeError', line: 3 } })
+  })
+
+  it('runs nothing until Play is pressed, and Stop takes it away', async () => {
+    await show(experiment([version(1, 'ready')]))
+    await openFirst()
+    expect(has('frame').exists()).toBe(false)
+    expect(library).not.toHaveBeenCalled()
+    await play()
+    expect(library).toHaveBeenCalledWith('<p>page 1</p>')
+    expect(has('frame').exists()).toBe(true)
+    await has('lab-halt').trigger('click')
+    expect(has('frame').exists()).toBe(false)
+    expect(has('lab-play').exists()).toBe(true)
   })
 
   it('deletes only after a question, and closes what is gone', async () => {

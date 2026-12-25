@@ -9,7 +9,7 @@ const DEG = Math.PI / 180
 
 /** The shadow map's side in pixels, and how far the key light's own direction is turned from the camera's (so the first view is lit from the side, not from behind it). */
 const SHADOW_MAP = 2048
-const KEY_TURN = 40 * DEG
+export const KEY_TURN = 40 * DEG
 /** The ground only shows shadows: this dark where a shadow falls, nothing elsewhere. */
 const GROUND_SHADOW = 0.28
 /** The ground reaches this many radii of the framed scene round its middle, and lies this fraction of a radius below the lowest solid (a solid ground plane of the scene's own is not fought with). */
@@ -65,19 +65,10 @@ export function attachEnvironment(world: ThreeScene, gl: WebGLRenderer): void {
   world.environment = environmentFor(gl)
 }
 
-/**
- * Lights the scene and puts a ground under it: a soft sky and floor light, one key light that casts shadows, and a plane that shows only
- * the shadows. Everything added is tagged `userData.stage` so framing leaves it out, and everything with GPU memory is returned to be disposed.
- * The key light's shadow camera is fitted to the framed sphere (its default covers a few units; a scene may be a thousand wide).
- */
-export function stageScene(world: ThreeScene, scene: Scene, frame: { centre: Vector3; radius: number }, solids: readonly Object3D[]): { dispose(): void }[] {
-  const look = LOOKS.get(scene.lighting) as Look
-  const { centre, radius } = frame
-  const disposables: { dispose(): void }[] = []
-  const hemi = new HemisphereLight(look.sky, look.floor, look.fill)
-  const key = new DirectionalLight(look.key, look.keyIntensity)
-  const azimuth = Math.atan2(scene.camera[0], scene.camera[2]) + KEY_TURN
-  const up = look.elevation * DEG
+/** Puts the key light beside the camera's own direction (`facing`, an angle round y), aims it at the framed sphere and fits its shadow to it. */
+export function aimKeyLight(key: DirectionalLight, elevation: number, { centre, radius }: { centre: Vector3; radius: number }, facing: number): void {
+  const azimuth = facing + KEY_TURN
+  const up = elevation * DEG
   key.position.copy(centre).add(new Vector3(Math.sin(azimuth) * Math.cos(up), Math.sin(up), Math.cos(azimuth) * Math.cos(up)).multiplyScalar(radius * 2))
   key.target.position.copy(centre)
   key.castShadow = true
@@ -91,6 +82,20 @@ export function stageScene(world: ThreeScene, scene: Scene, frame: { centre: Vec
   cam.far = radius * 3.5
   key.shadow.bias = -0.0004
   key.shadow.normalBias = radius * 0.004
+}
+
+/**
+ * Lights the scene and puts a ground under it: a soft sky and floor light, one key light that casts shadows, and a plane that shows only
+ * the shadows. Everything added is tagged `userData.stage` so framing leaves it out, and everything with GPU memory is returned to be disposed.
+ * The key light's shadow camera is fitted to the framed sphere (its default covers a few units; a scene may be a thousand wide).
+ */
+export function stageScene(world: ThreeScene, scene: Scene, frame: { centre: Vector3; radius: number }, solids: readonly Object3D[]): { dispose(): void }[] {
+  const look = LOOKS.get(scene.lighting) as Look
+  const { centre, radius } = frame
+  const disposables: { dispose(): void }[] = []
+  const hemi = new HemisphereLight(look.sky, look.floor, look.fill)
+  const key = new DirectionalLight(look.key, look.keyIntensity)
+  aimKeyLight(key, look.elevation, frame, Math.atan2(scene.camera[0], scene.camera[2]))
   const lights = [hemi, key, key.target]
   for (const l of lights) l.userData.stage = true
   world.add(...lights)

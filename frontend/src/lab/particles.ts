@@ -1,0 +1,167 @@
+import { AdditiveBlending, BufferAttribute, BufferGeometry, Color, DynamicDrawUsage, NormalBlending, Points, ShaderMaterial, Vector2, Vector3 } from 'three'
+import { noisePicture } from './noise'
+import type { LabParticleKind, LabParticleOptions, LabPuff, LabStage } from '../types/lab'
+
+// Smoke, fire, spray and sparks for the Lab's stage: soft, lit puffs with noise in them. They are moved here, on the processor, up to a fixed number, and drawn
+// in one call.
+
+interface Kind { gravity: number; drag: number; turbulence: number; shines: boolean; soft: number; puff: Required<Pick<LabPuff, 'life' | 'size' | 'grow' | 'color' | 'opacity' | 'heat'>> }
+const KINDS: Record<LabParticleKind, Kind> = {
+  smoke: { gravity: -0.4, drag: 0.6, turbulence: 0.8, shines: false, soft: 1, puff: { life: 5, size: 1, grow: 3, color: '#8a8580', opacity: 0.85, heat: 0 } },
+  fire: { gravity: -2, drag: 0.8, turbulence: 1.5, shines: true, soft: 1, puff: { life: 1.2, size: 0.7, grow: -0.5, color: '#ff7a1e', opacity: 0.6, heat: 1.5 } },
+  spray: { gravity: 9.8, drag: 0.3, turbulence: 0.3, shines: false, soft: 0.6, puff: { life: 1.8, size: 0.25, grow: 3, color: '#eef6fa', opacity: 0.6, heat: 0 } },
+  sparks: { gravity: 9.8, drag: 0.1, turbulence: 0, shines: true, soft: 0, puff: { life: 1.5, size: 0.08, grow: 0, color: '#ffb050', opacity: 1, heat: 2 } },
+}
+const DEFAULT_MAX = 2000
+const MOST = 8000
+const FADE_IN = 0.08
+/** How fast a puff takes on the speed of the air it is in, a second. */
+const CARRIED = 4
+/** How much lighter or darker one puff is than another, so that a cloud of them has folds. */
+const VARIED = 0.3
+
+const VERTEX = `
+attribute vec4 tint; attribute vec4 state; uniform float tall;
+varying vec4 vTint; varying vec3 vState;
+void main() {
+  vTint = tint; vState = state.yzw;
+  vec4 at = modelViewMatrix * vec4(position, 1.0);
+  gl_Position = projectionMatrix * at;
+  gl_PointSize = min(tall * state.x * projectionMatrix[1][1] / max(0.05, -at.z), 900.0);
+}`
+const FRAGMENT = `
+uniform sampler2D grain; uniform vec3 light; uniform float soft; uniform float dim;
+varying vec4 vTint; varying vec3 vState;
+void main() {
+  vec2 p = gl_PointCoord * 2.0 - 1.0; p.y = -p.y;
+  float r = dot(p, p);
+  if (r > 1.0) discard;
+  float turn = vState.x * 6.283;
+  vec2 q = mat2(cos(turn), -sin(turn), sin(turn), cos(turn)) * p * 0.3 + vState.x * 7.0;
+  vec4 n = texture2D(grain, q + vState.y * 0.05);
+  float body = mix(1.0 - r, smoothstep(0.08, 0.38, (1.0 - r) * (n.r * 2.6 - 0.75)), soft);
+  vec3 normal = normalize(vec3(p + (n.ba - 0.5) * 2.6 * soft, sqrt(1.0 - r) + 0.25));
+  float lit = mix(1.0, (0.3 + 0.95 * max(0.0, dot(normal, light))) * (0.72 + 0.56 * n.g), soft) * dim;
+  float hot = vState.z * (0.4 + n.g);
+  vec3 colour = vTint.rgb * mix(lit, 1.0, min(1.0, hot)) + vec3(1.0, 0.36, 0.08) * hot;
+  gl_FragColor = vec4(colour, vTint.a * body);
+  if (gl_FragColor.a < 0.004) discard;
+  #include <tonemapping_fragment>
+  #include <colorspace_fragment>
+}`
+
+/** How wide a puff is drawn a part of the way through its life. `grow` counts in the puff's own size, not in units a second: asked for a campfire, a model gave a
+ * puff of 0.3 a growth of 1.8 and seven seconds, and in units a second its smoke hid the island. */
+export const widthOf = (radius: number, grow: number, part: number) => Math.max(0.001, 2 * radius * (1 + grow * part))
+
+const point = (v: LabPuff['position'] | undefined, into: Vector3) => (Array.isArray(v) ? into.fromArray(v) : v ? into.copy(v) : into.set(0, 0, 0))
+
+/** A cloud of puffs in the scene. `emit` adds some; when there is no room the oldest go. */
+export function particles(stage: LabStage, options: LabParticleOptions = {}) {
+  const kind = KINDS[options.kind ?? 'smoke'] ?? KINDS.smoke
+  const max = Math.min(MOST, options.max ?? DEFAULT_MAX)
+  const { gravity = kind.gravity, drag = kind.drag, turbulence = kind.turbulence, flow } = options
+  const [at, speed, colour] = [new Float32Array(max * 3), new Float32Array(max * 3), new Float32Array(max * 3)]
+  const [age, life, wide, grow, dense, seed, heat] = Array.from({ length: 7 }, () => new Float32Array(max)) as [Float32Array, Float32Array, Float32Array, Float32Array, Float32Array, Float32Array, Float32Array]
+  const depth = new Float32Array(max)
+  let order: number[] = []
+  let next = 0
+
+  const geometry = new BufferGeometry()
+  const buffer = (name: string, n: number) => {
+    const a = new BufferAttribute(new Float32Array(max * n), n)
+    a.setUsage(DynamicDrawUsage)
+    geometry.setAttribute(name, a)
+    return a
+  }
+  const [position, tint, state] = [buffer('position', 3), buffer('tint', 4), buffer('state', 4)]
+  geometry.setDrawRange(0, 0)
+  const material = new ShaderMaterial({
+    vertexShader: VERTEX, fragmentShader: FRAGMENT, transparent: true, depthWrite: false, blending: kind.shines ? AdditiveBlending : NormalBlending,
+    uniforms: { grain: { value: noisePicture() }, tall: { value: 1 }, light: { value: new Vector3(0.4, 0.8, 0.4) }, soft: { value: kind.soft }, dim: { value: 1 } },
+  })
+  const points = new Points(geometry, material)
+  points.frustumCulled = false
+  points.userData.backdrop = true
+  points.renderOrder = 2
+  const buffered = new Vector2()
+  points.onBeforeRender = (gl) => {
+    material.uniforms.tall!.value = gl.getRenderTarget()?.height ?? gl.getDrawingBufferSize(buffered).y
+    if (stage.sun) {
+      material.uniforms.light!.value.copy(stage.sun.position).sub(stage.sun.target.position).transformDirection(stage.camera.matrixWorldInverse)
+      material.uniforms.dim!.value = Math.min(1.1, 0.35 + stage.sun.intensity * 0.3)
+    }
+  }
+  stage.scene.add(points)
+
+  const [from, going, shade] = [new Vector3(), new Vector3(), new Color()]
+  function emit(puff: LabPuff) {
+    const p = { ...kind.puff, count: 1, spread: 0, scatter: 0, ...puff }
+    point(puff.position, from)
+    point(puff.velocity, going)
+    shade.set(p.color)
+    const vary = kind.shines ? 0 : VARIED
+    const off = (by: number) => (Math.random() + Math.random() + Math.random() - 1.5) * by
+    for (let n = 0; n < Math.min(p.count, max); n++) {
+      const i = next
+      next = (next + 1) % max
+      at.set([from.x + off(p.spread), from.y + off(p.spread), from.z + off(p.spread)], i * 3)
+      speed.set([going.x + off(p.scatter), going.y + off(p.scatter), going.z + off(p.scatter)], i * 3)
+      const tone = 1 + (Math.random() * 2 - 1) * vary
+      colour.set([shade.r * tone, shade.g * tone, shade.b * tone], i * 3)
+      age[i] = 0
+      life[i] = p.life * (0.7 + Math.random() * 0.6)
+      wide[i] = p.size * (0.7 + Math.random() * 0.6)
+      grow[i] = p.grow
+      dense[i] = p.opacity
+      seed[i] = Math.random()
+      heat[i] = p.heat
+    }
+  }
+  function move(dt: number, time: number) {
+    const slow = flow ? 1 : Math.exp(-drag * dt)
+    const fall = flow ? 0 : gravity * dt
+    const taken = 1 - Math.exp(-CARRIED * dt)
+    const eye = stage.camera.position
+    const ahead = stage.camera.getWorldDirection(going)
+    order = []
+    for (let i = 0; i < max; i++) {
+      if (!(life[i]! > 0)) continue
+      age[i]! += dt
+      if (age[i]! >= life[i]!) { life[i] = 0; continue }
+      const k = i * 3
+      const [x, y, z] = [at[k]!, at[k + 1]!, at[k + 2]!]
+      if (flow) {
+        const air = flow(x, y, z, time)
+        for (let a = 0; a < 3; a++) speed[k + a]! += (air[a]! - speed[k + a]!) * taken
+      }
+      const push = turbulence * dt
+      const s = seed[i]! * 40
+      speed[k] = speed[k]! * slow + Math.sin(y * 1.3 + time + s) * push
+      speed[k + 1] = (speed[k + 1]! - fall) * slow + Math.sin(x * 1.1 + z + s) * push * 0.5
+      speed[k + 2] = speed[k + 2]! * slow + Math.cos(y * 1.2 - time + s) * push
+      at[k] = x + speed[k]! * dt
+      at[k + 1] = y + speed[k + 1]! * dt
+      at[k + 2] = z + speed[k + 2]! * dt
+      depth[i] = (at[k]! - eye.x) * ahead.x + (at[k + 1]! - eye.y) * ahead.y + (at[k + 2]! - eye.z) * ahead.z
+      order.push(i)
+    }
+    // See-through puffs are drawn from the far one to the near one; what shines adds up in any order.
+    if (!kind.shines) order.sort((a, b) => depth[b]! - depth[a]!)
+    order.forEach((i, n) => {
+      const part = Number.isFinite(life[i]!) ? age[i]! / life[i]! : FADE_IN
+      const fade = Math.min(1, part / FADE_IN) * (Number.isFinite(life[i]!) ? (1 - part * part) : 1)
+      position.setXYZ(n, at[i * 3]!, at[i * 3 + 1]!, at[i * 3 + 2]!)
+      tint.setXYZW(n, colour[i * 3]!, colour[i * 3 + 1]!, colour[i * 3 + 2]!, dense[i]! * fade)
+      state.setXYZW(n, widthOf(wide[i]!, grow[i]!, Number.isFinite(life[i]!) ? part : 0), seed[i]!, age[i]!, heat[i]! * (1 - part) ** 2)
+    })
+    geometry.setDrawRange(0, order.length)
+    for (const a of [position, tint, state]) {
+      a.clearUpdateRanges()
+      a.addUpdateRange(0, order.length * a.itemSize)
+      a.needsUpdate = true
+    }
+  }
+  stage.onFrame(move)
+  return { emit, mesh: points, clear: () => { life.fill(0); order = []; geometry.setDrawRange(0, 0) }, get alive() { return order.length } }
+}

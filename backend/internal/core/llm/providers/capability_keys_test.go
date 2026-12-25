@@ -419,6 +419,9 @@ func TestParseOutputCapError(t *testing.T) {
 		{`{"error":{"message":"max_tokens is greater than the maximum allowed (4096)"}}`, &OutputCapError{Available: 4096}},
 		{"max_completion_tokens 8192 exceeds the maximum allowed value of 2048 tokens", &OutputCapError{Available: 2048}},
 		{"The maximum allowed value is 16384", &OutputCapError{Available: 16384}},
+		{"max_tokens: 131072 > 64000, which is the maximum allowed number of output tokens for this model", &OutputCapError{Available: 64000}},
+		{"max_tokens is too large: 131072. This model supports at most 16384 completion tokens, whereas you provided 131072.", &OutputCapError{Available: 16384}},
+		{"Invalid max_tokens value, the valid range of max_tokens is [1, 8192]", &OutputCapError{Available: 8192}},
 		// A context-length 400 is NOT an output-cap error: it is a
 		// prompt-too-long failure the agent loop's reactive sieve handles
 		// (isContextSizeError). Matching it here produced the bogus

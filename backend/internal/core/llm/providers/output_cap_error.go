@@ -49,6 +49,12 @@ func (e *OutputCapError) Unwrap() error {
 var outputCapPatterns = []*regexp.Regexp{
 	// OpenAI / OpenRouter / generic: "...max_completion_tokens is greater than the maximum allowed..."
 	regexp.MustCompile(`(?i)max(_completion)?_tokens[^0-9]{0,60}(?:than|exceeds|greater than)[^0-9]{0,60}(\d+)`),
+	// "max_tokens: 131072 > 64000, which is the maximum allowed number of output tokens"
+	regexp.MustCompile(`(?i)max(?:_completion|_output)?_tokens[^0-9]{0,10}\d+ ?> ?(\d+)`),
+	// "max_tokens is too large: 131072. This model supports at most 16384 completion tokens"
+	regexp.MustCompile(`(?i)max(?:_completion|_output)?_tokens is too large.{0,80}at most (\d+)`),
+	// "Invalid max_tokens value, the valid range of max_tokens is [1, 8192]"
+	regexp.MustCompile(`(?i)range of max(?:_completion|_output)?_tokens is \[\d+, ?(\d+)\]`),
 	// "...the maximum allowed value is X..."
 	regexp.MustCompile(`(?i)maximum allowed value[^0-9]{0,20}(\d+)`),
 }
