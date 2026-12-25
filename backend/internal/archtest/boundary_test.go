@@ -471,6 +471,8 @@ var spawnSites = []spawnSite{
 		reason: "the one constructor of agent children; each caller above wraps, which the entries above check"},
 	{file: "internal/platform/sandbox/runner.go", fn: "RunChildIfRequested", what: "syscall.Exec",
 		reason: "the runner replaces itself with the real program after it has applied the filter"},
+	{file: "internal/platform/sandbox/seatbelt_darwin.go", fn: "", what: "exec.CommandContext",
+		reason: "the macOS jail's self-test: runs /usr/bin/true inside a real profile once, with an empty environment; no agent input"},
 	{file: "internal/platform/metrics/gpu_providers.go", fn: "defaultCommandRunner", what: "exec.CommandContext",
 		reason: "fixed GPU query commands the service starts for itself; no agent input"},
 	{file: "internal/core/llm/providers/llama_options.go", fn: "runForText", what: "exec.CommandContext",

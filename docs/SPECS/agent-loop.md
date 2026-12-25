@@ -1,9 +1,9 @@
 ---
 id: SPEC-001
 title: Agent Loop
-version: "1.32"
+version: "1.33"
 status: stable
-last_updated: 2026-12-23
+last_updated: 2026-12-24
 constitution_references: [II.4, II.5, II.6, II.7, II.8, II.10]
 related_specs: [SPEC-002, SPEC-004, SPEC-005]
 supersedes:
@@ -13,6 +13,7 @@ supersedes:
 
 ## Changelog
 
+- **1.33 (2026-12-24)** — **A shell that closes stops the background programs it started.** This page already promised no orphans, but `Cleanup` ended only bash. It now stops the whole process group (Cleanup Sequence; SPEC-006 1.16).
 - **1.32 (2026-12-23)** — ADR-0177: **a run never ends on a card that is not there.** The run notes from the tools' results whether a drafting tool made a card (`draft_outcome.go`). In a web chat, a run that tried to draft, made none and is about to answer is told so once; if it still ends so, the service adds a fixed line under the answer. A stack tool's arguments are sent to the model with the required ones first and the rest in the order its author wrote them (`models.OrderedSchema`); those of an MCP server, whose order is lost on the way, stay by name. **A panel does not depend on the model** (`draft_finish.go`, `panel_request.go`): in a web chat, a message that orders a new panel or board, or a `/panel` run, is given to `propose_panel` with the owner's words before the first request to the model. A card or a question there ends the run with no model call; otherwise the result, with what fits the words, stays in the history for the model. A message right after such a card that asks for less of it ("show only …", `asksForLess`) is given the same way, with the words behind the card. After two refused drafts, a stopped drafting tool, four calls of other tools in a row that fail or answer what was answered before (`maxIdleReads`), or any end of the run without a card, the same call is made once more and the run ends on the card, on a question (recorded as the `ask_owner` step its buttons are drawn from, only where the profile may ask), or on the fixed line. Under a model's answer to a run that drafted a panel the service says that it is on its card. A `memory_update` about a panel drafted in the run is answered without being run, unless the owner asked to remember.
 - **1.31 (2026-12-23)** — ADR-0176: **`ask_owner` ends the turn with a question.** One question and 2 to 6 choices (`owner_question.go`); offered in a chat whose profile may ask, never in an unattended run, a plan or on an 8,192-token window. The question and its choices are the run's final message, the calls after it in the batch are answered as not executed, no next steps are offered, and the owner's next message is the reply. A call that cannot be shown is refused as invalid arguments and the model asks again.
 - **1.30 (2026-12-23)** — ADR-0173: **a call that can mean one thing is repaired before anything reads it.** `validateToolArgs` reads every tool's arguments against its own schema (`stacksdk.RepairArgs`, additive): a value sent as text, one item for a list, a list of one for its item, a number where text is wanted, an allowed value in another case, null for an optional value. Two readings, or an argument that names a path, a command, an address or a tool, stay as sent. The guardrails and the tool get the repaired call; the log names the fields (`tool arguments repaired`), never a value. Every missing or empty required argument is named at once.
@@ -552,9 +553,9 @@ When the user clicks "Stop Automation" or the agent's context is cancelled:
    - **Dispatcher force-kill (after 30s):** `StopAutomation`'s diagnostic goroutine checks if the run is still active after 30 seconds. If still running and a shell PGID exists, it sends `syscall.Kill(-pgid, SIGKILL)` and removes the run from `activeRuns`. If no shell PGID (network-only run), it logs a warning.
    - This is a secondary safety net, distinct from the per-Execute tool kill.
 
-The background `HostShellManager` reaper also uses `killAll` to cleanly terminate sessions on shutdown or recycle, ensuring no orphaned processes remain.
+`HostShellManager` closes a session (idle, recycle, a policy change, shutdown) through `Cleanup`, below, so no background program is left behind.
 
 ### Cleanup Sequence
 1. Close stdin (signals bash to exit after current command)
 2. Wait for bash process to exit (`ps.done` channel)
-3. If context is cancelled while waiting, `killAll` terminates the process group
+3. Stop what is left of the process group, the background programs a command started: SIGTERM, then SIGKILL after 2 seconds (`process.StopGroup`; SPEC-006 II.7 item 7). A program that made its own session (`setsid`) is not reached

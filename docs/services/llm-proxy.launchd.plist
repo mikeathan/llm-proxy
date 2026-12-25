@@ -18,9 +18,8 @@
   - Cloud-provider credentials are at rest as encrypted secrets.json under the
     data root (Constitution III.6 — master.key co-located 0700/0600). No
     Keychain dependency.
-  - The macOS sandbox (Seatbelt) is NOT relied on here: the dedicated user IS
-    the containment (workspace files owned by the service user). Seatbelt's
-    per-workspace seatbelt layer is a dev-mode/desktop concern only.
+  - Agent commands also run in the macOS sandbox, with no setup (ADR-0186). The
+    dedicated user stays the outer wall: it owns nothing else on the computer.
 -->
 <plist version="1.0">
 <dict>

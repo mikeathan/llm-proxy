@@ -10,15 +10,23 @@ import (
 // denied" in an agent shell would have no visible cause.
 func TestSandboxEffective_CarriesEverySurfaceWithItsReason(t *testing.T) {
 	got := sandboxEffective(isolation.EffectiveState{
-		Filesystem:  isolation.SurfaceState{Mechanism: isolation.EnforcementLandlock},
-		Network:     isolation.SurfaceState{Mechanism: isolation.EnforcementNone, Reason: "gap"},
-		UnixSockets: isolation.SurfaceState{Mechanism: isolation.EnforcementSeccomp, Reason: "refused for children"},
-		Provider:    "landlock",
+		Filesystem:   isolation.SurfaceState{Mechanism: isolation.EnforcementLandlock},
+		Network:      isolation.SurfaceState{Mechanism: isolation.EnforcementNone, Reason: "gap"},
+		UnixSockets:  isolation.SurfaceState{Mechanism: isolation.EnforcementSeccomp, Reason: "refused for children"},
+		Signals:      isolation.SurfaceState{Mechanism: isolation.EnforcementNone, Reason: "old kernel"},
+		Environments: isolation.SurfaceState{Mechanism: isolation.EnforcementSeatbelt, Reason: "hidden"},
+		Provider:     "landlock",
 	})
 	if got.Filesystem.Mechanism != "landlock" || got.Network.Reason != "gap" || got.Provider != "landlock" {
 		t.Errorf("projection = %+v", got)
 	}
 	if got.UnixSockets.Mechanism != "seccomp" || got.UnixSockets.Reason != "refused for children" {
 		t.Errorf("unix sockets = %+v", got.UnixSockets)
+	}
+	if got.Environments.Mechanism != "seatbelt" || got.Environments.Reason != "hidden" {
+		t.Errorf("environments = %+v", got.Environments)
+	}
+	if got.Signals.Mechanism != "none" || got.Signals.Reason != "old kernel" {
+		t.Errorf("signals = %+v", got.Signals)
 	}
 }

@@ -6,7 +6,6 @@ import (
 	"net/http"
 	"os"
 	"path/filepath"
-	"runtime"
 
 	"llm-proxy/internal/core/tools"
 	"llm-proxy/models"
@@ -19,12 +18,20 @@ type GrantHandlers struct {
 	ws         WorkspaceService
 	rules      func() tools.GrantRules
 	noticePath string
+	// confined says whether the kernel holds the terminal's shell to the granted folders on this computer; nil means it does not.
+	confined func() bool
 }
 
 // NewGrantHandlers serves grants over the workspace store. rules are the machine's exclusions; noticePath is the file that holds the
 // one-time notice of the move from the old lists (it may not exist).
 func NewGrantHandlers(ws WorkspaceService, rules func() tools.GrantRules, noticePath string) *GrantHandlers {
 	return &GrantHandlers{ws: ws, rules: rules, noticePath: noticePath}
+}
+
+// WithConfinement tells the page whether this computer's kernel confines the terminal, read from what the sandbox enforces and not from the system's name.
+func (h *GrantHandlers) WithConfinement(confined func() bool) *GrantHandlers {
+	h.confined = confined
+	return h
 }
 
 type grantsRequest struct {
@@ -121,9 +128,9 @@ func grantKey(p string) string {
 	return filepath.Clean(p)
 }
 
-func platformNote() string {
+func (h *GrantHandlers) platformNote() string {
 	const common = "The file tools may read a read folder and change a write folder. The terminal may name write folders only, because its command parser cannot tell a read from a change. "
-	if runtime.GOOS == "linux" {
+	if h.confined != nil && h.confined() {
 		return common + "The kernel confines the terminal's shell to the workspace and the write folders (it may read the read folders)."
 	}
 	return common + "On this computer the kernel does not confine the terminal: a command that builds a path while it runs (for example cat $(cat p.txt)) can reach files outside this list. Keep keys and secrets out of the folders you grant."
@@ -173,7 +180,7 @@ func (h *GrantHandlers) Get(w http.ResponseWriter, r *http.Request) {
 	if !ok {
 		return
 	}
-	resp := grantsResponse{Grants: storedGrants(cfg), Platform: platformNote()}
+	resp := grantsResponse{Grants: storedGrants(cfg), Platform: h.platformNote()}
 	if data, err := os.ReadFile(h.noticePath); err == nil && json.Valid(data) {
 		resp.Moved = data
 	}
@@ -229,7 +236,7 @@ func (h *GrantHandlers) save(w http.ResponseWriter, r *http.Request, mayWiden bo
 		return
 	}
 	_ = os.Remove(h.noticePath) // the owner has seen the notice and decided
-	respondJSON(w, grantsResponse{Grants: plan.Result, Platform: platformNote()})
+	respondJSON(w, grantsResponse{Grants: plan.Result, Platform: h.platformNote()})
 }
 
 func firstRefusal(p grantsPlan) string {

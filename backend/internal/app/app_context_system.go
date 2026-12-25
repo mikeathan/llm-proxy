@@ -66,10 +66,12 @@ func sandboxEffective(eff isolation.EffectiveState) *models.SandboxEffective {
 		return models.SandboxSurface{Mechanism: string(s.Mechanism), Reason: s.Reason}
 	}
 	return &models.SandboxEffective{
-		Filesystem:  surface(eff.Filesystem),
-		Network:     surface(eff.Network),
-		UnixSockets: surface(eff.UnixSockets),
-		Provider:    eff.Provider,
+		Filesystem:   surface(eff.Filesystem),
+		Network:      surface(eff.Network),
+		UnixSockets:  surface(eff.UnixSockets),
+		Signals:      surface(eff.Signals),
+		Environments: surface(eff.Environments),
+		Provider:     eff.Provider,
 	}
 }
 
@@ -409,4 +411,9 @@ func (s *AppContext) SetAuthSettings(a models.AuthSettings) error {
 		sys.Server.Auth = a
 		return nil
 	})
+}
+
+// filesConfined says whether this computer's kernel holds the programs agents run to their granted folders.
+func (s *AppContext) filesConfined() bool {
+	return s.sandboxProv != nil && s.sandboxProv.Effective().Filesystem.Mechanism != isolation.EnforcementNone
 }

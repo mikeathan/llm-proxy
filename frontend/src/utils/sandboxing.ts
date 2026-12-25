@@ -7,10 +7,9 @@ export const ENFORCEMENT_NONE = 'none'
 
 // UI label for a surface with no mechanism reported by the backend.
 export const SURFACE_NOT_REPORTED = 'not reported by backend'
-// UI label for a surface the backend reports as not enforced without a reason.
-export const SURFACE_OFF = 'off'
-// Prefix joining "off" to the downgrade reason ("off — <reason>").
-const SURFACE_OFF_REASON_SEPARATOR = 'off — '
+// UI words for a surface the host enforces and for one it does not.
+export const SURFACE_BLOCKED = 'Blocked'
+export const SURFACE_OFF = 'Not blocked'
 
 // Backend defaults for fields an older/missing settings doc does not carry.
 // filesystem/network are intentionally left undecided (absent) so the PUT omits
@@ -77,17 +76,21 @@ export function isHostNetworkOff(cfg: SandboxingConfig): boolean {
 }
 
 // Enforcement labels from the backend Effective projection (SPEC-006 §II.7.4).
-// formatSandboxSurface shows the full downgrade ("off — <reason>") for the
-// Effective card; sandboxSurfaceShort shows a compact mechanism-or-off pill.
+// formatSandboxSurface says in plain words whether something is blocked, for the
+// Effective card: "Blocked (<mechanism>)" or "Not blocked: <reason>".
+// sandboxSurfaceShort is the same without the detail, for a tag.
+
+export function isSurfaceEnforced(surface: SandboxSurface | undefined): boolean {
+  return !!surface?.mechanism && surface.mechanism !== ENFORCEMENT_NONE
+}
 
 export function formatSandboxSurface(surface: SandboxSurface | undefined): string {
   if (!surface) return SURFACE_NOT_REPORTED
-  if (surface.mechanism && surface.mechanism !== ENFORCEMENT_NONE) return surface.mechanism
-  if (surface.reason) return `${SURFACE_OFF_REASON_SEPARATOR}${surface.reason}`
+  if (isSurfaceEnforced(surface)) return `${SURFACE_BLOCKED} (${surface.mechanism})`
+  if (surface.reason) return `${SURFACE_OFF}: ${surface.reason}`
   return SURFACE_OFF
 }
 
 export function sandboxSurfaceShort(surface: SandboxSurface | undefined): string {
-  if (surface?.mechanism && surface.mechanism !== ENFORCEMENT_NONE) return surface.mechanism
-  return SURFACE_OFF
+  return isSurfaceEnforced(surface) ? SURFACE_BLOCKED : SURFACE_OFF
 }

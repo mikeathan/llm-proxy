@@ -35,7 +35,7 @@ const (
 
 // Typed refusals; match them with errors.Is.
 var (
-	// ErrUnconfined means the host has no file jail, so no script is run (never an unconfined run).
+	// ErrUnconfined means the host has no file jail or cannot cap a script's memory, so no script is run (never an unconfined run).
 	ErrUnconfined = errors.New("scripted sources are unavailable here: this host cannot confine a script")
 	// ErrInputTooLarge means the input is over MaxInputBytes.
 	ErrInputTooLarge = errors.New("the input is too large for a script")
@@ -69,12 +69,13 @@ type engine interface {
 // Runner runs scripts. Make one with New.
 type Runner struct{ run engine }
 
-// New selects the host's jail. A host with no file jail gets a Runner whose Run always returns ErrUnconfined.
+// New selects the host's jail. A host that cannot confine a script (Confined) gets a Runner whose Run always returns ErrUnconfined.
 func New() Runner {
 	return Runner{run: jail{runner: isolation.NewRunner(isolation.New(isolation.Config{Filesystem: true}), nil)}}
 }
 
-// Confined says whether the host has an OS file jail at all.
+// Confined says whether the host can hold a script to every limit: an OS file jail, and prlimit for the memory and CPU caps. macOS has the jail
+// and no memory cap (the kernel refuses one), so no script is run there.
 func (r Runner) Confined() bool { return r.run.Confined() }
 
 // Effective reports what the host actually enforces, for an audit line.
@@ -92,10 +93,12 @@ func (r Runner) Run(ctx context.Context, script string, input []byte) (Result, e
 	return r.run.Run(ctx, script, input)
 }
 
+var prlimit = isolation.Program{Name: prlimitProgram, Binary: prlimitProgram}
+
 type jail struct{ runner isolation.Runner }
 
 func (j jail) Confined() bool {
-	return j.runner.Effective().Filesystem.Mechanism != isolation.EnforcementNone
+	return isolation.Present(prlimit) == nil && j.runner.Effective().Filesystem.Mechanism != isolation.EnforcementNone
 }
 
 func (j jail) Effective() string { return j.runner.Effective().String() }
@@ -119,7 +122,7 @@ func (j jail) Run(ctx context.Context, script string, input []byte) (Result, err
 	profile.MaxOutput = runMaxOutput
 	args := []string{fmt.Sprintf("--as=%d", memoryCapBytes), fmt.Sprintf("--cpu=%d", cpuCapSeconds), "--", pythonProgram, "-I", "-S", scriptFile, inputFile}
 	started := time.Now()
-	out, err := j.runner.Run(ctx, isolation.Program{Name: prlimitProgram, Binary: prlimitProgram}, profile, args...)
+	out, err := j.runner.Run(ctx, prlimit, profile, args...)
 	return classify(Result{Stdout: out.Stdout, Err: err, Duration: time.Since(started), OverCap: out.Truncated}), nil
 }
 

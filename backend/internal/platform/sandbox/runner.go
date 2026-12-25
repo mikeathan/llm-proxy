@@ -39,6 +39,11 @@ const (
 	// fsizeEnvVar carries the per-file RLIMIT_FSIZE backstop (bytes) derived
 	// from the max_storage_gb accounting boundary; unset/0 = no cap.
 	fsizeEnvVar = "LLMPROXY_SANDBOX_FSIZE_BYTES"
+	// seatbeltEnvVar carries the rendered Seatbelt profile (macOS only).
+	seatbeltEnvVar = "LLMPROXY_SANDBOX_SEATBELT"
+	// readProbeFlag starts this binary as the self-test of a jail: it tries to read how the process named after it was started, and says by its
+	// exit code whether it could.
+	readProbeFlag = "-llm-proxy-sandbox-read-probe"
 )
 
 // EncodeProfile serializes the grant profile into the rules env var: one
@@ -65,10 +70,17 @@ func EncodeProfile(p Profile) string {
 }
 
 // applyRules is set by OS init()s to the mechanism's confinement application
-// (Linux: Landlock; other OSes: nil ⇒ runner fails closed). denyNet requests OS
+// (Linux: Landlock; macOS: a check of the profile that confinedExec applies; other OSes: nil ⇒ runner fails closed). denyNet requests OS
 // network denial for the child (network-off spawns, plan D8); mechanisms that
 // cannot express it must fail, never silently skip. Overridable in tests.
 var applyRules func(encoded string, denyNet bool) error
+
+// confinedExec is set where the confinement is applied by a program that then becomes the real one (macOS): it returns what to exec in place
+// of bin and argv. Nil means the runner has confined itself and execs the real program.
+var confinedExec func(bin string, argv []string) (string, []string, error)
+
+// readProbe is set on macOS (readProbeFlag). Nil elsewhere.
+var readProbe func(pid string) int
 
 // socketDenial says which sockets a child is refused: Unix sockets (a path-based socket such as the system D-Bus), and the IP sockets
 // (AF_INET and AF_INET6, TCP and UDP and raw alike). One seccomp program serves both, so a spawn that wants either gets one filter.
@@ -116,6 +128,7 @@ var runnerEnvKeys = map[string]bool{
 	unixDenyEnvVar:  true,
 	inetDenyEnvVar:  true,
 	fsizeEnvVar:     true,
+	seatbeltEnvVar:  true,
 }
 
 // envWithoutRunnerMarkers returns the process environment minus the runner's
@@ -149,6 +162,9 @@ func appendChildEnv(cmd *exec.Cmd, env []string) {
 // returns on the child path: success replaces the process via syscall.Exec;
 // any failure prints and exits non-zero — an unconfined child is never run.
 func RunChildIfRequested() bool {
+	if readProbe != nil && len(os.Args) == 3 && os.Args[1] == readProbeFlag {
+		os.Exit(readProbe(os.Args[2]))
+	}
 	if os.Getenv(runnerEnvMarker) != "1" {
 		return false
 	}
@@ -172,10 +188,9 @@ func RunChildIfRequested() bool {
 		fmt.Fprintf(os.Stderr, "sandbox-runner: %v\n", err)
 		os.Exit(1)
 	}
-	realArgv := os.Args[2:]
-	bin, err := exec.LookPath(realArgv[0])
+	bin, realArgv, err := commandToExec(os.Args[2:])
 	if err != nil {
-		fmt.Fprintf(os.Stderr, "sandbox-runner: cannot resolve %s: %v\n", realArgv[0], err)
+		fmt.Fprintf(os.Stderr, "sandbox-runner: %v\n", err)
 		os.Exit(1)
 	}
 	if err := syscall.Exec(bin, realArgv, envWithoutRunnerMarkers()); err != nil {
@@ -183,6 +198,18 @@ func RunChildIfRequested() bool {
 		os.Exit(1)
 	}
 	return false // unreachable
+}
+
+// commandToExec resolves argv's program and, where another program applies the confinement (confinedExec), puts that one in front.
+func commandToExec(argv []string) (string, []string, error) {
+	bin, err := exec.LookPath(argv[0])
+	if err != nil {
+		return "", nil, fmt.Errorf("cannot resolve %s: %w", argv[0], err)
+	}
+	if confinedExec == nil {
+		return bin, argv, nil
+	}
+	return confinedExec(bin, argv)
 }
 
 // confineSelf applies, in this order, the resource limits the parent asked for, the filesystem jail (and the TCP denial when asked)

@@ -65,6 +65,9 @@ var linuxSupportPaths = []string{
 	"/etc/ssl/certs", "/etc/ssl", "/etc/resolv.conf", "/etc/hosts",
 	"/etc/ld.so.cache", "/dev/zero", "/dev/random", "/dev/urandom",
 	procPath,
+	// Public files that building and serving a page need, so no folder has to be granted for it: file types by name (python's web server
+	// stops without it), C headers and a Go installed from go.dev.
+	"/etc/mime.types", "/usr/include", "/usr/local/go",
 }
 
 // linuxWritableDevices are device nodes a jailed child may write: programs open /dev/null for their standard streams
@@ -121,29 +124,6 @@ func nulString(b []byte) string {
 		}
 	}
 	return string(b)
-}
-
-// toolchainDirs extracts PATH entries from the child's prepared env (falls
-// back to the process env) — the ro-exec grant set derives from the same PATH
-// the shell will use, so tools resolve inside the jail.
-func toolchainDirs(cmdEnv []string) []string {
-	pathVal := ""
-	for _, e := range cmdEnv {
-		if v, ok := strings.CutPrefix(e, "PATH="); ok {
-			pathVal = v
-			break
-		}
-	}
-	if pathVal == "" {
-		pathVal = os.Getenv("PATH")
-	}
-	var dirs []string
-	for _, d := range filepath.SplitList(pathVal) {
-		if d != "" {
-			dirs = append(dirs, d)
-		}
-	}
-	return dirs
 }
 
 // landlockProvider confines a child by rewriting it through the self-exec
@@ -236,6 +216,15 @@ func ipDenialReason(landlockTCP bool) string {
 	return reason
 }
 
+// signalState says whether a child is refused signalling a process outside its own jail on a kernel with the given Landlock ABI.
+func signalState(abi int) SurfaceState {
+	if handledScopes(abi)&unix.LANDLOCK_SCOPE_SIGNAL == 0 {
+		return SurfaceState{Mechanism: EnforcementNone, Reason: fmt.Sprintf(
+			"Landlock ABI v%d cannot refuse signals (needs v6, kernel 6.12 or later); a child can signal other processes of the service's user", abi)}
+	}
+	return SurfaceState{Mechanism: EnforcementLandlock, Reason: "a child can signal only processes started inside its own jail; the service can still stop the child"}
+}
+
 func (lp landlockProvider) Effective() EffectiveState {
 	// Network enforcement is host-dependent even on Linux: ABI v4+ (kernel
 	// 6.7+) can deny new TCP binds/connects for network-off children; older
@@ -254,15 +243,17 @@ func (lp landlockProvider) Effective() EffectiveState {
 	unixSockets := SurfaceState{Mechanism: EnforcementNone, Reason: unixGapReason}
 	switch {
 	case lp.allowUnixSockets:
-		unixSockets.Reason = "Unix sockets allowed for children by the operator (sandboxing.unix_sockets)"
+		unixSockets.Reason = unixAllowedReason
 	case socketDenySupported():
 		unixSockets = SurfaceState{Mechanism: EnforcementSeccomp, Reason: "socket(AF_UNIX) and io_uring_setup refused for children (seccomp); a spawn site that needs a Unix socket allows it for itself"}
 	}
 	return EffectiveState{
-		Filesystem:  SurfaceState{Mechanism: EnforcementLandlock},
-		Network:     network,
-		UnixSockets: unixSockets,
-		Provider:    "landlock",
+		Filesystem:   SurfaceState{Mechanism: EnforcementLandlock},
+		Network:      network,
+		UnixSockets:  unixSockets,
+		Signals:      signalState(abi),
+		Environments: SurfaceState{Mechanism: EnforcementLandlock, Reason: "a child cannot read the environment of a program outside its jail; it can read its command line"},
+		Provider:     "landlock",
 	}
 }
 

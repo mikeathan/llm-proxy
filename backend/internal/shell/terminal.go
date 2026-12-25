@@ -420,17 +420,21 @@ func (s *ShellSession) Execute(ctx context.Context, cmd []string) (io.ReadCloser
 	return outReader, nil, nil
 }
 
+// leftoverGrace is how long a program gets to end by itself, after SIGTERM, when the shell that started it closes.
+const leftoverGrace = 2 * time.Second
+
+// Cleanup closes the shell and stops every program it left in the background. No later shell can do that: each one is its own jail, and
+// a jailed command cannot signal a process outside it (SPEC-006 1.16).
 func (s *ShellSession) Cleanup(ctx context.Context) error {
 	if s.shell == nil {
 		return nil
 	}
 	_ = s.shell.stdin.Close()
-	_ = s.shell.stdin.Close()
 	select {
 	case <-s.shell.watch.Done():
 	case <-ctx.Done():
-		s.shell.killAll()
 	}
+	process.StopGroup(s.shell.cmd, leftoverGrace)
 	return nil
 }
 

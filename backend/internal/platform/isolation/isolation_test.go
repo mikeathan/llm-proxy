@@ -4,6 +4,7 @@ import (
 	"context"
 	"errors"
 	"os"
+	"strings"
 	"testing"
 	"time"
 
@@ -66,5 +67,20 @@ func TestRunner_DoesNotRunUnconfinedUnlessTheOperatorAllows(t *testing.T) {
 	p.Timeout = 5 * time.Second
 	if _, err := r.Run(context.Background(), isolation.Program{Name: "true", Binary: "true"}, p); !errors.Is(err, isolation.ErrUnconfined) {
 		t.Errorf("err = %v, want ErrUnconfined", err)
+	}
+}
+
+// The signal denial is about processes outside the jail: a shell must still be able to stop a program it started itself.
+func TestRunner_AProgramCanStopItsOwnChild(t *testing.T) {
+	r := isolation.NewRunner(isolation.New(isolation.Config{Filesystem: true}), func() bool { return true })
+	p := isolation.ProfileFor(t.TempDir())
+	p.Timeout = 10 * time.Second
+	out, err := r.Run(context.Background(), isolation.Program{Name: "bash", Binary: "bash"}, p,
+		"-c", "sleep 30 & kill $! && wait $!; echo status=$?")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if got := strings.TrimSpace(string(out.Stdout)); got != "status=143" { // 128 + SIGTERM
+		t.Errorf("the shell could not stop its own child: %q", got)
 	}
 }

@@ -162,7 +162,7 @@ func wireHandlers(s *AppServices, disp *automation.Dispatcher, buildInfo *buildi
 	}
 	hs.Grants = handlers.NewGrantHandlers(handlers.NewWorkspaceService(s.Persistence()), func() tools.GrantRules {
 		return grantRulesFor(storage.NewPathResolver(s.AppCtx.RootDir(), s.AppCtx.WorkspacesDir(), s.AppCtx.MetadataDir()), nil)
-	}, filepath.Join(s.AppCtx.RootDir(), GrantsMovedFile))
+	}, filepath.Join(s.AppCtx.RootDir(), GrantsMovedFile)).WithConfinement(s.AppCtx.filesConfined)
 	hs.Capability = handlers.NewCapabilityHandlers(capabilityFacts(s, handlers.NewWorkspaceService(s.Persistence())), s.Persistence().WorkspaceExists)
 	hs.Profiles = handlers.NewProfileHandlers(s.Profiles())
 	hs.Helpers = handlers.NewHelpersHandlers(s)

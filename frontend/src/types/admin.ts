@@ -530,6 +530,10 @@ export interface SandboxEffective {
   network: SandboxSurface
   /** Whether children are refused Unix sockets; older servers omit it. */
   unix_sockets?: SandboxSurface
+  /** Whether children are refused signals to processes outside their own jail; older servers omit it. */
+  signals?: SandboxSurface
+  /** Whether children are refused reading what other programs were started with, keys included; older servers omit it. */
+  environments?: SandboxSurface
   provider: string
 }
 

@@ -17,6 +17,9 @@ func TestNewDisabledByConfig(t *testing.T) {
 	if eff.Filesystem.Mechanism != EnforcementNone || eff.Network.Mechanism != EnforcementNone {
 		t.Fatalf("disabled surfaces must report none: %+v", eff)
 	}
+	if eff.Signals.Mechanism != EnforcementNone || eff.Signals.Reason != signalGapReason {
+		t.Errorf("without the jail nothing refuses a signal, and the report must say so: %+v", eff.Signals)
+	}
 	if eff.Filesystem.Reason != "disabled by config" || eff.Network.Reason != "disabled by config" {
 		t.Errorf("disabled surfaces must say 'disabled by config': %+v", eff)
 	}
@@ -31,7 +34,7 @@ func TestNewDisabledByConfig(t *testing.T) {
 
 func TestNewRequestedButUnavailable(t *testing.T) {
 	if filesystemMechanismAvailable() {
-		// A real mechanism is selected on this host (Linux Landlock) — the
+		// A real mechanism is selected on this host (Landlock, or Seatbelt on macOS) — the
 		// no-op downgrade path is exercised by the !linux builds and by the
 		// mechanism-specific Linux tests. Skipping keeps the promised Linux CI
 		// (Landlock runtime probes) green.
@@ -104,13 +107,19 @@ func TestEffectiveMatchesExpectedHost(t *testing.T) {
 		if socketDenySupported() && eff.UnixSockets.Mechanism != EnforcementSeccomp {
 			t.Fatalf("expected the Unix-socket denial on this host, got %+v", eff.UnixSockets)
 		}
+	case "seatbelt":
+		for name, s := range map[string]SurfaceState{"filesystem": eff.Filesystem, "network": eff.Network, "unix_sockets": eff.UnixSockets, "signals": eff.Signals} {
+			if s.Mechanism != EnforcementSeatbelt {
+				t.Errorf("%s: expected Seatbelt on this host, got %+v", name, s)
+			}
+		}
 	default:
-		t.Fatalf("unknown LLMPROXY_EXPECT_FS %q (want none|landlock)", expectFS)
+		t.Fatalf("unknown LLMPROXY_EXPECT_FS %q (want none|landlock|seatbelt)", expectFS)
 	}
 
 	wantNetDeny := os.Getenv("LLMPROXY_EXPECT_NET_DENY") == "1"
 	// Landlock denies TCP on ABI v4+ and the seccomp filter denies every IP socket wherever it can be installed (amd64 and arm64
-	// Linux), so a Linux host reports a mechanism; macOS reports none and says why.
+	// Linux), so a Linux host reports a mechanism; Seatbelt denies it on macOS.
 	gotNetDeny := eff.Network.Mechanism != EnforcementNone
 	if gotNetDeny != wantNetDeny {
 		t.Fatalf("OS network deny = %v (%+v), want %v", gotNetDeny, eff.Network, wantNetDeny)

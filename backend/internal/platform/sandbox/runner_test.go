@@ -1,12 +1,39 @@
 package sandbox
 
 import (
+	"fmt"
+	"net/http"
 	"os"
 	"os/exec"
 	"slices"
 	"strings"
 	"testing"
+	"time"
 )
+
+// TestMain lets the test binary be the runner of a confined child, as the service's own binary is.
+func TestMain(m *testing.M) {
+	RunChildIfRequested()
+	if url := os.Getenv(fetchEnv); url != "" {
+		os.Exit(fetch(url))
+	}
+	os.Exit(m.Run())
+}
+
+// fetchEnv makes the test binary a Go program that fetches one page: Go checks certificates in its own way, which curl and python do not show.
+const fetchEnv = "LLMPROXY_TEST_FETCH"
+
+func fetch(url string) int {
+	client := http.Client{Transport: &http.Transport{}, Timeout: 20 * time.Second}
+	res, err := client.Get(url)
+	if err != nil {
+		fmt.Println(err)
+		return 1
+	}
+	defer res.Body.Close()
+	fmt.Println(res.StatusCode)
+	return 0
+}
 
 // TestRunnerChildExec verifies the self-exec runner end-to-end on any OS: the
 // parent spawns this test binary as a runner child (marker env), the child

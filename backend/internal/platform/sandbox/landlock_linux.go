@@ -81,15 +81,28 @@ func handledFSAccess(abi int) uint64 {
 	return rights
 }
 
+// handledScopes returns the Landlock scopes every child is put under on the
+// running ABI. LANDLOCK_SCOPE_SIGNAL (ABI v6, kernel 6.12) refuses a signal to
+// any process outside the child's own domain, so a jailed command cannot stop
+// the service or a model server that runs as the same user. A process outside
+// can still signal the child, which is how the service ends a run. Older
+// kernels have no such control and Effective reports the gap.
+func handledScopes(abi int) uint64 {
+	if abi < 6 {
+		return 0
+	}
+	return unix.LANDLOCK_SCOPE_SIGNAL
+}
+
 // rulesetAttrSize is the size of struct landlock_ruleset_attr on the running
 // kernel: 8 bytes (handled_access_fs) through ABI v3, 16 with
-// handled_access_net on ABI v4, 24 with the scoped field on ABI v5+ (kernel
-// 6.10+). The kernel copies exactly its own struct size from the caller's
+// handled_access_net on ABI v4 and v5, 24 with the scoped field on ABI v6+
+// (kernel 6.12+). The kernel copies exactly its own struct size from the caller's
 // buffer, so a mismatched size fails (EINVAL) on kernels that predate a newer
 // userspace.
 func rulesetAttrSize(abi int) uintptr {
 	switch {
-	case abi >= 5:
+	case abi >= 6:
 		return 24
 	case abi >= 4:
 		return 16
@@ -149,7 +162,8 @@ func mapPermissions(perm FSPermission) uint64 {
 }
 
 // createRuleset creates a ruleset handling the given FS rights (and TCP
-// bind/connect rights when denyNetwork is requested). The caller owns the
+// bind/connect rights when denyNetwork is requested), under the scopes the ABI
+// has (handledScopes: every child, no switch). The caller owns the
 // returned fd and must close it. Creating a ruleset does not confine anything —
 // confinement begins at landlockRestrictSelf.
 func createRuleset(abi int, handledFS uint64, denyNetwork bool) (int, error) {
@@ -161,6 +175,9 @@ func createRuleset(abi int, handledFS uint64, denyNetwork bool) (int, error) {
 	*(*uint64)(unsafe.Pointer(&raw[0])) = handledFS
 	if rulesetAttrSize(abi) >= 16 {
 		*(*uint64)(unsafe.Pointer(&raw[8])) = handledNet
+	}
+	if rulesetAttrSize(abi) >= 24 {
+		*(*uint64)(unsafe.Pointer(&raw[16])) = handledScopes(abi)
 	}
 	fd, _, errno := unix.Syscall(unix.SYS_LANDLOCK_CREATE_RULESET,
 		uintptr(unsafe.Pointer(&raw[0])), rulesetAttrSize(abi), 0)

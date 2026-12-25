@@ -106,14 +106,14 @@ describe('Effective surface labels', () => {
   const silentOff = { mechanism: ENFORCEMENT_NONE }
 
   it('full format surfaces the reason so a downgrade is never silent', () => {
-    expect(formatSandboxSurface(landlock)).toBe('landlock')
-    expect(formatSandboxSurface(downgrade)).toBe('off — kernel too old')
+    expect(formatSandboxSurface(landlock)).toBe('Blocked (landlock)')
+    expect(formatSandboxSurface(downgrade)).toBe('Not blocked: kernel too old')
     expect(formatSandboxSurface(silentOff)).toBe(SURFACE_OFF)
     expect(formatSandboxSurface(undefined)).toBe(SURFACE_NOT_REPORTED)
   })
 
   it('short format keeps the compact pill text', () => {
-    expect(sandboxSurfaceShort(landlock as SandboxSurface)).toBe('landlock')
+    expect(sandboxSurfaceShort(landlock as SandboxSurface)).toBe('Blocked')
     expect(sandboxSurfaceShort(downgrade as SandboxSurface)).toBe(SURFACE_OFF)
     expect(sandboxSurfaceShort(undefined)).toBe(SURFACE_OFF)
   })

@@ -283,10 +283,10 @@ jobs:
         run: go test -count=1 ./internal/platform/sandbox/... ./internal/platform/isolation/... -v
 
   # The macOS runner pool is small: its queue, not its 40 s of work, was the
-  # reason 6 of the last 30 runs took 11 to 22 minutes (median 4). macOS has no
-  # sandbox mechanism, so only a change to the sandbox, the guarded-program
-  # runner, the isolation library, the child-limits code, the module files or
-  # this workflow can change what it checks. Those PRs (and manual runs) still
+  # reason 6 of the last 30 runs took 11 to 22 minutes (median 4). Only a change
+  # to the sandbox, the guarded-program runner, the isolation library, the
+  # child-limits code, the agents' shell, the nmap and testssl runners, the module
+  # files or this workflow can change what it checks. Those PRs (and manual runs) still
   # run it; every other PR skips it, and a skipped job counts as passed.
   sandbox-scope:
     name: Sandbox scope (does this change touch isolation?)
@@ -304,24 +304,28 @@ jobs:
           if [ "${{ github.event_name }}" != "pull_request" ]; then
             echo "relevant=true" >> "$GITHUB_OUTPUT"; exit 0
           fi
-          if git diff --name-only HEAD^1 HEAD | grep -E '^(backend/internal/platform/(sandbox|progexec|isolation|process)/|backend/(go\.mod|go\.sum|main\.go)$|\.github/workflows/ci\.yml$)' > /dev/null; then
+          if git diff --name-only HEAD^1 HEAD | grep -E '^(backend/internal/platform/(sandbox|progexec|isolation|process|scriptrun)/|backend/internal/shell/|backend/internal/core/netaudit/(nmap|testssl)/|backend/(go\.mod|go\.sum|main\.go)$|\.github/workflows/ci\.yml$)' > /dev/null; then
             echo "relevant=true" >> "$GITHUB_OUTPUT"
           else
             echo "relevant=false" >> "$GITHUB_OUTPUT"
           fi
 
   sandbox-conformance-macos:
-    name: Sandbox conformance (macos-15)
+    name: Sandbox conformance (${{ matrix.os }})
     needs: sandbox-scope
     if: needs.sandbox-scope.outputs.relevant == 'true'
-    runs-on: macos-15
+    runs-on: ${{ matrix.os }}
     timeout-minutes: 20
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [macos-15, macos-26] # Apple changes what a profile covers between versions
     defaults:
       run:
         working-directory: backend
     env:
-      LLMPROXY_EXPECT_FS: none
-      LLMPROXY_EXPECT_NET_DENY: "0"
+      LLMPROXY_EXPECT_FS: seatbelt
+      LLMPROXY_EXPECT_NET_DENY: "1"
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
       - uses: actions/setup-go@d8cbb8045d7f43706b9177cceb36c1f91a6644d5 # v7.1.0
@@ -330,6 +334,21 @@ jobs:
           cache-dependency-path: backend/go.sum
       - name: Sandbox probes and isolation conformance (Effective must match this host)
         run: go test -count=1 ./internal/platform/sandbox/... ./internal/platform/isolation/... -v
+      - name: Agents' shell and guarded programs in the jail
+        if: ${{ !cancelled() }}
+        run: go test -count=1 ./internal/shell/... ./internal/platform/process/... ./internal/platform/progexec/... ./internal/platform/scriptrun/... -v
+      # The network audit's programs come from Homebrew on a Mac, and run in the jail there.
+      - name: nmap and testssl in the jail
+        if: ${{ !cancelled() }}
+        env:
+          HOMEBREW_NO_AUTO_UPDATE: "1"
+          HOMEBREW_NO_INSTALL_CLEANUP: "1"
+          TESTSSL_LIVE_TARGET: 127.0.0.1:8443
+        run: |
+          brew install --quiet nmap testssl
+          openssl req -x509 -newkey rsa:2048 -nodes -days 1 -subj /CN=localhost -keyout "$RUNNER_TEMP/k.pem" -out "$RUNNER_TEMP/c.pem" 2>/dev/null
+          openssl s_server -accept 8443 -key "$RUNNER_TEMP/k.pem" -cert "$RUNNER_TEMP/c.pem" -www > /dev/null 2>&1 &
+          go test -count=1 -run 'RunsRealNmap|RealNmapFinds|Live' ./internal/core/netaudit/nmap/ ./internal/core/netaudit/testssl/ -v
 
   # Vitest puts every test file in exactly one part. Each part writes a report file, and the `frontend` job puts them together
   # for one coverage number, so that job passes only when every part has.
