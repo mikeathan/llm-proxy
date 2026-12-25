@@ -69,13 +69,20 @@ the owner's time: `diagram` and `token` with the new builder, Qwen with the fina
 Not committed; it goes with the panel fix (`weather-panel-and-around-me-handoff-2026-12-23.md`). The numbers are in `docs/learnings/mcp.md` (2026-12-24). The frame now also names a drawing that is a speck, text below its box, a line through text, see-through text and words squeezed into a column, and looks again as the owner types; a script that uses `var(--text)` as code is sent back.
 `WIDGET_EVAL_CHANGE=<file.html> WIDGET_EVAL_ASK="<request>"` makes the eval change a widget, as *Fix how it looks* does.
 
+## Fifth round (2026-12-25): code that parses and is sure to fail, and 3D
+On the branch `widget-sure-faults-and-3d`, from `dc99ca32`, in a pull request: not merged, not deployed. ADR-0167 points 11 and 12, SPEC-008 2.58. Backend only; the frame, the routes and the page are unchanged. Run: `go build`, `go test ./...`, complexity, the harness check, and the
+model runs in `docs/learnings/mcp.md` (2026-12-25). Not run: the browser half of the eval in the real frame (the pinned Playwright browser is not installed; the widgets were run in a plain page in Chrome instead).
+
 ## Left
 1. Owner: merge the pull request and deploy, then build a widget from a chat and press *Fix how it looks* on one that needs it.
 2. The eval has run on both local models; a cloud model was not run. To run it again, about 5 minutes a case on LFM2.5 and 1 on Qwen3.6:
    `WIDGET_EVAL_URL=http://127.0.0.1:<port> WIDGET_EVAL_OUT=<folder> go test ./internal/app -run TestWidgetEval -v -timeout 60m` in `backend/`, then
    `WIDGET_EVAL_DIR=<folder> npx playwright test widgets --grep eval:` in `frontend/`. `WIDGET_EVAL_ONLY=token` runs one case.
 3. MiniCPM5 15B A2.5B, which the owner is trying in place of Qwen3.6 (2026-12-25): run `TestWidgetEval` and its browser half on it as in 2, beside the Qwen3.6 numbers in `docs/learnings/mcp.md`. Its first globe did not parse
-   (`conv_20261225073336`); the syntax check and the line for *Fix it* are built on the branch `widget-syntax-error-line` (ADR-0167 point 10), not merged, not deployed. Only that one request was run on it.
+   (`conv_20261225073336`); the syntax check and the line for *Fix it* are merged as `dc99ca32` (#543) and live (v0.208.101). It was run on the three 3D cases only.
+4. Owner: merge the fifth round's pull request, deploy, then press *Fix it* on the globe of `conv_20261225100325`.
+5. Owner to decide, each changes a contract: (a) the frame says which of a fixed list of errors it saw (a name not defined, a field read of null, a call of what is no function), as it does for looks, so *Fix it* can give the reason for what no parser
+   sees; (b) the frame offers a ready function that draws a solid from points and lines, as `flow` does for steps.
 
 ## Traps
 - "Ready" means the code is whole and passed the static check, not that it works: run the browser half.

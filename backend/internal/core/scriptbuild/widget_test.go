@@ -99,6 +99,21 @@ func TestWidget_AScriptThatCannotBeParsedIsAskedAgain(t *testing.T) {
 	}
 }
 
+// conv_20261225100325: Pause set a const, Fix it was pressed, and the "fixed" widget was ready with the same fault.
+func TestWidget_AFixThatKeepsTheFaultIsAskedAgain(t *testing.T) {
+	const faulty = "<script>\nconst paused = false\nfunction go() { paused = !paused }\n</script>"
+	var sent []string
+	s, id := startWidget(t, replies(&sent, fenced(faulty), fenced(goodWidget)), Request{Text: "find and fix what stops it", Previous: faulty})
+	if v := waitFor(t, s, id, StateReady); v.Try != 2 || v.Detail != "" || v.Code != goodWidget+"\n" {
+		t.Errorf("view = %+v", v)
+	}
+	for i, user := range sent {
+		if !strings.Contains(user, `"paused" is a constant`) {
+			t.Errorf("ask %d does not give the reason: %q", i+1, user)
+		}
+	}
+}
+
 func TestWidget_Failures(t *testing.T) {
 	cases := map[string]struct {
 		replies []string

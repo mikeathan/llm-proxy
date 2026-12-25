@@ -146,6 +146,15 @@ func readingsText(list []Reading) string {
 	return b.String()
 }
 
+// alsoFix opens what the check has against the code a change starts from.
+const alsoFix = "A check of the widget as it is now found a fault. Fix it too: "
+
+// known is what the check has against the code this change starts from, "" for nothing. The page may say only the kind of an error and its line (ADR-0160),
+// and a model that is not told the reason guesses at it. The request is left out: what it asks for is not there yet.
+func (a Ask) known() string {
+	return Ask{Readings: a.Readings}.Check(a.Previous).Quoted
+}
+
 // Prompt returns the system and user texts for a widget.
 func (a Ask) Prompt() (system, user string) {
 	var b strings.Builder
@@ -153,8 +162,11 @@ func (a Ask) Prompt() (system, user string) {
 		fmt.Fprintf(&b, "The widget: %s\n", a.Request)
 	} else {
 		fmt.Fprintf(&b, "This is the widget now:\n```html\n%s\n```\n\nChange it: %s\n\nKeep everything the change does not touch, and reply with the whole widget.\n", strings.TrimRight(a.Previous, "\n"), a.Request)
+		if known := a.known(); known != "" {
+			fmt.Fprintf(&b, "\n%s%s.\n", alsoFix, known)
+		}
 	}
-	b.WriteString(readingsText(a.Readings))
+	b.WriteString(readingsText(a.Readings) + a.depthText())
 	return SystemPrompt, b.String()
 }
 
@@ -165,7 +177,7 @@ func (a Ask) Repair(code, problem string) (system, user string) {
 	if a.Previous != "" {
 		first = fmt.Sprintf("You were asked to change a widget: %s\n", a.Request)
 	}
-	first += readingsText(a.Readings)
+	first += readingsText(a.Readings) + a.depthText()
 	return SystemPrompt, fmt.Sprintf("%s\nYour last reply will not work: %s.\n\nYour last reply:\n```html\n%s\n```\n\nWrite the whole widget again without that, in one fenced code block marked html, and nothing after it.",
 		first, problem, strings.TrimRight(code, "\n"))
 }

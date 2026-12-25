@@ -38,6 +38,11 @@ var widgetEvalCases = []widgetEvalCase{
 	{id: "token", request: "An interactive widget where the user types text and sees it broken into tokens (with a token-bar chart of lengths), plus a matrix of deterministic pseudo-embedding " +
 		"numbers for each token so the idea of text becoming vectors the transformer can work with is visible. No real model needed: the point is to illustrate tokenisation."},
 	{id: "globe", request: "A slowly turning 3D wireframe globe that can be dragged round, with a slider for its speed."},
+	// Three shapes that share only the third dimension, to tell help with 3D from help with one of them; the first is conv_20261225100325.
+	{id: "globe3d", request: "A rotating 3D globe drawn on a canvas: a wireframe sphere globe that slowly rotates on its axis, with a small arrow/pointer indicating rotation, set against a " +
+		"dark background so the globe's lines and color stand out."},
+	{id: "cube3d", request: "A 3D wireframe cube that slowly turns, with a pause button."},
+	{id: "orbits3d", request: "A 3D view of a sun with four planets going round it on flat rings, seen from a little above, with a pause button."},
 	// conv_20261223111946: it came with a counter nobody asked for, its last box cut through and an error as it opened.
 	{id: "diagram", request: "A clean flow diagram showing how an LLM processes text: (1) Tokenizer splits input text into subword tokens, (2) Embeddings convert each token to a high-dimensional " +
 		"vector representing its meaning, (3) Transformer layers apply self-attention to mix information across the sequence. Arrows connect the three stages in order. Node labels: " +

@@ -197,3 +197,18 @@ func TestPrompt_OnlyAWidgetWithNoReadingsIsToldItMayKeepSomething(t *testing.T) 
 		t.Errorf("a widget with readings is told it may keep nothing:\n%s", given)
 	}
 }
+
+// Fix it can say only the kind of error and the line, and the model that wrote the fault guessed at the reason (conv_20261225100325). What the check knows of
+// the code a change starts from is told with any change, whatever was asked.
+func TestPrompt_AChangeIsToldWhatIsWrongWithTheCodeItStartsFrom(t *testing.T) {
+	const faulty = "<script>\nconst paused = false\nfunction go() { paused = !paused }\n</script>"
+	for _, request := range []string{"find and fix what stops it. When it runs, the browser raises a TypeError", "make it red"} {
+		if _, user := (Ask{Request: request, Previous: faulty}).Prompt(); !strings.Contains(user, `"paused" is a constant`) || !strings.Contains(user, "line 3") {
+			t.Errorf("%q: the builder is not told the reason:\n%s", request, user)
+		}
+	}
+	// What the change asks for is not in the older code yet, and that is no fault of it.
+	if _, user := (Ask{Request: "add a slider for the speed", Previous: "<p>sound</p>"}).Prompt(); strings.Contains(user, alsoFix) {
+		t.Errorf("a sound widget has nothing to be told:\n%s", user)
+	}
+}
