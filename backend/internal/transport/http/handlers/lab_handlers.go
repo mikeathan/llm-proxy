@@ -25,6 +25,7 @@ type Experiments interface {
 	List() []lab.Experiment
 	Get(id string) (lab.Experiment, *scriptbuild.View, error)
 	Code(id string, version int) (string, error)
+	Written(id string, reply, from int) (scriptbuild.Written, error)
 	Create(request, model string) (lab.Experiment, error)
 	Change(id string, from int, request string) (lab.Experiment, error)
 	Fix(id string, from int, fault lab.Fault) (lab.Experiment, error)
@@ -120,6 +121,16 @@ func (h *LabHandlers) Code(w http.ResponseWriter, r *http.Request) {
 	}
 	code, err := h.experiments.Code(r.PathValue(LabIDParam), n)
 	labAnswer(w, map[string]string{"code": code}, err)
+}
+
+// Written answers with what the model has written so far of the build that runs, after the place ("reply", "from") the reader holds. A place that is not a
+// number is the start.
+func (h *LabHandlers) Written(w http.ResponseWriter, r *http.Request) {
+	q := r.URL.Query()
+	reply, _ := strconv.Atoi(q.Get("reply"))
+	from, _ := strconv.Atoi(q.Get("from"))
+	written, err := h.experiments.Written(r.PathValue(LabIDParam), reply, from)
+	labAnswer(w, written, err)
 }
 
 // Create starts an experiment: {"request", "model"}. Without a model it is the one chosen for the assistant.

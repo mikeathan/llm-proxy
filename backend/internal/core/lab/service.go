@@ -34,6 +34,7 @@ type Builder interface {
 	Get(id string) (scriptbuild.View, bool)
 	Wait(ctx context.Context, id string) (scriptbuild.View, bool)
 	Cancel(id string) bool
+	Written(id string, reply, from int) scriptbuild.Written
 }
 
 // Config is what a Service needs.
@@ -123,6 +124,17 @@ func (s *Service) Get(id string) (Experiment, *scriptbuild.View, error) {
 		}
 	}
 	return clone(e), nil, nil
+}
+
+// Written is what the model has written of the build that runs, after what the reader holds of it; nothing when none runs.
+func (s *Service) Written(id string, reply, from int) (scriptbuild.Written, error) {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	e, ok := s.all[id]
+	if !ok {
+		return scriptbuild.Written{}, ErrNotFound
+	}
+	return s.cfg.Builds.Written(last(e).Build, reply, from), nil
 }
 
 // Code is the page of one finished version.

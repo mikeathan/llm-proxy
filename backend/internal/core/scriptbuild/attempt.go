@@ -112,9 +112,15 @@ type question struct {
 func (s *Service) ask(ctx context.Context, b *build, f format, q question) (scriptsource.Parsed, View, Failure) {
 	call, told := Call{AnswerBytes: q.answerBytes, Output: f.output, Timeout: f.timeout, Temperature: firstTemperature}, ""
 	for n := 1; ; n++ {
-		call.Watch = watchFor(f)
+		b.asked++ // read and changed by the build's own goroutine only
+		reply, watch := b.asked, watchFor(f)
+		call.Watch = func(answer string) error {
+			s.keepWritten(b, reply, answer)
+			return watch(answer)
+		}
 		text, err := s.cfg.Ask(withCall(ctx, call), q.system, q.user+told)
 		parsed, end := f.read(text, err)
+		s.keepWritten(b, reply, end.text)
 		s.traceReply(f, q.try, n > 1, parsed, end)
 		if s.cancelled(ctx, b) {
 			return scriptsource.Parsed{}, View{}, FailureCancelled

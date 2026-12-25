@@ -5,7 +5,7 @@ import { ballOf, frameCamera, isBackdrop, pointsOf } from './framing'
 import { paceOf } from './pace'
 import { addViewSwitches } from './stageView'
 import type { SceneRig } from '../types/canvas'
-import type { LabLight, LabStage, LabStageOptions, LabStep } from '../types/lab'
+import type { LabFrameClock, LabLight, LabStage, LabStageOptions, LabStep } from '../types/lab'
 
 // The stage of the Lab's frame (ADR-0188): renderer, camera, light, shadows, dragging, resizing and the loop, taken off the experiment's script. Its look is
 // that of the chat's scenes (ADR-0128). It keeps its speed by itself: a computer that cannot keep up is given fewer pixels, not fewer pictures.
@@ -15,6 +15,7 @@ const BACKGROUND = '#10141c'
 const MAX_PIXEL_RATIO = 2
 /** The longest step of time a frame may stand for, so that a page that was in the background does not jump. */
 const MAX_STEP = 0.05
+const FIRST_STEP = 1 / 60
 const VIEW_ANGLE = 45
 const NEAR = 0.05
 const FAR = 5000
@@ -42,12 +43,17 @@ type Glow = (gl: three.WebGLRenderer, scene: three.Scene, camera: three.Perspect
 
 // A stage draws only while something may have changed (ADR-0188). The page may move its scene without telling the stage, from a control, a timer or a loop of
 // its own, so each of those wakes every stage; what the page does in them is not looked at.
+// The clock of the frame (clock.ts) says when time passes; the stage itself draws by the real one, so that a picture that stands still can be turned. A page
+// with a code pad has no such clock.
+const clock = (globalThis as { labClock?: LabFrameClock }).labClock
+const realNow = clock?.now ?? (() => performance.now())
+const nextFrame = clock?.nextFrame ?? globalThis.requestAnimationFrame?.bind(globalThis)
 let awakeUntil = 0
-const wake = () => { awakeUntil = performance.now() + AWAKE_MS }
-const nextFrame = globalThis.requestAnimationFrame?.bind(globalThis)
+const wake = () => { awakeUntil = realNow() + AWAKE_MS }
+const pageFrame = globalThis.requestAnimationFrame?.bind(globalThis)
 function watchPage() {
   for (const name of ['pointerdown', 'pointermove', 'pointerup', 'wheel', 'click', 'input', 'change', 'keydown']) window.addEventListener(name, wake, { capture: true, passive: true })
-  window.requestAnimationFrame = (step) => nextFrame((now) => { wake(); step(now) })
+  window.requestAnimationFrame = (step) => pageFrame((now) => { wake(); step(now) })
   for (const name of ['setTimeout', 'setInterval'] as const) {
     const start = window[name].bind(window) as (run: () => void, ms?: number) => number
     const watched = (run: TimerHandler, ms?: number, ...given: unknown[]) => start(() => {
@@ -106,13 +112,17 @@ export function stage3d(host: Element, options: LabStageOptions = {}): LabStage 
   const steps: LabStep[] = []
   const stage: LabStage = {
     scene, camera, controls, renderer, sun, paused: false,
-    onFrame: (step) => { steps.push(step) },
-    fit(subject) {
-      const target = frameCamera(camera, pointsOf(subject ?? scene), VIEW_FROM)
-      if (!target) return
-      controls.target.copy(target)
-      controls.update()
+    onFrame: (step) => {
+      steps.push(step)
+      if (steps.length === 1) clock?.onStep(pass)
     },
+    fit: (subject) => lookFrom(VIEW_FROM, subject),
+  }
+  const lookFrom = (from: three.Vector3, subject?: three.Object3D) => {
+    const target = frameCamera(camera, pointsOf(subject ?? scene), from)
+    if (!target) return
+    controls.target.copy(target)
+    controls.update()
   }
   const ball = () => ballOf(pointsOf(scene))
   let opening: { camera: three.Vector3; target: three.Vector3 } | null = null
@@ -122,12 +132,16 @@ export function stage3d(host: Element, options: LabStageOptions = {}): LabStage 
     controls.target.copy(opening.target)
     controls.update()
   }
-  addViewSwitches(box, stage, { size: () => ball()?.radius ?? 1, reset, wake })
+  const beforeDrawing = addViewSwitches(box, stage, { size: () => ball()?.radius ?? 1, reset, look: (from) => lookFrom(from), wake })
   const home = { camera: camera.position.clone(), target: controls.target.clone() }
   const moved = () => !camera.position.equals(home.camera) || !controls.target.equals(home.target)
 
   let rig: SceneRig | null = null
-  const draw = () => { if (rig) rig.render(); else renderer.render(scene, camera) }
+  const draw = () => {
+    beforeDrawing()
+    if (rig) rig.render()
+    else renderer.render(scene, camera)
+  }
   let fitted = false
   let sized = ''
   let rigged = 0
@@ -178,6 +192,13 @@ export function stage3d(host: Element, options: LabStageOptions = {}): LabStage 
   let drawn = 0
   let shadowed = -Infinity
   let time = 0
+  let stepped = false
+  const pass = (dt: number) => {
+    if (!fitted || stage.paused) return
+    time += dt
+    stepped = true
+    for (const step of steps) step(dt, time)
+  }
   const tick = (now: number) => {
     const gap = now - last
     const dt = Math.min(MAX_STEP, gap / 1000 || 0)
@@ -194,14 +215,15 @@ export function stage3d(host: Element, options: LabStageOptions = {}): LabStage 
       // A script that placed the camera or its target meant it.
       if (!moved()) stage.fit()
       opening = { camera: camera.position.clone(), target: controls.target.clone() }
+      // Many pages put their things in place only as they move them: one step makes the picture that then stands still.
+      if (clock) pass(FIRST_STEP)
     }
-    if (!stage.paused) {
-      time += dt
-      for (const step of steps) step(dt, time)
-    }
+    if (!clock) pass(dt)
     controls.update()
-    const moving = !stage.paused && steps.length > 0
-    if (moving) keepUp(gap)
+    const moving = stepped && steps.length > 0
+    stepped = false
+    // Hurrying to a place in time is slow on purpose: it says nothing about the computer.
+    if (moving && !clock?.seeking) keepUp(gap)
     if (moving || now < awakeUntil || now - drawn >= STILL_MS) {
       if (now - shadowed >= STILL_MS) {
         shadowed = now

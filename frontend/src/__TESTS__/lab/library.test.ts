@@ -2,6 +2,7 @@ import { readFileSync } from 'node:fs'
 import { runInNewContext } from 'node:vm'
 import { fileURLToPath } from 'node:url'
 import { beforeAll, describe, expect, it } from 'vitest'
+import { SURFACES } from '../../lab/surfaces'
 import { buildFrameLibrary } from '../../../vite/frameLibrary'
 
 const PROMPT = fileURLToPath(new URL('../../../../backend/internal/core/widgetsource/experiment.go', import.meta.url))
@@ -37,8 +38,13 @@ describe('the library of the Lab frame', () => {
     expect(frame.stage3d).toBeTypeOf('function')
     expect(frame.codepad).toBeTypeOf('function')
     const effects = [...prompt.matchAll(/\bfx\.([a-z]\w+)\(/g)].map((m) => m[1]!)
-    expect(new Set(effects)).toEqual(new Set(['sky', 'water', 'particles', 'texture', 'noise']))
+    expect(new Set(effects)).toEqual(new Set(['sky', 'water', 'particles', 'texture', 'noise', 'surface', 'box', 'fit']))
     for (const name of effects) expect(frame.fx[name], name).toBeTypeOf('function')
+  })
+
+  it('has every surface the builder is told of, and no other', () => {
+    const told = /relief and shine: (.*?)\. Both/.exec(readFileSync(PROMPT, 'utf8'))![1]!.replace(/\(.*?\)/g, '').split(/,| or /).map((w) => w.trim())
+    expect(told.sort()).toEqual([...SURFACES].sort())
   })
 
   it('is the release the builder is told of', () => {

@@ -32,8 +32,8 @@ harness checks the plan's own status line matches this table).
 
 | Plan | Status | Date | Related Specs | What's left |
 |------|--------|------|---------------|-------------|
-| [Lab: 3D visuals, simulations and other experiments](cross-cutting/lab-experiments.md) | active | 2026-12-25 | SPEC-001, SPEC-003, SPEC-008 | L1 merged (ADR-0188), L1b (better pictures, Play, code) built, on branch `lab-better-pictures`; left: L2 (the model sees the picture), L3 (Python runs), L4 (add to dashboard, export) |
-| [Handoff: the Lab](cross-cutting/lab-experiments-handoff-2026-12-25.md) | partial | 2026-12-25 | SPEC-003, SPEC-008 | the owner's try of L1b, its merge and the new service; then L2 to L4 |
+| [Lab: 3D visuals, simulations and other experiments](cross-cutting/lab-experiments.md) | active | 2026-12-25 | SPEC-001, SPEC-003, SPEC-008 | L1 and L1b merged (ADR-0188), L1c (player, build progress, surfaces, CAD switches) built, in a pull request; left: L2 (the model sees the picture), L3 (Python runs), L4 (add to dashboard, export) |
+| [Handoff: the Lab](cross-cutting/lab-experiments-handoff-2026-12-25.md) | partial | 2026-12-25 | SPEC-003, SPEC-008 | merge and deploy of L1c; the owner's word on showing the thinking too; then L2 to L4 |
 | [More map on a phone, the weather's colours, and a new Appearance page (handoff)](cross-cutting/appearance-and-phone-map-handoff-2026-12-24.md) | partial | 2026-12-24 | SPEC-003, SPEC-013, SPEC-017 | all built, on the branch `phone-map-and-themes`; left: merge, deploy and a try on a real phone |
 | [Weather panel fix and Around me (handoff)](cross-cutting/weather-panel-and-around-me-handoff-2026-12-23.md) | partial | 2026-12-23 | SPEC-001, SPEC-008, SPEC-017, SPEC-003 | both merged (#528); Around me 1.1 (ADR-0180) in a pull request; left: merge, deploy, switch Places on |
 | [Admin UI audit: every page on phone, tablet and desktop](cross-cutting/ui-audit-2026-12-23.md) | partial | 2026-12-23 | SPEC-003, SPEC-005, SPEC-007 | built; left: a try from the phone during a download, then decide on splitting the entry script |

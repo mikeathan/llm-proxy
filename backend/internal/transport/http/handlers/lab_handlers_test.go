@@ -2,6 +2,7 @@ package handlers
 
 import (
 	"errors"
+	"fmt"
 	"net/http"
 	"net/http/httptest"
 	"strings"
@@ -30,6 +31,10 @@ func (f *fakeLab) Code(id string, _ int) (string, error) {
 	_, err := f.one("code " + id)
 	return "<p>", err
 }
+func (f *fakeLab) Written(id string, reply, from int) (scriptbuild.Written, error) {
+	_, err := f.one(fmt.Sprintf("written %s %d %d", id, reply, from))
+	return scriptbuild.Written{Reply: 1, Text: "<p>"}, err
+}
 func (f *fakeLab) Create(request, model string) (lab.Experiment, error) {
 	return f.one("create " + request + " " + model)
 }
@@ -48,7 +53,7 @@ func (f *fakeLab) Delete(id string) error { _, err := f.one("delete " + id); ret
 func (f *fakeLab) DeleteAll() error       { _, err := f.one("delete all"); return err }
 
 func labCall(call http.HandlerFunc, body string) *httptest.ResponseRecorder {
-	r := httptest.NewRequest(http.MethodPost, "/", strings.NewReader(body))
+	r := httptest.NewRequest(http.MethodPost, "/?reply=2&from=30", strings.NewReader(body))
 	r.SetPathValue(LabIDParam, "e1")
 	r.SetPathValue(LabVersionParam, "1")
 	w := httptest.NewRecorder()
@@ -66,6 +71,7 @@ func TestLabHandlers_PassOnWhatWasAsked(t *testing.T) {
 		{h.List, "", "list", `"experiments":[{"id":"e1","title":"A globe","pinned":false,"state":"building"`},
 		{h.Get, "", "get e1", `"stage":"thinking"`},
 		{h.Code, "", "code e1", `"code":`},
+		{h.Written, "", "written e1 2 30", `"reply":1,"from":0,"next":0,"text":`},
 		{h.Create, `{"request":"a globe","model":"m"}`, "create a globe m", `"versions":[`},
 		{h.Change, `{"from":1,"request":"red"}`, "change e1 red", `"id":"e1"`},
 		{h.Change, `{"from":1,"error":{"name":"TypeError","line":3}}`, "fix e1 TypeError", `"id":"e1"`},

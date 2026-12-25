@@ -1,12 +1,10 @@
 <script setup lang="ts">
 import { computed, ref, watch } from "vue"
 import BaseButton from "../common/buttons/BaseButton.vue"
-import Icon from "../icons/Icon.vue"
 import ScriptCodeBlock from "../agents/ScriptCodeBlock.vue"
+import LabBuildProgress from "./LabBuildProgress.vue"
 import LabFrame from "./LabFrame.vue"
-import { BUILD_STAGES } from "../../constants/drafts"
-import { LAB_BUILDING, LAB_CHANGE, LAB_CHANGE_LABEL, LAB_FIX, LAB_FIXED, LAB_FIX_NOTE, LAB_HISTORY, LAB_REQUEST_MAX, LAB_RETRY, LAB_STARTING, LAB_STOP } from "../../constants/lab"
-import { formatElapsedSeconds } from "../../utils/format/time"
+import { LAB_BUILDING, LAB_CHANGE, LAB_CHANGE_LABEL, LAB_FIX, LAB_FIXED, LAB_FIX_NOTE, LAB_HISTORY, LAB_REQUEST_MAX, LAB_RETRY, LAB_STARTING } from "../../constants/lab"
 import type { LabChange, LabExperiment, LabVersion } from "../../types/lab"
 import type { WidgetFault } from "../../types/widgets"
 
@@ -19,8 +17,6 @@ const words = ref("")
 const fault = ref<WidgetFault | null>(null)
 const showCode = ref(false)
 const building = computed(() => props.last.state === "building")
-const stage = computed(() => (props.experiment.build ? (BUILD_STAGES[props.experiment.build.stage ?? "waiting"] ?? LAB_BUILDING) : LAB_BUILDING))
-const elapsed = computed(() => formatElapsedSeconds(props.experiment.build?.elapsed_seconds ?? 0))
 const saidOf = (v: LabVersion) => v.request || LAB_FIXED
 const history = computed(() => [...props.experiment.versions].reverse())
 const blocked = computed(() => props.busy || building.value)
@@ -37,12 +33,7 @@ function change() {
   <div class="flex min-w-0 flex-col gap-3 p-4" data-test="lab-experiment">
     <h2 class="m-0 break-words text-[length:var(--text-title)] font-semibold text-primary">{{ experiment.title }}</h2>
 
-    <div v-if="building" class="flex flex-wrap items-center gap-2" data-test="lab-building">
-      <p class="m-0 flex items-center gap-2 text-secondary" role="status"><Icon name="spinner" size="sm" class="shrink-0 text-state-running" />{{ stage }}</p>
-      <span class="text-[length:var(--text-small)] text-muted">{{ elapsed }}</span>
-      <BaseButton variant="ghost" size="sm" :disabled="busy" data-test="lab-stop" @click="emit('stop')">{{ LAB_STOP }}</BaseButton>
-    </div>
-    <div v-else-if="last.state === 'failed'" class="flex flex-col items-start gap-1" data-test="lab-failed">
+    <div v-if="last.state === 'failed'" class="flex flex-col items-start gap-1" data-test="lab-failed">
       <p class="m-0 text-state-error" role="alert">{{ last.sentence }}</p>
       <p v-if="last.reason" class="m-0 break-words text-[length:var(--text-small)]">The model said: {{ last.reason }}</p>
       <p v-if="last.detail" class="m-0 break-words text-[length:var(--text-small)] text-secondary">{{ last.detail }}</p>
@@ -50,8 +41,12 @@ function change() {
     </div>
     <p v-if="problem" class="m-0 break-words text-state-error" role="alert" data-test="lab-problem">{{ problem }}</p>
 
+    <!-- The frame keeps its place in the page when a build starts or ends: moved, it would start again. -->
+    <div class="flex min-w-0 flex-col gap-2 empty:hidden">
+      <LabFrame v-if="shown && code" :key="`${experiment.id}/${shown.n}`" :code="code" :title="experiment.title" @fault="fault = $event" />
+      <LabBuildProgress v-if="building" :key="experiment.id" :experiment="experiment.id" :build="experiment.build" :busy="busy" @stop="emit('stop')" />
+    </div>
     <template v-if="shown && code">
-      <LabFrame :key="`${experiment.id}/${shown.n}`" :code="code" :title="experiment.title" @fault="fault = $event" />
       <p v-if="shown.detail" class="m-0 break-words text-[length:var(--text-small)] text-state-running">{{ shown.detail }}</p>
       <div v-if="fault" class="flex flex-wrap items-center gap-2" data-test="lab-fault">
         <BaseButton variant="secondary" size="sm" :disabled="blocked" data-test="lab-fix" @click="emit('change', { error: fault })">{{ LAB_FIX }}</BaseButton>

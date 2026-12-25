@@ -58,6 +58,12 @@ export const formatElapsedSeconds = (total: number): string => {
   return h > 0 ? `${h}h ${m}m` : `${m}m ${seconds % SECONDS_PER_MINUTE}s`;
 };
 
+/** A place in something that plays, or how long it has run: `0:07`, `12:45`. */
+export const formatClock = (total: number): string => {
+  const seconds = Math.max(0, Math.floor(total));
+  return `${Math.floor(seconds / SECONDS_PER_MINUTE)}:${String(seconds % SECONDS_PER_MINUTE).padStart(2, "0")}`;
+};
+
 /**
  * Relative time in the user's locale (`5 minutes ago`) — for lists, with the
  * absolute value in a tooltip (formatAbsoluteTime).

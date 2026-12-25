@@ -3,12 +3,13 @@ import { partsFor } from '../../../services/lab/frameLibrary'
 
 describe('the parts of the library an experiment is handed', () => {
   it.each([
-    ['const c = canvas.getContext("2d")', []],
-    ['stage3d(box); new THREE.Mesh()', ['scene']],
-    ['stage3d(box, { glow: true })', ['scene', 'effects']],
-    ['fx.water(stage)', ['scene', 'effects']],
-    ['const { water } = fx', ['scene', 'effects']],
-    ['const glow = true; stage3d(box, { glow })', ['scene', 'effects']],
+    ['const c = canvas.getContext("2d")', ['clock']],
+    ['stage3d(box); new THREE.Mesh()', ['clock', 'scene']],
+    ['stage3d(box, { glow: true })', ['clock', 'scene', 'effects']],
+    ['fx.water(stage)', ['clock', 'scene', 'effects']],
+    ['const { water } = fx', ['clock', 'scene', 'effects']],
+    ['const glow = true; stage3d(box, { glow })', ['clock', 'scene', 'effects']],
     ['codepad(box, { code: "1" })', ['code']],
+    ['stage3d(box); codepad (box, {})', ['scene', 'code']],
   ])('%s', (code, parts) => { expect(partsFor(code)).toEqual(parts) })
 })

@@ -2,7 +2,7 @@ import type { LabCodepadOptions } from '../types/lab'
 
 // A small editor with a terminal, for an experiment that is code to read, change and run (ADR-0188). The code is JavaScript and runs here, in the closed frame,
 // when Start is pressed: it has print, sleep and ask, and nothing of the page around it. Stop ends it at its next print, sleep or ask; a loop that calls none
-// of them holds the frame, and is ended by the Lab's own Stop, which takes the frame away.
+// of them holds the frame, and is ended by the Lab's Start again, which makes the frame afresh.
 
 const HEIGHT = 260
 const INDENT = '  '
