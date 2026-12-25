@@ -68,10 +68,10 @@ const seatbeltNetwork = `(allow system-socket)
 (allow mach-lookup (global-name "com.apple.trustd.agent"))
 `
 
-// seatbeltProxyOnly is seatbeltNetwork for a child that may use the egress proxy only: one port of this computer, no name lookup of its own (it would
+// seatbeltProxyOnly is seatbeltNetwork for a child that may use the egress proxy only: one TCP port of this computer ("ip" would let a datagram through as well), no name lookup of its own (it would
 // leave the computer), and still a server of its own.
 const seatbeltProxyOnly = `(allow system-socket)
-(allow network-outbound (remote ip "localhost:%d"))
+(allow network-outbound (remote tcp "localhost:%d"))
 (allow network-bind network-inbound (local ip "*:*"))
 (allow mach-lookup (global-name "com.apple.trustd.agent"))
 `
@@ -82,7 +82,7 @@ func (s seatbeltSpec) networkRules() string {
 	case s.ports.Only > 0:
 		return fmt.Sprintf(seatbeltProxyOnly, s.ports.Only)
 	case s.ports.Except > 0:
-		return seatbeltNetwork + fmt.Sprintf("(deny network-outbound (remote ip \"*:%d\"))\n", s.ports.Except)
+		return seatbeltNetwork + fmt.Sprintf("(deny network-outbound (remote tcp \"*:%d\"))\n", s.ports.Except)
 	}
 	return seatbeltNetwork
 }

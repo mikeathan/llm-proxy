@@ -16,7 +16,7 @@ import { useConfirm } from '../../composables/ui/useConfirm'
 import { useHostSandboxingEditor } from '../../composables/settings/useHostSandboxingEditor'
 import { errorMessage } from '../../utils/errors'
 import InfoTip from '../common/display/InfoTip.vue'
-import { formatSandboxSurface, isSurfaceEnforced, isUnixSocketsAllowed, sandboxSurfaceShort } from '../../utils/sandboxing'
+import { formatSandboxLimit, formatSandboxSurface, isSurfaceEnforced, isUnixSocketsAllowed, sandboxSurfaceShort } from '../../utils/sandboxing'
 import type { SettingsTab } from '../../types/admin'
 import type { StatusState } from '../../types/ui'
 
@@ -85,7 +85,7 @@ const effectiveRows = computed(() => [
   { key: 'Unix sockets', value: formatSandboxSurface(effective.value?.unix_sockets) },
   { key: 'Stopping other programs', value: formatSandboxSurface(effective.value?.signals) },
   { key: 'Reading other programs’ keys', value: formatSandboxSurface(effective.value?.environments) },
-  { key: 'Where commands can connect', value: formatSandboxSurface(effective.value?.shell_ports) },
+  { key: 'Where commands can connect', value: formatSandboxLimit(effective.value?.shell_ports) },
   { key: 'Shell sessions', value: 'pooled per (workspace, network on/off)' },
 ])
 

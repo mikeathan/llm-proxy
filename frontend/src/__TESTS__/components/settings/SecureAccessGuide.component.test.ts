@@ -87,6 +87,8 @@ describe('SecureAccessGuide', () => {
     await w.findAll('[role="radio"]').find((r) => r.text() === 'In Docker')!.trigger('click')
     expect(w.get('[data-test="proxy-steps"]').text()).toContain('-e TUNNEL_TOKEN cloudflare/cloudflared:latest tunnel --no-autoupdate run')
     expect(w.get('[data-test="proxy-steps"]').text()).not.toContain('run --token')
+    // One line: on a line of its own, read would take the next pasted line as the token.
+    expect(w.get('[data-test="proxy-steps"]').text()).toContain('read -rs TUNNEL_TOKEN && export TUNNEL_TOKEN && docker run')
   })
 
   it('links only to the vendors’ own sites', () => {

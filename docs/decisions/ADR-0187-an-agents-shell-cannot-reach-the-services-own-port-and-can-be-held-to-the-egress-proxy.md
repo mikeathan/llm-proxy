@@ -23,6 +23,7 @@ The limits apply to spawns marked `AgentShell`, never to guarded programs: the n
 
 ## Consequences
 - About 40 ms once for each shell. An agent cannot reach a service on port 4001 of another computer from a shell either.
+- The refused port also carries this service's own `/v1` inference API, so a program an agent runs in its shell cannot call it. There is no switch for this.
 - With `egress_only`, `curl`, `git` over https, `npm` and `go` work; git over ssh, programs that ignore `HTTP_PROXY`, name lookups and connecting to a server on localhost do not. Starting one still works.
 - On Linux a rule names a port, not an address: with `egress_only` a program can still reach another computer that listens on the proxy's port number. `Effective` says so. On macOS the rule names this computer.
 - Not covered: the service's public name through a tunnel, which arrives from outside and meets its own sign-in; and a kernel older than 6.7, which `Effective` reports.

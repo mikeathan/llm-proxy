@@ -209,6 +209,12 @@ describe('SecuritySettings', () => {
     expect(w.text()).toContain('Effective: Blocked')
   })
 
+  it('says which connections are limited, not that all of them are blocked', async () => {
+    const host: HostSettings = { ...settings(), effective: { provider: 'landlock', filesystem: { mechanism: 'landlock' }, network: { mechanism: 'none' }, shell_ports: { mechanism: 'landlock', reason: 'cannot connect to TCP port 4001' } } }
+    const { w } = await mountSecurity(host, 'security')
+    expect(w.text()).toContain('Limited (landlock): cannot connect to TCP port 4001')
+  })
+
   it('says when the host cannot refuse signals to other programs', async () => {
     const host: HostSettings = { ...settings(), effective: { provider: 'landlock', filesystem: { mechanism: 'landlock' }, network: { mechanism: 'none' }, signals: { mechanism: 'none', reason: 'needs kernel 6.12' } } }
     const { w } = await mountSecurity(host, 'security')

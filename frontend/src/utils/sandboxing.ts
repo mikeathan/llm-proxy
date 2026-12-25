@@ -10,6 +10,8 @@ export const SURFACE_NOT_REPORTED = 'not reported by backend'
 // UI words for a surface the host enforces and for one it does not.
 export const SURFACE_BLOCKED = 'Blocked'
 export const SURFACE_OFF = 'Not blocked'
+// UI word for a surface the host limits in part: its reason says what is left.
+export const SURFACE_LIMITED = 'Limited'
 
 // Backend defaults for fields an older/missing settings doc does not carry.
 // filesystem/network are intentionally left undecided (absent) so the PUT omits
@@ -90,6 +92,12 @@ export function formatSandboxSurface(surface: SandboxSurface | undefined): strin
   if (isSurfaceEnforced(surface)) return `${SURFACE_BLOCKED} (${surface.mechanism})`
   if (surface.reason) return `${SURFACE_OFF}: ${surface.reason}`
   return SURFACE_OFF
+}
+
+// formatSandboxLimit is formatSandboxSurface for a surface that stays partly open when it is enforced, so the reason is always shown.
+export function formatSandboxLimit(surface: SandboxSurface | undefined): string {
+  if (!isSurfaceEnforced(surface) || !surface?.reason) return formatSandboxSurface(surface)
+  return `${SURFACE_LIMITED} (${surface.mechanism}): ${surface.reason}`
 }
 
 export function sandboxSurfaceShort(surface: SandboxSurface | undefined): string {

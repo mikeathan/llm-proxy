@@ -46,12 +46,12 @@ func TestShellPortsState_SaysWhatIsLeftOpen(t *testing.T) {
 
 func TestSeatbeltProfile_PortLimits(t *testing.T) {
 	except := renderSpec(t, seatbeltSpec{network: true, ports: PortLimit{Except: 4001}}).Text
-	allow, deny := strings.Index(except, `(allow network-outbound (remote ip "*:*"))`), strings.Index(except, `(deny network-outbound (remote ip "*:4001"))`)
+	allow, deny := strings.Index(except, `(allow network-outbound (remote ip "*:*"))`), strings.Index(except, `(deny network-outbound (remote tcp "*:4001"))`)
 	if allow < 0 || deny < allow {
 		t.Errorf("the refused port must come after the rule that allows the rest:\n%s", except)
 	}
 	only := renderSpec(t, seatbeltSpec{network: true, ports: PortLimit{Only: 4002}}).Text
-	if !strings.Contains(only, `(remote ip "localhost:4002")`) || strings.Contains(only, `(remote ip "*:*")`) || strings.Contains(only, "mDNSResponder") {
+	if !strings.Contains(only, `(remote tcp "localhost:4002")`) || strings.Contains(only, `(remote ip "localhost`) || strings.Contains(only, `(remote ip "*:*")`) || strings.Contains(only, "mDNSResponder") {
 		t.Errorf("a child held to the proxy may reach nothing else, name lookup included:\n%s", only)
 	}
 	if off := renderSpec(t, seatbeltSpec{ports: PortLimit{Only: 4002}}).Text; strings.Contains(off, "network-outbound") {
