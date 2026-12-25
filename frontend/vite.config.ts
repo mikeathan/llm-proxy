@@ -2,12 +2,14 @@ import { defineConfig } from 'vite'
 import vue from '@vitejs/plugin-vue'
 import svgLoader from 'vite-svg-loader'
 import { APP_TITLE } from './src/config/brand'
+import { frameLibrary } from './vite/frameLibrary'
 
 // https://vite.dev/config/
 export default defineConfig({
   plugins: [
     vue(),
     svgLoader(),
+    frameLibrary(),
     // index.html's <title> comes from config/brand.ts — no second copy of the name (D25).
     { name: 'app-title', transformIndexHtml: (html) => html.replaceAll('%APP_TITLE%', APP_TITLE) },
   ],

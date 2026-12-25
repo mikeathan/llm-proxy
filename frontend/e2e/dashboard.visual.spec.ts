@@ -26,7 +26,7 @@ test('Home ships minimal: one card no stack board repeats', async ({ page }, tes
   await page.evaluate(() => document.fonts.ready)
   await expect(page.getByRole('heading', { name: 'Dashboard', level: 1 })).toBeVisible()
   await expect(page.locator('[data-test="board-tab"][aria-current="page"]')).toHaveText('Home')
-  await expect(page.locator('[data-test="board-tab"]')).toHaveText(['Home', 'LLM and host', 'Network', 'Radio', 'Agents', 'Automations'])
+  await expect(page.locator('[data-test="board-tab"]')).toHaveText(['Home', 'LLM and host', 'Network', 'Radio', 'Lab', 'Agents', 'Automations'])
   await expect(page.locator('[data-test="card-assistant-recent"]')).toBeVisible()
   await expect(page.locator('[data-test="dashboard-grid"] [data-card-id]')).toHaveCount(1)
   await expectNoSidewaysScroll(page)
@@ -50,7 +50,7 @@ test('Network is one tab with five sub-tabs, and the overview answers "is it all
   await page.goto('dashboard?board=network')
   await page.evaluate(() => document.fonts.ready)
   await expect(page.locator('[data-test="board-tab"][aria-current="page"]')).toHaveText('Network')
-  await expect(page.locator('[data-test="board-tab"]')).toHaveCount(6) // Network is one tab, however many views it has
+  await expect(page.locator('[data-test="board-tab"]')).toHaveCount(7) // Network is one tab, however many views it has
   await expect(page.locator('[data-test="sub-tab"]')).toHaveText(['Overview', 'Devices', 'Traffic', 'Findings', 'Activity'])
   await expect(page.locator('[data-test="network-overview-verdict"]')).toContainText("The router's hardware address changed")
   await expect(page.locator('[data-test="network-overview-figures"] [data-test="stat-value"]').first()).toHaveText('12')

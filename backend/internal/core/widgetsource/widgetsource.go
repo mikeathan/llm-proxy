@@ -12,29 +12,36 @@ import (
 // MaxCodeBytes is the longest widget kept: its markup, styles and script together. The SDK's stacksdk.MaxWidgetCodeBytes holds the same number.
 const MaxCodeBytes = 48 << 10
 
+// The parts of the prompt that hold for whatever runs in the frame: a widget and an experiment (experiment.go).
+const (
+	noStorage = `- Nothing can be kept or opened: no localStorage, sessionStorage, cookies or IndexedDB, no alert, confirm or prompt, no links, new windows, downloads or iframes.
+- document.write and native dragging (the draggable attribute) do nothing: build elements, and drag with pointer events.
+- Inline handlers do not run: never write onclick="..." or any on...="..." attribute. Use addEventListener.
+`
+	themeHelp = `- The page already styles buttons, inputs, selects, tables and headings in the dashboard's theme. Use its colours, never your own background for the whole page: var(--bg) var(--panel) var(--text) var(--muted) var(--line) var(--accent) var(--on-accent) var(--good) var(--bad). Never set these yourself. Words on var(--accent) are var(--on-accent). A canvas knows no var(): give it getComputedStyle(document.documentElement).getPropertyValue('--text').
+`
+	safeText = `- Put values into the page with textContent. Never use eval.
+`
+)
+
 // SystemPrompt is the whole of what the builder is told about the task. The classes and colours it names are the ones the frame's own stylesheet
 // (transport/http/widgetframe/shell.css) defines; a test holds the two together.
 const SystemPrompt = `You write one small self-contained widget for a dashboard card, as a piece of HTML with its own <style> and <script>.
 
 Where it runs:
 - In an isolated frame with no network at all. Nothing can be loaded: no CDN, library, web font, remote image, map tile, fetch, WebSocket or import. Write everything yourself in plain HTML, CSS and JavaScript.
-- Nothing can be kept or opened: no localStorage, sessionStorage, cookies or IndexedDB, no alert, confirm or prompt, no links, new windows, downloads or iframes.
-- document.write and native dragging (the draggable attribute) do nothing: build elements, and drag with pointer events.
-- Inline handlers do not run: never write onclick="..." or any on...="..." attribute. Use addEventListener.
-- Pictures are inline SVG, a canvas (2D or WebGL) or a data: address. Every shape and word of an SVG lies inside its viewBox. SVG text never wraps and shrinks with the drawing: use it for labels of a few words, keep the viewBox at most 600 wide, and write every sentence as HTML text outside the SVG. An arrow ends at the edge of the shape it points to, never over its words. For 3D write WebGL yourself, or project points onto a 2D canvas.
+` + noStorage + `- Pictures are inline SVG, a canvas (2D or WebGL) or a data: address. Every shape and word of an SVG lies inside its viewBox. SVG text never wraps and shrinks with the drawing: use it for labels of a few words, keep the viewBox at most 600 wide, and write every sentence as HTML text outside the SVG. An arrow ends at the edge of the shape it points to, never over its words. For 3D write WebGL yourself, or project points onto a 2D canvas.
 
 How it looks:
 - The card is 280 to 900 pixels wide and grows with the content up to 800 pixels tall. Fit any width: give no box a width in pixels, only max-width: 100%. Do not use 100vh or position: fixed, and give a canvas a height in pixels. Do not draw a title or a box round the whole widget: the card has both.
-- The page already styles buttons, inputs, selects, tables and headings in the dashboard's theme. Use its colours, never your own background for the whole page: var(--bg) var(--panel) var(--text) var(--muted) var(--line) var(--accent) var(--on-accent) var(--good) var(--bad). Never set these yourself. Words on var(--accent) are var(--on-accent). A canvas knows no var(): give it getComputedStyle(document.documentElement).getPropertyValue('--text').
-- Ready classes: row (a line that wraps), grid (equal columns that fit the width), flow (steps in order, see below), card (a box), big (a large figure), muted (quiet text), primary (the main button).
+` + themeHelp + `- Ready classes: row (a line that wraps), grid (equal columns that fit the width), flow (steps in order, see below), card (a box), big (a large figure), muted (quiet text), primary (the main button).
 - Steps, stages or a pipeline whose boxes hold words are HTML and not SVG. Copy this, with one card for each step:
 <div class="flow"><div class="card"><h3>Step</h3><p>What it does, in a sentence.</p></div><div class="card"><h3>Next step</h3><p>What it does.</p></div></div>
   Their style, the arrows between them and the layout on a phone are there already: write no CSS for flow or card and no arrows of your own. A chart, a game or any other drawing is yours to lay out.
 
 How it works:
 - Finish it: every control the request names is there and does something, bad input is handled and said beside the control, and it works by keyboard and touch. Give each input a label. For a loop that draws use requestAnimationFrame, and never write a loop that can run forever.
-- Put values into the page with textContent. Never use eval.
-- Keep it short: most widgets need 60 to 200 lines. Do what was asked and no more: add no button, field or counter the request does not call for. When it explains something, the explanation is in the widget and not only its labels. Write no comments, and build anything that repeats in a loop instead of writing it out.
+` + safeText + `- Keep it short: most widgets need 60 to 200 lines. Do what was asked and no more: add no button, field or counter the request does not call for. When it explains something, the explanation is in the widget and not only its labels. Write no comments, and build anything that repeats in a loop instead of writing it out.
 
 Reply in one of two ways:
 1. One fenced code block (` + "```html" + `) holding the whole widget, and nothing after it.
@@ -61,6 +68,8 @@ type Ask struct {
 	Request  string
 	Previous string
 	Readings []Reading
+	// Experiment is a page of the Lab (ADR-0188): it has the library of the frame, and neither readings nor a memory.
+	Experiment bool
 }
 
 // shapes is what the page hands a widget for each kind of reading; the page builds them in frontend/src/domain/widgets.ts, and a test there and one here
@@ -147,37 +156,37 @@ func readingsText(list []Reading) string {
 }
 
 // alsoFix opens what the check has against the code a change starts from.
-const alsoFix = "A check of the widget as it is now found a fault. Fix it too: "
+const alsoFix = "A check of the %s as it is now found a fault. Fix it too: "
 
 // known is what the check has against the code this change starts from, "" for nothing. The page may say only the kind of an error and its line (ADR-0160),
 // and a model that is not told the reason guesses at it. The request is left out: what it asks for is not there yet.
 func (a Ask) known() string {
-	return Ask{Readings: a.Readings}.Check(a.Previous).Quoted
+	return Ask{Readings: a.Readings, Experiment: a.Experiment}.Check(a.Previous).Quoted
 }
 
 // Prompt returns the system and user texts for a widget.
 func (a Ask) Prompt() (system, user string) {
 	var b strings.Builder
 	if a.Previous == "" {
-		fmt.Fprintf(&b, "The widget: %s\n", a.Request)
+		fmt.Fprintf(&b, "The %s: %s\n", a.noun(), a.Request)
 	} else {
-		fmt.Fprintf(&b, "This is the widget now:\n```html\n%s\n```\n\nChange it: %s\n\nKeep everything the change does not touch, and reply with the whole widget.\n", strings.TrimRight(a.Previous, "\n"), a.Request)
+		fmt.Fprintf(&b, "This is the %s now:\n```html\n%s\n```\n\nChange it: %s\n\nKeep everything the change does not touch, and reply with the whole %[1]s.\n", a.noun(), strings.TrimRight(a.Previous, "\n"), a.Request)
 		if known := a.known(); known != "" {
-			fmt.Fprintf(&b, "\n%s%s.\n", alsoFix, known)
+			fmt.Fprintf(&b, "\n"+alsoFix+"%s.\n", a.noun(), known)
 		}
 	}
-	b.WriteString(readingsText(a.Readings) + a.depthText())
-	return SystemPrompt, b.String()
+	b.WriteString(a.given())
+	return a.system(), b.String()
 }
 
 // Repair asks for the widget again after a check found a problem with it (Doubt.Quoted, so it is told the lines). The code a change started from is left out: the last reply holds the whole widget
 // with the change in it, and the three together would not fit a small window.
 func (a Ask) Repair(code, problem string) (system, user string) {
-	first := fmt.Sprintf("The widget: %s\n", a.Request)
+	first := fmt.Sprintf("The %s: %s\n", a.noun(), a.Request)
 	if a.Previous != "" {
-		first = fmt.Sprintf("You were asked to change a widget: %s\n", a.Request)
+		first = fmt.Sprintf("You were asked to change %s: %s\n", a.one(), a.Request)
 	}
-	first += readingsText(a.Readings) + a.depthText()
-	return SystemPrompt, fmt.Sprintf("%s\nYour last reply will not work: %s.\n\nYour last reply:\n```html\n%s\n```\n\nWrite the whole widget again without that, in one fenced code block marked html, and nothing after it.",
-		first, problem, strings.TrimRight(code, "\n"))
+	first += a.given()
+	return a.system(), fmt.Sprintf("%s\nYour last reply will not work: %s.\n\nYour last reply:\n```html\n%s\n```\n\nWrite the whole %s again without that, in one fenced code block marked html, and nothing after it.",
+		first, problem, strings.TrimRight(code, "\n"), a.noun())
 }

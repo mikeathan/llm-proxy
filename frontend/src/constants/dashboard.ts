@@ -1,3 +1,4 @@
+import { LAB_BOARD, LAB_BOARD_NAME } from './lab'
 import { PLACES_BOARD, PLACES_BOARD_NAME } from './places'
 import type { BoardHintKey, DashboardArrangement, DashboardBoardTemplate, DashboardGroup, DashboardCardSize, DashboardPanelActions, DashboardColumnChoice, DashboardCols, DashboardSource, DashboardSpacing } from '../types/dashboard'
 
@@ -31,6 +32,8 @@ export const NEWSROOM_BRIEF_BOARD = 'newsroom'
 export const NEWSROOM_FEED_BOARD = 'newsroom-feed'
 
 export const MAX_BOARDS = 20
+/** Shipped boards that a layout saved before they existed is given once (ADR-0188). */
+export const INTRODUCED_BOARDS: readonly string[] = [LAB_BOARD]
 export const MAX_CARDS_PER_BOARD = 40
 export const MAX_BOARD_NAME = 40
 export const NEW_BOARD_NAME = 'New board'
@@ -45,6 +48,7 @@ export const SOURCE_LABELS: Record<DashboardSource, string> = {
   agents: 'Agents',
   newsroom: 'Newsroom',
   places: 'Places',
+  lab: 'Lab',
 }
 /** The short chip in a card's header. */
 export const SOURCE_CHIPS: Record<DashboardSource, string> = {
@@ -57,12 +61,13 @@ export const SOURCE_CHIPS: Record<DashboardSource, string> = {
   agents: 'AGENTS',
   newsroom: 'NEWSROOM',
   places: 'PLACES',
+  lab: 'LAB',
 }
 /** The tab a group of boards has in the strip. */
 export const GROUP_LABELS: Record<DashboardGroup, string> = { network: 'Network', newsroom: 'Newsroom' }
 /** The name of the row of sub-tabs, for screen readers. */
 export const SUB_TABS_LABEL = (group: string): string => `${group} views`
-export const SOURCE_ORDER: readonly DashboardSource[] = ['host', 'assistant', 'automations', 'reminders', 'network', 'radio', 'agents', 'newsroom', 'places']
+export const SOURCE_ORDER: readonly DashboardSource[] = ['host', 'assistant', 'automations', 'reminders', 'network', 'radio', 'agents', 'newsroom', 'places', 'lab']
 
 export const PINNED_COLS: DashboardCols = 4
 
@@ -253,6 +258,7 @@ export const BOARD_TEMPLATES: readonly DashboardBoardTemplate[] = [
   { id: NEWSROOM_BRIEF_BOARD, name: 'Brief', group: 'newsroom', source: 'newsroom', view: 'newsroom-brief', cards: [] },
   { id: NEWSROOM_FEED_BOARD, name: 'Feed', group: 'newsroom', source: 'newsroom', view: 'newsroom-feed', cards: [] },
   { id: PLACES_BOARD, name: PLACES_BOARD_NAME, source: 'places', view: 'places-map', cards: [] },
+  { id: LAB_BOARD, name: LAB_BOARD_NAME, source: 'lab', view: 'lab', cards: [] },
   {
     id: 'agents',
     name: 'Agents',

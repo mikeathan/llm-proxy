@@ -117,6 +117,15 @@ export async function put<T>(url: string, body: unknown): Promise<T> {
   return handleResponse<T>(res)
 }
 
+export async function patch<T>(url: string, body: unknown): Promise<T> {
+  const res = await apiFetch(url, {
+    method: 'PATCH',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify(body),
+  })
+  return handleResponse<T>(res)
+}
+
 export async function del<T = void>(url: string): Promise<T> {
   const res = await apiFetch(url, { method: 'DELETE' })
   return handleResponse<T>(res)

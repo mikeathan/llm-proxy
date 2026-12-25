@@ -153,6 +153,8 @@ export const API_ENDPOINTS = {
   widgetProbe: `${API_BASE}/widgets/probe`,
   /** The one page every widget runs in (ADR-0159); its headers are what closes it. */
   widgetFrame: `${API_BASE}/widgets/frame`,
+  /** The Lab's experiments (ADR-0188). */
+  labExperiments: `${API_BASE}/lab/experiments`,
   scripts: `${API_BASE}/scripts`,
   scriptsCalls: `${API_BASE}/scripts/with-calls`,
   scriptsBuild: `${API_BASE}/scripts/build`,

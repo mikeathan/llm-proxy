@@ -50,6 +50,12 @@ be removed; a stack's file is a row in the stack's group; an entry the service d
 A database's `-wal`, `-shm` and `-journal` files count in its row. The workspace folders are shown as a size only, once. `GET /admin/api/system/storage` (`internal/app/datausage.go`, `internal/platform/datausage`). A new store
 under the root must be added to `coreStoreKinds`, or it shows under "Other files".
 
+## lab/ — experiments
+
+- Path: `{root}/lab/{id}/`: `experiment.json` (title, pin, dates, model, and each version's request and state) and `v{n}.html` (the code of a finished version).
+- Accessor: `backend/internal/platform/labstore/labstore.go`; rules: `backend/internal/core/lab/service.go` (ADR-0188).
+- Kept until the owner deletes the experiment; each keeps its last 30 versions. Outside every workspace, so no agent reads it. *Clear runtime data* leaves it, *Factory reset* removes it.
+
 ## workspaces/ — agent working files
 
 - Path: `{workspaces_dir}/{workspaceID}/` where `{workspaces_dir}` defaults to
@@ -143,7 +149,7 @@ refuse to run while assistant/automation runs or live shell sessions are active.
 | Control | Endpoint | Removes | Keeps | Process |
 |---|---|---|---|---|
 | Clear runtime data | `POST /admin/api/system/clear-runtime-data` | `runs/`, `logs/`, `meta/*/sessions`, `meta/*/process.log`, `meta/*/.lock` (dirs recreated) | settings, secrets, master key, `orchestrator.db`, `meta/` structure, `workspaces/` | stays running |
-| Factory reset | `POST /admin/api/system/factory-reset` | resets `settings.yml`, `registry.json`, `secrets.json`, `master.key` to defaults (fresh key); deletes every `secrets.json.unreadable-*`; also deletes the downloaded `vulnindex.json` and the device list `devices.json`, `identities.json` and `decoys.json` (cleanups registered with `AppContext.AfterFactoryReset`; a failure is returned as `warnings`, never undoing the reset) | `orchestrator.db`, `meta/` (scan results, accepted findings, fix records), `runs/`, `logs/`, `workspaces/` | stays running |
+| Factory reset | `POST /admin/api/system/factory-reset` | resets `settings.yml`, `registry.json`, `secrets.json`, `master.key` to defaults (fresh key); deletes `lab/` and every `secrets.json.unreadable-*`; also deletes the downloaded `vulnindex.json` and the device list `devices.json`, `identities.json` and `decoys.json` (cleanups registered with `AppContext.AfterFactoryReset`; a failure is returned as `warnings`, never undoing the reset) | `orchestrator.db`, `meta/` (scan results, accepted findings, fix records), `runs/`, `logs/`, `workspaces/` | stays running |
 | Wipeout (uninstall) | `POST /admin/api/system/wipeout` | the entire single root **and** the workspaces directory | nothing | stops (`os.Exit(0)`) |
 
 `wipeout` is a separate operation rather than a composition of the other two:

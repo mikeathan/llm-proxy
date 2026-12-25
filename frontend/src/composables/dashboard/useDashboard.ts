@@ -2,7 +2,7 @@ import { computed, ref, toRaw, toValue, watch, type MaybeRefOrGetter, type Ref }
 import { DashboardService } from '../../services/dashboard/dashboardService'
 import { useToast } from '../useToast'
 import { usePersistedState } from '../ui/usePersistedState'
-import { addBoard, addCard, visibleLayout, arrangementOf, editBoard, resetToShipped, setSpacing as spacingOf, settleLayout, boardsToOffer, isOnBoard, pinToHome, reconcile, removeBoard, removeCard, putBack, removeCardEverywhere, renameBoard, spotsOf, shippedLayout, sourceIsOn, templateOf } from '../../domain/dashboard'
+import { addBoard, addCard, introduce, visibleLayout, arrangementOf, editBoard, resetToShipped, setSpacing as spacingOf, settleLayout, boardsToOffer, isOnBoard, pinToHome, reconcile, removeBoard, removeCard, putBack, removeCardEverywhere, renameBoard, spotsOf, shippedLayout, sourceIsOn, templateOf } from '../../domain/dashboard'
 import * as grid from '../../domain/dashboardGrid'
 import { HOME_BOARD_ID, LAYOUT_LOAD_FAILED, LAYOUT_SAVE_FAILED, MAX_SECTIONS } from '../../constants/dashboard'
 import { errorMessage } from '../../utils/errors'
@@ -27,6 +27,7 @@ export function useDashboard(knownCards: ReadonlySet<string>, enabledStacks: Ref
   const activeId = usePersistedState<string>('dashboard-board', { version: STORAGE_VERSION, parse: (d) => (typeof d === 'string' ? d : null), fallback: HOME_BOARD_ID })
 
   let confirmed: DashboardLayout | null = null
+  let introduced: string[] = []
   let queue: Promise<void> = Promise.resolve()
 
   // A stack that is off has no board and no cards on the screen; its saved boards are kept for when it is back on.
@@ -61,7 +62,9 @@ export function useDashboard(knownCards: ReadonlySet<string>, enabledStacks: Ref
     loading.value = true
     try {
       const stored = await DashboardService.layout()
-      const shown = reconcile({ boards: stored.boards ?? [] }, knownCards)
+      const given = introduce(reconcile({ boards: stored.boards ?? [] }, knownCards), stored.introduced ?? [])
+      const shown = given.layout
+      introduced = given.introduced
       layout.value = shown
       confirmed = shown
       past.value = []
@@ -94,7 +97,7 @@ export function useDashboard(knownCards: ReadonlySet<string>, enabledStacks: Ref
     layout.value = next
     queue = queue.then(async () => {
       try {
-        await DashboardService.save(next)
+        await DashboardService.save({ ...next, introduced })
         confirmed = next
       } catch {
         // Only the newest edit goes back: an older failure under a newer edit is replaced by that edit's own save.

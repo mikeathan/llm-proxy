@@ -334,7 +334,7 @@
     Object.defineProperty(window, 'widgetMemory', { value: Object.freeze({ value, save }), writable: true, configurable: true })
   }
 
-  function show(html) {
+  function show(html, library) {
     document.body.innerHTML = html
     const code = []
     for (const s of document.body.querySelectorAll('script')) {
@@ -346,6 +346,8 @@
     // Run from a listener and not caught: what it throws goes to the error listener above, which alone is told the line of code that cannot be read, and the
     // lines below still run.
     const runner = new EventTarget()
+    // An experiment of the Lab has the page's own library first (ADR-0188), under another name so that no line of it is taken for the experiment's.
+    if (typeof library === 'string') runner.addEventListener('run', () => { (0, eval)(library + '\n//# sourceURL=frame-library') })
     runner.addEventListener('run', () => { (0, eval)(code.join('\n;\n') + '\n//# sourceURL=' + SOURCE) })
     runner.dispatchEvent(new Event('run'))
     // The page was loaded long before the widget came, so a script that waits for it hears it now.
@@ -364,8 +366,22 @@
     shown = true
     paint(e.data.theme)
     remember(e.data.memory)
-    show(e.data.code)
+    show(e.data.code, e.data.library)
     if (e.data.look === true) keepLooking()
   })
-  tell({ type: 'widget-ready' })
+  // The frame's own process hears how large it is a moment after it has loaded, and a drawing is often measured once, as it starts: the code is asked for only
+  // when there is a size. A frame that is given none, because it is not on the screen, asks after a while all the same.
+  const SIZE_WAIT = 500
+  let asked = false
+  function ask() {
+    if (asked) return
+    asked = true
+    window.removeEventListener('resize', ask)
+    tell({ type: 'widget-ready' })
+  }
+  if (window.innerWidth > 0) ask()
+  else {
+    window.addEventListener('resize', ask)
+    setTimeout(ask, SIZE_WAIT)
+  }
 })()

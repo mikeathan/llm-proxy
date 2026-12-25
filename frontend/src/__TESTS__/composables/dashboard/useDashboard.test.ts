@@ -4,7 +4,8 @@ import { useDashboard } from '../../../composables/dashboard/useDashboard'
 import { DashboardService } from '../../../services/dashboard/dashboardService'
 import * as grid from '../../../domain/dashboardGrid'
 import { useToast } from '../../../composables/useToast'
-import { BOARD_TEMPLATES, HOME_BOARD_ID } from '../../../constants/dashboard'
+import { BOARD_TEMPLATES, HOME_BOARD_ID, MAX_BOARDS } from '../../../constants/dashboard'
+import { LAB_BOARD } from '../../../constants/lab'
 import { memoryStorage } from '../../helpers/memoryStorage'
 import type { DashboardLayout } from '../../../types/dashboard'
 
@@ -208,5 +209,31 @@ describe('useDashboard', () => {
     await d.resetAll()
     expect(service.reset).toHaveBeenCalled()
     expect(d.boards.value.some((b) => b.id === 'radio')).toBe(true)
+  })
+})
+
+describe('a shipped board that is newer than the saved layout', () => {
+  const ids = (d: { boards: { value: { id: string }[] } }) => d.boards.value.map((b) => b.id)
+
+  it('is put on it once, and saved with the next edit', async () => {
+    const d = await opened(filledHome)
+    expect(ids(d)).toEqual([HOME_BOARD_ID, LAB_BOARD])
+    expect(service.save).not.toHaveBeenCalled()
+    d.removeBoardById(LAB_BOARD)
+    await flushPromises()
+    const saved = service.save.mock.calls[0]![0]
+    expect(saved.introduced).toEqual([LAB_BOARD])
+    expect(ids(await opened(saved))).toEqual([HOME_BOARD_ID])
+  })
+
+  it('waits while the layout is full', async () => {
+    const full = { boards: Array.from({ length: MAX_BOARDS }, (_, i) => ({ id: i ? `b${i}` : HOME_BOARD_ID, name: 'B', cards: [] })) }
+    const d = await opened(full)
+    expect(ids(d)).not.toContain(LAB_BOARD)
+    d.removeBoardById('b1')
+    await flushPromises()
+    const saved = service.save.mock.calls[0]![0]
+    expect(saved.introduced).toEqual([])
+    expect(ids(await opened(saved))).toContain(LAB_BOARD)
   })
 })

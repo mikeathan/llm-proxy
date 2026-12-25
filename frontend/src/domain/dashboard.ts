@@ -1,4 +1,4 @@
-import { BOARD_TEMPLATES, GROUP_LABELS, HOME_BOARD_ID, LARGE_CARD_FROM_PX, SMALL_CARD_BELOW_PX, MAX_BOARDS, MAX_BOARD_NAME, MAX_CARDS_PER_BOARD, NEW_BOARD_NAME, PINNED_COLS, ARRANGEMENTS } from '../constants/dashboard'
+import { BOARD_TEMPLATES, GROUP_LABELS, HOME_BOARD_ID, INTRODUCED_BOARDS, LARGE_CARD_FROM_PX, SMALL_CARD_BELOW_PX, MAX_BOARDS, MAX_BOARD_NAME, MAX_CARDS_PER_BOARD, NEW_BOARD_NAME, PINNED_COLS, ARRANGEMENTS } from '../constants/dashboard'
 import { STACK_IDS } from '../types/stacks'
 import { isPanelCard, panelCardId } from './panels'
 import { isCanvasCard } from './canvas'
@@ -42,6 +42,25 @@ export function reconcile(stored: DashboardLayout, knownCards: ReadonlySet<strin
   if (boards.some((b) => b.id === HOME_BOARD_ID)) return { boards }
   const home = templateOf(HOME_BOARD_ID)
   return { boards: [...(home ? [boardFromTemplate(home)] : []), ...boards] }
+}
+
+/**
+ * Gives a layout the shipped boards that are newer than it, each once. `introduced` names those it was given before, so one the owner removed stays away;
+ * a layout with no room for one is offered it again when there is. The answer names what it has been given by now, to be saved with the next edit.
+ */
+export function introduce(layout: DashboardLayout, introduced: readonly string[]): { layout: DashboardLayout; introduced: string[] } {
+  const given = [...introduced]
+  let boards = layout.boards
+  for (const id of INTRODUCED_BOARDS) {
+    const template = templateOf(id)
+    if (given.includes(id) || !template) continue
+    if (!boards.some((b) => b.id === id)) {
+      if (boards.length >= MAX_BOARDS) continue
+      boards = [...boards, boardFromTemplate(template)]
+    }
+    given.push(id)
+  }
+  return { layout: { boards }, introduced: given }
 }
 
 function pruned(layout: DashboardLayout, known: ReadonlySet<string>): DashboardLayout {

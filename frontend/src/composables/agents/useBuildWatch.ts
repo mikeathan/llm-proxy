@@ -2,24 +2,14 @@ import { computed, onActivated, onBeforeUnmount, onDeactivated, onMounted, ref, 
 import { ScriptsService } from '../../services/agents/scriptsService'
 import { HttpError } from '../../services/httpClient'
 import { holdBuild, markFollowed, releaseBuild } from './buildFollow'
+import { BUILD_STAGES } from '../../constants/drafts'
 import { errorMessage } from '../../utils/errors'
-import type { FollowedBuild, ScriptBuildStage, ScriptBuildView } from '../../types/agentHousekeeping'
+import type { FollowedBuild, ScriptBuildView } from '../../types/agentHousekeeping'
 
 const POLL_MS = 3000
 /** After this long with no change the card says the model may be stuck. */
 const STUCK_AFTER_SECONDS = 90
 const MINUTE_MS = 60_000
-
-const STAGE_TEXT: Record<ScriptBuildStage, string> = {
-  waiting: 'Waiting for the model to be free',
-  asking: 'Sent to the model',
-  loading: 'Loading the model (20 to 30 s)',
-  thinking: 'The model is thinking',
-  writing: 'The model is writing it',
-  testing: 'Checking it',
-  fixing: 'The model is writing it again',
-  again: 'The first answer could not be used, so the model is asked again',
-}
 
 interface Options {
   /** The build was already saved, so there is nothing to follow. */
@@ -46,7 +36,7 @@ export function useBuildWatch(about: FollowedBuild, options: Options) {
 
   const state = computed(() => (gone.value ? 'gone' : build.value?.state ?? 'waiting'))
   const running = computed(() => state.value === 'waiting' || state.value === 'building')
-  const stage = computed(() => STAGE_TEXT[build.value?.stage ?? 'waiting'] ?? 'Building')
+  const stage = computed(() => BUILD_STAGES[build.value?.stage ?? 'waiting'] ?? 'Building')
   const quiet = computed(() => state.value === 'building' && (build.value?.idle_seconds ?? 0) >= STUCK_AFTER_SECONDS)
 
   async function poll(): Promise<void> {

@@ -1,7 +1,7 @@
 ---
 id: SPEC-003
 title: Admin UI (formerly Discovery Panel)
-version: "2.158"
+version: "2.159"
 status: stable
 last_updated: 2026-12-25
 constitution_references: []
@@ -13,6 +13,11 @@ supersedes:
 
 ## Changelog
 
+- **2.159 (2026-12-25)** — **The Lab: a dashboard tab for experiments (ADR-0188).** (a) *Tab.* A full-page board (`lab-view`, `components/lab/LabBoard.vue`). A saved dashboard gets it once: `introduced` in `PUT /admin/api/dashboard`
+  names the shipped boards a layout was already given, so a removed one stays removed. (b) *Start.* A box for the request (2,000 characters), the model that writes it, and eight examples that fill the box; nothing is built by itself. (c) *List.*
+  Kept on the server until deleted: search, rename, pin, delete and delete all, the last two after a question. On a phone it stands above the box. (d) *An open experiment* runs in the widgets' closed frame, which is handed three.js and a stage helper
+  (`src/lab/library.ts`) before the code. *Change it* makes a new version from the one shown; *Fix it* shows only after an error and sends its kind and line; every request brings its version back. An error or a
+  fresh start is worded for an experiment, not a widget (`FRAME_WORDS`). A 3D stage draws only while something may have changed: it runs, the page's own timer or loop moved something, or the owner touched it; a still one is drawn once a second. (e) *Every widget too:* the frame asks for its code only once it has a size, so a drawing measured as it starts is right, and a slider no longer breaks the words beside it.
 - **2.158 (2026-12-25)** — **Text on a phone uses the width of the screen.** (a) *Facts* (`common/display/FactList.vue`, `FactRow.vue`; Sandboxing and Saved keys): below `sm` a label sits over its value, from `sm` beside it. A list whose labels come from data gives them two fifths of the row at most. (b) *Panel tables* (`PanelPieces.vue`): a column of long text and a long heading keep a readable width, and the table scrolls inside its card. (c) Names and sentences break between words; only an unbroken token (a path, a key) is cut. (d) A model's name is shown whole on the host card, a port to look at has its button under it, and the llama-server fields are one to a row. `e2e/phone-text.visual.spec.ts` holds it.
 - **2.157 (2026-12-24)** — **Appearance is one large sample beside the choices, and the themes have characters (ADR-0185).** The themes are listed by kind (*Dark*, *Light*, *Blended*, *Yours*), in a row that scrolls sideways on a phone; accents are dots; *Surprise me* picks another built-in theme. The editor takes the page's place, starts with six colours in plain words and a colour picker, and has all 38 under *All*; its sample stays in sight. Nine new themes, seven redrawn, two more retired (section 7).
 - **2.156 (2026-12-24)** — **A page may have a phone's whole screen.** A dashboard view with `fillsPhone` (`boardViews.ts`; only *Around me*, SPEC-017 2.4) does without the page's title, its board tabs and the bottom tabs: the top strip holds *Menu*, whose sheet lists every destination, the choice of board and *Edit* (`usePhoneFill`, `BottomTabs` with `compact`). Every other page is as it was.

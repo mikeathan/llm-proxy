@@ -1,0 +1,188 @@
+package handlers
+
+import (
+	"encoding/json"
+	"errors"
+	"net/http"
+	"strconv"
+	"time"
+
+	"llm-proxy/internal/core/lab"
+	"llm-proxy/internal/core/scriptbuild"
+)
+
+// Path parameters of the Lab's routes.
+const (
+	LabIDParam      = "experiment"
+	LabVersionParam = "version"
+)
+
+// maxLabBody is far above the longest request, in any script.
+const maxLabBody = 1 << 16
+
+// Experiments are the owner's experiments: *lab.Service.
+type Experiments interface {
+	List() []lab.Experiment
+	Get(id string) (lab.Experiment, *scriptbuild.View, error)
+	Code(id string, version int) (string, error)
+	Create(request, model string) (lab.Experiment, error)
+	Change(id string, from int, request string) (lab.Experiment, error)
+	Fix(id string, from int, fault lab.Fault) (lab.Experiment, error)
+	Retry(id string) (lab.Experiment, error)
+	Stop(id string) error
+	Update(id string, edit lab.Edit) (lab.Experiment, error)
+	Delete(id string) error
+	DeleteAll() error
+}
+
+// LabHandlers serve /admin/api/lab/experiments (ADR-0188). None of them takes code: a page is only ever what a build finished.
+type LabHandlers struct{ experiments Experiments }
+
+func NewLabHandlers(experiments Experiments) *LabHandlers {
+	return &LabHandlers{experiments: experiments}
+}
+
+// labBrief is an experiment in the list.
+type labBrief struct {
+	ID        string    `json:"id"`
+	Title     string    `json:"title"`
+	Pinned    bool      `json:"pinned"`
+	State     lab.State `json:"state"`
+	UpdatedAt time.Time `json:"updated_at"`
+}
+
+// labView is an experiment that is open, with how far its build has got while one runs.
+type labView struct {
+	lab.Experiment
+	Build *scriptbuild.View `json:"build,omitempty"`
+}
+
+// labStatus is the status of each reason the Lab gives.
+var labStatus = []struct {
+	is     error
+	status int
+}{
+	{lab.ErrNotFound, http.StatusNotFound},
+	{lab.ErrVersion, http.StatusConflict},
+	{lab.ErrBusy, http.StatusConflict},
+	{lab.ErrKept, http.StatusConflict},
+	{lab.ErrInvalid, http.StatusBadRequest},
+	{lab.ErrTitle, http.StatusBadRequest},
+}
+
+func labFailed(w http.ResponseWriter, err error) {
+	for _, known := range labStatus {
+		if errors.Is(err, known.is) {
+			writeJSONError(w, known.status, known.is.Error())
+			return
+		}
+	}
+	writeJSONError(w, http.StatusInternalServerError, "the experiment could not be read or saved on this computer")
+}
+
+func labAnswer(w http.ResponseWriter, value any, err error) {
+	if err != nil {
+		labFailed(w, err)
+		return
+	}
+	respondJSON(w, value)
+}
+
+func readLabBody(w http.ResponseWriter, r *http.Request, into any) bool {
+	if err := json.NewDecoder(http.MaxBytesReader(w, r.Body, maxLabBody)).Decode(into); err != nil {
+		writeJSONError(w, http.StatusBadRequest, "the request is not valid JSON")
+		return false
+	}
+	return true
+}
+
+// List answers with every experiment, the last changed first, without their versions.
+func (h *LabHandlers) List(w http.ResponseWriter, _ *http.Request) {
+	briefs := []labBrief{}
+	for _, e := range h.experiments.List() {
+		briefs = append(briefs, labBrief{ID: e.ID, Title: e.Title, Pinned: e.Pinned, State: e.State(), UpdatedAt: e.UpdatedAt})
+	}
+	respondJSON(w, map[string]any{"experiments": briefs})
+}
+
+// Get answers with one experiment and its versions, without code.
+func (h *LabHandlers) Get(w http.ResponseWriter, r *http.Request) {
+	e, build, err := h.experiments.Get(r.PathValue(LabIDParam))
+	labAnswer(w, labView{Experiment: e, Build: build}, err)
+}
+
+// Code answers with the page of one finished version.
+func (h *LabHandlers) Code(w http.ResponseWriter, r *http.Request) {
+	n, err := strconv.Atoi(r.PathValue(LabVersionParam))
+	if err != nil {
+		labFailed(w, lab.ErrVersion)
+		return
+	}
+	code, err := h.experiments.Code(r.PathValue(LabIDParam), n)
+	labAnswer(w, map[string]string{"code": code}, err)
+}
+
+// Create starts an experiment: {"request", "model"}. Without a model it is the one chosen for the assistant.
+func (h *LabHandlers) Create(w http.ResponseWriter, r *http.Request) {
+	var body struct {
+		Request string `json:"request"`
+		Model   string `json:"model"`
+	}
+	if !readLabBody(w, r, &body) {
+		return
+	}
+	e, err := h.experiments.Create(body.Request, body.Model)
+	labAnswer(w, labView{Experiment: e}, err)
+}
+
+// Change starts a new version from the finished one "from": in the owner's words ("request"), or to mend the error its page stopped with ("error").
+func (h *LabHandlers) Change(w http.ResponseWriter, r *http.Request) {
+	var body struct {
+		From    int        `json:"from"`
+		Request string     `json:"request"`
+		Error   *lab.Fault `json:"error"`
+	}
+	if !readLabBody(w, r, &body) {
+		return
+	}
+	id := r.PathValue(LabIDParam)
+	var e lab.Experiment
+	var err error
+	if body.Error != nil {
+		e, err = h.experiments.Fix(id, body.From, *body.Error)
+	} else {
+		e, err = h.experiments.Change(id, body.From, body.Request)
+	}
+	labAnswer(w, labView{Experiment: e}, err)
+}
+
+// Retry asks again for what the last version failed at.
+func (h *LabHandlers) Retry(w http.ResponseWriter, r *http.Request) {
+	e, err := h.experiments.Retry(r.PathValue(LabIDParam))
+	labAnswer(w, labView{Experiment: e}, err)
+}
+
+// Stop ends the build that runs; the experiment stays.
+func (h *LabHandlers) Stop(w http.ResponseWriter, r *http.Request) {
+	labAnswer(w, map[string]bool{"stopped": true}, h.experiments.Stop(r.PathValue(LabIDParam)))
+}
+
+// Update renames or pins: {"title", "pinned"}, either may be left out.
+func (h *LabHandlers) Update(w http.ResponseWriter, r *http.Request) {
+	var edit lab.Edit
+	if !readLabBody(w, r, &edit) {
+		return
+	}
+	e, err := h.experiments.Update(r.PathValue(LabIDParam), edit)
+	labAnswer(w, labView{Experiment: e}, err)
+}
+
+// Delete removes one experiment with all its versions.
+func (h *LabHandlers) Delete(w http.ResponseWriter, r *http.Request) {
+	labAnswer(w, map[string]bool{"deleted": true}, h.experiments.Delete(r.PathValue(LabIDParam)))
+}
+
+// DeleteAll removes every experiment.
+func (h *LabHandlers) DeleteAll(w http.ResponseWriter, _ *http.Request) {
+	labAnswer(w, map[string]bool{"deleted": true}, h.experiments.DeleteAll())
+}

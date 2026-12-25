@@ -57,6 +57,7 @@ type HandlerSet struct {
 	VulnData      *handlers.VulnDataHandlers
 	ModelHub      *handlers.ModelHubHandlers
 	ModelTune     *handlers.ModelTuneHandlers // nil without a runtime that starts llama-server
+	Lab           *handlers.LabHandlers       // nil without the build service
 	Devices       *handlers.NetauditDevicesHandlers
 	Overview      *handlers.NetauditOverviewHandlers
 	Activity      *handlers.NetauditActivityHandlers
@@ -187,6 +188,7 @@ func wireHandlers(s *AppServices, disp *automation.Dispatcher, buildInfo *buildi
 	hs.VulnData = handlers.NewVulnDataHandlers(s.netaudit.Vulns)
 	hs.ModelHub = s.modelHubHandlers()
 	hs.ModelTune = s.modelTuneHandlers()
+	hs.Lab = s.labHandlers()
 	hs.Decoys = handlers.NewNetauditDecoyHandlers(s.netaudit.DecoyConfig, s.netaudit.Decoys, s.netaudit.DecoyStore)
 	hs.ScanProfiles = handlers.NewNetauditProfileHandlers(s.netaudit.Scope)
 	hs.RouterLog = handlers.NewNetauditRouterLogHandlers(s.netaudit.RouterLogConfig, s.netaudit.RouterLog)
@@ -483,6 +485,8 @@ func buildRouter(hs *HandlerSet) http.Handler {
 	// OpenAI-compatible model catalogue for external OpenAI-format clients
 	// pointed at this proxy (metadata discovery; see ProxyHandlers.ModelsListHandler).
 	router.Get("/v1/models", http.HandlerFunc(hs.Proxy.ModelsListHandler), jsonMethodNotAllowed)
+
+	registerLabRoutes(router, hs.Lab, jsonMethodNotAllowed)
 
 	// Conversation API
 	router.Any("/admin/api/conversation/message", hs.Assistant)

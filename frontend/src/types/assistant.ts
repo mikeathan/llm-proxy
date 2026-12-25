@@ -88,6 +88,19 @@ export interface RunFailure {
   fixInModels: boolean
 }
 
+/** The words of the list of chats, for another list that is one of the same kind (the Lab's experiments). */
+export interface ChatListWords {
+  heading: string
+  search: string
+  clear: string
+  empty: string
+  noMatch: string
+  untitled: string
+  title: string
+  running: string
+  stop: string
+}
+
 export interface SessionBrief {
   id: string
   snippet: string

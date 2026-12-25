@@ -2,7 +2,7 @@
 import { computed, onActivated, onBeforeUnmount, onDeactivated, onMounted, ref, watch } from "vue"
 import BaseButton from "../common/buttons/BaseButton.vue"
 import { API_ENDPOINTS } from "../../constants/api"
-import { WIDGET_FULL, WIDGET_FULL_LEAVE, WIDGET_LEFT, WIDGET_LOADING, WIDGET_RELOAD_MS, WIDGET_SILENT, WIDGET_START_HEIGHT, WIDGET_START_AGAIN, WIDGET_START_MS, WIDGET_CHIP, WIDGET_UNCHECKED, WIDGET_WITHHELD, widgetProblem } from "../../constants/widgets"
+import { FRAME_WORDS, WIDGET_FULL, WIDGET_FULL_LEAVE, WIDGET_RELOAD_MS, WIDGET_START_HEIGHT, WIDGET_START_AGAIN, WIDGET_START_MS, WIDGET_UNCHECKED, WIDGET_WITHHELD } from "../../constants/widgets"
 import { parseFrameMessage, widgetReadings, widgetTheme } from "../../domain/widgets"
 import { frameVerdict } from "../../services/agents/widgetProbe"
 import type { PieceView } from "../../types/panels"
@@ -20,10 +20,12 @@ import { useTheme } from "../../composables/ui/useTheme"
 // the owner allowed this widget its readings in this browser (`allowed`, WidgetAllow). A browser that could not be checked is never taken for an allowed one.
 // `memory` is what this widget asked to be kept the last time (ADR-0161), as it wrote it; what it asks now goes out as an event. A widget with readings has neither.
 // With `sample` the readings are ones this page made up (domain/widgetSamples): there is nothing to keep in, so any browser shows them.
+// `library` is a script of this page's own that the frame runs before the code (the Lab's, ADR-0188): never anything a server answered. A widget has none.
 // With `look` the frame also measures what is drawn and says what is wrong with it: for a widget that can still be changed, so a saved one does no such work.
-const props = defineProps<{ code: string; title: string; readings?: PieceView[]; allowed?: boolean; sample?: boolean; look?: boolean; memory?: string }>()
+const props = defineProps<{ code: string; title: string; readings?: PieceView[]; allowed?: boolean; sample?: boolean; look?: boolean; memory?: string; library?: string }>()
 const emit = defineEmits<{ memory: [text: string]; fault: [WidgetFault | null]; looks: [WidgetLookFault[]] }>()
 
+const words = computed(() => (props.library ? FRAME_WORDS.experiment : FRAME_WORDS.widget))
 const frame = ref<HTMLIFrameElement | null>(null)
 const run = ref(0)
 const height = ref(0)
@@ -65,7 +67,7 @@ function onMessage(e: MessageEvent) {
   const said = parseFrameMessage(e.data)
   if (said?.type === "ready" && !told) {
     told = true
-    send({ type: "widget-show", code: props.code, theme: theme(), ...(props.look ? { look: true } : {}), ...(props.memory && !props.readings?.length ? { memory: props.memory } : {}) })
+    send({ type: "widget-show", code: props.code, theme: theme(), ...(props.look ? { look: true } : {}), ...(props.library ? { library: props.library } : {}), ...(props.memory && !props.readings?.length ? { memory: props.memory } : {}) })
     give()
   } else if (said?.type === "height") {
     height.value = said.height
@@ -82,7 +84,7 @@ function onMessage(e: MessageEvent) {
 
 function onLoad(e: Event) {
   if (e.target !== frame.value || ++loads < 2) return
-  if (performance.now() - restarted < WIDGET_RELOAD_MS) return stop(WIDGET_LEFT)
+  if (performance.now() - restarted < WIDGET_RELOAD_MS) return stop(words.value.left)
   restarted = performance.now()
   start()
 }
@@ -92,7 +94,7 @@ function stop(why: string) {
 }
 function waitForIt() {
   clearTimeout(timer)
-  timer = setTimeout(() => stop(WIDGET_SILENT), WIDGET_START_MS)
+  timer = setTimeout(() => stop(words.value.silent), WIDGET_START_MS)
 }
 function start() {
   loads = 0
@@ -130,7 +132,7 @@ defineExpose({ restart: again })
 <template>
   <div ref="root" :class="['flex min-w-0 flex-col gap-2', full ? 'bg-canvas p-3' : '']" data-test="widget-frame">
     <div v-if="full" class="flex items-center gap-2">
-      <span class="min-w-0 flex-1 truncate text-[length:var(--text-small)] text-muted">{{ title }} · {{ WIDGET_CHIP }}</span>
+      <span class="min-w-0 flex-1 truncate text-[length:var(--text-small)] text-muted">{{ title }} · {{ words.chip }}</span>
       <BaseButton variant="secondary" size="sm" data-test="widget-full-leave" @click="leave">{{ WIDGET_FULL_LEAVE }}</BaseButton>
     </div>
     <div v-if="stopped" class="flex flex-wrap items-center gap-2" role="alert" data-test="widget-stopped">
@@ -138,7 +140,7 @@ defineExpose({ restart: again })
       <BaseButton variant="ghost" size="sm" data-test="widget-start-again" @click="again">{{ WIDGET_START_AGAIN }}</BaseButton>
     </div>
     <template v-else-if="run">
-      <p v-if="!shown" class="m-0 text-[length:var(--text-small)] text-muted" role="status">{{ WIDGET_LOADING }}</p>
+      <p v-if="!shown" class="m-0 text-[length:var(--text-small)] text-muted" role="status">{{ words.loading }}</p>
       <div ref="stage" :class="full ? 'flex min-h-0 flex-1 items-center justify-center overflow-hidden' : ''">
         <div :class="full ? 'flex-none overflow-hidden' : ''" :style="boxStyle">
           <iframe
@@ -151,6 +153,6 @@ defineExpose({ restart: again })
     </template>
     <p v-if="withheld && !stopped" class="m-0 text-[length:var(--text-small)] text-state-running" role="status" data-test="widget-withheld">{{ withheld }}</p>
     <slot v-if="readings?.length && verdict === 'open' && !sample && !stopped" name="open" />
-    <p v-if="problem && !stopped" class="m-0 break-words text-[length:var(--text-small)] text-state-error" data-test="widget-problem">{{ widgetProblem(problem) }}</p>
+    <p v-if="problem && !stopped" class="m-0 break-words text-[length:var(--text-small)] text-state-error" data-test="widget-problem">{{ words.problem }} {{ problem }}</p>
   </div>
 </template>

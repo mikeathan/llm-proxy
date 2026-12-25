@@ -144,6 +144,7 @@ Architecture Decision Records: **why** the system is the way it is. One short fi
 | [ADR-0182](ADR-0182-themes-may-blend-two-colours-and-retired-presets-stay-valid.md) | Themes may blend two colours behind the page, and a retired preset stays valid | proposed | 2026-12-24 | admin-ui |
 | [ADR-0183](ADR-0183-a-stack-may-ask-whether-a-page-changed-through-the-fetch-port.md) | A stack may ask whether a page changed, through the Fetch port | proposed | 2026-12-24 | autonomy |
 | [ADR-0184](ADR-0184-a-watch-judges-an-item-once-and-delivers-it-from-the-feed.md) | A watch judges an item once, delivers it from the feed, and may end by itself | proposed | 2026-12-24 | autonomy |
+| [ADR-0188](ADR-0188-the-lab-keeps-experiments-that-the-one-build-service-writes-and-the-widget-frame-runs.md) | The Lab keeps experiments that the one build service writes and the widget frame runs | proposed | 2026-12-25 | admin-ui, mcp |
 | [ADR-0187](ADR-0187-an-agents-shell-cannot-reach-the-services-own-port-and-can-be-held-to-the-egress-proxy.md) | An agent's shell cannot reach the service's own port, and can be held to the egress proxy | proposed | 2026-12-25 |
 | [ADR-0186](ADR-0186-macos-children-run-under-seatbelt-through-sandbox-exec.md) | macOS children run under Seatbelt, through sandbox-exec | proposed | 2026-12-24 |
 | [ADR-0185](ADR-0185-a-theme-is-a-place-and-its-values-are-worked-out.md) | A theme is a place or a material, and its values are worked out from a few colours | proposed | 2026-12-24 | admin-ui |

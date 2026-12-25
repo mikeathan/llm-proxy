@@ -236,12 +236,12 @@ func (s *AppServices) scriptBuildModel(ctx context.Context) string {
 	return model
 }
 
-// scriptBuildAsk is one question to the script builder's model (scriptBuildModel) for a script or a widget: no tools, memory or history, outside the run lane, a
+// scriptBuildAsk is one question to the script builder's model (scriptBuildModel) for a script, a widget or an experiment: no tools, memory or history, outside the run lane, a
 // long call time and a token budget above the model's own cap. A reply that did not finish comes back as scriptbuild.Unfinished with what was written.
 func (s *AppServices) scriptBuildAsk(ctx context.Context, system, user string) (string, error) {
 	model, call := s.scriptBuildModel(ctx), scriptbuild.CallFrom(ctx)
 	logging.Info("script build asks the model", "model", model, "chat_model", models.GetModelOverride(ctx))
-	ans, err := s.oneShotAsk(ctx, system, user, oneShotLimits{model: model, timeout: scriptbuild.BuildTimeout, minOutput: scriptBuildOutput, progress: scriptbuild.ProgressFrom(ctx),
+	ans, err := s.oneShotAsk(ctx, system, user, oneShotLimits{model: model, timeout: call.Limit(), minOutput: max(scriptBuildOutput, call.Output), progress: scriptbuild.ProgressFrom(ctx),
 		answerBytes: call.AnswerBytes, temperature: call.Temperature, watch: call.Watch})
 	if err != nil {
 		return "", scriptBuildError(err)

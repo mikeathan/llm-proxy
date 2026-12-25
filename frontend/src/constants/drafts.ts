@@ -1,3 +1,4 @@
+import type { ScriptBuildStage } from '../types/agentHousekeeping'
 import type { WidgetDraft } from '../types/widgets'
 
 // Words beside the button that saves something the builder made: it is not saved, and how long it can still be.
@@ -25,3 +26,15 @@ export const draftDiscardQuestion = (title: string, state: WidgetDraft['state'])
   message: DISCARD_MESSAGE[state],
   confirmText: DRAFT_DISCARD,
 })
+
+/** What a running build is doing, in words. */
+export const BUILD_STAGES: Record<ScriptBuildStage, string> = {
+  waiting: 'Waiting for the model to be free',
+  asking: 'Sent to the model',
+  loading: 'Loading the model (20 to 30 s)',
+  thinking: 'The model is thinking',
+  writing: 'The model is writing it',
+  testing: 'Checking it',
+  fixing: 'The model is writing it again',
+  again: 'The first answer could not be used, so the model is asked again',
+}
