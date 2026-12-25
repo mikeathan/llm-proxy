@@ -484,7 +484,7 @@ func prepareShellEnv(hostPath string, allowedEnvVars []string, pathExtensions []
 	if len(allowedEnvVars) == 0 {
 		allowedEnvVars = defaultShellEnvAllowlist
 	}
-	rawHostEnv := os.Environ()
+	rawHostEnv := process.InheritedEnv() // the service's own keys never reach an agent, not even when the list names one
 	var hostEnv []string
 
 	if len(allowedEnvVars) > 0 {

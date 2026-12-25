@@ -1,9 +1,9 @@
 ---
 id: SPEC-006
 title: Guardrail Engine
-version: "1.17"
+version: "1.18"
 status: stable
-last_updated: 2026-12-24
+last_updated: 2026-12-25
 constitution_references: [II.3]
 related_specs: [SPEC-001]
 supersedes:
@@ -13,6 +13,7 @@ supersedes:
 
 ## Changelog
 
+- **1.18 (2026-12-25)** — **No child gets the service's own keys.** The master key and where it lies, the admin script token and the service client's id and secret are left out of every child's environment by exact name (`process.InheritedEnv`), also when `terminal.allowed_env_vars` names one. Every other name on that list is passed as before.
 - **1.17 (2026-12-24)** — **macOS has the file jail too (proposed; in force when the owner merges the pull request that carries this text; ADR-0186).** Every child there now runs under Seatbelt, which is part of macOS, with no install and no setting: files, IP, Unix sockets and signals. `Effective` gains `environments`: whether a child is refused reading what other programs were started with, keys included; macOS measures it at start-up. The Linux jail also reads `/etc/mime.types`, `/usr/include` and `/usr/local/go`, so building code and serving a page need no granted folder. Item 8 in II.7.
 - **1.16 (2026-12-24)** — **A child cannot signal a process outside its own jail (proposed; in force when the owner merges the pull request that carries this text).** Measured on kernel 7.0: a jailed child could signal any process of the service's user, so it could stop the service or a model server. Every child is now under Landlock's signal scope where the kernel has it (ABI 6, kernel 6.12 or later). It has no switch of its own: it is part of the file jail, so turning that off turns it off, and `Effective` says so. `Effective` gains `signals`, which names the gap on an older kernel. Closing a shell now also stops the background programs it started; before, they kept running with nobody able to stop them. Item 7 in II.7.
 - **1.15 (2026-12-18)** — **A child with its network off is refused every IP socket, not only TCP (proposed; in force when the owner merges the pull request that carries this text).** Found by the D0 eval of scripted sources: with `NoNetwork` on and Landlock ABI 4, a TCP connect, a read outside the root and a write outside it were refused, but a UDP `sendto` succeeded, because Landlock's network rule covers TCP bind and connect only. The runner's seccomp filter (item 6) now also refuses `socket(AF_INET)` and `socket(AF_INET6)` (EACCES, any type: TCP, UDP, raw) when the spawn's network is off (`LLMPROXY_SANDBOX_INET_DENY`), on any kernel and whatever the Unix-socket switches say, and refuses `io_uring_setup` whenever any denial is on. A runner asked for it that cannot install it fails before the command runs, with no operator switch to lift it. Netlink, `AF_PACKET` and `socketpair` are not named. `Effective().network` now reports `seccomp` where the filter can be installed. The OS still cannot tell the LAN from the internet: network off is all or nothing (item 5, pitfall 96).

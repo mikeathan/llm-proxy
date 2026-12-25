@@ -32,7 +32,7 @@ default, WASM (tried and removed 2026-05), per-use-case permission profiles. The
 | S6b | A network-on shell can call loopback (Landlock TCP-deny only covers network-off children) | SPEC-006 §II.7.5 | FROM-DOC |
 | S7 | `freePort` kills any process holding the model port | `backend/internal/core/llm/providers/local_provider.go:140-152` | VERIFIED |
 | S10a | macOS per-workspace FS jail: built 2026-12-24 (ADR-0186) | sandboxing plan §10 | DONE |
-| S13 | `process.InheritedEnv` drops only the master key names, so a model server inherits other secret-looking names of the service's environment (such as `LLM_PROXY_TOKEN`) | reading, 2026-12-24 | OPEN |
+| S13 | `process.InheritedEnv` dropped only the master key names. Since 2026-12-25 it drops all of the service's own keys by exact name (`ownSecrets`: also `LLM_PROXY_TOKEN`, `SERVICE_CLIENT_ID`, `SERVICE_CLIENT_SECRET`), for model servers and for an agent's shell even when the operator's list names one. Any other secret in the service's environment still reaches a model server | tests in `platform/process/env_test.go`, `shell/terminal_test.go` | PARTIAL |
 | S10b | Egress proxy has a per-*process* token, not per-*run* scope; a shell under `networkOn` reaches LAN and internet (OS cannot split them) | sandboxing plan §10 "Residuals" | FROM-DOC |
 | S10c | macOS cannot cap per-process memory (measured); Linux relies on systemd cgroup | sandboxing plan D5 | FROM-DOC |
 | S10d | MCP servers are operator-trusted and outside the jail | sandboxing plan §2 out-of-scope 3; SPEC-008 | FROM-DOC |
@@ -110,7 +110,7 @@ conformance test proves a network-on child cannot connect to the admin port but 
 | Item | Action | Gate |
 |---|---|---|
 | S10a macOS Seatbelt | Done 2026-12-24 at the owner's request (ADR-0186). A new macOS version: read the start-up report and the macOS CI job. | none |
-| S13 inherited keys | Give a model server a list of allowed names, as the agents' shell has; test that no name with token, key or secret in it reaches it. | check what each local server needs |
+| S13 inherited keys | Own keys done 2026-12-25. Left: give a model server a list of allowed names, as the agents' shell has; test that no name with token, key or secret in it reaches it. | check what each local server needs |
 | S10c memory | Document `MemoryMax` guidance per model size in `docs/service_setup.md`; no code. | docs |
 | S10d MCP | Add an `mcp_servers[].trusted: true` acknowledgement in the UI when adding a server, plus SSRF validation on the URL (reject link-local/unspecified; LAN requires the same network guard). Adding a server becomes an authenticated action after the authentication plan. | SPEC-008 amendment |
 | S10e complexity debt | Burn down the baseline opportunistically (ratchet: a function touched must drop below 12). Do not schedule a dedicated refactor. | `go run ./tools/check-complexity/` |

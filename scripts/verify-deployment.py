@@ -192,7 +192,7 @@ def run(args):
 def main(argv=None):
     p = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     p.add_argument("--base", required=True, help="server address, e.g. http://vertex.local:4001")
-    p.add_argument("--token", help="admin token (default: $LLM_PROXY_TOKEN)")
+    p.add_argument("--token", help="admin token; better left out and set as $LLM_PROXY_TOKEN: other programs can read a command line")
     p.add_argument("--expect-version", help="version the server must run (default: the repository's VERSION file)")
     p.add_argument("--workspace-id")
     p.add_argument("--automation", help="the audit automation whose latest findings are read")

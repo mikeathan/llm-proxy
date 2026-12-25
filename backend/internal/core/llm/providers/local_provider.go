@@ -225,7 +225,7 @@ func (p *LocalProvider) StartModel(ctx context.Context) error {
 	logging.Info("Starting local model (discovery)",
 		"model", p.cfg.Name,
 		"binary", p.llamaBinary,
-		"args", args,
+		"args", logging.MaskArgs(args),
 		"env_names", slices.Sorted(maps.Keys(p.cfg.Environment))) // names only: a value can be a credential
 
 	if err := newPortReclaimer().reclaim(p.cfg.Port, p.llamaBinary); err != nil {

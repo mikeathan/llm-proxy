@@ -44,6 +44,14 @@ Commands:
 EOF
 }
 
+# api_call METHOD [curl args]: call the bot API. The address holds the bot token and any program on this computer can read a command
+# line, so the address reaches curl through a file descriptor (printf is part of bash and starts no program).
+api_call() {
+  local method="$1"
+  shift
+  curl -sS -K <(printf 'url = "%s/%s"\n' "$API" "$method") "$@"
+}
+
 require_config() {
   ui_have curl || ui_die "curl is required"
   ui_have jq || ui_die "jq is required (brew install jq | apt install jq)"
@@ -56,10 +64,9 @@ case "${1:-help}" in
   register)
     require_config
     ui_header "telegram webhook" "$WEBHOOK_URL"
-    curl -sS -X POST "$API/setWebhook" \
-      -d "url=$WEBHOOK_URL" -d "secret_token=$SECRET_TOKEN" | jq .
+    api_call setWebhook -X POST -d "url=$WEBHOOK_URL" -d @<(printf 'secret_token=%s' "$SECRET_TOKEN") | jq .
     ui_rule
-    curl -sS "$API/getWebhookInfo" | jq .
+    api_call getWebhookInfo | jq .
     ;;
   test)
     require_config
@@ -68,16 +75,16 @@ case "${1:-help}" in
     ui_info "posting test update: $msg"
     curl -sS -X POST "$WEBHOOK_URL" \
       -H "Content-Type: application/json" \
-      -H "X-Telegram-Bot-Api-Secret-Token: $SECRET_TOKEN" \
+      -H @<(printf 'X-Telegram-Bot-Api-Secret-Token: %s' "$SECRET_TOKEN") \
       -d "$(jq -n --arg msg "$msg" '{message:{text:$msg,chat:{id:1}}}')"
     echo
     ;;
   delete)
     require_config
     ui_header "telegram webhook" "delete"
-    curl -sS -X POST "$API/deleteWebhook" | jq .
+    api_call deleteWebhook -X POST | jq .
     ui_rule
-    curl -sS "$API/getWebhookInfo" | jq .
+    api_call getWebhookInfo | jq .
     ;;
   -h | --help | help)
     usage

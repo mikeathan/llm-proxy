@@ -50,7 +50,7 @@ The three nodeherder tools plus its guide are 2,375 characters; the `propose_*` 
 
 ### 1.4 Reproducing the request offline
 Fetch the recording with the admin token (GET only; `docs/guides/agent-access-to-the-running-service.md`):
-`curl -s -H "Authorization: Bearer $LLM_PROXY_TOKEN" "http://localhost:4001/admin/api/recordings/content/workspace-1/Qwen3.6%2035B%20A3B/conv_20261221080653/20261221T080711Z_9fe25bc5088f182e/recording.jsonl"`
+`curl -s -H @<(printf 'Authorization: Bearer %s' "$LLM_PROXY_TOKEN") "http://localhost:4001/admin/api/recordings/content/workspace-1/Qwen3.6%2035B%20A3B/conv_20261221080653/20261221T080711Z_9fe25bc5088f182e/recording.jsonl"`
 (the file under `/var/lib/llm-proxy/runs` is not readable by the owner's user). Line 1 is request 1: `messages[0]` is the head, `tools` the 46
 tools. Recordings are pruned; if it is gone, any chat on the nodeherder workspace gives an equivalent one. For a committed test fixture, write a
 small generated list instead (the recording holds the owner's data: never commit it).
