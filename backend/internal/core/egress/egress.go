@@ -38,6 +38,7 @@ import (
 	"net/http"
 	"net/netip"
 	"net/url"
+	"strconv"
 	"strings"
 	"syscall"
 	"time"
@@ -109,6 +110,8 @@ type Server struct {
 	// hostname that resolves to loopback/link-local/unspecified is refused no
 	// matter what the host policy says (rebinding-safe). Tests replace it.
 	dialGuard func(net.IP) error
+	// ownPort refuses the service's own port on this computer's addresses (SetOwnPort); nil refuses nothing.
+	ownPort *network.OwnPort
 }
 
 // New builds a proxy server with the given policy. Nothing starts until
@@ -136,7 +139,11 @@ func (s *Server) guardDial(_, address string, _ syscall.RawConn) error {
 	if err != nil {
 		return fmt.Errorf("egress proxy: dial address %q is not an IP: %w", address, err)
 	}
-	return s.dialGuard(net.IP(ap.Addr().WithZone("").AsSlice()))
+	ip := net.IP(ap.Addr().WithZone("").AsSlice())
+	if err := s.ownPort.Check(ip, strconv.Itoa(int(ap.Port()))); err != nil {
+		return err
+	}
+	return s.dialGuard(ip)
 }
 
 // dialFailure answers a failed upstream dial: 403 when the destination class is
@@ -148,6 +155,9 @@ func dialFailure(w http.ResponseWriter, err error) {
 	}
 	http.Error(w, "egress proxy: upstream error: "+err.Error(), http.StatusBadGateway)
 }
+
+// SetOwnPort refuses the service's own port on this computer's addresses, whatever the host policy says. Call before Serve.
+func (s *Server) SetOwnPort(own *network.OwnPort) { s.ownPort = own }
 
 // SetToken requires callers to present this shared secret via
 // Proxy-Authorization (Basic). Empty disables authentication. Must be called

@@ -29,7 +29,7 @@ default, WASM (tried and removed 2026-05), per-use-case permission profiles. The
 | ID | Item | Evidence | Label |
 |---|---|---|---|
 | S6 | `validateIP` lets `0.0.0.0` / `::` (and multicast) through; with internet access on, `fetch_url http://0.0.0.0:<port>/admin/api/...` reaches the local admin API | `backend/internal/core/tools/network.go:250-272` (guard), `:49-82` (dial-time use) | VERIFIED by reading, not executed |
-| S6b | A network-on shell can call loopback (Landlock TCP-deny only covers network-off children) | SPEC-006 §II.7.5 | FROM-DOC |
+| S6b | A network-on shell could call loopback, the control plane included. Since 2026-12-25 it is refused the service's own port (ADR-0187) | `platform/isolation/ports_test.go` | DONE |
 | S7 | `freePort` kills any process holding the model port | `backend/internal/core/llm/providers/local_provider.go:140-152` | VERIFIED |
 | S10a | macOS per-workspace FS jail: built 2026-12-24 (ADR-0186) | sandboxing plan §10 | DONE |
 | S13 | `process.InheritedEnv` dropped only the master key names. Since 2026-12-25 it drops all of the service's own keys by exact name (`ownSecrets`: also `LLM_PROXY_TOKEN`, `SERVICE_CLIENT_ID`, `SERVICE_CLIENT_SECRET`), for model servers and for an agent's shell even when the operator's list names one. Any other secret in the service's environment still reaches a model server | tests in `platform/process/env_test.go`, `shell/terminal_test.go` | PARTIAL |
@@ -82,6 +82,8 @@ first with `grep -rln "DefaultClient" backend --include='*_test.go'`) still pass
 
 ## Phase 2 — Close the "shell can reach the admin API" path (S6b)
 
+**Done 2026-12-25 (ADR-0187):** the service's port is refused to every network-on shell, and (b) is built as `sandboxing.egress_only`, off by default. (c), a scope for each run, is step 3 of [`sandbox-lessons-from-srt.md`](sandbox-lessons-from-srt.md).
+
 Depends on authentication Phase 2 for the real fix; until then reduce exposure.
 
 1. **Never put auth material in the shell env** — test on `prepareShellEnv`
@@ -125,4 +127,4 @@ conformance test proves a network-on child cannot connect to the admin port but 
 
 ## Remaining Work
 
-Phases 2–3 (Phase 1 done 2026-10-08; S10a done 2026-12-24).
+Phase 3: S13 (a list of allowed names for model servers), S10c, S10d (Phase 1 done 2026-10-08; S10a done 2026-12-24; Phase 2 done 2026-12-25).

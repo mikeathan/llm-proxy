@@ -35,6 +35,9 @@ type NetworkTools struct {
 	// traffic meets it in the proxy; a connector that dials a socket itself, such as SMTP, asks EgressAllows first so the
 	// list means the same for every connector.
 	egressAllows func(host string) bool
+
+	// ownPort refuses this service's own port on this computer's addresses (SetOwnPort); nil refuses nothing.
+	ownPort *network.OwnPort
 }
 
 func NewNetworkTools(provider func(ctx context.Context) models.NetworkGuardrailsConfig, logger logging.Logger) *NetworkTools {
@@ -80,7 +83,7 @@ func NewNetworkTools(provider func(ctx context.Context) models.NetworkGuardrails
 
 			// Validate all resolved IPs to prevent rebinding attacks
 			for _, ip := range ips {
-				if err := n.validateIP(ip, cfg); err != nil {
+				if err := n.validateTarget(ip, port, cfg); err != nil {
 					return nil, err
 				}
 			}
@@ -403,12 +406,35 @@ func (n *NetworkTools) validateAddress(ctx context.Context, address string, cfg 
 	}
 
 	for _, ip := range ips {
-		if err := n.validateIP(ip, cfg); err != nil {
+		if err := n.validateTarget(ip, portOf(address), cfg); err != nil {
 			return err
 		}
 	}
 
 	return nil
+}
+
+// portOf is the port a request to address goes to.
+func portOf(address string) string {
+	u, err := url.Parse(address)
+	if err != nil {
+		return ""
+	}
+	if port := u.Port(); port != "" {
+		return port
+	}
+	if u.Scheme == "https" {
+		return "443"
+	}
+	return "80"
+}
+
+// validateTarget is validateIP, and the refusal of this service's own port.
+func (n *NetworkTools) validateTarget(ip net.IP, port string, cfg models.NetworkGuardrailsConfig) error {
+	if err := n.ownPort.Check(ip, port); err != nil {
+		return guardRefusal{msg: err.Error(), cause: err}
+	}
+	return n.validateIP(ip, cfg)
 }
 
 func (n *NetworkTools) validateIP(ip net.IP, cfg models.NetworkGuardrailsConfig) error {
@@ -578,6 +604,10 @@ func (n *NetworkTools) SetProxy(proxyURL *url.URL) {
 // SetEgressPolicy sets the host check EgressAllows applies. Called at start-up, with the same policy the egress proxy
 // enforces, and only when the proxy runs.
 func (n *NetworkTools) SetEgressPolicy(allows func(host string) bool) { n.egressAllows = allows }
+
+// SetOwnPort refuses requests to this service's own port on this computer's addresses. Set once at construction, for the tools an agent calls; the
+// owner's saved sources and the network audit, which looks at this computer too, do not set it.
+func (n *NetworkTools) SetOwnPort(own *network.OwnPort) { n.ownPort = own }
 
 // EgressAllows reports whether the operator's egress policy lets this host be reached. True when no policy is set.
 func (n *NetworkTools) EgressAllows(host string) bool {

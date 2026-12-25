@@ -100,7 +100,7 @@ func TestCreateRulesetMatchesRunningABI_linux(t *testing.T) {
 	if err != nil {
 		t.Skipf("Landlock unavailable: %v", err)
 	}
-	fd, err := createRuleset(abi, handledFSAccess(abi), false)
+	fd, err := createRuleset(abi, handledFSAccess(abi), 0)
 	if err != nil {
 		t.Fatalf("create_ruleset with ABI-appropriate size/rights failed: %v", err)
 	}
@@ -121,7 +121,7 @@ func TestAddRuleFileAndDirPaths_linux(t *testing.T) {
 	if err != nil {
 		t.Skipf("Landlock unavailable: %v", err)
 	}
-	fd, err := createRuleset(abi, handledFSAccess(abi), false)
+	fd, err := createRuleset(abi, handledFSAccess(abi), 0)
 	if err != nil {
 		t.Fatalf("create_ruleset failed: %v", err)
 	}
@@ -315,7 +315,7 @@ func TestLandlockExecProbeHelper(t *testing.T) {
 	support = append(support, loaderDirs()...)
 	p := DefaultProfile(workspace, []string{filepath.Dir(sh)}, support)
 	p.NeedTraverse()
-	if err := applyLandlock(p, landlockOptions{denyNetwork: abi >= 4}); err != nil {
+	if err := applyLandlock(p, landlockOptions{tcp: tcpRule{denyAll: abi >= 4}}); err != nil {
 		t.Fatalf("ApplyLandlock: %v", err)
 	}
 	if err := syscall.Exec(sh, []string{"sh", "-c", "echo EXEC_OK"}, os.Environ()); err != nil {
@@ -373,7 +373,7 @@ func TestLandlockRootlessProbeHelper(t *testing.T) {
 		p.Add(dev, PermRead|PermWrite)
 	}
 	p.NeedTraverse()
-	if err := applyLandlock(p, landlockOptions{denyNetwork: abi >= 4}); err != nil {
+	if err := applyLandlock(p, landlockOptions{tcp: tcpRule{denyAll: abi >= 4}}); err != nil {
 		t.Fatalf("ApplyLandlock: %v", err)
 	}
 	script := `echo RUNS_OK; touch "$1" 2>/dev/null && echo WROTE; exit 0`

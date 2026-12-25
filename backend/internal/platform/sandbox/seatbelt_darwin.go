@@ -35,7 +35,7 @@ const (
 
 func init() {
 	// The profile is applied by the exec in seatbeltExec. Here it is only checked, so a runner that was given none stops before the program.
-	applyRules = func(string, bool) error {
+	applyRules = func(string, tcpRule) error {
 		_, err := decodeSeatbeltProfile(os.Getenv(seatbeltEnvVar))
 		return err
 	}
@@ -117,6 +117,7 @@ func realPaths(paths []string) []string {
 type seatbeltProvider struct {
 	maxFileSizeBytes int64
 	allowUnixSockets bool
+	shellPorts       PortLimit // Config.ShellPorts
 }
 
 func (sp seatbeltProvider) spec(cmdEnv []string, ws WorkspaceView) (seatbeltSpec, error) {
@@ -128,8 +129,13 @@ func (sp seatbeltProvider) spec(cmdEnv []string, ws WorkspaceView) (seatbeltSpec
 		}
 		write = append([]string{ws.RootPath}, write...)
 	}
+	var ports PortLimit
+	if ws.AgentShell {
+		ports = sp.shellPorts
+	}
 	return seatbeltSpec{
-		read: realPaths(append(read, ws.ReadPaths...)), write: realPaths(write),
+		ports: ports,
+		read:  realPaths(append(read, ws.ReadPaths...)), write: realPaths(write),
 		network: ws.NetworkOn, unixSockets: sp.allowUnixSockets || ws.AllowUnixSockets,
 	}, nil
 }
@@ -177,6 +183,7 @@ func (sp seatbeltProvider) Effective() EffectiveState {
 		environments = SurfaceState{Mechanism: EnforcementNone, Reason: environmentGapReason + " (" + err.Error() + ")"}
 	}
 	return EffectiveState{
+		ShellPorts: shellPortsState(EnforcementSeatbelt, sp.shellPorts, false),
 		Filesystem: on(seatbeltFilesReason), Network: on(seatbeltNetworkReason), UnixSockets: unixSockets, Signals: on(seatbeltSignalReason), Environments: environments,
 		Provider: "seatbelt",
 	}
@@ -260,5 +267,5 @@ func newFilesystemProvider(cfg Config) (Provider, string) {
 	if err := seatbeltWorks(); err != nil {
 		return nil, fmt.Sprintf("the macOS sandbox did not start (%v); filesystem jail not enforced", err)
 	}
-	return seatbeltProvider{maxFileSizeBytes: units.GiB(cfg.MaxStorageGB), allowUnixSockets: cfg.AllowUnixSockets}, ""
+	return seatbeltProvider{maxFileSizeBytes: units.GiB(cfg.MaxStorageGB), allowUnixSockets: cfg.AllowUnixSockets, shellPorts: cfg.ShellPorts}, ""
 }

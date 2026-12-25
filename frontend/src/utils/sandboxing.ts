@@ -46,6 +46,7 @@ export function normalizeSandboxingConfig(raw: Partial<SandboxingConfig> | undef
   // Kept through the round trip: the server replaces the whole block with what it is sent, so a key left out here would be reset by
   // any save of an unrelated switch.
   if (raw?.unix_sockets !== undefined) cfg.unix_sockets = raw.unix_sockets
+  if (raw?.egress_only !== undefined) cfg.egress_only = raw.egress_only
   return cfg
 }
 

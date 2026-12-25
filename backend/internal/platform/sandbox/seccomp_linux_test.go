@@ -153,7 +153,7 @@ func TestUnixDenyRunnerHelper(t *testing.T) {
 		fmt.Println("FACTS", probeUnixFacts())
 		return
 	}
-	applyRules = func(string, bool) error { return nil }
+	applyRules = func(string, tcpRule) error { return nil }
 	_ = os.Setenv("LLMPROXY_UNIX_AFTER_EXEC", "1")
 	os.Args = []string{os.Args[0], runnerFlag, os.Args[0], "-test.run=TestUnixDenyRunnerHelper"}
 	RunChildIfRequested()

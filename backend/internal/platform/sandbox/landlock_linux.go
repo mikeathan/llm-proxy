@@ -161,16 +161,47 @@ func mapPermissions(perm FSPermission) uint64 {
 	return a
 }
 
-// createRuleset creates a ruleset handling the given FS rights (and TCP
-// bind/connect rights when denyNetwork is requested), under the scopes the ABI
+// landlockRuleNetPort and landlockNetPortAttr are linux/landlock.h's port rule (ABI v4), which x/sys does not have.
+const landlockRuleNetPort = 2
+
+type landlockNetPortAttr struct{ allowedAccess, port uint64 }
+
+// handledNet is what the ruleset takes over of TCP. A right that is handled is refused unless a rule allows it. A port limit takes over
+// connecting alone, so a shell can still start a server.
+func (r tcpRule) handledNet() uint64 {
+	switch {
+	case r.denyAll:
+		return netRights
+	case r.ports.any():
+		return unix.LANDLOCK_ACCESS_NET_CONNECT_TCP
+	}
+	return 0
+}
+
+// landlockAddPorts allows connecting to every port the limit allows. Landlock has no rule that refuses, so "every port but one" is one rule for
+// each of the others: about 40 ms, once for each shell (measured 2026-12-25).
+func landlockAddPorts(ruleset int, rule tcpRule) error {
+	if rule.denyAll || !rule.ports.any() {
+		return nil
+	}
+	for port := 1; port <= maxTCPPort; port++ {
+		if !rule.ports.allows(port) {
+			continue
+		}
+		attr := landlockNetPortAttr{allowedAccess: unix.LANDLOCK_ACCESS_NET_CONNECT_TCP, port: uint64(port)}
+		if _, _, errno := unix.Syscall(unix.SYS_LANDLOCK_ADD_RULE, uintptr(ruleset), landlockRuleNetPort, uintptr(unsafe.Pointer(&attr))); errno != 0 {
+			return fmt.Errorf("landlock: add rule for port %d: %w", port, errno)
+		}
+	}
+	return nil
+}
+
+// createRuleset creates a ruleset handling the given FS rights and TCP rights
+// (tcpRule.handledNet), under the scopes the ABI
 // has (handledScopes: every child, no switch). The caller owns the
 // returned fd and must close it. Creating a ruleset does not confine anything —
 // confinement begins at landlockRestrictSelf.
-func createRuleset(abi int, handledFS uint64, denyNetwork bool) (int, error) {
-	var handledNet uint64
-	if denyNetwork {
-		handledNet = netRights
-	}
+func createRuleset(abi int, handledFS, handledNet uint64) (int, error) {
 	var raw [24]byte // zero-filled; the kernel reads only rulesetAttrSize(abi)
 	*(*uint64)(unsafe.Pointer(&raw[0])) = handledFS
 	if rulesetAttrSize(abi) >= 16 {
@@ -188,7 +219,7 @@ func createRuleset(abi int, handledFS uint64, denyNetwork bool) (int, error) {
 }
 
 // ApplyLandlock restricts the CALLING process to the profile's grants (and,
-// when opts.denyNetwork is set, denies new TCP binds/connects — plan D8). It
+// under opts.tcp, denies TCP binds/connects). It
 // must run in the child (self-confining); after success the process cannot read
 // or write anything not granted. Requires PR_SET_NO_NEW_PRIVS (unprivileged
 // restrict_self). Returns an error (typed as landlockUnsupported when the
@@ -200,11 +231,11 @@ func ApplyLandlock(p Profile) error {
 
 // applyLandlockOptions carries the confinement options beyond the FS profile.
 type landlockOptions struct {
-	// denyNetwork denies new TCP binds/connects (Landlock ABI v4+, kernel
+	// tcp denies TCP binds/connects (Landlock ABI v4+, kernel
 	// >= 6.7). Only expressible when the ABI provides network rights; on older
 	// kernels a request to deny network is an error so a caller cannot
 	// accidentally believe it is enforced.
-	denyNetwork bool
+	tcp tcpRule
 }
 
 func applyLandlock(p Profile, opts landlockOptions) error {
@@ -212,14 +243,14 @@ func applyLandlock(p Profile, opts landlockOptions) error {
 	if err != nil {
 		return fmt.Errorf("%w: %v", errLandlockUnsupported, err)
 	}
-	if opts.denyNetwork && abi < 4 {
+	if opts.tcp.handledNet() != 0 && abi < 4 {
 		return fmt.Errorf("%w: network denial needs Landlock ABI v4 (kernel >= 6.7), have ABI v%d", errLandlockUnsupported, abi)
 	}
 	if err := unix.Prctl(unix.PR_SET_NO_NEW_PRIVS, 1, 0, 0, 0); err != nil {
 		return fmt.Errorf("landlock: set no_new_privs: %w", err)
 	}
 
-	ruleset, err := createRuleset(abi, handledFSAccess(abi), opts.denyNetwork)
+	ruleset, err := createRuleset(abi, handledFSAccess(abi), opts.tcp.handledNet())
 	if err != nil {
 		return err
 	}
@@ -237,6 +268,10 @@ func applyLandlock(p Profile, opts landlockOptions) error {
 		if err := landlockAddPath(ruleset, r.Path, mapPermissions(r.Perm)&handled); err != nil {
 			return err
 		}
+	}
+
+	if err := landlockAddPorts(ruleset, opts.tcp); err != nil {
+		return err
 	}
 
 	if _, _, errno := unix.Syscall(unix.SYS_LANDLOCK_RESTRICT_SELF, uintptr(ruleset), 0, 0); errno != 0 {

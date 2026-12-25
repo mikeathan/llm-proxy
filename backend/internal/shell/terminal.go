@@ -53,6 +53,7 @@ func newPersistentShell(ctx context.Context, hostPath string, env []string, poli
 			Epoch:      policy.Epoch,
 			ReadPaths:  policy.ReadPaths,
 			WritePaths: policy.WritePaths,
+			AgentShell: true,
 		}); err != nil {
 			return nil, fmt.Errorf("failed to sandbox persistent shell: %w", err)
 		}

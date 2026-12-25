@@ -69,8 +69,8 @@ func TestRunnerHelperProcess(t *testing.T) {
 	if os.Getenv(runnerEnvMarker) != "1" {
 		return // not a runner invocation — normal test run
 	}
-	applyRules = func(encoded string, denyNet bool) error {
-		if denyNet {
+	applyRules = func(encoded string, net tcpRule) error {
+		if net.denyAll {
 			return os.WriteFile(os.Getenv("LLMPROXY_SANDBOX_RULES_FILE"), []byte("NET_DENY\n"+encoded), 0o600)
 		}
 		return os.WriteFile(os.Getenv("LLMPROXY_SANDBOX_RULES_FILE"), []byte(encoded), 0o600)

@@ -39,6 +39,7 @@ import (
 	"llm-proxy/internal/platform/memory"
 	"llm-proxy/internal/platform/metrics"
 	"llm-proxy/internal/platform/modelstats"
+	"llm-proxy/internal/platform/network"
 	"llm-proxy/internal/platform/persistence"
 	"llm-proxy/internal/platform/ratelimiter"
 	"llm-proxy/internal/platform/storage"
@@ -259,6 +260,7 @@ func (c *Container) BuildAppServices() *AppServices {
 			EgressProxy:  egressProxyURL,
 			EgressEnv:    egressEnv,
 			EgressAllows: egressAllows(s, egressProxyURL),
+			OwnPort:      s.ownPort(),
 		},
 	)
 	// The weather service comes first: the Newsroom host that wireNetaudit builds hands it to the brief as a port (ADR-0092).
@@ -428,6 +430,11 @@ func egressAllows(s *AppServices, proxy *url.URL) func(string) bool {
 	return egressPolicy(s).AllowHost
 }
 
+// ownPort is the port this service listens on, which no agent traffic may reach on this computer.
+func (s *AppServices) ownPort() *network.OwnPort {
+	return network.NewOwnPort(ResolveBindAddr(s.AppCtx.dataMgr))
+}
+
 // startEgressProxy enables the agent egress proxy when sandboxing.egress_proxy
 // is a valid port, returning its proxy URL and the env vars shells need. The
 // returned cancel func is invoked by AppServices.Shutdown.
@@ -454,6 +461,7 @@ func startEgressProxy(s *AppServices) (*url.URL, func() []string, error) {
 		return nil, nil, fmt.Errorf("egress proxy token: %w", tokenErr)
 	}
 	srv.SetToken(token)
+	srv.SetOwnPort(s.ownPort())
 
 	addr := fmt.Sprintf("127.0.0.1:%d", port)
 	safeGo := func() {

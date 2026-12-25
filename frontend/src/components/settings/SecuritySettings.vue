@@ -74,6 +74,10 @@ const unixSocketsAllowed = computed(() => isUnixSocketsAllowed(draft.value))
 const unixSocketsPill = computed(() => (effective.value?.unix_sockets ? sandboxSurfaceShort(effective.value.unix_sockets) : unixSocketsAllowed.value ? 'allowed' : 'refused'))
 const unixSocketsState = computed<StatusState>(() => (unixSocketsAllowed.value ? 'warning' : 'success'))
 const setUnixSockets = (value: boolean) => editor.patch({ unix_sockets: value })
+// Holding shells to the proxy means something only while there is a proxy.
+const hasEgressProxy = computed(() => Number(draft.value.egress_proxy) > 0)
+const egressOnly = computed(() => hasEgressProxy.value && draft.value.egress_only === true)
+const setEgressOnly = (value: boolean) => editor.patch({ egress_only: value })
 const networkState = computed<StatusState>(() => (networkAllowed.value ? 'success' : 'error'))
 const effectiveRows = computed(() => [
   { key: 'Files outside the workspace', value: formatSandboxSurface(effective.value?.filesystem) },
@@ -81,6 +85,7 @@ const effectiveRows = computed(() => [
   { key: 'Unix sockets', value: formatSandboxSurface(effective.value?.unix_sockets) },
   { key: 'Stopping other programs', value: formatSandboxSurface(effective.value?.signals) },
   { key: 'Reading other programs’ keys', value: formatSandboxSurface(effective.value?.environments) },
+  { key: 'Where commands can connect', value: formatSandboxSurface(effective.value?.shell_ports) },
   { key: 'Shell sessions', value: 'pooled per (workspace, network on/off)' },
 ])
 
@@ -272,6 +277,14 @@ const handleWipeout = async () => {
                 />
               </template>
             </FormField>
+          </div>
+
+          <div class="switch-row">
+            <div class="min-w-0">
+              <div class="flex items-center gap-0.5"><p class="switch-title">Commands may only use the egress proxy</p><InfoTip text="Agent commands can then connect to the proxy and nowhere else. Programs that ignore proxy settings stop working, and so do connections to a server on this computer. Applies on restart." /></div>
+              <p v-if="!hasEgressProxy" class="m-0 mt-1 text-[length:var(--text-small)] text-muted">Set an egress proxy port first.</p>
+            </div>
+            <BaseToggle :model-value="egressOnly" label="Commands may only use the egress proxy" hide-label :disabled="!hasEgressProxy" @update:model-value="setEgressOnly" />
           </div>
         </div>
       </Panel>

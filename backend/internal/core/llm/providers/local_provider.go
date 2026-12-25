@@ -234,7 +234,8 @@ func (p *LocalProvider) StartModel(ctx context.Context) error {
 		return err
 	}
 
-	cmd := utils.ExecCommandContext(procCtx, p.llamaBinary, args...)
+	argv, secrets := secretsToEnv(args)
+	cmd := utils.ExecCommandContext(procCtx, p.llamaBinary, argv...)
 	if runtime.GOOS != "windows" {
 		attr := &syscall.SysProcAttr{Setpgid: true}
 		setPdeathsig(attr)
@@ -243,7 +244,7 @@ func (p *LocalProvider) StartModel(ctx context.Context) error {
 	cmd.Stdout = io.MultiWriter(logBuf, os.Stdout, tokens)
 	cmd.Stderr = io.MultiWriter(logBuf, os.Stdout, tokens)
 
-	cmd.Env = modelServerEnv(cmd.Env, p.cfg.Environment)
+	cmd.Env = append(modelServerEnv(cmd.Env, p.cfg.Environment), secrets...)
 
 	if err := cmd.Start(); err != nil {
 		cancel()

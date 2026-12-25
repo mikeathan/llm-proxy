@@ -19,6 +19,7 @@ type seatbeltSpec struct {
 	// network lets the child use IP sockets, and with it the system's name lookup.
 	network     bool
 	unixSockets bool
+	ports       PortLimit // where the child may connect, with network
 }
 
 // seatbeltProfile is a rendered profile: its text and the parameters the text names. A path travels only as a parameter, never in the text,
@@ -67,6 +68,25 @@ const seatbeltNetwork = `(allow system-socket)
 (allow mach-lookup (global-name "com.apple.trustd.agent"))
 `
 
+// seatbeltProxyOnly is seatbeltNetwork for a child that may use the egress proxy only: one port of this computer, no name lookup of its own (it would
+// leave the computer), and still a server of its own.
+const seatbeltProxyOnly = `(allow system-socket)
+(allow network-outbound (remote ip "localhost:%d"))
+(allow network-bind network-inbound (local ip "*:*"))
+(allow mach-lookup (global-name "com.apple.trustd.agent"))
+`
+
+// networkRules are the rules of a child with its network on. The last rule that matches decides, so the refused port comes last.
+func (s seatbeltSpec) networkRules() string {
+	switch {
+	case s.ports.Only > 0:
+		return fmt.Sprintf(seatbeltProxyOnly, s.ports.Only)
+	case s.ports.Except > 0:
+		return seatbeltNetwork + fmt.Sprintf("(deny network-outbound (remote ip \"*:%d\"))\n", s.ports.Except)
+	}
+	return seatbeltNetwork
+}
+
 const seatbeltUnixSockets = `(allow system-socket)
 (allow network-outbound (remote unix-socket))
 (allow network-bind network-inbound (local unix-socket))
@@ -104,7 +124,7 @@ func (s seatbeltSpec) render() (seatbeltProfile, error) {
 		b.WriteString("(allow file-write*" + write + ")\n")
 	}
 	if s.network {
-		b.WriteString(seatbeltNetwork)
+		b.WriteString(s.networkRules())
 	}
 	if s.unixSockets {
 		b.WriteString(seatbeltUnixSockets)

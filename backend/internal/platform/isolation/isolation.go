@@ -23,6 +23,7 @@ type (
 	SurfaceState   = sandbox.SurfaceState
 	Enforcement    = sandbox.Enforcement
 	WorkspaceView  = sandbox.WorkspaceView
+	PortLimit      = sandbox.PortLimit
 	Program        = progexec.Program
 	Output         = progexec.Output
 	Installed      = progexec.Installed

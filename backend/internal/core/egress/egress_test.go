@@ -526,3 +526,25 @@ func TestGuardDial_ZonedLinkLocalIsAlwaysBlocked(t *testing.T) {
 		t.Errorf("public address refused: %v", err)
 	}
 }
+
+// The service's own port is refused through the proxy too, whatever the host policy says.
+func TestGuardDial_RefusesTheServicesOwnPort(t *testing.T) {
+	addrs, err := net.InterfaceAddrs()
+	if err != nil {
+		t.Skip(err)
+	}
+	s := New(HostListPolicy{})
+	s.SetOwnPort(network.NewOwnPort(":4001"))
+	for _, a := range addrs {
+		own, ok := a.(*net.IPNet)
+		if !ok || own.IP.IsLoopback() || own.IP.IsLinkLocalUnicast() {
+			continue
+		}
+		if err := s.guardDial("tcp", net.JoinHostPort(own.IP.String(), "4001"), nil); !errors.Is(err, network.ErrAlwaysBlockedAddress) {
+			t.Errorf("the service's port was dialled: %v", err)
+		}
+		if err := s.guardDial("tcp", net.JoinHostPort(own.IP.String(), "8123"), nil); err != nil {
+			t.Errorf("another service was refused: %v", err)
+		}
+	}
+}

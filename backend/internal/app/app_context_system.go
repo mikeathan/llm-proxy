@@ -71,6 +71,7 @@ func sandboxEffective(eff isolation.EffectiveState) *models.SandboxEffective {
 		UnixSockets:  surface(eff.UnixSockets),
 		Signals:      surface(eff.Signals),
 		Environments: surface(eff.Environments),
+		ShellPorts:   surface(eff.ShellPorts),
 		Provider:     eff.Provider,
 	}
 }

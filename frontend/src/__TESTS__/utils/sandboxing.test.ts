@@ -134,3 +134,10 @@ describe('unix_sockets through normalizeSandboxingConfig', () => {
     expect(isUnixSocketsAllowed(normalizeSandboxingConfig({ unix_sockets: true }))).toBe(true)
   })
 })
+
+describe('egress_only through normalizeSandboxingConfig', () => {
+  it('survives a save of another switch, and stays absent until it is touched', () => {
+    expect(normalizeSandboxingConfig({ egress_only: true }).egress_only).toBe(true)
+    expect('egress_only' in normalizeSandboxingConfig({})).toBe(false)
+  })
+})

@@ -508,6 +508,8 @@ export interface SandboxingConfig {
   /** The privileged-helper actions the operator has turned on (catalogue IDs); absent or empty is off. Saved only with the passphrase. */
   helper_actions?: string[]
   egress_proxy: number
+  /** True holds agents' shells to the egress proxy: they can connect nowhere else. Absent or false leaves them free to go round it. */
+  egress_only?: boolean
   egress_allow_domains?: string[]
   egress_deny_domains?: string[]
 }
@@ -534,6 +536,8 @@ export interface SandboxEffective {
   signals?: SandboxSurface
   /** Whether children are refused reading what other programs were started with, keys included; older servers omit it. */
   environments?: SandboxSurface
+  /** Where a shell with its network on is refused to connect; older servers omit it. */
+  shell_ports?: SandboxSurface
   provider: string
 }
 
