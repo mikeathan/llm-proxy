@@ -1,6 +1,9 @@
-import { describe, expect, it } from 'vitest'
+import { describe, expect, it, vi } from 'vitest'
 import { carriedBy, seaRound } from '../../lab/surf'
 import { shallowWater } from '../../lab/water'
+
+// Whole minutes of water are worked out here. With coverage on a slow computer one test takes 4 of the usual 5 seconds, and now and then more.
+vi.setConfig({ testTimeout: 30_000 })
 
 const SIZE = 40
 const CELLS = 48
