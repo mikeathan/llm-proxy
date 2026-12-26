@@ -281,14 +281,15 @@ describe('Models page', () => {
 
     const addButtons = (w: Mounted) => w.findAll('button').filter((b) => b.text() === 'Add a model')
 
-    it('has one Add a model, in the page head, that starts from the provider and its only key', async () => {
+    it.each([
+      ['the page head', 'header'],
+      ['the only key\'s own group, beside its models', '[data-key-group="Work"]'],
+    ])('adds a model from %s, starting from the provider and that key', async (_, where) => {
       withKey()
       const { w } = await mountModels('/models/providers/openai')
       await vi.waitFor(() => expect(w.find('[data-key-group="Work"]').exists()).toBe(true))
-      // One button on the screen: the pane's own and the key's would only repeat it.
-      expect(addButtons(w)).toHaveLength(1)
-      expect(w.get('header').findAll('button').map((b) => b.text())).toContain('Add a model')
-      await addButtons(w)[0]!.trigger('click')
+      expect(addButtons(w)).toHaveLength(2)
+      await w.get(where).findAll('button').find((b) => b.text() === 'Add a model')!.trigger('click')
       await flushPromises()
       expect((fieldByLabel(w, /where it runs/i).element as HTMLSelectElement).value).toBe('openai')
       expect(models.fetchProviderModels).toHaveBeenCalledWith('openai', 'Work')

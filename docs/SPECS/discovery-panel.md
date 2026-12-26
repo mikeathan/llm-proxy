@@ -1,7 +1,7 @@
 ---
 id: SPEC-003
 title: Admin UI (formerly Discovery Panel)
-version: "2.165"
+version: "2.166"
 status: stable
 last_updated: 2026-12-26
 constitution_references: []
@@ -13,6 +13,8 @@ supersedes:
 
 ## Changelog
 
+- **2.166 (2026-12-26)** — **Models: a provider with one key has Add a model beside its models again (ADR-0091; amends 2.122).** Every key's group
+  has its own **Add a model**, which opens the editor with that provider and key, however many keys there are. The page head's button stays as in 2.122.
 - **2.165 (2026-12-26)** — **Cities in the Lab, and low poly for any scene (ADR-0192; ADR-0188, 25 to 27).** (a) *City.* An experiment whose code names a place in `fx.city` is handed its map: the page finds the place by its name alone and reads the tiles of Around me
   (`services/lab/cityMap.ts`, `utils/lab/cityTiles.ts`) before the frame starts. Under the picture stands which place it is, with the credit of the map, or why the city is an invented one (switched off, not found, not read, hardly any buildings); the experiment runs either way.
   (b) *Low poly.* Tools on the picture has *Normal* and *Low poly* for every 3D scene, unless the request itself fixed the look (`poly` of `stage3d`).
