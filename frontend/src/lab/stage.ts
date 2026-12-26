@@ -2,10 +2,13 @@ import * as three from 'three'
 import { OrbitControls } from 'three/examples/jsm/controls/OrbitControls.js'
 import { aimKeyLight, configureRenderer, environmentFor, KEY_TURN } from '../utils/canvas/sceneLook'
 import { ballOf, frameCamera, isBackdrop, nearOf, pointsOf } from './framing'
+import { flightOf } from './flight'
+import { steadyLights } from './lights'
 import { lowPoly } from './lowPoly'
 import { paceOf } from './pace'
 import { LOWEST_SUN } from './skyChange'
 import { addViewTools } from './stageView'
+import { showHidden } from './warm'
 import { zoomToThings } from './zoom'
 import type { SceneRig } from '../types/canvas'
 import type { LabFrameClock, LabLight, LabStage, LabStageOptions, LabStep } from '../types/lab'
@@ -109,6 +112,7 @@ export function stage3d(host: Element, options: LabStageOptions = {}): LabStage 
     scene.add(new three.HemisphereLight(look.sky, look.floor, look.fill), sun, sun.target)
   }
 
+  let fitted = false
   const steps: LabStep[] = []
   const stage: LabStage = {
     scene, camera, controls, renderer, sun, paused: false,
@@ -118,7 +122,22 @@ export function stage3d(host: Element, options: LabStageOptions = {}): LabStage 
     },
     onRestart: (run) => clock?.onRestart(run),
     fit: (subject, from = VIEW_FROM) => lookFrom(from, subject),
+    fly: (to, target, seconds) => travel(() => flight.fly(to, target, seconds)),
+    follow: (what, from, seconds) => travel(() => flight.follow(what, from, seconds)),
   }
+  const flight = flightOf(stage)
+  /** The travels a page asks for as it is built are those of its start, and are made again at each. */
+  const firstTravels: (() => void)[] = []
+  let travels = false
+  const travel = (go: () => void) => {
+    if (!travels) stage.onFrame(() => {})
+    travels = true
+    // They begin once the camera has its first place, which is the whole scene where the page gave none.
+    if (!fitted) return void firstTravels.push(go)
+    settle()
+    go()
+  }
+  controls.addEventListener('start', () => flight.hold())
   /** A view that still glides from a drag would carry on from wherever it is put: without damping, one update uses up what is left of it. */
   const settle = () => {
     const glides = controls.enableDamping
@@ -127,6 +146,7 @@ export function stage3d(host: Element, options: LabStageOptions = {}): LabStage 
     controls.enableDamping = glides
   }
   const lookFrom = (from: three.Vector3, subject?: three.Object3D) => {
+    flight.stop()
     settle()
     const target = frameCamera(camera, pointsOf(subject ?? scene), from)
     if (!target) return
@@ -137,6 +157,7 @@ export function stage3d(host: Element, options: LabStageOptions = {}): LabStage 
   let opening: { camera: three.Vector3; target: three.Vector3 } | null = null
   const reset = () => {
     if (!opening) return stage.fit()
+    flight.stop()
     settle()
     camera.position.copy(opening.camera)
     controls.target.copy(opening.target)
@@ -145,20 +166,19 @@ export function stage3d(host: Element, options: LabStageOptions = {}): LabStage 
   let low = options.poly === 'low'
   const drawLow = lowPoly()
   const aim = zoomToThings(stage, () => (opening ? opening.camera.distanceTo(opening.target) : Infinity))
-  const beforeDrawing = addViewTools(box, stage, { aim, size: () => ball()?.radius ?? 1, reset, look: (from) => lookFrom(from), wake, ...(options.poly ? {} : { lower: (on) => { low = on } }) })
+  const beforeDrawing = addViewTools(box, stage, { aim, take: () => flight.hold(), size: () => ball()?.radius ?? 1, reset, look: (from) => lookFrom(from), wake, ...(options.poly ? {} : { lower: (on) => { low = on } }) })
   const home = { camera: camera.position.clone(), target: controls.target.clone() }
   const moved = () => !camera.position.equals(home.camera) || !controls.target.equals(home.target)
 
   let rig: SceneRig | null = null
+  steadyLights(scene)
   const draw = () => {
     beforeDrawing()
     const picture = () => { if (rig) rig.render(); else renderer.render(scene, camera) }
     if (low) drawLow(scene, picture)
     else picture()
   }
-  let fitted = false
   let sized = ''
-  let rigged = 0
   const size = () => {
     const width = canvas.clientWidth || host.clientWidth || height
     // The first size is reported once more by the observer: making all of it twice would only delay the first picture.
@@ -169,12 +189,8 @@ export function stage3d(host: Element, options: LabStageOptions = {}): LabStage 
     camera.aspect = width / height
     camera.updateProjectionMatrix()
     if (options.glow) {
-      if (rig && rigged === ratio) rig.resize(width, height)
-      else {
-        rig?.dispose()
-        rigged = ratio
-        rig = (globalThis as { fx?: { glow: Glow } }).fx?.glow(renderer, scene, camera, width, height) ?? null
-      }
+      if (rig) rig.resize(width, height)
+      else rig = (globalThis as { fx?: { glow: Glow } }).fx?.glow(renderer, scene, camera, width, height) ?? null
     }
     // A new size empties the canvas after this frame's own drawing: drawn again at once, or the stage blinks while a window is resized.
     if (fitted) draw()
@@ -202,6 +218,13 @@ export function stage3d(host: Element, options: LabStageOptions = {}): LabStage 
     camera.updateProjectionMatrix()
   }
 
+  let warmed = false
+  const warmUp = () => {
+    warmed = true
+    const hide = showHidden(scene)
+    if (!hide) return
+    try { draw() } finally { hide() }
+  }
   let last = 0
   let drawn = 0
   let shadowed = -Infinity
@@ -211,9 +234,16 @@ export function stage3d(host: Element, options: LabStageOptions = {}): LabStage 
     if (!fitted || stage.paused) return
     time += dt
     stepped = true
-    for (const step of steps) step(dt, time)
+    // One that fails is told of, and holds up none of the others: the water, the city and the rest go on.
+    for (const step of steps) try { step(dt, time) } catch (e) { globalThis.reportError(e) }
+    flight.step(dt)
   }
   // As when it was opened: the time from 0, and one step that puts things in their place.
+  clock?.beforeRestart(() => {
+    if (!travels) return
+    reset()
+    for (const go of firstTravels) go()
+  })
   clock?.afterRestart(() => {
     time = 0
     pass(FIRST_STEP)
@@ -236,6 +266,7 @@ export function stage3d(host: Element, options: LabStageOptions = {}): LabStage 
       }
       // A script that placed the camera or its target meant it.
       if (!moved()) stage.fit()
+      for (const go of firstTravels) go()
       opening = { camera: camera.position.clone(), target: controls.target.clone() }
       // Many pages put their things in place only as they move them: one step makes the picture that then stands still.
       if (clock) pass(FIRST_STEP)
@@ -253,6 +284,7 @@ export function stage3d(host: Element, options: LabStageOptions = {}): LabStage 
       }
       drawn = now
       reach()
+      if (!warmed) warmUp()
       draw()
     }
     nextFrame(tick)

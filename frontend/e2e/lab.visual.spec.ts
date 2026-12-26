@@ -460,8 +460,8 @@ const put = (g, m, x, y, z) => { const o = new THREE.Mesh(g, m); o.position.set(
 globalThis.wall = put(fx.box(4, 2, 3, 0.03, 1), fx.surface('brick'), 0, 1, 0)
 put(fx.box(4.6, 0.15, 3.6), fx.surface('wood'), 0, 2.08, 0)
 put(fx.box(0.8, 1.5, 0.1), fx.surface('metal', { color: '#6f8296' }), 0, 0.75, 1.52)
-const kinds = ['concrete', 'stone', 'rust', 'tiles', 'panels', 'asphalt', 'grass', 'fabric']
-kinds.forEach((k, i) => put(new THREE.SphereGeometry(0.45, 32, 24), fx.surface(k, { repeat: 2 }), -3.5 + i, 0.45, 3))
+const kinds = ['concrete', 'stone', 'rust', 'tiles', 'panels', 'asphalt', 'grass', 'earth', 'fabric']
+kinds.forEach((k, i) => put(new THREE.SphereGeometry(0.45, 32, 24), fx.surface(k, { repeat: 2 }), -4 + i, 0.45, 3))
 </script>`
 test('ready surfaces draw, and the tools look from above, cut, measure and see through', async ({ page }, info) => {
   await openLab(page, HUT)
@@ -831,3 +831,108 @@ stage.onFrame(() => { document.getElementById('n').textContent = [...moons.map((
   await expect(page.locator('[data-test="widget-problem"]')).toHaveCount(0)
   await lookAt(page, info, 'lab-moons')
 })
+
+const STRUCK = `<div id="box"></div><script>
+const stage = globalThis.stage = stage3d(document.getElementById('box'), { height: 520, glow: true })
+fx.sky(stage)
+const city = globalThis.city = fx.city(stage, { style: 'old', size: 150, traffic: 0.2, seed: 5 })
+const rock = globalThis.rock = new THREE.Group()
+rock.add(new THREE.Mesh(new THREE.IcosahedronGeometry(3, 2), fx.surface('stone')), new THREE.PointLight('#ff7a2a', 400))
+stage.scene.add(rock)
+stage.follow(rock, [30, 40, 60])
+let struck = false
+stage.onFrame((dt, time) => {
+  rock.position.set(0, Math.max(0, 60 - 60 * time), 0)
+  if (time < 1 || struck) return
+  struck = true
+  rock.visible = false
+  city.crater(0, 0, 12)
+  city.burn(city.hit(0, 0, 60, 1.6), 60)
+  stage.fly([60, 80, 90], [0, 0, 0], 1.5)
+})
+onRestart(() => { struck = false; rock.visible = true; city.reset() })
+</script>`
+test('what strikes a city leaves a crater, fires and ruins, and Start again puts all of it back', async ({ page }, info) => {
+  test.setTimeout(75_000)
+  const errors: string[] = []
+  page.on('pageerror', (e) => errors.push(e.message))
+  page.on('console', (m) => { if (m.type() === 'error' && /shader|WebGL|THREE/i.test(m.text())) errors.push(m.text()) })
+  await openLab(page, STRUCK)
+  await openCube(page)
+  await page.locator('[data-test="lab-speed-choice"]').selectOption('4')
+  type Held = { labClock: { time: number }; city: { heightAt(x: number, z: number): number; buildings: { stands: number; height: number }[] }; rock: { visible: boolean }; stage: { camera: { position: { x: number; y: number; z: number } } } }
+  const read = () => frameOf(page).evaluate(() => {
+    const { labClock, city, rock, stage } = globalThis as unknown as Held
+    const { x, y, z } = stage.camera.position
+    return { time: labClock.time, deep: city.heightAt(0, 0), down: city.buildings.filter((b) => b.stands < b.height).length, rock: rock.visible, at: [x, y, z].map(Math.round) }
+  })
+  await expect.poll(async () => (await read()).time, { timeout: 45_000 }).toBeGreaterThan(3)
+  const after = await read()
+  expect(after).toMatchObject({ rock: false, at: [60, 80, 90] })
+  expect(after.deep).toBeLessThan(-2)
+  expect(after.down).toBeGreaterThan(50)
+  await lookAt(page.locator('[data-test="widget-frame"]'), info, 'lab-crater')
+  await page.locator('[data-test="lab-play"]').click()
+  await page.locator('[data-test="lab-again"]').click()
+  await expect.poll(async () => (await read()).time, { timeout: 15_000 }).toBeLessThan(1)
+  const again = await read()
+  expect(again).toMatchObject({ down: 0, rock: true })
+  expect(again.deep).toBeGreaterThanOrEqual(0)
+  expect(again.at[1]).toBeGreaterThan(90)
+  expect(errors).toEqual([])
+})
+
+const FOLLOWED = `<div id="box"></div><script>
+const stage = globalThis.stage = stage3d(document.getElementById('box'), { height: 520 })
+const ball = globalThis.ball = new THREE.Mesh(new THREE.SphereGeometry(1, 24, 16), fx.surface('metal'))
+stage.scene.add(ball, new THREE.Mesh(new THREE.BoxGeometry(60, 0.2, 10), fx.surface('concrete')))
+stage.follow(ball, [0, 4, 14])
+stage.onFrame((dt, time) => { ball.position.set(Math.min(20, time * 2) - 10, 1.1, 0) })
+</script>`
+test('a view that follows something can be zoomed, and goes on following from there', async ({ page }) => {
+  await openLab(page, FOLLOWED)
+  await openCube(page)
+  type Held = { stage: { camera: { position: { x: number; y: number; z: number } } }; ball: { position: { x: number } } }
+  const read = () => frameOf(page).evaluate(() => {
+    const { stage, ball } = globalThis as unknown as Held
+    const { x, y, z } = stage.camera.position
+    return { ball: ball.position.x, beside: x - ball.position.x, y, z }
+  })
+  await expect.poll(async () => (await read()).ball, { timeout: 15_000 }).toBeGreaterThan(-9)
+  const before = await read()
+  expect([before.beside, before.y, before.z].map((v) => Number(v.toFixed(1)))).toEqual([0, 5.1, 14])
+  await inFrame(page).getByRole('button', { name: 'View tools' }).click()
+  await inFrame(page).getByRole('button', { name: 'Zoom in' }).click()
+  await expect.poll(async () => (await read()).z).toBeLessThan(12.5)
+  const zoomed = await read()
+  await expect.poll(async () => (await read()).ball, { timeout: 15_000 }).toBeGreaterThan(zoomed.ball + 2)
+  const later = await read()
+  expect(Math.abs(later.beside)).toBeLessThan(1)
+  expect(Math.abs(later.z - zoomed.z)).toBeLessThan(0.8)
+})
+
+const travelling = (move: string) => `<div id="box"></div><script>
+const stage = globalThis.stage = stage3d(document.getElementById('box'), { height: 520 })
+const ball = new THREE.Mesh(new THREE.SphereGeometry(2, 24, 16), fx.surface('metal'))
+stage.scene.add(ball)
+${move}
+onRestart(() => {})
+</script>`
+for (const [name, move, end] of [['a flight', 'stage.fly([20, 8, 0], [0, 0, 0], 2)', [20, 8, 0]], ['following', 'stage.follow(ball, [0, 6, 18], 2)', [0, 6, 18]]] as const) {
+  test(`${name} that a page asks for as it is built begins with the whole scene in view, arrives, and is made again at Start again`, async ({ page }) => {
+    test.setTimeout(60_000)
+    await openLab(page, travelling(move))
+    await openStill(page)
+    const read = () => frameOf(page).evaluate(() => (globalThis as unknown as { stage: { camera: { position: { toArray(): number[] } } } }).stage.camera.position.toArray())
+    const opened = await read()
+    expect(Math.hypot(...opened)).toBeGreaterThan(4)
+    await page.locator('[data-test="lab-play"]').click()
+    const arrives = () => expect.poll(async () => (await read()).map((v) => Number(v.toFixed(1))), { timeout: 20_000 }).toEqual(end)
+    await arrives()
+    await page.locator('[data-test="lab-play"]').click()
+    await page.locator('[data-test="lab-again"]').click()
+    await expect.poll(async () => Math.hypot(...(await read()).map((v, i) => v - opened[i]!)), { timeout: 20_000 }).toBeLessThan(0.5)
+    await page.locator('[data-test="lab-play"]').click()
+    await arrives()
+  })
+}

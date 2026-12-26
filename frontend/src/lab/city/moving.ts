@@ -158,6 +158,18 @@ export function carsOf(plan: CityPlan, traffic: number, random: () => number) {
       cars.forEach((car, i) => { if (!car.stopped && struck(car.x, car.z)) { car.stopped = true; body.setColorAt(i, burnt) } })
       if (body.instanceColor) body.instanceColor.needsUpdate = true
     },
+    /** Takes away those for which `gone` says so, until the city is put back. */
+    lose(gone: (x: number, z: number) => boolean) {
+      cars.forEach((car, i) => {
+        if (!gone(car.x, car.z)) return
+        car.lent?.back()
+        // As one set free: it is neither driven nor drawn by the city any more, and is lent anew at the next start.
+        car.lent = null
+        car.loose = car.stopped = true
+        for (const mesh of [body, cab]) mesh.setMatrixAt(i, NONE)
+      })
+      shown()
+    },
     reset,
   }
 }
@@ -212,13 +224,19 @@ export function treesOf(plan: CityPlan, taken: (x: number, z: number) => boolean
     trunks.setMatrixAt(i, m.compose(new Vector3(x, 0, z), q, new Vector3(k, k, k)))
     crowns.setColorAt(i, color.set('#3c5227').offsetHSL(-0.03 + 0.06 * random(), -0.1 + 0.15 * random(), -0.05 + 0.1 * random()))
   })
-  const first = crowns.instanceMatrix.array.slice()
+  const [first, firstTrunks] = [crowns.instanceMatrix.array.slice(), trunks.instanceMatrix.array.slice()]
   return {
     meshes: at.length ? [crowns, trunks] : [],
-    strike(struck: (x: number, z: number) => boolean) {
-      at.forEach(([x, z], i) => { if (struck(x, z)) crowns.setMatrixAt(i, NONE) })
-      crowns.instanceMatrix.needsUpdate = true
+    /** Burns the crowns, and with `whole` takes the trunks as well. */
+    strike(struck: (x: number, z: number) => boolean, whole = false) {
+      const meshes = whole ? [crowns, trunks] : [crowns]
+      at.forEach(([x, z], i) => { if (struck(x, z)) for (const mesh of meshes) mesh.setMatrixAt(i, NONE) })
+      for (const mesh of meshes) mesh.instanceMatrix.needsUpdate = true
     },
-    reset() { crowns.instanceMatrix.array.set(first); crowns.instanceMatrix.needsUpdate = true },
+    reset() {
+      crowns.instanceMatrix.array.set(first)
+      trunks.instanceMatrix.array.set(firstTrunks)
+      crowns.instanceMatrix.needsUpdate = trunks.instanceMatrix.needsUpdate = true
+    },
   }
 }

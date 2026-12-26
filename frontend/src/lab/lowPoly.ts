@@ -89,6 +89,7 @@ export function lowPoly() {
       const low = m.clone() as Look
       Object.assign(low, { flatShading: true, normalMap: null, roughnessMap: null, bumpMap: null })
       if (m.userData.plain) low.map = null
+      weathered(m, low)
       known = { low, version: m.version }
       looks.set(m, known)
     }
@@ -100,11 +101,14 @@ export function lowPoly() {
     if (m.emissive && low.emissive) low.emissive.copy(m.emissive)
     if (known.version !== m.version) {
       known.version = m.version
+      weathered(m, low)
       low.needsUpdate = true
     }
     return low
   }
-  const own = (m: Material) => m instanceof ShaderMaterial || Object.prototype.hasOwnProperty.call(m, 'onBeforeCompile') || !('flatShading' in m)
+  /** A shader of the page's own is lost on a stand-in; what the weather lays on a surface goes along (weather.ts). */
+  const own = (m: Material) => m instanceof ShaderMaterial || (Object.prototype.hasOwnProperty.call(m, 'onBeforeCompile') && !m.userData.weather) || !('flatShading' in m)
+  const weathered = (m: Material, low: Material) => { if (m.userData.weather) Object.assign(low, { onBeforeCompile: m.onBeforeCompile, customProgramCacheKey: m.customProgramCacheKey }) }
 
   return (scene: Object3D, draw: () => void) => {
     const undo: (() => void)[] = []

@@ -32,6 +32,18 @@ describe('water that flows', () => {
     expect(speed).toBeLessThan(1.3 * Math.sqrt(9.8 * 4))
   })
 
+  it('is not spoilt by a number a page left out', () => {
+    const water = shallowWater(SIZE, CELLS, 0, (x) => (x > 5 ? NaN : -3))
+    water.push(0, 0, 2, NaN)
+    water.push(NaN, 0, 2, 1)
+    water.push(0, 0, 0, 1)
+    water.displace(0, 0, 1, NaN)
+    water.wave('left', NaN)
+    water.wave('left', 1, NaN)
+    run(water, 1)
+    expect(water.depth.every(Number.isFinite)).toBe(true)
+  })
+
   it('floods land that was dry, drains, and never breaks', () => {
     const water = shallowWater(SIZE, CELLS, 0, (x) => (x > 5 ? (x - 5) * 0.15 : -3))
     const beach = water.indexOf(9, 0)

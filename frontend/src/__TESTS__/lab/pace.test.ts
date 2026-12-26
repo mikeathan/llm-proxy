@@ -16,8 +16,14 @@ const through = (ms: (ratio: number) => number, start = 2) => {
 
 describe('the pixels a stage draws', () => {
   it('stay as they are when it keeps up', () => { expect(through(() => 17)).toEqual([2]) })
-  it('go down until it keeps up, also when the first step shows no gain', () => {
-    expect(through((ratio) => (ratio > 1.2 ? 33.3 : 16.7))).toEqual([2, 1.5, 1.125])
+  it('go down until it keeps up, with one try at more once it does', () => {
+    expect(through((ratio) => (ratio > 1.2 ? 33.3 : 16.7))).toEqual([2, 1.5, 1.125, 1.5, 1.125])
+  })
+  it('are given back when what was slow is over, and are not lowered by one picture that hung', () => {
+    let n = 0
+    expect(through(() => (++n < 60 ? 40 : 16.7))).toEqual([2, 1.5, 2])
+    n = 0
+    expect(through(() => (++n % 40 === 5 ? 390 : 16.7))).toEqual([2])
   })
   it('are given back when they were not what was slow', () => {
     const seen = through(() => 33.3)

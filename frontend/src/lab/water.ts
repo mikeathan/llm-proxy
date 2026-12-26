@@ -52,7 +52,8 @@ export function shallowWater(size: number, n: number, level: number, ground: Non
   const atLevel: number[] = []
   for (let i = 0; i < land.length; i++) {
     const [x, z] = [xOf(i), zOf(i)]
-    land[i] = ground(x, z)
+    // One place without a height would spoil all of the water, little by little.
+    land[i] = Number(ground(x, z)) || 0
     // Only a flat floor: where a beach comes out of the sea it passes the same level, and would be given a ditch along the whole shore.
     const flat = () => [ground(x + cell, z), ground(x - cell, z), ground(x, z + cell), ground(x, z - cell)].filter((h) => Math.abs(h - land[i]!) < FLAT * cell).length > 2
     if (Math.abs(land[i]! - level) < AT_LEVEL * size && flat()) atLevel.push(i)
@@ -200,6 +201,7 @@ export function shallowWater(size: number, n: number, level: number, ground: Non
     cell, land, depth, advance, xOf, zOf, indexOf,
     /** Lifts (or with a negative amount, lowers) the water round a point. */
     push(x: number, z: number, radius: number, amount: number) {
+      if (!(radius > 0) || !Number.isFinite(x + z + radius + amount)) return
       for (let i = 0; i < depth.length; i++) {
         const r2 = ((xOf(i) - x) ** 2 + (zOf(i) - z) ** 2) / (radius * radius)
         if (r2 < 9 && !solid[i] && rest[i]! + depth[i]! > 0) depth[i] = Math.max(0, depth[i]! + amount * Math.exp(-r2))
@@ -214,6 +216,7 @@ export function shallowWater(size: number, n: number, level: number, ground: Non
     set gravity(to: number) { if (to > 0) gravity = to },
     /** Puts water round a place, or takes it away: so much, in cubic units, as a thing that lies there pushes aside. It runs off as a wave. */
     displace(x: number, z: number, radius: number, volume: number) {
+      if (!Number.isFinite(x + z + radius + volume)) return
       const wide = Math.max(radius, 2.5 * cell)
       const [a, b] = [(x + size / 2) / cell, (z + size / 2) / cell]
       const reach = wide / cell
@@ -254,7 +257,8 @@ export function shallowWater(size: number, n: number, level: number, ground: Non
     },
     /** A long wave that comes in over one side and travels away from it. */
     wave(side: LabWaterSide, height: number, width = size / 12) {
-      const long = Math.max(width, 3 * cell)
+      if (!Number.isFinite(height)) return
+      const long = Math.max(Number.isFinite(width) ? width : size / 12, 3 * cell)
       coming.push({ side, height, front: Math.min(long, WIDEST * size), back: Math.min(long, LONGEST * size), time: 0 })
     },
     reset() {

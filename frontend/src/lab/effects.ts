@@ -5,6 +5,7 @@ import { particles } from './particles'
 import { carriedBy, feltIn, FOAM_KEPT, MOST_FOAM, seaRound, STEEP } from './surf'
 import { changingSky } from './skyChange'
 import { box, fit, surface } from './surfaces'
+import { vec } from './vec'
 import { DRY, filmOf, shallowWater } from './water'
 import { weather } from './weather'
 import type { LabAir, LabSceneShares, LabSkyOptions, LabStage, LabWaterOptions, LabWaterSide } from '../types/lab'
@@ -48,7 +49,7 @@ function sky(stage: LabStage, options: LabSkyOptions = {}) {
   const { clouds = 0.4, stars = 0 } = options
   const air: LabAir = {
     top: new Color(options.top ?? '#2a68b8'), horizon: new Color(options.horizon ?? '#bcd6e8'),
-    sun: new Vector3(...(options.sun ?? [0.5, 0.6, -0.4])).normalize(), sunColor: new Color(options.sunColor ?? '#fff2d8'),
+    sun: vec(options.sun ?? [0.5, 0.6, -0.4]).normalize(), sunColor: new Color(options.sunColor ?? '#fff2d8'),
   }
   airs.set(stage.scene, air)
   // For the parts of the library that are built apart from this one (city.ts).

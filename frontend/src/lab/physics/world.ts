@@ -2,7 +2,8 @@ import { type InstancedMesh, Matrix4, Mesh, MeshStandardMaterial, type Object3D,
 import type RAPIER from '@dimforge/rapier3d-compat'
 import type { LabFrameClock, LabSceneShares, LabStage } from '../../types/lab'
 import type { LabAround as Around, LabBlastOptions, LabEngine as Engine, LabHit, LabJoined as Joined, LabJoinOptions, LabKeeper as Keeper, LabLoose, LabLooseHandle, LabPart, LabPoint, LabPull as Pull, LabStanding, LabThing, LabThingOptions, LabWorld, LabWorldOptions } from '../../types/labPhysics'
-import { colliderOf, thickened, vec } from './bodies'
+import { vec } from '../vec'
+import { colliderOf, thickened } from './bodies'
 import { firesOf } from './fire'
 import { act, actSoft } from './forces'
 import { joinedBy } from './joins'
@@ -24,6 +25,9 @@ const POINTS_A_THING = 6
 const FEW = 150
 /** Things at rest are looked at once in so many steps, each at its turn. */
 const TURNS = 8
+/** Squares along each side of the ground of a city once there is a crater in it, and how far that ground reaches, in halves of the city. */
+const DUG_CELLS = 160
+const DUG_REACH = 1.4
 /** A hit slower than this, in metres a second, is a touch; and two that lie on each other are not told of again for so long, in steps. */
 const TOUCH = 0.35
 const AGAIN = 8
@@ -79,6 +83,10 @@ export function worldOf(starting: Promise<Engine>, stage: LabStage, options: Lab
   let touched = new Map<string, number>()
   let standing: (RAPIER.Collider | null)[] = []
   let bedded = false
+  /** What the city stands on, the floors of the page, and how many craters were in it when it was laid. */
+  let soil: RAPIER.Collider[] = []
+  let laid: { y: number; floor: RAPIER.Collider }[] = []
+  let dug = 0
   let opened = false
   let ids = 0
   let firstIds = 0
@@ -211,12 +219,30 @@ export function worldOf(starting: Promise<Engine>, stage: LabStage, options: Lab
   }
   const layFloor = (y: number, wide = 2000 * metre) => stand({ half: new Vector3(wide, 50 * metre, wide), at: new Vector3(0, y - 50 * metre, 0), turn: new Quaternion() })
   const planOf = (s: LabStanding): Plan => ({ half: new Vector3(s.width / 2, s.height / 2, s.depth / 2), at: new Vector3(s.x, s.height / 2, s.z), turn: new Quaternion().setFromAxisAngle(new Vector3(0, 1, 0), s.turn) })
+  /** The ground of a city: flat, or with its craters in it. A floor the page laid at the same height would close them. */
+  function layGround({ ground }: NonNullable<LabSceneShares['city']>) {
+    for (const part of soil) world!.removeCollider(part, true)
+    dug = ground.dug
+    if (!dug) { soil = [layFloor(0, ground.open ? undefined : ground.half)]; return }
+    for (const { y, floor } of laid) if (Math.abs(y) < metre) world!.removeCollider(floor, true)
+    laid = laid.filter(({ y }) => Math.abs(y) >= metre)
+    const [half, wide, deep] = [ground.half * DUG_REACH, 2000 * metre, 50 * metre]
+    const [n, side] = [DUG_CELLS + 1, 2 * half]
+    const heights = new Float32Array(n * n)
+    for (let i = 0; i < n; i++) for (let k = 0; k < n; k++) heights[i * n + k] = ground.heightAt((i / DUG_CELLS) * side - half, (k / DUG_CELLS) * side - half)
+    const slab = (x: number, z: number, hx: number, hz: number) => stand({ half: new Vector3(hx, deep, hz), at: new Vector3(x, -deep, z), turn: new Quaternion() })
+    const off = half + wide
+    soil = [
+      world!.createCollider(R!.ColliderDesc.heightfield(DUG_CELLS, DUG_CELLS, heights, { x: side, y: 1, z: side }).setFriction(GROUND.grip)),
+      slab(off, 0, wide, off), slab(-off, 0, wide, off), slab(0, off, half, wide), slab(0, -off, half, wide),
+    ]
+  }
   /** The city of the scene, whenever it is made: its ground, and its houses as high as they stand. */
   function meetCity() {
     const { city } = shares
     if (!city) return
+    if (!soil.length || city.ground.dug !== dug) layGround(city)
     if (!standing.length) {
-      layFloor(0, city.ground.open ? undefined : city.ground.half)
       standing = city.standing.map((s) => (s.height > 0.02 * s.width ? stand(planOf(s)) : null))
       city.changed.clear()
       return
@@ -248,7 +274,9 @@ export function worldOf(starting: Promise<Engine>, stage: LabStage, options: Lab
     byCollider = new Map()
     touched = new Map()
     standing = []
-    for (const { y } of floors) layFloor(y)
+    soil = []
+    dug = 0
+    laid = floors.map(({ y }) => ({ y, floor: layFloor(y) }))
     bedded = false
     steps = 0
   }
@@ -259,6 +287,7 @@ export function worldOf(starting: Promise<Engine>, stage: LabStage, options: Lab
     if (!opened) things = things.filter((t) => !t.gone)
     meetCity()
     meetBed()
+    if (!opened) fires.prepare()
     for (const soft of [false, true]) for (const t of things) if (t.soft === soft) build(t)
     for (const j of joins) j.joint ??= joinedBy(R!, world!, j)
     const asked = waiting
@@ -652,7 +681,7 @@ export function worldOf(starting: Promise<Engine>, stage: LabStage, options: Lab
     get wind() { return wind },
     set wind(to: Vector3) { vec(to, wind) },
     add: add as LabWorld['add'],
-    floor(y = 0) { floors.push({ y, later: opened }); if (world) layFloor(y) },
+    floor(y = 0) { floors.push({ y, later: opened }); if (world) laid.push({ y, floor: layFloor(y) }) },
     pull(to, strength) {
       const from = to instanceof Thing ? to : !Array.isArray(to) && 'isObject3D' in to ? known1(to as Object3D) : null
       const place = new Vector3()

@@ -66,6 +66,8 @@ export function firesOf(stage: LabStage, over: (thing: Thing) => void) {
   }
   return {
     light,
+    /** Makes its flames and smoke ready ahead of time, as the first of them would hold up the picture. */
+    prepare: () => { draw() },
     /** Called at every step with all that is in the world. */
     step(things: readonly Thing[], around: Around, rain: number, dt: number) {
       since += dt

@@ -1,4 +1,5 @@
 import { Color, type DirectionalLight, HemisphereLight, MathUtils, type Scene, Vector3 } from 'three'
+import { vec } from './vec'
 import type { LabAir, LabSkyChange, LabStep } from '../types/lab'
 
 // The sky of the Lab's stage as time goes on: one way from any weather and hour to any other, for whatever a request is about. The colours are changed in place,
@@ -63,7 +64,7 @@ export function changingSky(stage: Lit, { air, clouds, stars }: Sky) {
       for (const name of COLOURS) if (asked[name] !== undefined) to[name] = new Color(asked[name])
       for (const name of AMOUNTS) to[name] = amount(asked[name], to[name])
       if (asked.sun) {
-        const sun = new Vector3(...asked.sun)
+        const sun = vec(asked.sun)
         if (Number.isFinite(sun.lengthSq()) && sun.lengthSq() > 0) to.sun = sun.normalize()
       }
       const takes = amount(seconds, 0)

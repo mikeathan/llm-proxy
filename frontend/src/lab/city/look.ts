@@ -34,13 +34,13 @@ transformed.y -= (1.0 - done.y) * foot.z;`
 
 const PARTS = `
 varying vec2 vWall; varying vec4 vLook; varying vec4 vDone; varying vec4 vTint; varying vec3 vWorld; varying float vStreet;`
-const HELP = `
+export const HELP = `
 float h1(vec2 p) { vec3 q = fract(vec3(p.xyx) * 0.1031); q += dot(q, q.yzx + 33.33); return fract((q.x + q.y) * q.z); }
 float n2(vec2 p) { vec2 i = floor(p), f = fract(p); f = f * f * (3.0 - 2.0 * f); return mix(mix(h1(i), h1(i + vec2(1, 0)), f.x), mix(h1(i + vec2(0, 1)), h1(i + vec2(1, 1)), f.x), f.y); }
 // How much of a pixel lies in the part a to b of a pattern that repeats every 1: sharp from near, its mean from afar.
 float bar(float x, float a, float b, float w) { w = max(w, 1e-4); float lo = x - 0.5 * w, hi = x + 0.5 * w; vec2 c = vec2(floor(lo), floor(hi));
   return clamp((c.y * (b - a) + clamp(hi - c.y, a, b) - (c.x * (b - a) + clamp(lo - c.x, a, b))) / w, 0.0, 1.0); }
-float glassy; vec3 mirror; vec3 lamps;`
+`
 
 const PAINT = `
   glassy = 0.0; mirror = vec3(0.0); lamps = vec3(0.0);
@@ -50,8 +50,9 @@ const PAINT = `
   bool isWall = kind < 1.5, isGlass = kind > 0.5 && kind < 1.5, isRoof = kind > 1.5 && kind < 2.5;
   if (harm > 0.45) {
     if (!isWall) discard;
-    // What is left ends in a torn edge.
-    if (up > top - (top * 0.12 + 5.0) * n2(vec2(vWall.x * 0.35 + seed * 91.0, 3.0)) - 2.0 * h1(vec2(floor(vWall.x / 2.5), seed * 40.0))) discard;
+    // What is left ends in a torn edge, which takes no more than half of what stands: of a low house nothing else would be left.
+    float whole1 = top * 0.12 + 7.0, torn = min(1.0, vDone.y * top * 0.55 / whole1);
+    if (up > top - torn * ((top * 0.12 + 5.0) * n2(vec2(vWall.x * 0.35 + seed * 91.0, 3.0)) + 2.0 * h1(vec2(floor(vWall.x / 2.5), seed * 40.0)))) discard;
   }
   float streak = n2(vec2(vWall.x * 0.6 + seed * 37.0, up * 0.05)) * 0.5 + n2(vec2(vWall.x * 3.0, up * 0.25 + seed * 9.0)) * 0.5;
   if (isWall && run > 2.2) {
@@ -105,7 +106,7 @@ export function lookOf(table: CityTable, air: { top: Color; horizon: Color }): C
     Object.assign(s.uniforms, moved, { night, low, skyTop: { value: air.top }, skyLow: { value: air.horizon } })
     s.vertexShader = s.vertexShader.replace('#include <common>', `#include <common>${PLACE}\nattribute vec2 wall; attribute vec4 look;${PARTS}`)
       .replace('#include <begin_vertex>', `#include <begin_vertex>\nvWall = wall; vLook = look;${MOVE}\nvDone = done; vTint = tableAt(1.0); vStreet = transformed.y; vWorld = (modelMatrix * vec4(transformed, 1.0)).xyz;`)
-    s.fragmentShader = s.fragmentShader.replace('#include <common>', `#include <common>\nuniform vec3 skyTop; uniform vec3 skyLow; uniform float night; uniform float low;${PARTS}${HELP}`)
+    s.fragmentShader = s.fragmentShader.replace('#include <common>', `#include <common>\nuniform vec3 skyTop; uniform vec3 skyLow; uniform float night; uniform float low;${PARTS}${HELP}\nfloat glassy; vec3 mirror; vec3 lamps;`)
       .replace('#include <color_fragment>', `#include <color_fragment>\nif (vStreet < -0.5) discard;${PAINT}`)
       .replace('#include <roughnessmap_fragment>', 'float roughnessFactor = mix(roughness, 0.25, glassy);')
       .replace('#include <opaque_fragment>', 'outgoingLight = mix(outgoingLight, mirror, glassy * (1.0 - night * 0.8)) + lamps;\n#include <opaque_fragment>')
