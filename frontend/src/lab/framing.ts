@@ -41,6 +41,14 @@ export function pointsOf(root: Object3D): Vector3[] {
   return points
 }
 
+/** How near the camera sees, by how far off what it looks at is: too near makes surfaces flicker through each other. */
+const NEAR_SHARE = 1 / 100
+/** Low over the ground (y = 0) it sees nearer, or what lies at one's feet in a street is cut away; but never nearer than a share of the distance. */
+const FEET_SHARE = 1 / 2
+const NEAREST_SHARE = 1 / 2000
+
+export const nearOf = (off: number, height: number) => Math.min(off * NEAR_SHARE, Math.max(off * NEAREST_SHARE, Math.abs(height) * FEET_SHARE))
+
 /** The ball round the points, for the light and its shadow; null for a scene with none. */
 export function ballOf(points: Vector3[]): { centre: Vector3; radius: number } | null {
   if (!points.length) return null

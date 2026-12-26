@@ -16,6 +16,8 @@ evidence: Session of 2026-12-26 on the branch lab-categories; the checks named b
 - L1e is in the worktree `../llm-proxy-lab-categories`, branch `lab-categories`, pushed with a pull request. The running service does not have it.
 - A frontend commit includes the rebuilt `backend/internal/transport/http/frontend_dist/index.html`.
 
+- After L1e (2026-12-26, branch `lab-clear-city`, pushed with a pull request): the clear air of a city, `city.view`, `sky.change`, the ground at one's feet in a street, zoom up to what is pointed at (SPEC-003 2.167; `docs/learnings/admin-ui.md`). Looked at with software drawing only. **Not run:** a build by a model with the new rules. Try one with a blast, and one of something else (a sunset over the sea, a quiet street), and look whether the sky stays an ordinary day where nothing changes it.
+
 ## Checks
 - Run: all Go tests, complexity, frontend unit tests, the build, the harness check, and all browser specs at desktop and phone width.
 - Six pages written by the owner's cloud model through the Lab's own prompt and played on the real graphics card: waves in a house and tokens to transformer (twice each, the second with better rules), a volcano, a tsunami.

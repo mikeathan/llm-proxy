@@ -1,4 +1,4 @@
-import type { ColorRepresentation, DirectionalLight, MeshStandardMaterialParameters, Object3D, PerspectiveCamera, Scene, Vector3, WebGLRenderer } from 'three'
+import type { Color, ColorRepresentation, DirectionalLight, MeshStandardMaterialParameters, Object3D, PerspectiveCamera, Scene, Vector3, WebGLRenderer } from 'three'
 import type { OrbitControls } from 'three/examples/jsm/controls/OrbitControls.js'
 import type { ScriptBuildStage, ScriptBuildView } from './agentHousekeeping'
 import type { WidgetFault } from './widgets'
@@ -91,8 +91,8 @@ export interface LabStage {
   paused: boolean
   /** Called for every picture with the seconds since the last and since the start; not while paused. */
   onFrame(step: LabStep): void
-  /** Moves the camera so that all of the scene, or of one object, is in view. */
-  fit(subject?: Object3D): void
+  /** Moves the camera so that all of the scene, or of one object, is in view, from the usual side or from a direction. */
+  fit(subject?: Object3D, from?: Vector3): void
 }
 export type LabStep = (dt: number, time: number) => void
 
@@ -150,6 +150,10 @@ export interface LabPuff {
   heat?: number
 }
 export interface LabSkyOptions { top?: ColorRepresentation; horizon?: ColorRepresentation; sun?: [number, number, number]; sunColor?: ColorRepresentation; clouds?: number; stars?: number }
+/** The colours of the air and where its sun stands, shared by all that shows them. */
+export interface LabAir { top: Color; horizon: Color; sun: Vector3; sunColor: Color }
+/** What a sky may turn into (lab/skyChange.ts). `light` is the share of the stage's own light that is left. */
+export interface LabSkyChange extends LabSkyOptions { light?: number }
 export type LabWaterSide = 'left' | 'right' | 'front' | 'back'
 /** A wave on its way in over a side: how long its front and its back are, and since when, in seconds, it has been coming. */
 export interface LabIncomingWave { side: LabWaterSide; height: number; front: number; back: number; time: number }

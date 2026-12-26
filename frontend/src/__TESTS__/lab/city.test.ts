@@ -1,4 +1,4 @@
-import { Group, Scene } from 'three'
+import { Box3, Color, Fog, Group, type Object3D, PerspectiveCamera, Scene, Vector3, type WebGLRenderer } from 'three'
 import { beforeAll, describe, expect, it } from 'vitest'
 import { invent } from '../../lab/city/invent'
 import { flatOf, shapeOf, solidsOf } from '../../lab/city/shapes'
@@ -139,5 +139,69 @@ describe('fx.city', () => {
     city.night = 3
     expect(city.night).toBe(1)
     expect(() => made(undefined, { style: 'gothic', size: -3, tallest: 'high', park: NaN, traffic: 9 })).not.toThrow()
+  })
+
+  /** How much of what stands `beyond` the middle, seen from `away`, the air takes: 0 is clear and 1 is gone. */
+  function hidden(stage: { scene: Scene }, away: number, beyond: number) {
+    const camera = new PerspectiveCamera()
+    camera.position.set(0, away * 0.6, away * 0.8)
+    camera.updateMatrixWorld()
+    stage.scene.onBeforeRender(null as unknown as WebGLRenderer, stage.scene, camera, null as never, null as never, null as never)
+    const fog = stage.scene.fog as Fog
+    return Math.max(0, Math.min(1, (away + beyond - fog.near) / (fog.far - fog.near)))
+  }
+
+  it('is seen clearly to its last house from anywhere, and only what lies far behind it fades', () => {
+    const { stage } = made(undefined, { size: 300 })
+    for (const away of [5, 300, 1266, 4000]) {
+      expect(hidden(stage, away, 0.875 * 300)).toBe(0)
+      expect(hidden(stage, away, 300 * 5)).toBe(1)
+    }
+  })
+
+  it('has as much haze as is asked for, and its middle is still seen through the thickest from afar', () => {
+    const middle = (haze: number) => hidden(made(undefined, { size: 300, haze }).stage, 1266, 0)
+    expect(middle(0.3)).toBe(0)
+    expect(middle(1)).toBeGreaterThan(0.2)
+    expect(middle(1)).toBeLessThan(0.5)
+    expect(made(undefined, { haze: 0 }).stage.scene.fog).toBeNull()
+  })
+
+  it('fades into the very colour of the sky, so that both change together', () => {
+    const horizon = new Color('#bcd6e8')
+    const scene = new Scene()
+    scene.userData.air = { top: new Color(), horizon }
+    fx.city({ scene, sun: null, onFrame: () => {} })
+    horizon.set('#102030')
+    expect((scene.fog as Fog).color.getHexString()).toBe('102030')
+  })
+
+  it('leaves the air alone when the page sets its own', () => {
+    const { stage } = made(undefined, { size: 300 })
+    const own = new Fog('#ffffff', 1, 2)
+    stage.scene.fog = own
+    const camera = new PerspectiveCamera()
+    stage.scene.onBeforeRender(null as unknown as WebGLRenderer, stage.scene, camera, null as never, null as never, null as never)
+    expect([own.near, own.far]).toEqual([1, 2])
+  })
+
+  it('is what the camera is stood for, with room above it for what rises', () => {
+    const { city, stage } = made(undefined, { size: 300 })
+    const seen: Vector3[] = []
+    const from: (Vector3 | undefined)[] = []
+    const camera = new PerspectiveCamera(45, 1000 / 560)
+    Object.assign(stage, { camera, fit: (o: Object3D, side?: Vector3) => { from.push(side); seen.push(new Box3().setFromObject(o).getSize(new Vector3())) } })
+    city.view()
+    city.view(120)
+    city.view('high')
+    expect(seen.map((v) => [Math.round(v.x), Math.round(v.z)])).toEqual([[300, 300], [300, 300], [300, 300]])
+    expect(seen[1]!.y).toBeCloseTo(120)
+    expect(seen[0]!.y).toBeLessThan(60)
+    expect(seen[2]!.y).toBe(seen[0]!.y)
+    // On a phone it looks down from higher up.
+    camera.aspect = 390 / 560
+    city.view()
+    expect(from.slice(0, 3)).toEqual([undefined, undefined, undefined])
+    expect(from[3]!.y).toBeGreaterThan(0.8)
   })
 })

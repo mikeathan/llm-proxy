@@ -85,12 +85,14 @@ interface Doing {
   /** Looks at the whole scene from a direction. */
   look: (from: Vector3) => void
   wake: () => void
+  /** Makes the next step of a zoom go to what is in the middle of the picture. */
+  aim: () => void
   /** Draws with few, flat faces or as it was made; not there where the page fixed its look. */
   lower?: (on: boolean) => void
 }
 
 /** Puts the tools over the canvas, and gives back what is to be done before each picture is drawn. */
-export function addViewTools(host: HTMLElement, stage: LabStage, { size, reset, look, wake, lower }: Doing): () => void {
+export function addViewTools(host: HTMLElement, stage: LabStage, { size, reset, look, wake, aim, lower }: Doing): () => void {
   const { scene, camera, controls, renderer } = stage
   const said = box('position:absolute;left:8px;bottom:8px;max-width:calc(100% - 16px);box-sizing:border-box;display:none;padding:4px 8px;font-size:12px;pointer-events:none', 'card')
   said.setAttribute('role', 'status')
@@ -140,7 +142,7 @@ export function addViewTools(host: HTMLElement, stage: LabStage, { size, reset, 
     }
   }
 
-  press(icons, iconButton('closer', 'Zoom in'), () => controls.dollyIn(CLOSER))
+  press(icons, iconButton('closer', 'Zoom in'), () => { aim(); controls.dollyIn(CLOSER) })
   press(icons, iconButton('farther', 'Zoom out'), () => controls.dollyOut(CLOSER))
   toggle(icons, iconButton('pan', 'Pan', 'Drag to shift the view instead of turning it'), undone(() => {
     const were = { finger: controls.touches.ONE, mouse: controls.mouseButtons.LEFT, may: controls.enablePan }
@@ -183,6 +185,8 @@ export function addViewTools(host: HTMLElement, stage: LabStage, { size, reset, 
   let flat = false
   toggle(from, button('Flat', 'Without perspective, as a plan: what is far away keeps its size'), (on) => {
     flat = on
+    // A pointer is not found in a plan by the camera's own place.
+    controls.zoomToCursor = !on
     if (!on) camera.updateProjectionMatrix()
   })
 
