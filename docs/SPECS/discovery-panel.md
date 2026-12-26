@@ -1,7 +1,7 @@
 ---
 id: SPEC-003
 title: Admin UI (formerly Discovery Panel)
-version: "2.166"
+version: "2.167"
 status: stable
 last_updated: 2026-12-26
 constitution_references: []
@@ -13,6 +13,10 @@ supersedes:
 
 ## Changelog
 
+- **2.167 (2026-12-26)** — **A city in the Lab is seen clearly wherever the camera stands (amends 2.165).** The haze of `fx.city` begins behind its last house, counted from the camera, and is thicker only by `haze`, which the builder is told to
+  give when the request names fog, mist, smog or dust. `city.view(above)` stands the camera so that the city fills the picture, from higher up where the picture is taller than wide; the builder opens on the city also when a blast reaches beyond it. Saved experiments
+  get the clear air without being built again. The sky is a clear, sunny day unless the request has another, and `sky.change({ … }, seconds)` turns it into any other as time goes on, with the light, the water and the haze; `sky.reset()` puts it back.
+  From eye height in a street the ground at one's feet is drawn. On every stage of the Lab a wheel, a pinch and Zoom in go right up to the thing pointed at (the last to what is in the middle), and a drag then turns the view round it.
 - **2.166 (2026-12-26)** — **Models: a provider with one key has Add a model beside its models again (ADR-0091; amends 2.122).** Every key's group
   has its own **Add a model**, which opens the editor with that provider and key, however many keys there are. The page head's button stays as in 2.122.
 - **2.165 (2026-12-26)** — **Cities in the Lab, and low poly for any scene (ADR-0192; ADR-0188, 25 to 27).** (a) *City.* An experiment whose code names a place in `fx.city` is handed its map: the page finds the place by its name alone and reads the tiles of Around me

@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest'
 import { BoxGeometry, Mesh, MeshBasicMaterial, PerspectiveCamera, PlaneGeometry, Scene, SphereGeometry, Vector3 } from 'three'
-import { ballOf, frameCamera, pointsOf } from '../../lab/framing'
+import { ballOf, frameCamera, nearOf, pointsOf } from '../../lab/framing'
 
 const FROM = new Vector3(0.45, 0.4, 1)
 const mesh = (shape: BoxGeometry | PlaneGeometry | SphereGeometry) => new Mesh(shape, new MeshBasicMaterial())
@@ -15,6 +15,15 @@ function seen(scene: Scene, aspect: number) {
   const reach = (of: 'x' | 'y') => Math.max(...at.map((p) => Math.abs(p[of])))
   return { wide: reach('x'), tall: reach('y') }
 }
+
+describe('how near the camera sees', () => {
+  it('goes by the distance, and shows the ground at the feet of one who stands on it', () => {
+    expect(nearOf(480, 220)).toBeCloseTo(4.8)
+    expect(nearOf(280, 0.34)).toBeLessThan(0.34)
+    // Seen from the side at the height of the ground, a scene does not flicker.
+    expect(nearOf(1000, 0)).toBeGreaterThanOrEqual(0.5)
+  })
+})
 
 describe('framing a scene', () => {
   for (const [name, shape] of [['a flat one', new PlaneGeometry(60, 60).rotateX(-Math.PI / 2)], ['a ball', new SphereGeometry(3)], ['a tower', new BoxGeometry(1, 20, 1)]] as const) {

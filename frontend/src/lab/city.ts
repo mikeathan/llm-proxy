@@ -1,4 +1,4 @@
-import { BoxGeometry, CircleGeometry, Color, DodecahedronGeometry, Euler, Fog, Group, InstancedMesh, Matrix4, Mesh, MeshStandardMaterial, PlaneGeometry, Quaternion, Vector3, type BufferGeometry } from 'three'
+import { type BufferGeometry, BoxGeometry, CircleGeometry, Color, DodecahedronGeometry, Euler, Fog, Group, InstancedMesh, Matrix4, Mesh, MeshStandardMaterial, PlaneGeometry, Quaternion, type Scene, Vector3 } from 'three'
 import type { LabStage } from '../types/lab'
 import type { CityPlan, CityStyle, LabCityBuilding, LabCityOptions } from '../types/labCity'
 import { invent, randomOf } from './city/invent'
@@ -20,6 +20,14 @@ const MOST_RUBBLE = 6000
 const SHADOW_MAP = 4096
 /** What lies flat is a little one above the other, in metres. */
 const LEVEL = { ground: -0.1, green: 0.02, pavement: 0.12, water: 0.2, street: 0.32 }
+/** From far off those levels are too near each other to tell apart, and a ground of the page's own just under them shows through in stripes: each is drawn this much nearer. */
+const NEARER = { ground: 2, green: 4, pavement: 6, water: 8, street: 10 }
+/** The air of a city, in its sizes: clear to behind its last house, which stands 0.875 from the middle, and gone some way beyond it. Thick haze begins nearer and ends sooner. */
+const AIR = { clear: 1, fades: 3, thicker: 1.5 }
+/** How wide what rises over the middle is taken to be for the camera, as a share of the city. */
+const RISES = 0.4
+/** A picture taller than wide looks down from higher up: from the usual side a city is a thin band across it. */
+const TALL_VIEW = new Vector3(0.45, 0.95, 1)
 
 const share = (v: unknown, usual: number) => (typeof v === 'number' && Number.isFinite(v) ? Math.max(0, Math.min(1, v)) : usual)
 const amount = (v: unknown, usual: number) => (typeof v === 'number' && Number.isFinite(v) && v > 0 ? v : usual)
@@ -37,6 +45,22 @@ function squareOf(plan: CityPlan): CityPlan {
     return runs.filter((run) => run.length > 2).map((run) => ({ width, line: run }))
   })
   return { ...plan, roads, parts: plan.parts.filter((p) => all(p.rings[0]!)), green: plan.green.filter((a) => all(a[0]!)), water: plan.water.filter((a) => all(a[0]!)) }
+}
+
+/** Haze that goes by where the camera stands: fixed to the size of the city, it hid the whole of it from a camera that stood far off. A page's own fog is left alone. */
+function hazeOver(scene: Scene, root: Group, color: Color, size: number, haze: number) {
+  const fog = new Fog(color, size, size * 2)
+  // The very colour of the sky, not a copy: when the sky changes, the haze does.
+  fog.color = color
+  scene.fog = fog
+  const [eye, middle] = [new Vector3(), new Vector3()]
+  const before = scene.onBeforeRender
+  scene.onBeforeRender = function (...drawn) {
+    before.apply(this, drawn)
+    const away = eye.setFromMatrixPosition(drawn[2].matrixWorld).distanceTo(middle.setFromMatrixPosition(root.matrixWorld))
+    fog.near = Math.max(0, away + size * (AIR.clear - AIR.thicker * haze))
+    fog.far = Math.max(fog.near, away) + size * (AIR.fades - AIR.thicker * haze)
+  }
 }
 
 interface Fall { from: number; to: number; age: number; takes: number; leanX: number; leanZ: number }
@@ -74,19 +98,19 @@ function city(stage: LabStage, options: LabCityOptions = {}) {
   frame.userData.shadowed = true
   root.add(frame)
 
-  const lay = (geometry: BufferGeometry, color: string, roughness = 0.95) => {
-    const mesh = new Mesh(geometry, new MeshStandardMaterial({ color, roughness }))
+  const lay = (geometry: BufferGeometry, color: string, nearer: number, roughness = 0.95) => {
+    const mesh = new Mesh(geometry, new MeshStandardMaterial({ color, roughness, polygonOffset: true, polygonOffsetUnits: -nearer }))
     mesh.receiveShadow = true
     // Plain and flat as it is: streets and parks on a coarse grid would be gone.
     mesh.userData = { shadowed: true, backdrop: true, low: () => {} }
     root.add(mesh)
   }
-  lay((open ? new CircleGeometry(plan.half * 40, 64) : new PlaneGeometry(plan.half * 2, plan.half * 2)).rotateX(-Math.PI / 2).translate(0, LEVEL.ground, 0), GROUND)
-  lay(flatOf(plan.green, LEVEL.green), '#55693a')
-  lay(ribbonsOf(plan.roads.filter((r) => r.width >= 8), 6, LEVEL.pavement), '#8f8c85')
-  lay(flatOf(plan.water, LEVEL.water), '#2b4c5c', 0.12)
-  lay(ribbonsOf(plan.roads, 0, LEVEL.street), '#3b3d40')
-  if (open && share(options.haze, 0.5) > 0 && !stage.scene.fog) stage.scene.fog = new Fog(air.horizon, size * 0.6, size * (0.9 + 0.55 / share(options.haze, 0.5)))
+  lay((open ? new CircleGeometry(plan.half * 40, 64) : new PlaneGeometry(plan.half * 2, plan.half * 2)).rotateX(-Math.PI / 2).translate(0, LEVEL.ground, 0), GROUND, NEARER.ground)
+  lay(flatOf(plan.green, LEVEL.green), '#55693a', NEARER.green)
+  lay(ribbonsOf(plan.roads.filter((r) => r.width >= 8), 6, LEVEL.pavement), '#8f8c85', NEARER.pavement)
+  lay(flatOf(plan.water, LEVEL.water), '#2b4c5c', NEARER.water, 0.12)
+  lay(ribbonsOf(plan.roads, 0, LEVEL.street), '#3b3d40', NEARER.street)
+  if (open && options.haze !== 0 && !stage.scene.fog) hazeOver(stage.scene, root, air.horizon, size, share(options.haze, 0))
 
   const grid = gridOf<number>(50)
   const buildings: LabCityBuilding[] = []
@@ -207,6 +231,15 @@ function city(stage: LabStage, options: LabCityOptions = {}) {
     /** How far what is 100 metres high is moved just now, in the scene's units: for a quake or a storm, at every step. */
     sway(x: number, z: number) { look.sway.value.set((Number(x) || 0) / metre, (Number(z) || 0) / metre) },
     heightAt: (x: number, z: number) => topAt(x / metre, z / metre) * metre,
+    /** Stands the camera so that the city fills the picture, whatever its width, with room for what rises `above` units over its middle. */
+    view(above = 0) {
+      const seen = new Group()
+      seen.add(new Mesh(new BoxGeometry(size, usual * metre, size).translate(0, (usual * metre) / 2, 0)))
+      const high = amount(above, 0)
+      if (high) seen.add(new Mesh(new BoxGeometry(size * RISES, high, size * RISES).translate(0, high / 2, 0)))
+      stage.fit(seen, stage.camera.aspect < 1 ? TALL_VIEW : undefined)
+      for (const o of seen.children) (o as Mesh).geometry.dispose()
+    },
     /** One of the longest streets near the middle, for a camera at eye height or for something that goes along it. */
     street(k = 0) {
       const near = plan.roads.filter((r) => r.width >= 8 && Math.hypot(r.line[0]!, r.line[1]!) < plan.half * 1.8).sort((a, b) => long(b) * b.width - long(a) * a.width)

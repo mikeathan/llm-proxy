@@ -1,10 +1,12 @@
 import * as three from 'three'
 import { OrbitControls } from 'three/examples/jsm/controls/OrbitControls.js'
 import { aimKeyLight, configureRenderer, environmentFor, KEY_TURN } from '../utils/canvas/sceneLook'
-import { ballOf, frameCamera, isBackdrop, pointsOf } from './framing'
+import { ballOf, frameCamera, isBackdrop, nearOf, pointsOf } from './framing'
 import { lowPoly } from './lowPoly'
 import { paceOf } from './pace'
+import { LOWEST_SUN } from './skyChange'
 import { addViewTools } from './stageView'
+import { zoomToThings } from './zoom'
 import type { SceneRig } from '../types/canvas'
 import type { LabFrameClock, LabLight, LabStage, LabStageOptions, LabStep } from '../types/lab'
 
@@ -20,12 +22,9 @@ const FIRST_STEP = 1 / 60
 const VIEW_ANGLE = 45
 const NEAR = 0.05
 const FAR = 5000
-/** Near and far follow how far off the camera stands: fixed ones make surfaces flicker through each other in a city of kilometres, or cut it off. */
-const NEAR_SHARE = 1 / 100
+/** Near (nearOf) and far follow how far off the camera stands: fixed ones make surfaces flicker through each other in a city of kilometres, or cut it off. */
 const FAR_SHARE = 50
 const REACH_CHANGE = 1.2
-/** The sun lights from no lower than this, in degrees, whatever the sky says. */
-const LOWEST_SUN = 4
 /** How long a stage goes on drawing after something happened, for what follows by itself: the view coming to rest, a change the page makes a little later. */
 const AWAKE_MS = 500
 /** A still stage is drawn this often all the same, for a change nothing here could see. New shapes are given their shadow as often. */
@@ -117,7 +116,7 @@ export function stage3d(host: Element, options: LabStageOptions = {}): LabStage 
       steps.push(step)
       if (steps.length === 1) clock?.onStep(pass)
     },
-    fit: (subject) => lookFrom(VIEW_FROM, subject),
+    fit: (subject, from = VIEW_FROM) => lookFrom(from, subject),
   }
   /** A view that still glides from a drag would carry on from wherever it is put: without damping, one update uses up what is left of it. */
   const settle = () => {
@@ -144,7 +143,8 @@ export function stage3d(host: Element, options: LabStageOptions = {}): LabStage 
   }
   let low = options.poly === 'low'
   const drawLow = lowPoly()
-  const beforeDrawing = addViewTools(box, stage, { size: () => ball()?.radius ?? 1, reset, look: (from) => lookFrom(from), wake, ...(options.poly ? {} : { lower: (on) => { low = on } }) })
+  const aim = zoomToThings(stage, () => (opening ? opening.camera.distanceTo(opening.target) : Infinity))
+  const beforeDrawing = addViewTools(box, stage, { aim, size: () => ball()?.radius ?? 1, reset, look: (from) => lookFrom(from), wake, ...(options.poly ? {} : { lower: (on) => { low = on } }) })
   const home = { camera: camera.position.clone(), target: controls.target.clone() }
   const moved = () => !camera.position.equals(home.camera) || !controls.target.equals(home.target)
 
@@ -194,7 +194,7 @@ export function stage3d(host: Element, options: LabStageOptions = {}): LabStage 
   const reach = () => {
     if (camera.near !== near || camera.far !== far) return
     const off = camera.position.distanceTo(controls.target)
-    const [wantNear, wantFar] = [Math.max(NEAR / 10, off * NEAR_SHARE), Math.max(FAR, off * FAR_SHARE)]
+    const [wantNear, wantFar] = [Math.max(NEAR / 10, nearOf(off, camera.position.y)), Math.max(FAR, off * FAR_SHARE)]
     if (wantNear / near < REACH_CHANGE && near / wantNear < REACH_CHANGE && wantFar / far < REACH_CHANGE && far / wantFar < REACH_CHANGE) return
     camera.near = near = wantNear
     camera.far = far = wantFar

@@ -31,6 +31,7 @@ export interface LabCityOptions {
   seed?: number
   night?: number
   traffic?: number
+  /** 0 to 1; left out, only what lies far behind the city fades. */
   haze?: number
   ground?: boolean
 }

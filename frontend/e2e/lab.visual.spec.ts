@@ -306,11 +306,14 @@ test('the tools on the picture zoom, shift and turn the view, and stay folded aw
   for (const name of ['Zoom in', 'Zoom out', 'Pan', 'Reset view', 'Views', 'Tools']) expect((await inFrame(page).getByRole('button', { name, exact: true }).boundingBox())!.width).toBeGreaterThanOrEqual(38)
   await lookAt(page.locator('[data-test="widget-frame"]'), info, 'lab-tools')
 
+  // How far off the cube, in the middle of all, is: a zoom goes to its face, and turns the view round that from then on.
+  const away = async () => frame.evaluate(() => { const { x, y, z } = (globalThis as unknown as Held).stage.camera.position; return Math.hypot(x, y, z) })
+  const first = await away()
   await press('Zoom in')
-  await expect.poll(async () => (await read()).off).toBeLessThan(opened.off * 0.9)
+  await expect.poll(away).toBeLessThan(first * 0.9)
   await press('Zoom out')
   await press('Zoom out')
-  await expect.poll(async () => (await read()).off).toBeGreaterThan(opened.off * 1.1)
+  await expect.poll(away).toBeGreaterThan(first * 1.1)
 
   const drag = async () => {
     await page.waitForTimeout(300)
@@ -322,11 +325,13 @@ test('the tools on the picture zoom, shift and turn the view, and stay folded aw
     await page.waitForTimeout(300)
   }
   await inFrame(page).locator('canvas').scrollIntoViewIfNeeded()
+  // A drag turns the view round the place it looks at, and shifts that only with Pan.
+  const turned = (await read()).shifted
   await drag()
-  expect((await read()).shifted).toBeLessThan(0.001)
+  expect(Math.abs((await read()).shifted - turned)).toBeLessThan(0.001)
   await press('Pan')
   await drag()
-  expect((await read()).shifted).toBeGreaterThan(0.1)
+  expect(Math.abs((await read()).shifted - turned)).toBeGreaterThan(0.1)
   await press('Reset view')
   // At once and for good: what was left of the drag does not carry it off again.
   await page.waitForTimeout(400)
@@ -433,6 +438,25 @@ stage.onFrame(() => { smoke.emit({ position: [0, 3, 0], velocity: [0, 2, 0] }); 
   await expect(inFrame(page).locator('#n')).toHaveText('moved', { timeout: 20_000 })
   await expect(page.locator('[data-test="widget-problem"]')).toHaveCount(0)
   await lookAt(page, info, 'lab-effects')
+})
+
+test('a wheel zooms right up to the thing it points at, also one at the side, and not through it', async ({ page }) => {
+  const small = "const small = new THREE.Mesh(new THREE.BoxGeometry(1, 1, 1), new THREE.MeshStandardMaterial({ color: '#00ff00' })); small.position.set(1.5, 0, 0); stage.scene.add(small); globalThis.stage = stage; stage.camera.position.set(0, 0, 12)"
+  await openLab(page, CUBE.replace("'#ff0000' })))", "'#ff0000' }))).children.at(-1).position.set(-3, 0, 0)").replace('stage.fit()', small))
+  await openStill(page)
+  await page.waitForTimeout(300)
+  const canvas = inFrame(page).locator('canvas')
+  await canvas.scrollIntoViewIfNeeded()
+  const at = (await canvas.boundingBox())!
+  // The middle of the small cube's face, 11.5 off: half the height of the picture is tan(22.5°) of that.
+  await page.mouse.move(at.x + at.width / 2 + ((1.5 / 11.5) / Math.tan(Math.PI / 8)) * (at.height / 2), at.y + at.height / 2)
+  for (let i = 0; i < 60; i++) await page.mouse.wheel(0, -200)
+  await page.waitForTimeout(300)
+  const [x, y, z] = await frameOf(page).evaluate(() => { const { position: p } = (globalThis as unknown as { stage: { camera: { position: { x: number; y: number; z: number } } } }).stage.camera; return [p.x, p.y, p.z] })
+  expect(Math.abs(x! - 1.5)).toBeLessThan(0.1)
+  expect(Math.abs(y!)).toBeLessThan(0.1)
+  expect(z!).toBeGreaterThan(0.5)
+  expect(z!).toBeLessThan(0.8)
 })
 
 const CITY = `<div id="box"></div><p id="n"></p><button id="b">Hit</button><script>

@@ -3,9 +3,10 @@ import { makeRig } from '../utils/canvas/sceneEffects'
 import { noise, noisePicture, texture } from './noise'
 import { particles } from './particles'
 import { carriedBy, FOAM_KEPT, MOST_FOAM, seaRound, STEEP } from './surf'
+import { changingSky } from './skyChange'
 import { box, fit, surface } from './surfaces'
 import { DRY, shallowWater } from './water'
-import type { LabSkyOptions, LabStage, LabWaterOptions, LabWaterSide } from '../types/lab'
+import type { LabAir, LabSkyOptions, LabStage, LabWaterOptions, LabWaterSide } from '../types/lab'
 
 // The effects an experiment may use by name (fx.sky, fx.water, fx.particles, …), handed to the frame only when its code names one (services/lab/frameLibrary.ts).
 // They read three.js from the scene's own library, which runs first. What a model would write in 300 lines, and mostly badly, is one call.
@@ -40,12 +41,11 @@ void main() {
   gl_FragColor = vec4(colour, 1.0);${FINISH}
 }`
 
-interface Air { top: Color; horizon: Color; sun: Vector3; sunColor: Color }
-const airs = new WeakMap<Scene, Air>()
+const airs = new WeakMap<Scene, LabAir>()
 
 function sky(stage: LabStage, options: LabSkyOptions = {}) {
   const { clouds = 0.4, stars = 0 } = options
-  const air: Air = {
+  const air: LabAir = {
     top: new Color(options.top ?? '#2a68b8'), horizon: new Color(options.horizon ?? '#bcd6e8'),
     sun: new Vector3(...(options.sun ?? [0.5, 0.6, -0.4])).normalize(), sunColor: new Color(options.sunColor ?? '#fff2d8'),
   }
@@ -65,8 +65,9 @@ function sky(stage: LabStage, options: LabSkyOptions = {}) {
   mesh.renderOrder = -1
   mesh.userData.backdrop = true
   stage.scene.add(mesh)
-  if (clouds > 0) stage.onFrame((_dt, time) => { material.uniforms.time!.value = time })
-  return { mesh, uniforms: material.uniforms }
+  const { uniforms } = material
+  if (clouds > 0) stage.onFrame((_dt, time) => { uniforms.time!.value = time })
+  return { mesh, uniforms, ...changingSky(stage, { air, clouds: uniforms.clouds as { value: number }, stars: uniforms.stars as { value: number } }) }
 }
 
 const WATER_VERTEX = `
@@ -126,7 +127,7 @@ function water(stage: LabStage, options: LabWaterOptions = {}) {
   // The depth of the open sea here: what lies deeper than most of it looks as deep.
   const fathom = flow ? flow.depth.reduce((most, d) => Math.max(most, d), DRY) : size
   const air = airs.get(stage.scene)
-  const haze = new Color(options.sky ?? air?.horizon ?? '#bcd6e8')
+  const haze = options.sky === undefined && air ? air.horizon : new Color(options.sky ?? '#bcd6e8')
   const material = new ShaderMaterial({
     vertexShader: WATER_VERTEX, fragmentShader: WATER_FRAGMENT, transparent: true, side: DoubleSide,
     // A floor drawn at the very level of the sea lies under it.
