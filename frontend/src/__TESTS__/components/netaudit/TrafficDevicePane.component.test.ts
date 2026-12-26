@@ -157,7 +157,7 @@ describe('TrafficDevicePane', () => {
   it('says how to get the map when no address has a city, with a link to the tables', () => {
     const w = show(device([row('198.51.100.7', 2, owner('X - X Ltd', 1))]))
     expect(w.get('[data-test="map-empty"]').text()).toContain('Download the table')
-    expect(w.getComponent(RouterLinkStub).props('to')).toEqual({ name: 'network', params: { tab: 'settings' }, query: { group: 'data' } })
+    expect(w.get('[data-test="map-empty"]').getComponent(RouterLinkStub).props('to')).toEqual({ name: 'network', params: { tab: 'settings' }, query: { group: 'data' } })
   })
 
   it('marks what is new today on the company, the place and the figures, and can list only that', async () => {

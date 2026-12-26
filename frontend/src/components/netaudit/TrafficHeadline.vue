@@ -1,11 +1,12 @@
 <script setup lang="ts">
 import { computed } from "vue"
+import InfoTip from "../common/display/InfoTip.vue"
 import Panel from "../common/layout/Panel.vue"
 import TrafficChart from "./TrafficChart.vue"
 import { useNetauditViewMode } from "../../composables/netaudit/useNetauditViewMode"
 import { sampleNote, selfLine, stoppedNote, trafficSentence } from "../../utils/netaudit/traffic"
 import { formatBytes } from "../../utils/format/formatters"
-import { TRAFFIC_BUSIEST, TRAFFIC_ONLY_THIS, TRAFFIC_SERIES_TITLE, TRAFFIC_SUMMARY_STATS } from "../../constants/netaudit"
+import { TRAFFIC_BUSIEST, TRAFFIC_ONLY_THIS, TRAFFIC_PRIVACY_NOTE, TRAFFIC_SERIES_TITLE, TRAFFIC_SUMMARY_STATS } from "../../constants/netaudit"
 import type { HostTraffic } from "../../types/netaudit"
 
 // The sentence a look at this computer says first: how much was sent and received, this program's own page set apart, that it is this computer only,
@@ -34,11 +35,13 @@ const busiest = computed(() => {
     <Panel>
       <div class="flex flex-col gap-3">
         <div class="flex flex-col gap-1">
-          <p class="m-0 text-[15px] font-semibold text-primary" data-test="traffic-headline">{{ sentence.headline }}</p>
+          <div class="flex items-start gap-1">
+            <p class="m-0 text-[15px] font-semibold text-primary" data-test="traffic-headline">{{ sentence.headline }}</p>
+            <InfoTip :text="`${TRAFFIC_ONLY_THIS} ${TRAFFIC_PRIVACY_NOTE}`" label="About this look" data-test="traffic-only-this" />
+          </div>
           <p v-if="sentence.detail" class="m-0 text-secondary" data-test="traffic-detail">{{ sentence.detail }}</p>
         </div>
         <p v-if="self" class="m-0 text-[length:var(--text-small)] text-secondary" data-test="traffic-self">{{ self }}</p>
-        <p class="m-0 text-[length:var(--text-small)] text-muted" data-test="traffic-only-this">{{ TRAFFIC_ONLY_THIS }}</p>
         <ul v-if="notes.length" class="m-0 flex list-none flex-col gap-1 p-0 text-[length:var(--text-small)] text-state-running" data-test="traffic-notes">
           <li v-for="n in notes" :key="n" class="break-words">{{ n }}</li>
         </ul>

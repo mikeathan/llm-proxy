@@ -19,11 +19,11 @@ describe('useProblemLayout', () => {
   })
   afterEach(() => vi.unstubAllGlobals())
 
-  it('starts by kind of problem and keeps one choice for every screen', async () => {
+  it('starts by device and keeps one choice for every screen', async () => {
     const { useProblemLayout } = await import('../../../composables/netaudit/useProblemLayout')
     const a = useProblemLayout()
-    expect(a.layout.value).toBe('check')
-    a.set('device')
-    expect(useProblemLayout().layout.value).toBe('device')
+    expect(a.layout.value).toBe('device')
+    a.set('check')
+    expect(useProblemLayout().layout.value).toBe('check')
   })
 })

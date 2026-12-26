@@ -29,11 +29,13 @@ describe('CoverageStrip', () => {
     expect(w.get('[data-test="coverage-stopped"]').text()).toContain('Gamma has stopped')
   })
 
-  it('has nothing to open when every protection is on, and tells the person so', async () => {
+  it('is one quiet line when every protection is on, which opens the Modules tab', async () => {
     service.stack.mockResolvedValue(stackOf(mod('a', 'Alpha', true, 'working')))
     const w = mount(await loadStrip())
     await flushPromises()
-    expect(w.get('[data-test="coverage-all-on"]').text()).toContain('Every protection is on')
+    expect(w.get('[data-test="coverage-all-on"]').text()).toBe('1 of 1 protections are watching')
+    await w.get('[data-test="coverage-all-on"]').trigger('click')
+    expect(w.emitted('open-tab')?.[0]).toEqual(['modules'])
   })
 
   it('asks the page to open the Modules tab', async () => {

@@ -36,8 +36,10 @@ const hasDirection = (r: TalkRow) => r.sent + r.received > 0
       :data-test="`talk-${g.id}`"
     >
       <component :is="g.id === 'shared' ? 'summary' : 'div'" class="mb-2 flex flex-wrap items-baseline justify-between gap-x-3 gap-y-0.5" :class="g.id === 'shared' ? 'cursor-pointer list-none max-sm:min-h-11' : ''">
+        <span class="inline-flex items-baseline">
         <span v-if="g.id === 'shared'" class="mr-1 inline-block text-muted transition-transform group-open:rotate-90" aria-hidden="true">›</span>
         <h3 class="m-0 inline font-mono text-[length:var(--text-micro)] font-normal uppercase tracking-[var(--tracking-micro)] text-muted">{{ TRAFFIC_TALK_GROUPS[g.id].title }}</h3>
+        </span>
         <span class="text-[length:var(--text-small)] text-muted" data-test="talk-share">{{ TRAFFIC_TALK_SHARE(formatBytes(g.bytes), percent(g.bytes)) }}</span>
       </component>
       <p v-if="g.id === 'shared'" class="m-0 mb-2 text-[length:var(--text-small)] text-muted">{{ TRAFFIC_TALK_SHARED_NOTE }}</p>

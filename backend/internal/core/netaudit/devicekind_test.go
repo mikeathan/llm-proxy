@@ -9,6 +9,9 @@ func TestDeviceKindOf(t *testing.T) {
 	}{
 		"the router, whatever it is called":            {KindEvidence{Gateway: true, Name: "Living room TV"}, KindRouter},
 		"your name for it":                             {KindEvidence{Name: "Mum's iPhone"}, KindPhone},
+		"a tablet by its model name":                   {KindEvidence{Name: "HONOR-Pad-X8a-11"}, KindPhone},
+		"a phone by its model name":                    {KindEvidence{Name: "s24 plus - kitchen"}, KindPhone},
+		"a tab is not always a tablet":                 {KindEvidence{Name: "Tab closer"}, ""},
 		"your name beats the maker":                    {KindEvidence{Name: "Hall camera", Class: ClassEvidence{Vendor: "Espressif Inc."}}, KindCamera},
 		"the longer words first":                       {KindEvidence{Name: "Apple TV"}, KindTV},
 		"a word has to be the whole word":              {KindEvidence{Name: "Macbeth scripts"}, ""},

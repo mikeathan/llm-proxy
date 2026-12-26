@@ -25,6 +25,13 @@ describe('TrafficDeviceRail', () => {
     expect(w.findAll('[data-test="rail-flag"]')).toHaveLength(1)
   })
 
+  it('says on the row why a device needs a look, and does not call one that only asks the router nothing', () => {
+    expect(show().get('[data-test="rail-flag"]').text()).toBe('Known malware host')
+    const quiet = mount(TrafficDeviceRail, { props: { devices: [device('a', 'Pixel 8', 62, { flags: ['around_dns'] })], selectedId: 'a' } })
+    expect(quiet.find('[data-test="rail-flag"]').exists()).toBe(false)
+    expect(quiet.find('[data-test="rail-section-flagged"]').exists()).toBe(false)
+  })
+
   it('shows bytes for this computer and connections for a device of the router, and marks the one in use', () => {
     const w = show('host')
     const rows = w.findAll('[data-test="rail-device"]')

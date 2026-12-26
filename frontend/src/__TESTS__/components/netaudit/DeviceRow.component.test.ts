@@ -1,13 +1,17 @@
 import { describe, expect, it } from 'vitest'
 import { mount } from '@vue/test-utils'
+import { createMemoryHistory } from 'vue-router'
+import { createAppRouter } from '../../../router'
 import DeviceRow from '../../../components/netaudit/DeviceRow.vue'
 import Icon from '../../../components/icons/Icon.vue'
-import type { NetworkDevice } from '../../../types/netaudit'
+import { DEVICE_PROBLEMS_INJECTION } from '../../../composables/netaudit/useDeviceProblems'
+import type { DeviceProblemCount, NetworkDevice } from '../../../types/netaudit'
 
 const device = (over: Partial<NetworkDevice> = {}): NetworkDevice => ({
   mac: 'aa:bb:cc:00:00:01', ip: '192.0.2.5', name: 'Chromecast', first_seen: '2026-11-01T00:00:00Z', last_seen: new Date().toISOString(), approved: true, randomized: false, new: false, ...over,
 })
-const row = (d: NetworkDevice, expanded = false) => mount(DeviceRow, { props: { device: d, expanded, editing: false, draft: '', busy: false, advanced: false } })
+const global = { plugins: [createAppRouter(createMemoryHistory())] }
+const row = (d: NetworkDevice, expanded = false) => mount(DeviceRow, { props: { device: d, expanded, editing: false, draft: '', busy: false, advanced: false }, global })
 
 // A device the router never hears ask for a name is a note on its row, not a finding to accept (vertex, 2026-11-09: nine of them).
 describe('DeviceRow DNS note', () => {
@@ -37,35 +41,36 @@ describe('DeviceRow picture and facts', () => {
   })
 })
 
-describe('DeviceRow problems link', () => {
-  const withProblems = async (lookup: { of: (a: string) => { count: number; severity: string } | null } | null, d = device()) => {
-    const { createMemoryHistory } = await import('vue-router')
-    const { createAppRouter } = await import('../../../router')
-    const { DEVICE_PROBLEMS_INJECTION } = await import('../../../composables/netaudit/useDeviceProblems')
-    return mount(DeviceRow, {
-      props: { device: d, expanded: false, editing: false, draft: '', busy: false, advanced: false },
-      global: { plugins: [createAppRouter(createMemoryHistory())], provide: lookup ? { [DEVICE_PROBLEMS_INJECTION as symbol]: lookup } : {} },
+describe('DeviceRow problems', () => {
+  const found = (key: string, title: string, severity: string) => ({ key, device: '192.0.2.5', port: 443, check: title, check_title: title, severity, evidence: '', new: false, changed: false, accepted: false })
+  const two = { count: 2, severity: 'high', items: [found('k|1', 'Weak certificate', 'high'), found('k|2', 'Old software', 'low')] }
+  const withProblems = (lookup: { of: (a: string) => DeviceProblemCount | null } | null, over: { d?: NetworkDevice; expanded?: boolean; hasTraffic?: boolean } = {}) =>
+    mount(DeviceRow, {
+      props: { device: over.d ?? device(), expanded: over.expanded ?? false, hasTraffic: over.hasTraffic, editing: false, draft: '', busy: false, advanced: false },
+      global: { ...global, provide: lookup ? { [DEVICE_PROBLEMS_INJECTION as symbol]: lookup } : {} },
     })
-  }
 
-  it('links a device that has open problems to them, beside the row and not inside its button', async () => {
-    const w = await withProblems({ of: (a) => (a === '192.0.2.5' ? { count: 2, severity: 'high' } : null) })
-    const link = w.get('[data-test="device-problems"]')
-    expect(link.attributes('href')).toBe('/dashboard?board=network-findings&card=network-findings&device=192.0.2.5')
-    expect(link.text()).toBe('2 problems')
-    expect(link.attributes('aria-label')).toContain('Show the 2 problems found on Chromecast')
-    expect(w.get('[data-test="device-toggle"]').find('[data-test="device-problems"]').exists()).toBe(false)
+  it('says on the row how many problems it has, and nothing without problems, a lookup or an address to match them by', () => {
+    const tag = '[data-test="device-problem-count"]'
+    expect(withProblems({ of: (a) => (a === '192.0.2.5' ? two : null) }).get(tag).text()).toBe('2 problems')
+    expect(withProblems({ of: () => ({ count: 1, severity: 'low' }) }).get(tag).text()).toBe('1 problem')
+    expect(withProblems({ of: () => null }).find(tag).exists()).toBe(false)
+    expect(withProblems(null).find(tag).exists()).toBe(false)
+    expect(withProblems({ of: () => two }, { d: device({ ip: undefined }) }).find(tag).exists()).toBe(false)
   })
 
-  it('says "1 problem" for one, and shows nothing for a device without problems or without a lookup', async () => {
-    expect((await withProblems({ of: () => ({ count: 1, severity: 'low' }) })).get('[data-test="device-problems"]').text()).toBe('1 problem')
-    expect((await withProblems({ of: () => null })).find('[data-test="device-problems"]').exists()).toBe(false)
-    expect((await withProblems(null)).find('[data-test="device-problems"]').exists()).toBe(false)
+  it('names each problem in the opened row, each a link to that very problem', () => {
+    const w = withProblems({ of: () => two }, { expanded: true })
+    const links = w.findAll('[data-test="device-problem"]')
+    expect(links.map((l) => l.text())).toEqual(['Weak certificate · 443', 'Old software · 443'])
+    expect(links[0]!.attributes('href')).toContain('board=network-findings')
+    expect(new URL(links[0]!.attributes('href')!, 'http://x').searchParams.get('finding')).toBe('k|1')
+    expect(w.get('[data-test="device-findings-link"]').attributes('href')).toContain('device=192.0.2.5')
   })
 
-  it('has no link for a device that has no IPv4 address to match the audit by', async () => {
-    const w = await withProblems({ of: () => ({ count: 1, severity: 'low' }) }, device({ ip: undefined }))
-    expect(w.find('[data-test="device-problems"]').exists()).toBe(false)
+  it('links to its traffic only when there is some to see', () => {
+    expect(withProblems(null, { expanded: true, hasTraffic: true }).get('[data-test="device-traffic-link"]').attributes('href')).toBe('/dashboard?board=network-traffic&card=network-traffic&host=192.0.2.5')
+    expect(withProblems(null, { expanded: true }).find('[data-test="device-links"]').exists()).toBe(false)
   })
 })
 
@@ -73,7 +78,7 @@ describe('DeviceRow problems link', () => {
 describe('DeviceRow air phrase', () => {
   const heard = device({ air: { heard: new Date().toISOString(), ring: 'house', band: '5G', kind: 'phone' } })
   const open = (d: NetworkDevice, airState?: 'listening' | 'off', advanced = false) =>
-    mount(DeviceRow, { props: { device: d, expanded: true, editing: false, draft: '', busy: false, advanced, airState } })
+    mount(DeviceRow, { props: { device: d, expanded: true, editing: false, draft: '', busy: false, advanced, airState }, global })
 
   it('says when and where in the opened row, on the First seen line', () => {
     const w = open(heard, 'listening')
@@ -87,14 +92,12 @@ describe('DeviceRow air phrase', () => {
     expect(open(heard, 'listening').get('[data-test="device-air"]').text()).not.toContain('GHz')
     expect(open(heard, 'listening', true).get('[data-test="device-air"]').text()).toContain('5 GHz')
     expect(open(heard, 'off').find('[data-test="device-air"]').exists()).toBe(false)
-    const folded = mount(DeviceRow, { props: { device: heard, expanded: false, editing: false, draft: '', busy: false, advanced: false, airState: 'listening' } })
+    const folded = mount(DeviceRow, { props: { device: heard, expanded: false, editing: false, draft: '', busy: false, advanced: false, airState: 'listening' }, global })
     expect(folded.find('[data-test="device-air"]').exists()).toBe(false)
   })
 
   // The "heard" words open the device's Radio page when the core gave its id; plain words when it did not, or gave one that is not an id.
   it("links the heard words to the device's Radio page", async () => {
-    const { createMemoryHistory } = await import('vue-router')
-    const { createAppRouter } = await import('../../../router')
     const linked = (air: NetworkDevice['air'], airLastCycle?: string) =>
       mount(DeviceRow, { props: { device: device({ air }), expanded: true, editing: false, draft: '', busy: false, advanced: false, airState: 'listening', airLastCycle }, global: { plugins: [createAppRouter(createMemoryHistory())] } })
     const at = new Date().toISOString()
@@ -112,8 +115,6 @@ describe('DeviceRow air phrase', () => {
 // A device that serves the web offers each web port as the start of an HTTP source (plan http-sources-from-the-network).
 describe('DeviceRow web ports', () => {
   it('links each web port to a new source on that address, and shows nothing for a device with none', async () => {
-    const { createMemoryHistory } = await import('vue-router')
-    const { createAppRouter } = await import('../../../router')
     const router = createAppRouter(createMemoryHistory())
     const open = (d: NetworkDevice) => mount(DeviceRow, { props: { device: d, expanded: true, editing: false, draft: '', busy: false, advanced: false }, global: { plugins: [router] } })
     const w = open(device({ ip: '192.168.50.20', open_ports: [22, 80, 8123] }))

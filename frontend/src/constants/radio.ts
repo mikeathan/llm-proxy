@@ -298,9 +298,6 @@ export const RADIO_NOW_WORDS: Record<RadioRowState, string> = { here: 'Here now'
 export const radioLastHeardLine = (when: string): string => `Last heard ${when}`
 export const RADIO_NEVER_HEARD = 'Never heard yet'
 
-// Detail level (the same Simple and Advanced as the Network screens).
-export const RADIO_DETAIL_LABEL = 'How much detail'
-
 // Radio · Findings: what the stack found, in its own fixed words, and what it could not check.
 export const RADIO_FINDINGS_TITLE = 'Things to look at'
 export const RADIO_FINDINGS_GONE = 'That finding is not in the latest report any more. It may have been fixed.'

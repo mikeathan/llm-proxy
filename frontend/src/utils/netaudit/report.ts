@@ -1,4 +1,6 @@
 import type { DeepCheck, DeviceGroup, DeviceProblems, FindingsReport, ProblemGroup, ReportSummary, ScanFinding } from '../../types/netaudit'
+import { HOST_CHANGES_TITLE } from '../../constants/netaudit'
+import { deviceId } from './deviceRef'
 import { isCheck, severityRank } from './friendly'
 
 // What a report means for the person reading it. A finding needs a look when the latest scan showed it for the first
@@ -75,20 +77,54 @@ const NEEDS_YOU_SEVERITY = 'medium'
  * Order inside each side is the order given (worst first).
  */
 export function splitProblems(groups: readonly ProblemGroup[]): { needsYou: ProblemGroup[]; notes: ProblemGroup[] } {
-  const floor = severityRank(NEEDS_YOU_SEVERITY)
-  const needs = (g: ProblemGroup) => severityRank(g.severity) >= floor || g.items.some((f) => f.new || f.changed)
+  const needs = (g: ProblemGroup) => g.items.some(needsYou)
   return { needsYou: groups.filter(needs), notes: groups.filter((g) => !needs(g)) }
 }
 
-/** The problems grouped by device, the device with the worst problem first, and each device's worst problem first. */
-export function groupProblemsByDevice(problems: readonly ScanFinding[]): DeviceProblems[] {
+/**
+ * The problems grouped by device, the device with the worst problem first, and each device's worst problem first. `self` is the addresses this
+ * computer holds, so what a scan found on them and what this program found on the computer itself are one device.
+ */
+export function groupProblemsByDevice(problems: readonly ScanFinding[], self: readonly string[] = []): DeviceProblems[] {
   const worstFirst = (a: { severity: string }, b: { severity: string }) => severityRank(b.severity) - severityRank(a.severity)
-  return groupByDevice(problems)
-    .map((g) => {
-      const items = [...g.items].sort(worstFirst)
-      return { device: g.device, severity: items[0]!.severity, items }
-    })
-    .sort(worstFirst)
+  const groups = new Map<string, ScanFinding[]>()
+  for (const f of problems) {
+    const id = deviceId(f.device, self)
+    groups.set(id, [...(groups.get(id) ?? []), f])
+  }
+  return [...groups].map(([device, found]) => {
+    const items = found.sort(worstFirst)
+    return { device, severity: items[0]!.severity, items }
+  }).sort(worstFirst)
+}
+
+/** The checks of the host watch that each follow one place (scheduled jobs, startup services, DNS…): the same event, seen in several places. */
+const HOST_CHANGE_PREFIX = 'host_changed_'
+const HOST_CHANGES = 'host_changed'
+
+/** The kinds of problem of one device. Several changed places of this computer are one kind with a line for each. */
+export function groupDeviceKinds(problems: readonly ScanFinding[]): ProblemGroup[] {
+  const groups = groupProblems(problems)
+  const changes = groups.filter((g) => g.check.startsWith(HOST_CHANGE_PREFIX))
+  if (changes.length < 2) return groups
+  const merged: ProblemGroup = { check: HOST_CHANGES, title: HOST_CHANGES_TITLE, severity: changes[0]!.severity, fix: '', items: changes.flatMap((g) => g.items) }
+  return groups.flatMap((g) => (g === changes[0] ? [merged] : changes.includes(g) ? [] : [g]))
+}
+
+/** Whether a problem needs the reader, by itself: medium or worse, or it just appeared. */
+export const needsYou = (f: ScanFinding): boolean => severityRank(f.severity) >= severityRank(NEEDS_YOU_SEVERITY) || f.new || f.changed
+
+/** The part of a report that is about one device (by its one id). */
+export function reportForDevice(report: FindingsReport, device: string, self: readonly string[] = []): FindingsReport {
+  const id = deviceId(device, self)
+  const mine = (d: string) => deviceId(d, self) === id
+  return {
+    ...report,
+    findings: report.findings.filter((f) => mine(f.device)),
+    resolved: report.resolved.filter((f) => mine(f.device)),
+    unscanned: report.unscanned.filter(mine),
+    ...(report.up ? { up: report.up.filter(mine) } : {}),
+  }
 }
 
 /** The evidence line every place of a kind says, so a card can say it once; empty when there is one place or the places differ. */

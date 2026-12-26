@@ -87,6 +87,25 @@ func trafficSelf(scope *netaudit.Scope, bind func() string) func() hosttraffic.S
 	}
 }
 
+// selfAddresses lists the IPv4 addresses this computer holds, for the pages that name devices; none when they cannot be read, which only means
+// the page shows this computer's address as it is.
+func selfAddresses(scope *netaudit.Scope) func() []string {
+	return func() []string {
+		if scope == nil {
+			return nil
+		}
+		addrs, err := scope.LocalAddrs()
+		if err != nil {
+			return nil
+		}
+		out := make([]string, 0, len(addrs))
+		for _, a := range addrs {
+			out = append(out, a.Addr.String())
+		}
+		return out
+	}
+}
+
 // bindPort is the port of a listen address ("host:port"), or 0 when it has none.
 func bindPort(addr string) uint16 {
 	_, port, err := net.SplitHostPort(addr)

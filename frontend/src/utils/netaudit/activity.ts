@@ -1,7 +1,8 @@
-import { PORT_NAMES, ROUTER_PORTS_SHOWN } from '../../constants/netaudit'
-import { toDeviceFindings, toNetworkCard } from '../../router/routes'
+import { NEW_DEVICES_APPEARED, PORT_NAMES, ROUTER_PORTS_SHOWN } from '../../constants/netaudit'
+import { toAgents, toDevice, toDeviceFindings, toNetwork, toNetworkCard, toRadio, toSettings } from '../../router/routes'
+import { HOST_DEVICE } from './friendly'
 import type { RouteLocationNamedRaw } from 'vue-router'
-import type { ActivityFilter, ActivityGroupOfRows, ActivityItem, ActivityRow } from '../../types/netaudit'
+import type { ActivityFilter, ActivityGroupOfRows, ActivityItem, ActivityRow, DeviceRef, TextPart } from '../../types/netaudit'
 
 const MS_PER_DAY = 86_400_000
 
@@ -29,9 +30,13 @@ function blocksText(count: number, ports: ActivityRow['ports']): string {
   return busiest.length ? `${base}, mostly to ${listWords(busiest)}` : base
 }
 
+/** The check id of an open port; the server sends it raw because an open port has no title. */
+const OPEN_PORT = 'open_port'
+
 function findingLabel(row: ActivityRow): string {
-  const where = row.port ? `${row.device ?? 'A device'}, port ${row.port}` : (row.device ?? 'A device')
-  return `${row.check ?? 'A problem'} on ${where}`
+  const where = row.name || row.device || 'A device'
+  const what = row.check === OPEN_PORT ? 'Open port' : (row.check ?? 'A problem')
+  return `${what} on ${where}${row.port ? `, ${portLabel(row.port)}` : ''}`
 }
 
 function who(row: ActivityRow): string {
@@ -69,9 +74,9 @@ export function activityText(row: ActivityRow): string {
     case 'router_blocks':
       return blocksText(row.count ?? 0, row.ports)
     case 'finding_fixed':
-      return `${findingLabel(row)} was checked again and is fixed`
+      return row.group_size ? `${row.group_size} problems on ${row.name || row.device} are fixed` : `${findingLabel(row)} is fixed`
     case 'finding_returned':
-      return `${findingLabel(row)} came back after it had gone away`
+      return row.group_size ? `${row.group_size} problems came back on ${row.name || row.device}` : `${findingLabel(row)} came back`
   }
 }
 
@@ -112,9 +117,8 @@ export function groupByDay(rows: ActivityRow[], nowMs: number = Date.now(), loca
 const MS_PER_MINUTE = 60_000
 /** A presence alert that comes this soon after a new device is the same event told twice. */
 const ECHO_WINDOW_MS = 60 * MS_PER_MINUTE
-/** How many new devices on one day are shown as one line, and how many of their names that line gives. */
+/** How many new devices on one day are shown as one line. */
 const FOLD_FROM = 3
-const FOLD_NAMES = 3
 
 /** One short line for a day: what happened, counted, in a fixed order. Empty for a day with nothing in it. */
 export function daySummary(rows: ActivityRow[]): string {
@@ -135,15 +139,13 @@ export function daySummary(rows: ActivityRow[]): string {
 }
 
 /**
- * Three or more new devices of one day become one line that names the first three; everything else stays as it is, in order.
+ * Three or more new devices of one day become one line, which the page follows with their names; everything else stays as it is, in order.
  * The fold sits where the newest of the folded rows was.
  */
 export function foldRows(rows: ActivityRow[]): ActivityItem[] {
   const devices = rows.filter((r) => r.kind === 'new_device')
   if (devices.length < FOLD_FROM) return rows.map((row) => ({ kind: 'row', row }))
-  const names = devices.slice(0, FOLD_NAMES).map(who).join(', ')
-  const more = devices.length > FOLD_NAMES ? ` and ${devices.length - FOLD_NAMES} more` : ''
-  const fold: ActivityItem = { kind: 'fold', rows: devices, text: `${devices.length} new devices appeared: ${names}${more}` }
+  const fold: ActivityItem = { kind: 'fold', rows: devices, text: NEW_DEVICES_APPEARED(devices.length) }
   const items: ActivityItem[] = []
   let placed = false
   for (const row of rows) {
@@ -156,21 +158,89 @@ export function foldRows(rows: ActivityRow[]): ActivityItem[] {
   return items
 }
 
-/** Removes a presence alert that only repeats a new-device row from the hour before it; the alert is the same event. */
+/**
+ * An alert that only says again that a device is new: its arrival, or the scan that followed it when that found nothing. A scan that found
+ * something is news and stays.
+ */
+const repeatsArrival = (r: ActivityRow): boolean => r.alert_kind === 'presence' || (r.alert_kind === 'follow_up' && /\b0 open ports\b/.test(r.text ?? ''))
+
+/** Removes an alert that only repeats a new-device row from the hour before it; the alert is the same event. */
 export function dropEchoedAlerts(rows: ActivityRow[]): ActivityRow[] {
   const devices = rows.filter((r) => r.kind === 'new_device').map((r) => new Date(r.at).getTime())
   return rows.filter((r) => {
-    if (r.kind !== 'alert' || r.alert_kind !== 'presence') return true
+    if (r.kind !== 'alert' || !repeatsArrival(r)) return true
     const at = new Date(r.at).getTime()
     return !devices.some((d) => at - d >= 0 && at - d < ECHO_WINDOW_MS)
   })
 }
 
+/** Where an alert that names no device leads: a stopped monitor to the modules, the weekly summary to the problems, the rest to the page they are about. */
+function alertLink(row: ActivityRow): RouteLocationNamedRaw | null {
+  switch (row.alert_kind) {
+    case 'monitor':
+      return toNetwork('modules')
+    case 'summary':
+      return toNetworkCard('network-findings')
+    case 'sign_in':
+      return toSettings('sign-in')
+    case 'login':
+      return toDeviceFindings(HOST_DEVICE)
+    case 'agent':
+      return toAgents()
+    case 'radio':
+      return toRadio()
+    default:
+      return null
+  }
+}
+
 /**
- * Where a row about a problem leads: a fixed or returned problem to the problems of its device, and an audit's tally to the Findings tab.
- * Rows that are not about a problem lead nowhere.
+ * The text of an alert with the addresses of known devices taken out, so each can be a link. The program writes the text and gives no typed
+ * device; an address nobody knows stays as it is.
  */
-export function rowLink(row: ActivityRow): RouteLocationNamedRaw | null {
-  if ((row.kind === 'finding_fixed' || row.kind === 'finding_returned') && row.device) return toDeviceFindings(row.device)
-  return row.kind === 'audit' ? toNetworkCard('network-findings') : null
+export function alertParts(text: string, isKnown: (address: string) => boolean): TextPart[] {
+  return text
+    .split(/(?<![\d.])(\d{1,3}(?:\.\d{1,3}){3})(?![\d]|\.\d)/)
+    .filter(Boolean)
+    .map((part): TextPart => (/^\d+\.\d+\.\d+\.\d+$/.test(part) && isKnown(part) ? { device: part } : { text: part }))
+}
+
+/** Where a row leads: a problem to its device, whose row lists what is still open there, a device to its own row, and an audit or a change of ports to the Findings tab. */
+export function rowLink(row: ActivityRow, refOf: (device: string) => DeviceRef): RouteLocationNamedRaw | null {
+  switch (row.kind) {
+    case 'finding_fixed':
+    case 'finding_returned':
+      return row.device ? refOf(row.device).to : null
+    case 'new_device':
+    case 'address_changed':
+    case 'related':
+      return row.ip || row.mac ? toDevice(row.ip || row.mac!) : null
+    case 'audit':
+    case 'ports_changed':
+      return toNetworkCard('network-findings')
+    case 'alert':
+      return alertLink(row)
+    default:
+      return null
+  }
+}
+
+/** The rows with the device of a problem named as the person calls it. */
+export const nameRows = (rows: ActivityRow[], labelOf: (device: string) => string): ActivityRow[] =>
+  rows.map((r) => (r.device ? { ...r, name: labelOf(r.device) } : r))
+
+/** Problems that came back (or were fixed) on one device in one scan are one row: what they are does not fit a line, and the link shows them. */
+export function foldFindings(rows: ActivityRow[]): ActivityRow[] {
+  const sameEvent = (r: ActivityRow) => (r.kind === 'finding_returned' || r.kind === 'finding_fixed' ? `${r.kind}|${r.device}|${r.at}` : '')
+  const total = new Map<string, number>()
+  for (const r of rows) if (sameEvent(r)) total.set(sameEvent(r), (total.get(sameEvent(r)) ?? 0) + 1)
+  const placed = new Set<string>()
+  return rows.flatMap((r) => {
+    const event = sameEvent(r)
+    const n = total.get(event) ?? 0
+    if (!event || n < 2) return [r]
+    if (placed.has(event)) return []
+    placed.add(event)
+    return [{ ...r, check: undefined, port: undefined, group_size: n }]
+  })
 }

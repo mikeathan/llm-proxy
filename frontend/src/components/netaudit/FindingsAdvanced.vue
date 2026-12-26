@@ -1,20 +1,23 @@
 <script setup lang="ts">
-import { computed, ref, watch } from "vue"
+import { computed, inject, ref, watch } from "vue"
 import SegmentedControl from "../common/forms/SegmentedControl.vue"
 import BaseButton from "../common/buttons/BaseButton.vue"
 import CollapsibleCard from "../common/layout/CollapsibleCard.vue"
 import DeviceFindings from "./DeviceFindings.vue"
 import ProblemGroups from "./ProblemGroups.vue"
+import ProblemsByDevice from "./ProblemsByDevice.vue"
+import { FOCUSED_FINDING_INJECTION } from "../../composables/netaudit/useFindingFocus"
+import { useProblemLayout } from "../../composables/netaudit/useProblemLayout"
 import QuietDevices from "./QuietDevices.vue"
 import { describePort, deviceLabel, isCheck } from "../../utils/netaudit/friendly"
 import { openPortsOf } from "../../utils/netaudit/expectations"
-import { groupByDevice, groupProblems, quietDevices } from "../../utils/netaudit/report"
+import { groupByDevice, groupProblems, groupProblemsByDevice, quietDevices } from "../../utils/netaudit/report"
 import { formatAbsoluteTime } from "../../utils/format/time"
-import type { DeepCheck, DeviceExpectation, FindingFilter, FindingsReport, ReportSummary, ScanFinding } from "../../types/netaudit"
+import type { DeepCheck, DeviceExpectation, FindingFilter, FindingsReport, ProblemLayout, ReportSummary, ScanFinding } from "../../types/netaudit"
 
 // The Advanced report: a tile for each part (they filter the list), the problems the checks found grouped by kind, then
 // every device with its ports, services and versions. Both views read the same data.
-const props = withDefaults(defineProps<{ report: FindingsReport; summary: ReportSummary; expectations?: readonly DeviceExpectation[]; deepChecks?: readonly DeepCheck[]; deepRunning?: string; extraProblems?: readonly ScanFinding[]; names?: Readonly<Record<string, string>> }>(), { expectations: () => [], deepChecks: () => [], deepRunning: "", extraProblems: () => [], names: () => ({}) })
+const props = withDefaults(defineProps<{ report: FindingsReport; summary: ReportSummary; expectations?: readonly DeviceExpectation[]; deepChecks?: readonly DeepCheck[]; deepRunning?: string; extraProblems?: readonly ScanFinding[]; names?: Readonly<Record<string, string>>; self?: readonly string[]; only?: boolean }>(), { self: () => [], expectations: () => [], deepChecks: () => [], deepRunning: "", extraProblems: () => [], names: () => ({}) })
 const emit = defineEmits<{
   (e: "accept", finding: ScanFinding): void
   (e: "accept-many", findings: ScanFinding[]): void
@@ -34,6 +37,18 @@ const filter = ref<FindingFilter>(allProblems.value.length ? "problems" : "all")
 // The stored deep results can arrive after the report; until the reader picks a part, the report moves to Problems when they do.
 let picked = false
 watch(() => allProblems.value.length, (n) => { if (n && !picked && filter.value === "all") filter.value = "problems" })
+const { layout, set: setLayout } = useProblemLayout()
+const LAYOUT_OPTIONS = [{ value: "device", label: "By device" }, { value: "check", label: "By kind" }]
+const byDevice = computed(() => filter.value === "problems" && (props.only || layout.value === "device"))
+const deviceProblems = computed(() => groupProblemsByDevice(allProblems.value, props.self))
+// A link names a finding: the part of the report that holds it opens.
+const focused = inject(FOCUSED_FINDING_INJECTION, null)
+watch(() => focused?.value, (key) => {
+  if (!key) return
+  if (allProblems.value.some((f) => f.key === key)) filter.value = "problems"
+  else if (props.summary.accepted.some((f) => f.key === key)) filter.value = "accepted"
+  else if (props.report.findings.some((f) => f.key === key)) filter.value = "all"
+}, { immediate: true, flush: "sync" })
 // A device the reader opened or folded by hand; every other device is open, so nothing is hidden until it is folded.
 const toggled = ref<Record<string, boolean>>({})
 // Collapse all / Expand all: `n` changes on each press so the problem cards fold too.
@@ -105,14 +120,16 @@ const toggle = (device: string) => { toggled.value = { ...toggled.value, [device
 
     <div class="flex flex-wrap items-end justify-between gap-x-4 gap-y-2">
       <SegmentedControl class="min-w-0 flex-1" :model-value="filter" :options="chipOptions" label="Show part of the report" variant="tabs" @update:model-value="setFilter" />
-      <span class="flex flex-none gap-1.5 max-sm:w-full max-sm:justify-end">
+      <span class="flex flex-none flex-wrap items-center gap-1.5 max-sm:w-full">
+        <SegmentedControl v-if="filter === 'problems' && allProblems.length && !only" data-test="layout-switch" :model-value="layout" :options="LAYOUT_OPTIONS" label="Group the problems" variant="compact" @update:model-value="setLayout($event as ProblemLayout)" />
         <BaseButton variant="ghost" size="sm" data-test="collapse-all" @click="foldAll(true)">Collapse all</BaseButton>
         <BaseButton variant="ghost" size="sm" data-test="expand-all" @click="foldAll(false)">Expand all</BaseButton>
       </span>
     </div>
 
     <p v-if="filter === 'problems' && !problemGroups.length" class="m-0 text-muted" data-test="empty-part">{{ EMPTY_TEXT.problems }}</p>
-    <ProblemGroups :groups="problemGroups" :fold="fold" :names="names" advanced @accept="emit('accept', $event)" @accept-many="emit('accept-many', $event)" @mark="emit('mark', $event)" @unmark="emit('unmark', $event)" @rescan="emit('rescan', $event)" />
+    <ProblemsByDevice v-if="byDevice" :devices="deviceProblems" advanced :fold="fold" :open="only" @accept="emit('accept', $event)" @accept-many="emit('accept-many', $event)" @mark="emit('mark', $event)" @unmark="emit('unmark', $event)" @rescan="emit('rescan', $event)" />
+    <ProblemGroups v-else :groups="problemGroups" :fold="fold" advanced @accept="emit('accept', $event)" @accept-many="emit('accept-many', $event)" @mark="emit('mark', $event)" @unmark="emit('unmark', $event)" @rescan="emit('rescan', $event)" />
 
     <template v-if="showDevices">
       <p v-if="!groups.length && !problemGroups.length && !(filter === 'all' && quiet.length)" class="m-0 text-muted" data-test="empty-part">{{ EMPTY_TEXT[filter] ?? "Nothing to show here." }}</p>

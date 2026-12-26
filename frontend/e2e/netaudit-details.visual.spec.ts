@@ -28,6 +28,8 @@ test('a finding names what changed as a list, and quiet devices are counted', as
   await setNetauditView(page, 'advanced')
   await mockAdminApi(page, { answers: { '/netaudit/findings': report, '/netaudit/expectations': [], '/netaudit/deep': [], '/automations': [automation], '/workspaces': [{ id: 'ws' }] } })
   await page.goto('automations/ws%2Fnetwork-audit')
+  // The problems start folded under their device; opening them shows what changed.
+  if (!(await page.getByText('/etc/systemd/system/backup-sync.service').isVisible())) await page.locator('[data-test="expand-all"]').click()
   await expect(page.getByText('/etc/systemd/system/backup-sync.service')).toBeVisible()
   await expect(page.getByRole('button', { name: 'Show 5 more' })).toBeVisible()
   await expectNoSidewaysScroll(page)

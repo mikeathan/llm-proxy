@@ -3,7 +3,8 @@ import { mount } from '@vue/test-utils'
 import { computed, ref } from 'vue'
 import { createMemoryHistory } from 'vue-router'
 import { createAppRouter } from '../../../router'
-import type { NetworkOverview } from '../../../types/netaudit'
+import { OVERVIEW_PROBLEMS_INJECTION } from '../../../composables/netaudit/useOverviewProblems'
+import type { NetworkOverview, ScanFinding } from '../../../types/netaudit'
 
 // The cards read one shared snapshot; here it is whatever the test puts in.
 const overview = ref<NetworkOverview | null>(null)
@@ -46,18 +47,16 @@ describe('OverviewVerdict', () => {
     overview.value = make({ findings: { scanned: true, open: 1, serious: 0, new: 0 } })
     const w = show(OverviewVerdict)
     expect(w.text()).toContain('Quiet')
-    expect(w.text()).toContain('Your network looks as you left it')
+    expect(w.text()).toContain('Nothing new on your network')
     expect(w.find('[data-test="next-action"]').exists()).toBe(false)
   })
 
-  it('lists why something needs a look, and links the one next step to where it is done', () => {
+  it('lists why something needs a look, each reason a link to where it is dealt with', () => {
     overview.value = make({ posture: 'attention', gateway_changed: true, devices: { known: 12, unnamed: 3, new: 1, active: 9 }, findings: { scanned: true, open: 2, serious: 0, new: 0 } })
     const w = show(OverviewVerdict)
     expect(w.text()).toContain('Something needs a look')
-    expect(w.findAll('[aria-label="What needs a look"] li').map((l) => l.text())).toEqual(["The router's hardware address changed", '1 new device nobody has approved'])
-    const next = w.get('[data-test="next-action"]')
-    expect(next.text()).toBe('Review devices →')
-    expect(next.attributes('href')).toBe('/dashboard?board=network-devices&card=network-devices')
+    expect(w.findAll('[aria-label="What needs a look"] li').map((l) => l.text())).toEqual(["The router's hardware address changed", '1 new device to approve'])
+    expect(w.findAll('[data-test="reason"]').map((r) => r.attributes('href'))).toEqual(Array(2).fill('/dashboard?board=network-devices&card=network-devices'))
   })
 
   it('never calls a network quiet while a monitor has stopped, and links to it', () => {
@@ -66,7 +65,7 @@ describe('OverviewVerdict', () => {
     expect(w.text()).toContain('Partly blind')
     expect(w.text()).not.toContain('Quiet')
     expect(w.get('[aria-label="What needs a look"]').text()).toContain('the DNS comparison')
-    expect(w.get('[data-test="next-action"]').attributes('href')).toBe('/network/modules')
+    expect(w.get('[data-test="reason"]').attributes('href')).toBe('/network/modules')
   })
 
   it('says it has not looked yet instead of calling an unwatched network quiet', () => {
@@ -97,12 +96,10 @@ describe('OverviewNextSteps', () => {
     const rows = w.findAll('[data-test="next-step"]')
     expect(rows).toHaveLength(2)
     expect(rows[0]!.text()).toContain('Turn password login off.')
-    expect(rows[0]!.text()).toContain('2 places')
+    expect(rows[0]!.get('a').text()).toBe('192.0.2.5')
     expect(rows[0]!.get('a').attributes('href')).toContain('finding=192.0.2.5')
-    expect(rows[0]!.text()).not.toContain('Attackers use this')
-    expect(rows[1]!.text()).toContain('Attackers use this')
-    expect(w.text()).toContain('not proven')
-    expect(w.text()).toContain('3 more under Findings')
+    expect(rows[0]!.find('[data-test="next-exploited"]').exists()).toBe(false)
+    expect(rows[1]!.get('[data-test="next-exploited"]').text()).toContain('May have a flaw') // a match by version is not proof
   })
 
   it('tells "nothing urgent" from "nothing open" and from "never audited"', () => {
@@ -116,11 +113,14 @@ describe('OverviewNextSteps', () => {
     expect(show(OverviewNextSteps).text()).toContain('after the first audit')
   })
 
-  it('says in one line how long the problems have lasted, and nothing while there is no history', () => {
-    overview.value = make({ next: [step()], standing: { tracked: 4, oldest_days: 40, median_days: 12, over_month: 1, came_back: 0, week: { opened: 1, resolved: 2 }, previous: { opened: 0, resolved: 0 }, trend: 'better', history_since: '2026-10-20T00:00:00Z', enough: true } })
-    expect(show(OverviewNextSteps).get('[data-test="next-footer"]').text()).toBe('Half have been open 12 days or more, the oldest 40. Last 7 days: 1 new, 2 gone.')
+  it('names every device that has the problem, each a link to that very problem, and counts the ones left out', () => {
     overview.value = make({ next: [step()] })
-    expect(show(OverviewNextSteps).find('[data-test="next-footer"]').exists()).toBe(false)
+    const on = (n: number) => ({ key: `192.0.2.${n}|22|tcp|ssh_password`, device: `192.0.2.${n}`, port: 22, check: 'ssh_password', severity: 'medium', new: false, changed: false, accepted: false }) as ScanFinding
+    const w = mount(OverviewNextSteps, { global: { plugins: [router], provide: { [OVERVIEW_PROBLEMS_INJECTION as symbol]: ref([1, 2, 3, 4, 5, 6].map(on)) } } })
+    const links = w.findAll('[data-test="next-device"]')
+    expect(links.map((l) => l.text())).toEqual(['192.0.2.1', '192.0.2.2', '192.0.2.3', '192.0.2.4'])
+    expect(new URL(links[1]!.attributes('href')!, 'http://x').searchParams.get('finding')).toBe('192.0.2.2|22|tcp|ssh_password')
+    expect(w.get('[data-test="next-devices"]').text()).toContain('2')
   })
 })
 
@@ -144,7 +144,7 @@ describe('OverviewFigures', () => {
 
 describe('OverviewChanges', () => {
   it('lists what changed lately, and says when nothing did', () => {
-    expect(show(OverviewChanges).text()).toContain('192.168.1.77 appeared on the network')
+    expect(show(OverviewChanges).text()).toMatch(/192\.168\.1\.77\s*joined/)
     overview.value = make({ recent: [] })
     expect(show(OverviewChanges).text()).toContain('Nothing has changed in the last two weeks.')
   })
@@ -166,9 +166,11 @@ describe('NetworkOverviewCard', () => {
 describe('NetworkFindingsCard', () => {
   const path = { id: 'network|this-computer', entry: { kind: 'network' as const, text: 'Any device on your network' }, steps: [{ key: 'k', check: 'c', title: 'SSH accepts password login', severity: 'low' }], prize: { kind: 'computer' as const, where: 'this-computer' }, fix: { key: 'k', text: 'Turn it off.' }, breaks: 1 }
 
-  it('offers the ways in as a second view only once an audit has run with the module on', async () => {
+  it('offers the ways in as a second view only when the last audit found one', async () => {
     audit.value = { workspaceId: 'w', automation: 'a' }
     overview.value = make({ attack_paths: [path], attack_paths_on: false })
+    expect(show(NetworkFindingsCard).find('[data-test="findings-view"]').exists()).toBe(false)
+    overview.value = make({ attack_paths: [], attack_paths_on: true })
     expect(show(NetworkFindingsCard).find('[data-test="findings-view"]').exists()).toBe(false)
     overview.value = make({ attack_paths: [path], attack_paths_on: true })
     const w = show(NetworkFindingsCard)

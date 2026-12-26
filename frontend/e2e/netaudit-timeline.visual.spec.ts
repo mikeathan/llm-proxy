@@ -79,7 +79,7 @@ for (const view of ['simple', 'advanced'] as const) {
       ? route.fulfill({ status: 409, contentType: 'application/json', body: JSON.stringify({ error: 'The model for this workspace runs in the cloud, and network data may only go to a model on this machine. Choose a local model for the workspace.' }) })
       : route.fulfill({ contentType: 'application/json', body: JSON.stringify({ summary: 'A new device appeared an hour ago, and a decoy service was touched soon after; they may be unrelated. Look at the Devices page first.', model: 'a-local-model-with-a-long-name-qwen3-30b-a3b-instruct' }) }))
     const card = page.locator('[data-test="activity"]')
-    const button = card.getByRole('button', { name: 'Explain this week' })
+    const button = card.getByRole('button', { name: 'Explain this week', exact: true })
     await expect(button).toBeVisible()
     if (testInfo.project.name === 'mobile') expect((await button.boundingBox())?.height).toBeGreaterThanOrEqual(44)
     await button.click()
@@ -87,7 +87,7 @@ for (const view of ['simple', 'advanced'] as const) {
     await expectNoSidewaysScroll(page)
     await lookAt(card, testInfo, `timeline-explain-${view}`)
     refuse = true
-    await card.getByRole('button', { name: 'Explain this week' }).click()
+    await card.getByRole('button', { name: 'Explain this week', exact: true }).click()
     await expect(card.locator('[data-test="explain-error"]')).toContainText('on this machine')
     await expectNoSidewaysScroll(page)
     await lookAt(card, testInfo, `timeline-explain-refused-${view}`)

@@ -7,23 +7,43 @@ import {
   NETWORK_NEXT_TURN_ON_CHECK,
   NETWORK_POSTURE_HEADLINES,
 } from '../../constants/netaudit'
-import { toNetwork, toNetworkCard } from '../../router/routes'
+import { toDevice, toFinding, toNetwork, toNetworkCard } from '../../router/routes'
+import { severityRank } from './friendly'
 import { formatRelativeTime } from '../format/time'
-import type { NetworkChange, NetworkDay, NetworkNextAction, NetworkOverview } from '../../types/netaudit'
+import type { NetworkChange, NetworkDay, NetworkDevice, NetworkNextAction, NetworkOverview, NetworkReason, ScanFinding } from '../../types/netaudit'
 
 const plural = (n: number, one: string, many: string): string => `${n} ${n === 1 ? one : many}`
 
 /** The part without the explanation the server puts in brackets; the Modules tab has that. */
 const partName = (words: string): string => words.split(' (')[0]!
 
-/** Why the page says "needs a look", one plain sentence per reason, most serious first. */
-export function attentionReasons(o: NetworkOverview): string[] {
-  const out: string[] = []
-  if (o.gateway_changed) out.push("The router's hardware address changed")
-  if (o.findings.serious > 0) out.push(`${plural(o.findings.serious, 'serious finding', 'serious findings')} in the last audit`)
-  if (o.devices.new > 0) out.push(`${plural(o.devices.new, 'new device', 'new devices')} nobody has approved`)
-  if (o.shared_address) out.push('Two addresses answer as one device')
-  for (const m of o.stopped ?? []) out.push(`Stopped ${formatRelativeTime(m.since)}: ${partName(m.words)}`)
+/** The most new devices that are each named; more are one line that opens the list, where the new ones are first. */
+const NEW_NAMED = 3
+
+/** One line for each new device, or one for all when there are many or the list was read before the count changed. */
+function newDeviceReasons(count: number, devices: readonly NetworkDevice[]): NetworkReason[] {
+  const fresh = devices.filter((d) => d.new)
+  if (fresh.length !== count || count > NEW_NAMED) return [{ text: `${plural(count, 'new device', 'new devices')} to approve`, to: toNetworkCard('network-devices') }]
+  return fresh.map((d) => ({ text: `New device: ${d.name || d.ip || d.mac}`, to: toDevice(d.ip || d.mac) }))
+}
+
+/** The devices and open problems a page has read; with them a reason names its device and opens it, without them it opens the list. */
+interface KnownNetwork {
+  devices: readonly NetworkDevice[]
+  problems: readonly ScanFinding[] | null
+}
+
+/** Why the page says "needs a look", one short line per reason with the place it is about, most serious first. */
+export function attentionReasons(o: NetworkOverview, known: KnownNetwork = { devices: [], problems: null }): NetworkReason[] {
+  const serious = (known.problems ?? []).filter((f) => severityRank(f.severity) >= severityRank('high'))
+  const devices = toNetworkCard('network-devices')
+  const out: NetworkReason[] = []
+  if (o.gateway_changed) out.push({ text: "The router's hardware address changed", to: devices })
+  if (o.findings.serious > 0) out.push({ text: plural(o.findings.serious, 'serious problem', 'serious problems'), to: serious.length === 1 ? toFinding(serious[0]!.key) : toNetworkCard('network-findings') })
+  if (o.devices.new > 0) out.push(...newDeviceReasons(o.devices.new, known.devices))
+  if (o.shared?.length) out.push(...o.shared.map((s) => ({ text: `${s.ips.join(' and ')} answer as one device`, to: toDevice(s.mac) })))
+  else if (o.shared_address) out.push({ text: 'Two addresses answer as one device', to: devices })
+  for (const m of o.stopped ?? []) out.push({ text: `Stopped ${formatRelativeTime(m.since)}: ${partName(m.words)}`, to: toNetwork('modules') })
   return out
 }
 
@@ -57,11 +77,8 @@ export function seriesOf(days: NetworkDay[], pick: (d: NetworkDay) => number | n
   return out
 }
 
-/** The sentence for one recent change. A device is named by what the operator called it, else by its address. */
-export function changeText(c: NetworkChange): string {
-  const who = c.name || c.ip || c.mac || 'A device'
-  return c.kind === 'new_device' ? `${who} appeared on the network` : `${c.ip ?? 'An address'} moved to a different device`
-}
+/** What happened to the device of a recent change; the device itself is named and linked before it. */
+export const changeWords = (c: NetworkChange): string => (c.kind === 'new_device' ? 'joined' : 'is held by a different device now')
 
 /** True once the router's log has been counted on some day, which is when the overview shows its figure. */
 export function hasRouterCounts(days: NetworkDay[]): boolean {

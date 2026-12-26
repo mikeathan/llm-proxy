@@ -4,8 +4,9 @@ import Icon from "../../icons/Icon.vue"
 
 // A card whose header folds it. The title (a tag, a name, a few counts) is the toggle; `aside` (a "⋯" button, a status) sits
 // beside it rather than inside it, so a control is never nested in the toggle button. Neutral surface only: state is said by
-// the tags the caller puts in the title, never by the card. The body is not drawn while the card is folded.
-const props = defineProps<{ open: boolean; label?: string }>()
+// the tags the caller puts in the title, never by the card. The body is not drawn while the card is folded. `flat` is a row of a list that
+// already has its own card: no frame, only a rule under it.
+const props = defineProps<{ open: boolean; label?: string; flat?: boolean }>()
 const emit = defineEmits<{ (e: "update:open", open: boolean): void }>()
 defineSlots<{ title(): unknown; aside?(): unknown; default(): unknown }>()
 
@@ -14,8 +15,8 @@ const toggle = () => emit("update:open", !props.open)
 </script>
 
 <template>
-  <article :aria-label="label" class="min-w-0 rounded-[var(--radius-md)] border border-hairline bg-surface">
-    <div :class="['flex min-h-11 items-center gap-2 pr-2', open ? 'border-b border-hairline' : '']">
+  <article :aria-label="label" :class="['min-w-0', flat ? 'border-t border-hairline' : 'rounded-[var(--radius-md)] border border-hairline bg-surface']">
+    <div :class="['flex min-h-11 items-center gap-2 pr-2', open && !flat ? 'border-b border-hairline' : '']">
       <button
         type="button"
         :aria-expanded="open"

@@ -96,7 +96,7 @@ describe('AutomationDetails', () => {
     expect(w.text()).toContain('Latest network scan')
     expect(w.text()).toContain('Not scanned yet')
     expect(netaudit.findings).toHaveBeenCalledWith('ws', 'nightly')
-    expect(w.find('button[aria-checked="true"]').text()).toBe('Simple')
+    expect(w.get('[data-test="detail-toggle"]').attributes('aria-pressed')).toBe('false')
   })
 
   it('reads the scan report again when the run finishes, without a page refresh', async () => {

@@ -25,7 +25,7 @@ export function useDeviceProblems(audit: () => NetworkAudit | null): DeviceProbl
       for (const f of report.findings) {
         if (!isCheck(f) || f.accepted) continue
         const seen = counts.get(f.device)
-        counts.set(f.device, { count: (seen?.count ?? 0) + 1, severity: seen && severityRank(seen.severity) >= severityRank(f.severity) ? seen.severity : f.severity })
+        counts.set(f.device, { count: (seen?.count ?? 0) + 1, items: [...(seen?.items ?? []), f].sort((a, b) => severityRank(b.severity) - severityRank(a.severity)), severity: seen && severityRank(seen.severity) >= severityRank(f.severity) ? seen.severity : f.severity })
       }
       byDevice.value = counts
     } catch {

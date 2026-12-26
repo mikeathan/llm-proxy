@@ -72,7 +72,14 @@ export const toFinding = (key: string): RouteLocationNamedRaw => withQuery(toNet
 /** The Radio board's Things to look at card, scrolled to one finding kind (a radio finding id) and marked for a moment. */
 export const toRadioFinding = (id: string): RouteLocationNamedRaw => withQuery(toRadioCard('radio-findings'), { finding: id })
 
-/** The Findings card, scrolled to the first finding of one device (its address) with all of that device's findings marked. */
+/** One device of the Devices card (its IPv4 address, or its hardware address when it has none): its row is opened and scrolled to. The query is
+ * `host`, not `device`, because one board can hold both the Devices and the Findings card. */
+export const toDevice = (host: string): RouteLocationNamedRaw => withQuery(toNetworkCard('network-devices'), { host })
+
+/** The Traffic card, on one device (its address). */
+export const toDeviceTraffic = (host: string): RouteLocationNamedRaw => withQuery(toNetworkCard('network-traffic'), { host })
+
+/** The Findings card, showing the problems of one device only (its address, or the server's label for what has none, like `this-computer`). */
 export const toDeviceFindings = (device: string): RouteLocationNamedRaw => withQuery(toNetworkCard('network-findings'), { device })
 
 /** The Agents page; without a tab it opens on the activity. */

@@ -2,6 +2,7 @@
 import { computed, inject, onMounted } from "vue"
 import BaseButton from "../common/buttons/BaseButton.vue"
 import Panel from "../common/layout/Panel.vue"
+import DeviceLink from "./DeviceLink.vue"
 import DeviceProbe from "./DeviceProbe.vue"
 import TrafficRoute from "./TrafficRoute.vue"
 import { DEVICE_PROBLEMS_INJECTION } from "../../composables/netaudit/useDeviceProblems"
@@ -25,7 +26,7 @@ const emit = defineEmits<{ (e: "close"): void }>()
 
 // The inventory's record of the device, so the scan buttons know its MAC (the clear buttons need it) and show the result kept from before.
 // A failed read leaves no record, and the buttons then work as they did without one.
-const { deviceAt, load } = useDeviceNames()
+const { deviceAt, refOf, load } = useDeviceNames()
 const device = computed(() => deviceAt(props.place.address))
 // The open problems the latest audit found on this address, when the Network page knows them: a link to them.
 const problems = inject(DEVICE_PROBLEMS_INJECTION, null)
@@ -44,6 +45,7 @@ onMounted(load)
         <span class="text-muted">{{ TRAFFIC_DETAIL_ADDRESS }}</span> <span class="font-mono" data-test="place-address">{{ place.address }}</span>
         · <span data-test="place-where">{{ place.internet ? TRAFFIC_DETAIL_WHERE.internet : TRAFFIC_DETAIL_WHERE.network }}</span>
       </p>
+      <p v-if="device" class="m-0 text-secondary" data-test="place-device"><DeviceLink :of="refOf(place.address)" /></p>
       <p v-if="own" class="m-0" data-test="place-problems">
         <RouterLink :to="toDeviceFindings(place.address)" :aria-label="DEVICE_PROBLEMS_LINK_LABEL(place.name || place.address, own.count)" class="inline-flex min-h-11 items-center text-accent-info-text underline-offset-2 hover:underline sm:min-h-8">{{ DEVICE_PROBLEMS_LINK(own.count) }} found on this device</RouterLink>
       </p>

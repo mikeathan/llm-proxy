@@ -1,6 +1,8 @@
 import { describe, expect, it } from 'vitest'
 import { mount } from '@vue/test-utils'
 import ProblemGroups from '../../../components/netaudit/ProblemGroups.vue'
+import { DEVICE_DIRECTORY_INJECTION } from '../../../composables/netaudit/useDeviceNames'
+import { deviceRef } from '../../../utils/netaudit/deviceRef'
 import { groupProblems } from '../../../utils/netaudit/report'
 import type { ScanFinding } from '../../../types/netaudit'
 
@@ -42,9 +44,10 @@ describe('ProblemGroups', () => {
   })
 
   it('shows each place by the name the person gave the device, with its address', () => {
-    const w = mount(ProblemGroups, { props: { groups: groupProblems([dns('192.0.2.1'), dns('192.0.2.2')]), advanced: false, names: { '192.0.2.1': 'Pixel 8' } } })
+    const w = mount(ProblemGroups, { props: { groups: groupProblems([dns('192.0.2.1'), dns('192.0.2.2')]), advanced: false }, global: { provide: { [DEVICE_DIRECTORY_INJECTION as symbol]: { refOf: (d: string) => deviceRef(d, [], { '192.0.2.1': 'Pixel 8' }) } } } })
+    expect(w.get('[data-test="problem-where"]').text()).toBe('Pixel 8, 192.0.2.2')
     const places = w.findAll('[data-test="problem-place"]').map((p) => p.text())
-    expect(places).toEqual(['Pixel 8 · 192.0.2.1', '192.0.2.2'])
+    expect(places).toEqual(['Pixel 8192.0.2.1', '192.0.2.2'])
   })
 
   it('says which places were not checked because the device does not answer', () => {

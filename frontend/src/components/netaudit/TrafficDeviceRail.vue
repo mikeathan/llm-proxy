@@ -1,16 +1,18 @@
 <script setup lang="ts">
 import { computed, ref } from "vue"
 import SegmentedControl from "../common/forms/SegmentedControl.vue"
+import Icon from "../icons/Icon.vue"
+import { needsLookFlags, flagWords } from "../../utils/netaudit/lookups"
 import { formatBytes } from "../../utils/format/formatters"
 import {
-  DEVICE_PICKER_CLOSE, DEVICE_PICKER_OPEN, DEVICE_RAIL_ALL, DEVICE_RAIL_FIND, DEVICE_RAIL_FILTER_LABEL, DEVICE_RAIL_FIND_LABEL, DEVICE_RAIL_FLAGGED, DEVICE_RAIL_FLAG_LABEL, DEVICE_RAIL_LABEL, DEVICE_RAIL_NONE,
+  DEVICE_PICKER_CLOSE, DEVICE_PICKER_OPEN, DEVICE_RAIL_ALL, DEVICE_RAIL_FIND, DEVICE_RAIL_FILTER_LABEL, DEVICE_RAIL_FIND_LABEL, DEVICE_RAIL_FLAGGED, DEVICE_RAIL_LABEL, DEVICE_RAIL_NONE,
   DEVICE_RAIL_SECTION_FLAGGED, DEVICE_RAIL_SECTION_OTHERS, ROUTER_CONN_COUNT, PLACES_THIS_COMPUTER,
 } from "../../constants/netaudit"
 import type { TrafficDevice } from "../../types/netaudit"
 import type { ChoiceOption } from "../../types/ui"
 
 // The devices of the Traffic page, as a list that stays usable with many of them: a search, "needs a look" first (the devices the phone-home
-// watch raised a flag for), then the rest, busiest first, in a list that scrolls on its own. On a phone the list is one button that shows the
+// watch raised a flag for, with the flag in words), then the rest, busiest first, in a list that scrolls on its own. On a phone the list is one button that shows the
 // device in use and opens the same list. It only chooses; the device's own page is TrafficDevicePane.
 const props = defineProps<{ devices: readonly TrafficDevice[]; selectedId: string | null }>()
 const emit = defineEmits<{ (e: "select", id: string): void }>()
@@ -22,7 +24,8 @@ const pickerOpen = ref(false)
 const weightOf = (d: TrafficDevice): number => d.rows.reduce((n, r) => n + (d.measure === "bytes" ? (r.bytes ?? 0) : r.count), 0)
 const sizeOf = (d: TrafficDevice): string => (d.measure === "bytes" ? formatBytes(weightOf(d)) : String(weightOf(d)))
 const sizeLabel = (d: TrafficDevice): string => (d.measure === "bytes" ? formatBytes(weightOf(d)) : ROUTER_CONN_COUNT(weightOf(d)))
-const flagged = (d: TrafficDevice): boolean => d.flags.length > 0
+const flagged = (d: TrafficDevice): boolean => needsLookFlags(d.flags).length > 0
+const reasons = (d: TrafficDevice): string => flagWords(needsLookFlags(d.flags)).map((f) => f.label).join(", ")
 
 const filterOptions = computed<ChoiceOption[]>(() => [
   { value: "all", label: DEVICE_RAIL_ALL(props.devices.length) },
@@ -72,7 +75,7 @@ function pick(id: string) {
         class="h-11 w-full min-w-0 rounded-[var(--radius-md)] border border-control bg-canvas px-2 text-[length:var(--text-small)] text-primary focus-visible:outline-none focus-visible:ring-2 sm:h-8"
         data-test="rail-search"
       />
-      <SegmentedControl v-model="filter" :options="filterOptions" :label="DEVICE_RAIL_FILTER_LABEL" variant="compact" data-test="rail-filter" />
+      <SegmentedControl v-if="filter === 'flagged' || devices.some(flagged)" v-model="filter" :options="filterOptions" :label="DEVICE_RAIL_FILTER_LABEL" variant="compact" data-test="rail-filter" />
 
       <div class="flex max-h-[34rem] flex-col gap-0.5 overflow-y-auto">
         <template v-for="section in [
@@ -95,11 +98,9 @@ function pick(id: string) {
               <span class="flex min-w-0 flex-col">
                 <span class="truncate text-primary">{{ d.name }}</span>
                 <span class="truncate font-mono text-[length:var(--text-small)] text-muted">{{ d.address }}</span>
+                <span v-if="flagged(d)" class="flex items-center gap-1 text-[length:var(--text-small)] text-state-error" data-test="rail-flag"><Icon name="warning" size="xs" class-name="flex-none" />{{ reasons(d) }}</span>
               </span>
-              <span class="flex flex-none items-baseline gap-1 font-mono text-[length:var(--text-small)] text-muted">
-                {{ sizeOf(d) }}
-                <span v-if="flagged(d)" class="text-state-error" role="img" :aria-label="DEVICE_RAIL_FLAG_LABEL(d.name)" data-test="rail-flag">⚑</span>
-              </span>
+              <span v-if="d.rows.length" class="flex-none font-mono text-[length:var(--text-small)] text-muted">{{ sizeOf(d) }}</span>
             </button>
           </template>
         </template>

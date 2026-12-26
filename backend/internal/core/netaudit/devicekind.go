@@ -45,6 +45,7 @@ var kindWords = []struct {
 	{"homepod", KindSpeaker}, {"sonos", KindSpeaker}, {"speaker", KindSpeaker}, {"echo", KindSpeaker}, {"nest mini", KindSpeaker},
 	{"playstation", KindConsole}, {"ps4", KindConsole}, {"ps5", KindConsole}, {"xbox", KindConsole}, {"nintendo", KindConsole}, {"console", KindConsole},
 	{"iphone", KindPhone}, {"ipad", KindPhone}, {"phone", KindPhone}, {"tablet", KindPhone}, {"pixel", KindPhone}, {"galaxy", KindPhone}, {"redmi", KindPhone},
+	{"pad", KindPhone}, {"lenovo tab", KindPhone}, {"galaxy tab", KindPhone}, {"s23", KindPhone}, {"s24", KindPhone}, {"s25", KindPhone},
 	{"macbook", KindComputer}, {"imac", KindComputer}, {"mac mini", KindComputer}, {"laptop", KindComputer}, {"desktop", KindComputer}, {"server", KindComputer}, {"nas", KindComputer}, {"pc", KindComputer},
 	{"router", KindRouter}, {"access point", KindRouter}, {"zenwifi", KindRouter}, {"mesh", KindRouter},
 	{"thermostat", KindSmartHome}, {"plug", KindSmartHome}, {"bulb", KindSmartHome}, {"light", KindSmartHome}, {"lamp", KindSmartHome}, {"sensor", KindSmartHome}, {"hive", KindSmartHome}, {"vacuum", KindSmartHome},

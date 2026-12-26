@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { computed, ref, watch } from "vue"
+import { computed, inject, ref, watch } from "vue"
 import BaseButton from "../common/buttons/BaseButton.vue"
 import CollapsibleCard from "../common/layout/CollapsibleCard.vue"
 import StatusTag from "../common/display/StatusTag.vue"
@@ -8,7 +8,10 @@ import FixGuidePanel from "./FixGuidePanel.vue"
 import FixGuideSteps from "./FixGuideSteps.vue"
 import FindingDetails from "./FindingDetails.vue"
 import FoundBy from "./FoundBy.vue"
-import { placeSentence, serviceName, severityState } from "../../utils/netaudit/friendly"
+import DeviceLink from "./DeviceLink.vue"
+import { FOCUSED_FINDING_INJECTION } from "../../composables/netaudit/useFindingFocus"
+import { DEVICE_DIRECTORY_INJECTION } from "../../composables/netaudit/useDeviceNames"
+import { describeService, deviceLabel, serviceName, severityState } from "../../utils/netaudit/friendly"
 import { flawsOf, flawSummary, nvdUrl } from "../../utils/netaudit/flaws"
 import { formatAbsoluteTime } from "../../utils/format/time"
 import { FINDING_AWAY, MORE_ACTIONS_LABEL, SIMPLE_ACCEPT, VULN_NOT_PROOF } from "../../constants/netaudit"
@@ -23,10 +26,13 @@ import type { ProblemGroup, ScanFinding } from "../../types/netaudit"
 // (vertex, 2026-11-05: nine open cards made a 5,000 px page on a phone). `fold` folds or opens them all (the page's Collapse
 // all). The fix is said once: as the guide's steps when there is a guide, as a line when there is not. Simple shows the plain
 // line; Advanced adds the software that was compared, the full flaw list and the commands.
-// `names` maps a device address to what the person calls it (or its maker), shown before the place. `notes` is the quiet list: every
+// A folded card already names the devices, so nobody has to open it to learn which one is meant; an open one links each to its row (DeviceLink).
+// The card that holds the list says what a device is called (DEVICE_DIRECTORY_INJECTION). `notes` is the quiet list: every
 // card starts folded, however short the list, because a note needs no reading until the reader chooses to. A kind with several places
-// says the line they all share once, and offers one button to accept every place.
-const props = defineProps<{ groups: readonly ProblemGroup[]; advanced: boolean; fold?: { all: boolean; n: number }; names?: Readonly<Record<string, string>>; notes?: boolean }>()
+// says the line they all share once, and offers one button to accept every place. `nested` is the list inside one device's card
+// (ProblemsByDevice): the device is not said again, and a kind made of several checks says which on each row. The card that holds the finding
+// a link names opens itself.
+const props = defineProps<{ groups: readonly ProblemGroup[]; advanced: boolean; fold?: { all: boolean; n: number }; notes?: boolean; nested?: boolean }>()
 const emit = defineEmits<{
   (e: "accept", finding: ScanFinding): void
   (e: "accept-many", findings: ScanFinding[]): void
@@ -40,46 +46,57 @@ const KNOWN_VULNS = "known_vulns"
 const FOLD_ABOVE = 2
 const ADVANCED_ACCEPT = "Accept…"
 const ACCEPT_ALL = "This is fine for all"
-const NAME_SEPARATOR = " · "
+const DEVICES_NAMED = 3
 // Every place of a check carries the same guide (it is keyed by the check), so the group shows the first one it finds.
-const guideOf = (g: ProblemGroup) => g.items.find((f) => f.guide)?.guide
+const guideOf = (g: ProblemGroup) => (isMixed(g) ? undefined : g.items.find((f) => f.guide)?.guide)
+// A kind made of several checks (the places the host watch follows): each row has its own title and its own fix.
+const isMixed = (g: ProblemGroup) => g.items.some((f) => f.check !== g.items[0]!.check)
 // A known-flaws place says only how many flaws it has; the caution that a match is not proof is said once per card.
 const placeLine = (f: ScanFinding) => (f.check === KNOWN_VULNS ? flawSummary(f) : "") || f.evidence || "A check found a problem"
-const placesLabel = (n: number) => `${n} ${n === 1 ? "place" : "places"}`
+const directory = inject(DEVICE_DIRECTORY_INJECTION, null)
+const labelOf = (device: string) => directory?.refOf(device).label ?? deviceLabel(device)
+/** Where a kind was found, for its header: the devices by name, or inside one device's card the ports. */
+const whereOf = (g: ProblemGroup) => {
+  const all = [...new Set(props.nested ? g.items.map((f) => (f.port ? `port ${f.port}` : "")) : g.items.map((f) => labelOf(f.device)))].filter(Boolean)
+  return [all.slice(0, DEVICES_NAMED).join(", "), all.length > DEVICES_NAMED ? `+${all.length - DEVICES_NAMED}` : ""].filter(Boolean).join(" ")
+}
 // Which findings have their flaw list open; folded by default, since a port can have dozens.
 const flawsOpen = ref<Record<string, boolean>>({})
 // A card the reader opened or folded by hand; every other card follows the list's length. The row whose "⋯" is open is the only
 // one open.
 const toggled = ref<Record<string, boolean>>({})
 const startOpen = computed(() => !props.notes && props.groups.length <= FOLD_ABOVE)
-const placeLabel = (f: ScanFinding) => [props.names?.[f.device], placeSentence(f)].filter(Boolean).join(NAME_SEPARATOR)
 // The line every place shares is said once. A known-flaws place says its own count instead, so it never shares one.
 const sharedOf = (g: ProblemGroup) => (g.check === KNOWN_VULNS ? "" : sharedEvidence(g.items))
 const canAcceptAll = (g: ProblemGroup) => g.items.length > 1 && g.items.every((f) => !f.deep_at)
-const isOpen = (check: string) => toggled.value[check] ?? startOpen.value
+const focused = inject(FOCUSED_FINDING_INJECTION, null)
+const isOpen = (g: ProblemGroup) => toggled.value[g.check] ?? (startOpen.value || (!!focused?.value && g.items.some((f) => f.key === focused.value)))
+// A new link wins over a card folded by hand before it.
+watch(() => focused?.value, (key) => { if (key) toggled.value = Object.fromEntries(Object.entries(toggled.value).filter(([, open]) => open)) }, { flush: "sync" })
 const moreOpen = ref("")
 const toggleMore = (key: string) => { moreOpen.value = moreOpen.value === key ? "" : key }
 watch(() => props.fold?.n, () => { toggled.value = Object.fromEntries(props.groups.map((g) => [g.check, props.fold?.all !== true])) })
 </script>
 
 <template>
-  <section v-if="groups.length" aria-label="Problems found by checks" class="flex flex-col gap-3" data-test="problem-groups">
+  <section v-if="groups.length" :aria-label="nested ? undefined : 'Problems found by checks'" :class="['flex flex-col', nested ? '' : 'gap-2']" data-test="problem-groups">
     <CollapsibleCard
       v-for="g in groups"
       :key="g.check"
       :data-severity="g.severity"
       :data-check="g.check"
-      :open="isOpen(g.check)"
+      :flat="nested"
+      :open="isOpen(g)"
       @update:open="toggled[g.check] = $event"
     >
       <template #title>
         <StatusTag :state="severityState(g.severity)" :label="g.severity" />
-        <span class="min-w-0 break-words font-semibold text-primary" data-test="problem-title">{{ g.title }}</span>
-        <span v-if="g.items.length > 1" class="text-[length:var(--text-small)] text-muted">{{ placesLabel(g.items.length) }}</span>
+        <span :class="['min-w-0 break-words text-primary', nested ? '' : 'font-semibold']" data-test="problem-title">{{ g.title }}</span>
+        <span v-if="whereOf(g)" class="min-w-0 break-words text-[length:var(--text-small)] text-muted" data-test="problem-where">{{ whereOf(g) }}</span>
       </template>
       <div class="flex flex-col gap-2 px-4 pb-1 pt-3">
-        <FoundBy :check="g.check" />
-        <p v-if="g.fix && !guideOf(g)" class="m-0 break-words text-secondary" data-test="fix"><span class="text-muted">How to fix it:</span> {{ g.fix }}</p>
+        <FoundBy :check="g.items[0]!.check" />
+        <p v-if="g.fix && !guideOf(g)" class="m-0 break-words text-secondary" data-test="fix">{{ g.fix }}</p>
         <p v-if="g.check === KNOWN_VULNS" class="m-0 text-[length:var(--text-small)] text-muted" data-test="vuln-caution">{{ VULN_NOT_PROOF }}</p>
         <p v-if="sharedOf(g)" class="m-0 break-words text-secondary" data-test="shared-evidence">{{ sharedOf(g) }}</p>
         <FixGuideSteps v-if="guideOf(g)" :guide="guideOf(g)!" :advanced="advanced" />
@@ -88,9 +105,16 @@ watch(() => props.fold?.n, () => { toggled.value = Object.fromEntries(props.grou
         </div>
       </div>
       <ul class="m-0 flex list-none flex-col p-0">
-        <li v-for="f in g.items" :key="f.key" :data-key="f.key" data-test="problem" class="flex flex-col gap-2 border-t border-hairline px-4 py-3 first:border-t-0">
+        <li v-for="f in g.items" :key="f.key" :data-key="f.key" data-test="problem" class="scroll-mt-16 flex flex-col gap-2 border-t border-hairline px-4 py-3 first:border-t-0">
           <div class="grid grid-cols-1 gap-y-1 sm:grid-cols-[minmax(0,1.3fr)_minmax(0,1.7fr)_auto] sm:items-center sm:gap-x-4">
-            <span class="min-w-0 break-words font-medium text-primary" data-test="problem-place">{{ placeLabel(f) }}</span>
+            <span class="min-w-0 break-words font-medium text-primary" data-test="problem-place">
+              <template v-if="isMixed(g)">{{ f.check_title }}</template>
+              <template v-else>
+                <DeviceLink v-if="!nested" :device="f.device" address />
+                <span v-if="f.port" :class="nested ? '' : 'block text-[length:var(--text-small)] font-normal text-muted'">{{ describeService(f) }}</span>
+                <span v-else-if="nested">{{ labelOf(f.device) }}</span>
+              </template>
+            </span>
             <span class="flex min-w-0 flex-col gap-1 break-words text-[length:var(--text-small)] text-secondary" data-test="check">
               <template v-if="!sharedOf(g)">{{ placeLine(f) }}</template>
               <span v-if="f.away_since" class="text-muted" data-test="problem-away">{{ FINDING_AWAY(formatAbsoluteTime(f.away_since)) }}</span>
@@ -116,7 +140,7 @@ watch(() => props.fold?.n, () => { toggled.value = Object.fromEntries(props.grou
             </Disclosure>
           </template>
           <span v-if="f.deep_at" class="text-[length:var(--text-small)] text-muted" data-test="deep-readonly">From the deep check of {{ formatAbsoluteTime(f.deep_at) }}. You can accept it after the next audit has recorded it.</span>
-          <FixGuidePanel v-else :finding="f" :advanced="advanced" :steps="false" :show-mark="moreOpen === f.key" @mark="emit('mark', $event)" @unmark="emit('unmark', $event)" @rescan="emit('rescan', $event)" />
+          <FixGuidePanel v-else :finding="f" :advanced="advanced" :steps="isMixed(g)" :show-mark="moreOpen === f.key" @mark="emit('mark', $event)" @unmark="emit('unmark', $event)" @rescan="emit('rescan', $event)" />
           <div v-if="moreOpen === f.key && isScannable(f.device)" class="flex flex-wrap items-center gap-2" data-test="problem-extras">
             <BaseButton variant="secondary" size="sm" @click="emit('rescan', f.device)">Rescan this host</BaseButton>
           </div>

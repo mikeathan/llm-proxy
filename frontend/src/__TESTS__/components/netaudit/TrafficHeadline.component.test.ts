@@ -1,5 +1,6 @@
 import { beforeEach, describe, expect, it } from 'vitest'
 import { flushPromises, mount } from '@vue/test-utils'
+import InfoTip from '../../../components/common/display/InfoTip.vue'
 import TrafficHeadline from '../../../components/netaudit/TrafficHeadline.vue'
 import { useNetauditViewMode } from '../../../composables/netaudit/useNetauditViewMode'
 import type { HostTraffic } from '../../../types/netaudit'
@@ -20,7 +21,8 @@ describe('TrafficHeadline', () => {
     const w = show(traffic())
     expect(w.get('[data-test="traffic-headline"]').text()).toBe('In 60 seconds this computer sent 4 MB and received 38 MB.')
     expect(w.get('[data-test="traffic-detail"]').text()).toContain('41 MB to the internet, 1 MB on this network.')
-    expect(w.get('[data-test="traffic-only-this"]').text()).toContain('your phone and your other computers are not')
+    expect(w.getComponent(InfoTip).props('text')).toContain('your phone and your other computers are not')
+    expect(w.getComponent(InfoTip).props('text')).toContain('This computer\'s traffic only')
   })
 
   it('says it could not tell which way traffic went for a look kept before the fix, never that nothing was sent', () => {

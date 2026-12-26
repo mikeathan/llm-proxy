@@ -20,13 +20,20 @@ describe('FindingsSimple sections', () => {
     useProblemLayout().set('check')
   })
 
-  it('puts a serious or new problem under "Needs you" and a quiet one under "Notes"', () => {
+  it('puts a serious or new problem under "To look at" and a quiet one under "Notes", and counts both in one line', () => {
     const w = mountWith([problem('aa', 'high'), problem('b', 'low'), problem('cc', 'low', { new: true })])
     const needs = w.get('[data-test="needs-you"]')
     expect(needs.findAll('[data-test="problem-title"]').map((t) => t.text())).toEqual(['Title aa', 'Title cc'])
     const notes = w.get('[data-test="notes"]')
     expect(notes.findAll('[data-test="problem-title"]').map((t) => t.text())).toEqual(['Title b'])
-    expect(notes.get('[data-test="notes-heading"]').text()).toContain('1')
+    expect(w.get('[data-test="summary"]').text()).toBe('2 to look at · 1 note')
+  })
+
+  // The Overview counts the problems only; a port added to the same number would make the two pages disagree.
+  it('names a new port beside the count of problems, never in it', () => {
+    const port = problem('eee', 'info', { check: '', check_title: '', port: 8080, new: true })
+    expect(mountWith([problem('aa', 'high'), problem('b', 'low'), port]).get('[data-test="summary"]').text()).toBe('1 to look at · 1 note · 1 new or changed port')
+    expect(mountWith([port]).get('[data-test="summary"]').text()).toBe('1 new or changed port')
   })
 
   it('leaves out a section with nothing in it', () => {
@@ -44,7 +51,7 @@ describe('FindingsSimple sections', () => {
     const device = w.findAll('[data-test="layout-switch"] [role="radio"]').find((b) => b.text() === 'By device')!
     await device.trigger('click')
     expect(w.find('[data-test="problems-by-device"]').exists()).toBe(true)
-    expect(w.find('[data-test="needs-you"]').exists()).toBe(false)
+    expect(w.findAll('[data-test="device-card"]')).toHaveLength(2)
     expect(useProblemLayout().layout.value).toBe('device')
   })
 

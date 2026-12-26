@@ -1,6 +1,6 @@
 ---
 subsystem: network-audit
-last_updated: 2026-12-25
+last_updated: 2026-12-26
 ---
 
 # Learnings — Network audit (no SPEC yet; archived plan `ARCHIVE/cross-cutting/network-audit.md`)
@@ -309,3 +309,8 @@ The phase table, the Phase 0 findings and the phase-by-phase log of the plan mov
 - 2026-12-25 (alert history of the running service): **two monitors told of the same event.** The presence check and the scan on arrival each messaged for one new device, and the scan's "done" list was in memory, so a restart within the hour repeated it. A second look at an event reports only what the first could not know (ADR-0190).
 - 2026-12-25 (removing a helper action): **`setup.sh --build` replaces the helper's binary and keeps its installed action list**, and the helper refuses a list with an unknown id, so deleting an action from the catalogue would have stopped UDP scans, OS detection and the traffic look too. The stored switches have the same trap: one unknown id refuses every settings save. Add the id to `catalog.retired`.
 - 2026-12-25 (review of the scan on arrival): **two scans that look at different port lists must not be compared.** The arrival scan uses `DefaultPorts` (44), a thorough audit `ThoroughPorts` (about 300), so the first audit counted long-open ports as opened in the weekly summary. `PortLog.RecordArrival` marks the record and the first audit is the baseline.
+- 2026-12-26 (links between the network pages): **a link to a row in a folded card does nothing**, because `CollapsibleCard` does not draw its body while folded: 0 of 29 links to a finding worked on the live data, and the unit tests passed because they mounted open lists. The list that holds the target unfolds itself (`FOCUSED_FINDING_INJECTION`), and the check has to ask whether the row is **on the screen**, not whether it is in the page: other cards load later and push it away (`scrollToLinked.ts`).
+- 2026-12-26 (Traffic flags): **`around_dns` proves nothing while the router sends no DNS log**: it was the only flag of all 14 devices under "Needs a look". A flag that is true of every device is a missing input, not a finding (`needsLookFlags` in `utils/netaudit/lookups.ts`).
+- 2026-12-26 (one device, two names): a scan names this computer by its address and the host watch by `this-computer`, so its problems were split over two devices. Compare devices by `deviceId(device, self)`, never by the raw string.
+- 2026-12-26 (checking links): **a check that follows links cannot see what has none.** "56 of 56 links land" was true while the first lines of the Overview, folded new devices and alerts led nowhere or to a bare list. List the items without a link as well, and run it with the alarm states a quiet network does not have.
+- 2026-12-26 (`self`): interface names sort container bridges (`br-…`, `docker0`) before the Wi-Fi card, so the first address of `LocalAddrs` is not the home address. `NearestFirst` puts the one on the router's network first.

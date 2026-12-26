@@ -53,7 +53,7 @@ onMounted(() => void scope.load())
 
           <BaseButton v-if="!advanced && canUseNetwork" class-name="self-start" :loading="scope.saving.value" @click="scope.useMyNetwork">{{ SIMPLE_USE_NETWORK }}</BaseButton>
           <p v-else-if="!advanced && !scope.ranges.value.length" class="m-0 text-[length:var(--text-small)] text-muted">
-            No private network was found on this computer. Switch to Advanced to type one.
+            No private network was found on this computer. Switch on technical detail to type one.
           </p>
 
           <template v-if="advanced">

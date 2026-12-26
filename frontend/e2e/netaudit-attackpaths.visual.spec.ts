@@ -39,11 +39,11 @@ test('an accepted path is kept and says so in words', async ({ page }) => {
   await expectNoSidewaysScroll(page)
 })
 
-test('with nothing found it says so, and with the module off the card is not there', async ({ page }) => {
+test('with nothing found, or with the module off, there is no switch to an empty view', async ({ page }) => {
   await mockAdminApi(page, { answers: { '/netaudit/overview': { ...base, attack_paths: [] } } })
   await page.goto('dashboard?board=network-findings')
-  await page.getByRole('radio', { name: 'Ways in' }).click() // the second view of the Findings card
-  await expect(page.locator('[data-test="attack-paths-none"]')).toContainText('No way in found')
+  await expect(page.locator('[data-test="network-findings-card"]')).toBeVisible()
+  await expect(page.getByRole('radio', { name: 'Ways in' })).toHaveCount(0)
   await mockAdminApi(page, { answers: { '/netaudit/overview': { ...base, attack_paths: [], attack_paths_on: false } } })
   await page.reload()
   await expect(page.locator('[data-test="network-findings-card"]')).toBeVisible()
