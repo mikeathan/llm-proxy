@@ -1,12 +1,15 @@
-import type { BufferGeometry, ColorRepresentation, MeshStandardMaterial, Object3D } from 'three'
+import type { BufferGeometry, ColorRepresentation, InstancedMesh, MeshStandardMaterial, Object3D } from 'three'
 import type { LabStage } from './lab'
 
-// The land round a scene of the Lab (ADR-0194, lab/land.ts).
+// The land round a scene of the Lab (ADR-0195, lab/land.ts).
 
 export type LabClimate = 'meadow' | 'autumn' | 'tropical' | 'savanna' | 'desert' | 'snow' | 'volcanic' | 'moon' | 'mars'
 export type LabAround = 'plain' | 'hills' | 'mountains' | 'sea'
 /** Names of what grows or lies about; each has a shape for near and one for far (lab/land/shapes.ts). */
 export type LabPlant = 'broadleaf' | 'conifer' | 'palm' | 'acacia' | 'cactus' | 'dead' | 'rock' | 'tuft'
+export type LabHouse = 'cottage' | 'house' | 'flats' | 'church' | 'adobe'
+/** One kind of plant, stone or house: all of its copies, and the two meshes that draw them near and far (lab/land/stands.ts). */
+export interface LabStand<K = string> { kind: K; count: number; room: number; most: number; high: number; matrices: Float32Array; colors: Float32Array; state: Uint8Array; near: InstancedMesh; far: InstancedMesh }
 export interface LabLandColors { grass?: ColorRepresentation; grass2?: ColorRepresentation; soil?: ColorRepresentation; rock?: ColorRepresentation; sand?: ColorRepresentation; snow?: ColorRepresentation }
 
 export interface LabLandOptions {

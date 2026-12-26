@@ -1,11 +1,11 @@
 import { Color, Matrix4, Quaternion, Vector3 } from 'three'
 import { randomOf } from '../city/invent'
-import type { LabLandPlan, LabPlant } from '../../types/labLand'
+import type { LabHouse, LabLandPlan, LabPlant, LabStand } from '../../types/labLand'
 import { CLIMATES } from './climates'
-import { ADOBE_WALLS, HOUSE_WALLS, houseOf, type HouseKind } from './houses'
-import type { Settled } from './settle'
+import { ADOBE_WALLS, HOUSE_WALLS, houseOf } from './houses'
+import type { settleOf } from './settle'
 import { shapesOf } from './shapes'
-import { CHARRED, FALLEN, GONE, type Stand, standsOf, WHOLE } from './stands'
+import { CHARRED, FALLEN, GONE, standsOf, WHOLE } from './stands'
 
 // What stands on the land: trees, stones, grass, and the houses of its villages and suburbs. Fewer are drawn on a phone and where the pictures come too slowly.
 // Nothing stands where the page's own things do, in water or on a steep place.
@@ -23,16 +23,16 @@ const STEEP = 0.24
 const DENSE = 0.8
 const UP = new Vector3(0, 1, 0)
 
-type Kind = LabPlant | HouseKind
+type Kind = LabPlant | LabHouse
 const HOUSES: readonly Kind[] = ['cottage', 'house', 'flats', 'church', 'adobe']
 interface Land { heightAt(x: number, z: number): number; slopeAt(x: number, z: number): number }
 
-export function plantsOf(plan: LabLandPlan, few: boolean, woods: (x: number, z: number) => number, settled: Settled) {
+export function plantsOf(plan: LabLandPlan, few: boolean, woods: (x: number, z: number) => number, settled: ReturnType<typeof settleOf>) {
   const { size, level, treeHeight, metre } = plan
   const climate = CLIMATES[plan.climate]
   const share = few ? FEW : 1
   const stands = standsOf<Kind>(size, !plan.town)
-  const planted: Stand<Kind>[] = []
+  const planted: LabStand<Kind>[] = []
   const grow = (kind: LabPlant, room: number, most: number) => {
     const stand = stands.add(kind, shapesOf(kind), Math.round(room), most, { shadow: kind !== 'tuft', double: kind === 'palm' || kind === 'tuft' })
     if (stand) planted.push(stand)
@@ -49,7 +49,7 @@ export function plantsOf(plan: LabLandPlan, few: boolean, woods: (x: number, z: 
     const random = randomOf(plan.seed + 47)
     const houses = settled.houses(MOST.houses * share, land, (x, z) => plan.allows(x, z) && !taken(x, z, 7 * metre) && (!!plan.town || Math.max(Math.abs(x), Math.abs(z)) > size * 0.52))
     const flat = climate.flatRoofs
-    const kindOf = (h: (typeof houses)[number]): HouseKind => {
+    const kindOf = (h: (typeof houses)[number]): LabHouse => {
       if (flat) return 'adobe'
       if (h.church) return 'church'
       if (plan.suburbs?.flats && h.built > DENSE && h.chance < 0.75) return 'flats'

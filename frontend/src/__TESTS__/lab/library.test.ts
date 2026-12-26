@@ -2,6 +2,9 @@ import { readFileSync } from 'node:fs'
 import { runInNewContext } from 'node:vm'
 import { fileURLToPath } from 'node:url'
 import { beforeAll, describe, expect, it } from 'vitest'
+import { AROUND } from '../../lab/land'
+import { CLIMATES } from '../../lab/land/climates'
+import { BEINGS } from '../../lab/life/bodies'
 import { PLACES, STUFF } from '../../lab/physics/materials'
 import { SURFACES } from '../../lab/surfaces'
 import { buildFrameLibrary } from '../../../vite/frameLibrary'
@@ -41,13 +44,21 @@ describe('the library of the Lab frame', () => {
     expect(prompt).toContain('onRestart(')
     expect(frame.onRestart).toBeTypeOf('function')
     const effects = [...prompt.matchAll(/\bfx\.([a-z]\w+)\(/g)].map((m) => m[1]!)
-    expect(new Set(effects)).toEqual(new Set(['sky', 'water', 'particles', 'texture', 'noise', 'surface', 'box', 'fit', 'city', 'world', 'weather']))
+    expect(new Set(effects)).toEqual(new Set(['sky', 'water', 'particles', 'texture', 'noise', 'surface', 'box', 'fit', 'city', 'world', 'weather', 'land', 'life']))
     for (const name of effects) expect(frame.fx[name], name).toBeTypeOf('function')
   })
 
   it('has every surface the builder is told of, and no other', () => {
     const told = /relief and shine: (.*?)\. Both/.exec(readFileSync(PROMPT, 'utf8'))![1]!.replace(/\(.*?\)/g, '').split(/,| or /).map((w) => w.trim())
     expect(told.sort()).toEqual([...SURFACES].sort())
+  })
+
+  it('has every climate, setting and being the builder is told of, and no other', () => {
+    const prompt = readFileSync(PROMPT, 'utf8')
+    const told = (start: RegExp) => start.exec(prompt)![1]!.replace(/\(.*?\)/g, '').split(/,| or /).map((w) => w.trim()).sort()
+    expect(told(/climate: (meadow, .*?);/)).toEqual(Object.keys(CLIMATES).sort())
+    expect(told(/around: (plain, .*?)\. trees/)).toEqual([...AROUND].sort())
+    expect(told(/on fx\.land: (person, .*?)\. Put/)).toEqual([...BEINGS].sort())
   })
 
   it('has every material and place of a world the builder is told of, and no other', () => {

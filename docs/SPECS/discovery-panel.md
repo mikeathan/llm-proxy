@@ -1,7 +1,7 @@
 ---
 id: SPEC-003
 title: Admin UI (formerly Discovery Panel)
-version: "2.174"
+version: "2.175"
 status: stable
 last_updated: 2026-12-26
 constitution_references: []
@@ -13,6 +13,9 @@ supersedes:
 
 ## Changelog
 
+- **2.175 (2026-12-26)** — **A scene of the Lab goes on to the horizon, and people and animals live in it (ADR-0195, ADR-0196; amends 2.165).** (a) *Land.* `fx.land` lays ground, woods, stones, hills, mountains or sea round any scene in nine climates, with villages where the page asks for them. Water, physics and weather meet it, and `crater`, `burn` and `reset` change it and put it back. It loads only for a page that names a land, a city or living things.
+  (b) *City.* A city thins out into suburbs, fields and villages instead of ending on a disc. Its streets have crossings, lanes and pavements, its houses several kinds of front, shops and roofs; people walk near the camera (`people`, 0 to 1). (c) *Life.* `fx.life` gives people, birds and eight kinds of animals that move by themselves, flee, and are back at Start again.
+  (d) *Light.* The scene is lit by its own sky and mirrors it. A page with a background or a light of its own keeps it. (e) *Slow computers.* Fewer pixels, trees and stones are drawn within about 3 seconds of slow pictures, also where a picture takes longer than 0.4 seconds, which was taken for a page that was away. (f) *Builder.* A scene in the open stands on `fx.land` or in `fx.city`, with the life that belongs there; explanations, space and rooms do without. Saved scenes with a city get (b) and (d) without being built again.
 - **2.174 (2026-12-26)** — **What an event leaves behind in the Lab is as rich as the event, and it does not hold the picture up (ADR-0188, 33 and 34; ADR-0192, 7).** (a) *City.* Where `city.hit` strikes, the ground is burnt, houses leave stumps and rubble over the whole town, and those beyond the square of the page fall as well.
   `city.crater` digs a hole with a rim, into which things of `fx.world` fall; `city.burn` sets houses alight. (b) *Camera.* `stage.fly` and `stage.follow` take the camera round what it looks at, let go when the owner turns the view, and begin again at Start again. (c) *Steady pictures.* What is hidden is made ready before
   the first picture; a light that is hidden no longer makes every material anew; the solid of a falling house is changed once, when it lies. Pixels taken away in a slow stretch are given back once, and one picture that hung takes none. A step of the page that fails no longer stops the others. A scene with weather is ready for rain before it falls. A number that a page left out spoils no water and no city, and a sun or a wind may be a vector. (d) *Builder.* It is told of these, and

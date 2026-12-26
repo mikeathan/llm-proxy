@@ -4,7 +4,7 @@ import { randomOf } from './city/invent'
 import { GAIT, isBeing } from './life/bodies'
 import { herdOf } from './life/herd'
 
-// People and animals for any scene of the Lab (ADR-0195): fx.life(stage, options). They go about a place, or along a way, on the ground of the scene, keep out
+// People and animals for any scene of the Lab (ADR-0196): fx.life(stage, options). They go about a place, or along a way, on the ground of the scene, keep out
 // of water and off steep ground, rest and graze, and run from what they are told to fear. The people of a city are its own (city/folk.ts).
 
 const MOST = 400

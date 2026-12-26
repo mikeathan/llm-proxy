@@ -21,7 +21,7 @@ const UNEVEN = 0.018
 const COAST = 0.37
 const ISLAND = 0.035
 
-export interface ReliefOptions { size: number; height?: ((x: number, z: number) => number) | undefined; level: number | null; around: LabAround; seed: number; /** 0 to 1. */ pits?: number }
+interface ReliefOptions { size: number; height?: ((x: number, z: number) => number) | undefined; level: number | null; around: LabAround; seed: number; /** 0 to 1. */ pits?: number }
 
 const known = (v: unknown) => (typeof v === 'number' && Number.isFinite(v) ? v : 0)
 

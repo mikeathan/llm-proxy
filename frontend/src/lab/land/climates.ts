@@ -2,7 +2,7 @@ import type { LabClimate, LabLandColors, LabPlant } from '../../types/labLand'
 
 // What a climate looks like: the colours of its ground, how much of it is bare, and what grows there. A page may give colours of its own.
 
-export interface Climate extends Required<LabLandColors> {
+interface Climate extends Required<LabLandColors> {
   /** 0 to 1: how much of the level ground is bare soil. */
   bare: number
   /** Snow lies from this height, in sizes of the scene; none where it is far off. */

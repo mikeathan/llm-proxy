@@ -4,7 +4,7 @@ import { noise, noisePicture } from '../noise'
 import type { LabLandPlan } from '../../types/labLand'
 import { CLIMATES } from './climates'
 import { smooth } from './relief'
-import { NET as STREETS, type Settled } from './settle'
+import { NET as STREETS, type settleOf } from './settle'
 
 // The ground of the land: one net of points, close together where the scene stands and ever wider apart towards the horizon, and one shader that gives it grass,
 // soil, rock, sand and snow by its height and its slope. Its pattern is taken at the size that suits how far off it is seen, so it is as fine at one's feet as
@@ -103,7 +103,7 @@ function linesOf(size: number, inside: number, beyond: number): number[] {
   return [...out.map((v) => -v).reverse(), ...Array.from({ length: inside }, (_v, i) => i * cell - e), ...out]
 }
 
-export function soilOf(plan: LabLandPlan, few: boolean, wooded: (x: number, z: number) => number, settled: Settled) {
+export function soilOf(plan: LabLandPlan, few: boolean, wooded: (x: number, z: number) => number, settled: ReturnType<typeof settleOf>) {
   const { size, height, level } = plan
   const { inside, beyond } = few ? NET.few : NET.full
   const lines = linesOf(size, inside, beyond)

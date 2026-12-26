@@ -584,6 +584,8 @@ async function serveMap(page: Page, off = false) {
 }
 
 test('a city that is named is built from the map, with its credit under it, and Start again keeps it', async ({ page }, info) => {
+  // A whole city drawn without a graphics card, beside the other tests.
+  test.setTimeout(75_000)
   await openLab(page, CITY)
   const asked = await serveMap(page)
   await openStill(page)
@@ -830,6 +832,52 @@ stage.onFrame(() => { document.getElementById('n').textContent = [...moons.map((
   await expect(inFrame(page).locator('#n')).toHaveText('4.0 6.0 9.0 0.5', { timeout: 25_000 })
   await expect(page.locator('[data-test="widget-problem"]')).toHaveCount(0)
   await lookAt(page, info, 'lab-moons')
+})
+
+const COUNTRY = `<div id="box"></div><script>
+const stage = globalThis.stage = stage3d(document.getElementById('box'), { height: 520 })
+const land = globalThis.land = fx.land(stage, { size: 60, height: (x, z) => 2 + 2 * Math.sin(x / 14) * Math.cos(z / 16), climate: 'meadow', around: 'hills', trees: 0.5, villages: 0.6, seed: 3 })
+const barn = new THREE.Mesh(new THREE.BoxGeometry(6, 4, 8), fx.surface('wood'))
+barn.position.set(0, land.heightAt(0, 0) + 2, 0)
+stage.scene.add(barn)
+const herds = globalThis.herds = [fx.life(stage, { kind: 'sheep', count: 14, at: [12, 8], spread: 9, seed: 2 }), fx.life(stage, { kind: 'person', count: 4, at: [-8, 8], spread: 5, seed: 4 })]
+let struck = false
+stage.onFrame((dt, time) => {
+  if (time < 1.5 || struck) return
+  struck = true
+  land.crater(16, 0, 5, 2)
+  herds[0].remove(12, 8, 40)
+})
+onRestart(() => { struck = false; land.reset() })
+</script>`
+test('a scene in the open goes on to the horizon, sheep and people live on it, and Start again puts them back', async ({ page }, info) => {
+  test.setTimeout(75_000)
+  const errors: string[] = []
+  page.on('pageerror', (e) => errors.push(e.message))
+  page.on('console', (m) => { if (m.type() === 'error' && /shader|WebGL|THREE/i.test(m.text())) errors.push(m.text()) })
+  await openLab(page, COUNTRY)
+  await openCube(page)
+  type Held = { labClock: { time: number }; land: { heightAt(x: number, z: number): number }; herds: { members: { x: number; y: number; z: number; gone?: boolean }[] }[] }
+  const read = () => frameOf(page).evaluate(() => {
+    const { labClock, land, herds } = globalThis as unknown as Held
+    const off = herds[1]!.members.map((m) => Math.abs(m.y - land.heightAt(m.x, m.z)))
+    return { time: labClock.time, deep: land.heightAt(16, 0), sheep: herds[0]!.members.filter((m) => !m.gone).length, people: herds[1]!.members.length, off: Math.max(...off) }
+  })
+  const first = await read()
+  expect(first).toMatchObject({ sheep: 14, people: 4 })
+  await lookAt(page.locator('[data-test="widget-frame"]'), info, 'lab-country')
+  await page.locator('[data-test="lab-speed-choice"]').selectOption('4')
+  await expect.poll(async () => (await read()).time, { timeout: 45_000 }).toBeGreaterThan(2)
+  const after = await read()
+  expect(after.deep).toBeLessThan(first.deep - 1)
+  expect(after).toMatchObject({ sheep: 0, people: 4 })
+  expect(after.off).toBeLessThan(0.5)
+  await page.locator('[data-test="lab-play"]').click()
+  await page.locator('[data-test="lab-again"]').click()
+  await expect.poll(async () => (await read()).time, { timeout: 15_000 }).toBeLessThan(1)
+  expect(await read()).toMatchObject({ sheep: 14, people: 4 })
+  expect((await read()).deep).toBeCloseTo(first.deep, 1)
+  expect(errors).toEqual([])
 })
 
 const STRUCK = `<div id="box"></div><script>

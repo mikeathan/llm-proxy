@@ -1,6 +1,6 @@
 import type { Object3D } from 'three'
 
-// People and animals in a scene of the Lab (ADR-0195, lab/life.ts).
+// People and animals in a scene of the Lab (ADR-0196, lab/life.ts).
 
 export type LabBeing = 'person' | 'bird' | 'cow' | 'horse' | 'sheep' | 'deer' | 'dog' | 'elephant' | 'giraffe' | 'camel'
 

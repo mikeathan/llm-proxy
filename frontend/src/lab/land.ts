@@ -10,10 +10,10 @@ import { isSmall } from './small'
 import { settleOf } from './land/settle'
 import { soilOf, woodsOf } from './land/soil'
 
-// The land round any scene of the Lab (ADR-0194): fx.land(stage, options). A model writes its subject; what lies round it to the horizon, which it wrote as a
+// The land round any scene of the Lab (ADR-0195): fx.land(stage, options). A model writes its subject; what lies round it to the horizon, which it wrote as a
 // bare sheet, is one call. A city stands on the same land (city.ts). The middle is the page's own: it says how high it is, and nothing grows on its things.
 
-const AROUND = ['plain', 'hills', 'mountains', 'sea'] as const
+export const AROUND = ['plain', 'hills', 'mountains', 'sea'] as const
 const SIZE = 40
 /** The tallest of its own accord, in metres, and as a share of a small scene. */
 const TREE = 8
@@ -85,6 +85,12 @@ export function landOf(stage: LabStage, plan: LabLandPlan) {
   }
   let planted = false
   let taken: ReturnType<typeof marksOf> | null = null
+  /** What was struck before anything stood there: it is struck once it is planted. */
+  let early: Parameters<typeof plants.burn>[] = []
+  const scorch = (...where: Parameters<typeof plants.burn>) => {
+    if (!planted) early.push(where)
+    plants.burn(...where)
+  }
   const before = scene.onBeforeRender
   scene.onBeforeRender = function (...drawn) {
     before.apply(this, drawn)
@@ -93,6 +99,8 @@ export function landOf(stage: LabStage, plan: LabLandPlan) {
       planted = true
       taken = marksOf(scene, plan.parent, plan.size)
       plants.plant(soil, taken)
+      for (const where of early) plants.burn(...where)
+      early = []
     }
     stands.sort(drawn[2] as unknown as PerspectiveCamera, stage.controls.target, plan.parent, shares.pace ?? 1)
   }
@@ -106,14 +114,14 @@ export function landOf(stage: LabStage, plan: LabLandPlan) {
     burn(x: number, z: number, radius: number, power = 1) {
       if (!(radius > 0) || !Number.isFinite(x + z + radius + power)) return
       soil.burn(x, z, radius, power)
-      plants.burn(x, z, radius, power)
+      scorch(x, z, radius, power)
     },
     dig(x: number, z: number, radius: number, depth: number) {
       if (!(radius > 0) || !Number.isFinite(x + z + radius + depth)) return
       soil.dig(x, z, radius, depth)
-      plants.burn(x, z, radius * 2.4, 1.4)
+      scorch(x, z, radius * 2.4, 1.4)
     },
-    reset() { soil.reset(); stands.reset() },
+    reset() { early = []; soil.reset(); stands.reset() },
   }
 }
 

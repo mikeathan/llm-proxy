@@ -1,6 +1,6 @@
 import { BoxGeometry, BufferAttribute, BufferGeometry, Matrix4 } from 'three'
 import { mergeGeometries } from 'three/examples/jsm/utils/BufferGeometryUtils.js'
-import type { LabPlantShapes } from '../../types/labLand'
+import type { LabHouse, LabPlantShapes } from '../../types/labLand'
 import { FIXED, painted } from './shapes'
 
 // The houses of villages and suburbs, in metres, with their front towards z: one shape with windows, a door and a chimney for near, one of a dozen faces for far.
@@ -33,8 +33,7 @@ function windows(w: number, d: number, storeys: number, across: number, door = t
 }
 const walls = (w: number, h: number, d: number, x = 0, z = 0) => box(x, -1.2, z, w, h + 1.2, d, WHITE, 0.72, 1.02)
 
-export type HouseKind = 'cottage' | 'house' | 'flats' | 'church' | 'adobe'
-const MAKE: Record<HouseKind, () => LabPlantShapes> = {
+const MAKE: Record<LabHouse, () => LabPlantShapes> = {
   cottage: () => {
     const base = () => [walls(9.5, 3.2, 7), ...roof(0, 0, 9.5, 7, 3.2, 3, TILE)]
     return { near: mergeGeometries([...base(), ...windows(9.5, 7, 1, 4), box(2.6, 4.6, -0.8, 0.8, 2.4, 0.8, '#7c5646')]), far: mergeGeometries(base()) }
@@ -58,6 +57,6 @@ const MAKE: Record<HouseKind, () => LabPlantShapes> = {
     return { near: mergeGeometries([...base(), ...windows(9, 8, 1, 3)]), far: mergeGeometries(base()) }
   },
 }
-export const houseOf = (kind: HouseKind) => MAKE[kind]()
+export const houseOf = (kind: LabHouse) => MAKE[kind]()
 export const HOUSE_WALLS = ['#d8cfbd', '#c9b698', '#e3ddd0', '#b98f73', '#a9634a', '#cdbfa6', '#bdb7ab', '#d6c08f'] as const
 export const ADOBE_WALLS = ['#c79c6c', '#d3b083', '#b98858', '#dcc4a0'] as const

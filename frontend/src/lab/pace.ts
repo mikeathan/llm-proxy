@@ -2,6 +2,8 @@
 
 /** Pictures that are timed together, how long one may take on average, and what the number of pixels goes down by when they take longer. */
 const TIMED = 40
+/** Slow pictures are judged sooner: by those of so many milliseconds, if there are at least so many of them. */
+const ENOUGH = { ms: 3000, pictures: 7 }
 const SLOW_MS = 28
 const FEWER = 0.75
 const LEAST_RATIO = 0.5
@@ -11,8 +13,9 @@ const SAVED = 0.1
 /** Pictures this quick, for so many timed lots, say that what was slow is over (a blast, a city that fell): some pixels are given back, once. */
 const QUICK_MS = 20
 const CALM = 8
-/** A gap this long is a page that was away, not a slow picture. */
+/** A gap this long is a page that was away, not a slow picture, unless another follows it at once; the longest always is. */
 const AWAY_MS = 400
+const GONE_MS = 2500
 
 /** Told how long each picture took, gives back the ratio to draw the next one with. */
 export function paceOf(start: number): (ms: number) => number {
@@ -22,13 +25,19 @@ export function paceOf(start: number): (ms: number) => number {
   let raised = false
   let first = 0
   let settled = false
+  let long = false
+  let sum = 0
   return (ms) => {
-    if (settled || ms > AWAY_MS) return ratio
+    const again = long
+    long = ms > AWAY_MS
+    if (settled || ms > GONE_MS || (long && !again)) return ratio
     took.push(ms)
-    if (took.length < TIMED) return ratio
+    sum += ms
+    if (took.length < TIMED && (sum < ENOUGH.ms || took.length < ENOUGH.pictures)) return ratio
     // The one in the middle: a single picture that hung says nothing about the others.
-    const each = took.sort((a, b) => a - b)[TIMED / 2]!
+    const each = took.sort((a, b) => a - b)[took.length >> 1]!
     took = []
+    sum = 0
     calm = each <= QUICK_MS ? calm + 1 : 0
     if (calm >= CALM && ratio < start && !raised) {
       raised = true

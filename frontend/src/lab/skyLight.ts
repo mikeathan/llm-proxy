@@ -1,7 +1,7 @@
 import { Mesh, PMREMGenerator, Scene, ShaderMaterial, type SphereGeometry, type WebGLRenderer, type WebGLRenderTarget } from 'three'
 import type { LabStage } from '../types/lab'
 
-// The light of the sky (ADR-0194). What stands in the open is lit from above by the sky of its own scene, and shines with it, in place of the light of a room.
+// The light of the sky (ADR-0195). What stands in the open is lit from above by the sky of its own scene, and shines with it, in place of the light of a room.
 // The sun is left out: it is a light by itself, and would be counted twice.
 
 /** The picture of the sky seen from the ground is this strong a light, next to that of the room a stage begins with. */

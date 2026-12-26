@@ -130,6 +130,12 @@ describe('fx.land', () => {
     expect(made.heightAt(3, 3)).toBe(first)
     expect(places()).toHaveLength(was)
   })
+  it('has nothing standing in a hole that was dug before the first picture', () => {
+    const { made, draw, places } = setting({ trees: 1, grass: 1 })
+    made.crater(8, 0, 6)
+    draw()
+    expect(places().filter((p) => Math.hypot(p.x - 8, p.z) < 3 && p.high > 0.5)).toEqual([])
+  })
   it('makes a sky that suits it only where the page has neither sky nor background', () => {
     const a = setting({ climate: 'moon' })
     a.draw(); a.draw()

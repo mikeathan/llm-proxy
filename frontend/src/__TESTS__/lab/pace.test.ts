@@ -31,5 +31,13 @@ describe('the pixels a stage draws', () => {
     expect(seen[seen.length - 1]).toBe(2)
   })
   it('stay few on a computer that is slow even so, but faster for it', () => { expect(through((ratio) => 30 + 40 * ratio).slice(-1)).toEqual([0.5]) })
+  it('go down on a very slow computer too, and within seconds', () => {
+    expect(through((ratio) => 200 + 700 * ratio, 1).slice(-1)).toEqual([0.5])
+    const pace = paceOf(2)
+    let waited = 0
+    while (pace(150) === 2 && waited < 60_000) waited += 150
+    expect(waited).toBeLessThan(4000)
+  })
+  it('do not take a page that was away now and then for a slow one', () => { let n = 0; expect(through(() => (++n % 3 ? 16.7 : 900))).toEqual([2]) })
   it('do not count the time a page was away', () => { expect(through(() => 5000)).toEqual([2]) })
 })

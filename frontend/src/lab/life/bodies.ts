@@ -2,11 +2,11 @@ import { BoxGeometry, BufferAttribute, type BufferGeometry, Color, ConeGeometry,
 import { mergeGeometries } from 'three/examples/jsm/utils/BufferGeometryUtils.js'
 import type { LabBeing } from '../../types/labLife'
 
-// The bodies of people and animals (ADR-0195), in metres, facing along x, some hundred faces each. Three plans are enough: one that walks upright, one on four
+// The bodies of people and animals (ADR-0196), in metres, facing along x, some hundred faces each. Three plans are enough: one that walks upright, one on four
 // legs with proportions of its own, and one with wings. Each point knows the joint it turns about, so the picture card moves the limbs (herd.ts).
 
 /** Whose colour a point has: its own, that of the copy (a coat, a fur), or one of those the shader picks for each person. */
-export const PART = { own: 0, main: 1, legs: 2, skin: 3, hair: 4 } as const
+const PART = { own: 0, main: 1, legs: 2, skin: 3, hair: 4 } as const
 /** The joint a limb turns about, how far it swings, where in the step it begins, and how far it goes down as the head is lowered. */
 interface Joint { x: number; y: number; swing?: number; from?: number; bows?: number; flaps?: number }
 type Point = readonly [number, number, number]

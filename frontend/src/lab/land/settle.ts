@@ -4,7 +4,7 @@ import { noise } from '../noise'
 import type { LabLandPlan, LabTown } from '../../types/labLand'
 import { smooth } from './relief'
 
-// Where people live on the land (ADR-0194): a town that thins out into its suburbs, and villages, each round a church, with roads between them to the horizon.
+// Where people live on the land (ADR-0195): a town that thins out into its suburbs, and villages, each round a church, with roads between them to the horizon.
 // All houses stand on one net of bent streets, worked out here for the houses and in the shader for the streets, so that neither need be told of the other.
 
 /** The net, in metres: from street to street, from side street to side street, how wide a lot is and how far a house stands from the middle of its street. */
@@ -20,8 +20,8 @@ const STEEP = 0.16
 const STEP = 24
 const ROAD = { wide: 7, over: 0.35 }
 
-export interface Village { x: number; z: number; r: number }
-export interface House { x: number; z: number; turn: number; built: number; chance: number; church?: boolean }
+interface Village { x: number; z: number; r: number }
+interface House { x: number; z: number; turn: number; built: number; chance: number; church?: boolean }
 type Land = { heightAt(x: number, z: number): number; slopeAt(x: number, z: number): number }
 
 export function settleOf(plan: LabLandPlan) {
@@ -147,4 +147,3 @@ export function settleOf(plan: LabLandPlan) {
   }
   return { any, villages, builtAt, busy, houses, roads, onNet, fromNet }
 }
-export type Settled = ReturnType<typeof settleOf>

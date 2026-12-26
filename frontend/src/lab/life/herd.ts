@@ -4,7 +4,7 @@ import { randomOf } from '../city/invent'
 import { noisePicture } from '../noise'
 import { bodyOf, COATS, GAIT } from './bodies'
 
-// Some of one kind (ADR-0195), drawn at once: for each the picture card is told its place, how far it is in its step and how hard it goes, and it moves the
+// Some of one kind (ADR-0196), drawn at once: for each the picture card is told its place, how far it is in its step and how hard it goes, and it moves the
 // limbs by that. A crowd is one call and a few numbers a head.
 
 const VERTEX = `

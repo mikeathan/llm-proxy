@@ -2,7 +2,7 @@ import type { Vector3 } from 'three'
 import type { CityPlan, CityRoad, CityWaters } from '../../types/labCity'
 import type { LabHerd, LabMember } from '../../types/labLife'
 
-// The people of a city (ADR-0195). Only as many as can be seen are there: they walk the pavements near the place the camera looks at, and whoever is left
+// The people of a city (ADR-0196). Only as many as can be seen are there: they walk the pavements near the place the camera looks at, and whoever is left
 // behind walks on in a street that is in sight. A city seen from high up has none, for nobody could make them out.
 
 /** How far from the place looked at they are about, in metres, and the farthest a camera stands that still sees them. */

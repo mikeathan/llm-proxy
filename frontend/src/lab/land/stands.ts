@@ -1,5 +1,5 @@
 import { type BufferGeometry, type Color, DynamicDrawUsage, Group, InstancedBufferAttribute, InstancedMesh, type Matrix4, MeshStandardMaterial, type Object3D, type PerspectiveCamera, Vector3 } from 'three'
-import type { LabPlantShapes } from '../../types/labLand'
+import type { LabPlantShapes, LabStand } from '../../types/labLand'
 import { noisePicture } from '../noise'
 
 // Many copies of a few shapes that stand about: trees, stones, houses. Each shape is one for near and one for far, and which a copy is drawn with follows the
@@ -59,14 +59,13 @@ function matter(uniforms: object, double: boolean) {
   return material
 }
 
-export interface Stand<K = string> { kind: K; count: number; room: number; most: number; high: number; matrices: Float32Array; colors: Float32Array; state: Uint8Array; near: InstancedMesh; far: InstancedMesh }
 
 /** `size` is about how wide the scene is; with `clears` nothing hides what is looked at. */
 export function standsOf<K extends string>(size: number, clears: boolean) {
   const group = new Group()
   const uniforms = { time: { value: 0 }, sway: { value: { x: 0, y: 0 } }, eye: { value: new Vector3() }, aim: { value: new Vector3() }, grain: { value: noisePicture() }, clears: { value: clears ? 1 : 0 } }
-  const all: Stand<K>[] = []
-  const add = (kind: K, shapes: LabPlantShapes, room: number, most: number, { shadow = true, double = false } = {}): Stand<K> | null => {
+  const all: LabStand<K>[] = []
+  const add = (kind: K, shapes: LabPlantShapes, room: number, most: number, { shadow = true, double = false } = {}): LabStand<K> | null => {
     if (room < 1) return null
     const material = matter(uniforms, double)
     const make = (shape: BufferGeometry, count: number, casts: boolean) => {
@@ -85,11 +84,11 @@ export function standsOf<K extends string>(size: number, clears: boolean) {
     }
     shapes.near.computeBoundingBox()
     const near = Math.min(room, Math.ceil(most))
-    const stand: Stand<K> = { kind, count: 0, room, most: near, high: shapes.near.boundingBox!.max.y, matrices: new Float32Array(room * 16), colors: new Float32Array(room * 3), state: new Uint8Array(room), near: make(shapes.near, near, shadow), far: make(shapes.far, room, false) }
+    const stand: LabStand<K> = { kind, count: 0, room, most: near, high: shapes.near.boundingBox!.max.y, matrices: new Float32Array(room * 16), colors: new Float32Array(room * 3), state: new Uint8Array(room), near: make(shapes.near, near, shadow), far: make(shapes.far, room, false) }
     all.push(stand)
     return stand
   }
-  const put = (stand: Stand<K>, matrix: Matrix4, color: Color) => {
+  const put = (stand: LabStand<K>, matrix: Matrix4, color: Color) => {
     const i = stand.count++
     matrix.toArray(stand.matrices, i * 16)
     color.toArray(stand.colors, i * 3)
@@ -101,7 +100,7 @@ export function standsOf<K extends string>(size: number, clears: boolean) {
   const RINGS = 24
   const rings = new Uint16Array(RINGS)
   /** As far as the near shapes reach: counted in rings, which is quicker than putting some thousand in order. */
-  function reachOf({ matrices, high }: Stand<K>, count: number, room: number): number {
+  function reachOf({ matrices, high }: LabStand<K>, count: number, room: number): number {
     rings.fill(0)
     const step = (size * 3) / RINGS
     for (let i = 0; i < count; i++) {
@@ -114,7 +113,7 @@ export function standsOf<K extends string>(size: number, clears: boolean) {
     for (let r = 0; r < RINGS; r++) { sum += rings[r]!; if (sum > room) return Math.min(small, (r + 0.5) * step) }
     return Math.min(small, RINGS * step)
   }
-  function draw(stand: Stand<K>, quality: number) {
+  function draw(stand: LabStand<K>, quality: number) {
     const { matrices, near, far, colors, state } = stand
     const [count, room] = [Math.floor(stand.count * quality), Math.floor(stand.most * quality)]
     const limit = reachOf(stand, count, room)
