@@ -202,6 +202,8 @@ export interface LabSceneShares {
   /** The colours of the sky, where there is one. */
   air?: LabAir
   land?: LabLandShare
+  /** The picture of the sky that lights the scene, where one does (lab/skyLight.ts). */
+  skyLight?: { dispose(): void }
   /** The share of its pixels the stage draws with just now: under 1 this computer does not keep up (lab/pace.ts). */
   pace?: number
   world?: LabWorldShare

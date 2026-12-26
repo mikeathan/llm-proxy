@@ -1,5 +1,5 @@
-import { Mesh, PMREMGenerator, Scene, ShaderMaterial, type SphereGeometry, type WebGLRenderer, type WebGLRenderTarget } from 'three'
-import type { LabStage } from '../types/lab'
+import { Mesh, PMREMGenerator, Scene, ShaderMaterial, type SphereGeometry, type WebGLRenderer } from 'three'
+import type { LabSceneShares, LabStage } from '../types/lab'
 
 // The light of the sky (ADR-0195). What stands in the open is lit from above by the sky of its own scene, and shines with it, in place of the light of a room.
 // The sun is left out: it is a light by itself, and would be counted twice.
@@ -18,24 +18,27 @@ export function lightBySky(stage: LabStage, sky: ShaderMaterial, shape: SphereGe
   const mesh = new Mesh(shape, material)
   mesh.frustumCulled = false
   alone.add(mesh)
-  let made: WebGLRenderTarget | null = null
-  const make = () => {
-    const generator = new PMREMGenerator(renderer)
+  const shares = stage.scene.userData as LabSceneShares
+  // Kept while the sky changes: a new one makes its shaders anew.
+  let generator: PMREMGenerator | null = null
+  const make = (last: boolean) => {
+    generator ??= new PMREMGenerator(renderer)
     const next = generator.fromScene(alone, 0.02, 0.1, 100)
-    generator.dispose()
+    if (last) { generator.dispose(); generator = null }
     stage.scene.environment = next.texture
-    made?.dispose()
-    made = next
+    shares.skyLight?.dispose()
+    shares.skyLight = next
   }
-  make()
-  stage.scene.environmentIntensity *= STRONG
+  // A second sky takes the place of the first, and is no second light.
+  if (!shares.skyLight) stage.scene.environmentIntensity *= STRONG
+  make(true)
   let since = 0
   return {
     follow(dt: number, last: boolean) {
       since += dt
       if (!last && since < FOLLOWS_S) return
       since = 0
-      make()
+      make(last)
     },
   }
 }

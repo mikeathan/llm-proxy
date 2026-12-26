@@ -73,6 +73,6 @@ export interface LabLandPlan {
 export interface LabPlantShapes { near: BufferGeometry; far: BufferGeometry }
 
 /** What another part may ask of the land: the world lays its solid ground by it. */
-export interface LabLandShare { size: number; level: number | null; /** One metre, in the scene's units, by its trees. */ metre: number; /** Whether something of the page stands within so far of a place; known from the first picture on. */ taken?(x: number, z: number, room: number): boolean; readonly dug: number; heightAt(x: number, z: number): number }
+export interface LabLandShare { size: number; level: number | null; /** One metre, in the scene's units, by its trees. */ metre: number; /** Whether something of the page stands within so far of a place, as it was when this was first asked. */ taken?(x: number, z: number, room: number): boolean; readonly dug: number; heightAt(x: number, z: number): number }
 /** The land as a city stands on it: made from a plan, in the units of its parent. */
 export type LabLandMaker = (stage: LabStage, plan: LabLandPlan) => { mesh: Object3D; heightAt(x: number, z: number): number; burn(x: number, z: number, radius: number, power?: number): void; reset(): void }

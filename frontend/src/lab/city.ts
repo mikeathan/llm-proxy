@@ -197,7 +197,7 @@ function city(stage: LabStage, options: LabCityOptions = {}) {
   root.add(trees.stands.group)
   const makeHerd = (globalThis as unknown as { fx: { life?: { of?: LabHerdMaker } } }).fx.life?.of
   const many = Math.round((isSmall() ? FOLK.few : FOLK.many) * share(options.people, 0.5) * 2)
-  const folk = makeHerd && many && stage.camera ? folkOf(makeHerd('person', many, 1, seed), plan, randomOf(seed + 3000)) : null
+  const folk = makeHerd && many && stage.camera ? folkOf(makeHerd('person', many, 1, seed), plan, () => randomOf(seed + 3000)) : null
   if (folk) root.add(folk.herd.mesh)
   const [eye, aim] = [new Vector3(), new Vector3()]
   if (stage.camera) {

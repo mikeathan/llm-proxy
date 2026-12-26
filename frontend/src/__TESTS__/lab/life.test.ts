@@ -97,7 +97,7 @@ describe('fx.life', () => {
 describe('the people of a city', () => {
   const plan = { half: 300, parts: [], water: [], green: [], roads: [{ width: 10, line: [-300, 0, 0, 0, 300, 0] }, { width: 12, line: [0, -300, 0, 300] }] }
   const dry = { waterAt: () => null, topAt: () => 0 }
-  const people = () => { let k = 0; return folkOf(herdOf('person', 30, 1, 1), plan, () => ((k += 0.618034) % 1)) }
+  const people = () => folkOf(herdOf('person', 30, 1, 1), plan, () => { let k = 0; return () => ((k += 0.618034) % 1) })
   const here = (f: ReturnType<typeof people>) => f.herd.members.filter((m) => !m.gone)
   it('are on the pavements near what is looked at, and nowhere when that is far below', () => {
     const f = people()
@@ -118,6 +118,14 @@ describe('the people of a city', () => {
     f.step(0.05, eye, aim, dry)
     expect(here(f).some((m) => Math.hypot(m.x, m.z) < 60)).toBe(true)
   })
+  it('are the same at each start', () => {
+    const f = people()
+    const begin = () => { f.step(0.05, new Vector3(0, 20, 60), new Vector3(), dry); return f.herd.members.map((m) => [m.x, m.z]) }
+    const first = begin()
+    begin()
+    f.reset()
+    expect(begin()).toEqual(first)
+  })
   it('are swept away by deep water', () => {
     const f = people()
     f.step(0.05, new Vector3(0, 20, 60), new Vector3(), dry)
@@ -126,7 +134,7 @@ describe('the people of a city', () => {
     expect(here(f)).toHaveLength(0)
   })
   it('bear a city without streets', () => {
-    const f = folkOf(herdOf('person', 3, 1, 1), { ...plan, roads: [] }, Math.random)
+    const f = folkOf(herdOf('person', 3, 1, 1), { ...plan, roads: [] }, () => Math.random)
     expect(() => f.step(0.05, new Vector3(0, 5, 5), new Vector3(), dry)).not.toThrow()
   })
 })

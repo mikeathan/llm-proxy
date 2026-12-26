@@ -19,9 +19,12 @@ const MOST_HARMS = 24
 
 interface Walk { road: CityRoad; leg: number; at: number; way: number; side: number; fear: number; pace: number }
 
-export function folkOf(herd: LabHerd, plan: CityPlan, random: () => number) {
+export function folkOf(herd: LabHerd, plan: CityPlan, draw: () => () => number) {
+  const paces = draw()
+  // Drawn anew at each start, so that it is the same start.
+  let random = draw()
   const roads = plan.roads.filter((r) => r.width >= 7)
-  const walks = herd.members.map((): Walk => ({ road: roads[0]!, leg: 0, at: 0, way: 1, side: 1, fear: 0, pace: WALKS * (0.75 + 0.5 * random()) }))
+  const walks = herd.members.map((): Walk => ({ road: roads[0]!, leg: 0, at: 0, way: 1, side: 1, fear: 0, pace: WALKS * (0.75 + 0.5 * paces()) }))
   /** Where nobody goes any more: what was hit, in metres. */
   let harms: { x: number; z: number; radius: number }[] = []
   let seen = false
@@ -109,6 +112,6 @@ export function folkOf(herd: LabHerd, plan: CityPlan, random: () => number) {
         w.way = (bx - ax) * (m.x - x) + (bz - az) * (m.z - z) >= 0 ? 1 : -1
       })
     },
-    reset() { harms = []; seen = false; for (const m of herd.members) m.gone = true },
+    reset() { random = draw(); harms = []; seen = false; for (const m of herd.members) m.gone = true },
   }
 }

@@ -84,7 +84,9 @@ export function landOf(stage: LabStage, plan: LabLandPlan) {
     plan.parent.add(mesh)
   }
   let planted = false
+  /** Where the page's things stand as something asks first, such as a herd that begins among them: kept, so that it begins there again. */
   let taken: ReturnType<typeof marksOf> | null = null
+  const marked = () => (taken ??= marksOf(scene, plan.parent, plan.size))
   /** What was struck before anything stood there: it is struck once it is planted. */
   let early: Parameters<typeof plants.burn>[] = []
   const scorch = (...where: Parameters<typeof plants.burn>) => {
@@ -97,8 +99,8 @@ export function landOf(stage: LabStage, plan: LabLandPlan) {
     if (drawn[2] !== (stage.camera as unknown)) return
     if (!planted) {
       planted = true
-      taken = marksOf(scene, plan.parent, plan.size)
-      plants.plant(soil, taken)
+      // Marked anew: a page may put its things in place with its first step.
+      plants.plant(soil, marksOf(scene, plan.parent, plan.size))
       for (const where of early) plants.burn(...where)
       early = []
     }
@@ -108,7 +110,7 @@ export function landOf(stage: LabStage, plan: LabLandPlan) {
   return {
     mesh: soil.mesh,
     heightAt: soil.heightAt,
-    taken: (x: number, z: number, room: number) => !!taken?.(x, z, room),
+    taken: (x: number, z: number, room: number) => marked()(x, z, room),
     get dug() { return soil.dug },
     get plants() { return stands.count },
     burn(x: number, z: number, radius: number, power = 1) {
