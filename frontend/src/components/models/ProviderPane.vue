@@ -11,9 +11,8 @@ import type { APIKeyItem, GlobalConfig, ProviderKeyTest, ProviderTestStatus, Pro
 import type { Model } from "../../types/model";
 
 // Models › one cloud provider: its keys (saved at once, masked by the server), and under each key the models it serves, each with Edit.
-// Add a model is the page head's button, which starts from this provider (and its key, when it has one). With two keys or more each key's
-// group also has one, which picks that key; with one key it would only repeat the page's. Gemini adds its Vertex AI fields, which edit the shared configuration
-// draft (the page's Save row saves them). Removing every model or key is in the ⋯ menu.
+// Each key's group has its own Add a model, which picks that key, so it is beside the models and not only in the page head. Gemini adds its
+// Vertex AI fields, which edit the shared configuration draft (the page's Save row saves them). Removing every model or key is in the ⋯ menu.
 
 const props = defineProps<{
   provider: ProviderType;
@@ -82,7 +81,7 @@ const setVertex = (field: "project_id" | "region", value: string) => {
       <div v-for="g in groups" :key="g.key" :data-key-group="g.key" class="border border-hairline">
         <div class="flex items-center gap-2 border-b border-hairline bg-surface-hover px-3 py-1.5">
           <span class="min-w-0 flex-1 truncate font-mono text-[length:var(--text-small)] text-secondary">{{ g.key || NO_KEY_LABEL }}</span>
-          <BaseButton v-if="g.key && keys.length > 1" variant="ghost" size="sm" icon="plus" @click="emit('add-model', g.key)">Add a model</BaseButton>
+          <BaseButton v-if="g.key" variant="ghost" size="sm" icon="plus" @click="emit('add-model', g.key)">Add a model</BaseButton>
         </div>
         <p v-if="!g.models.length" class="m-0 px-3 py-2 text-[length:var(--text-small)] text-muted">No model uses this key yet.</p>
         <ul v-else class="m-0 flex list-none flex-col divide-y divide-hairline p-0">
