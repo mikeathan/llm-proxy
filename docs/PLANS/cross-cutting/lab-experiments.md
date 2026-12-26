@@ -10,7 +10,7 @@ evidence: Owner, 2026-12-25 - "experiment area where user can experiment with va
 
 # Lab: a place to make 3D visuals, simulations and other experiments
 
-**Status:** active. L0, L1 (#545) and L1b (#546) are merged and running. L1c (the player, the progress of a build, ready surfaces and the CAD switches) is merged (#547). L1d (a lean page on a phone, 2026-12-26) is built, in a pull request. The owner said yes to E1 to E5 on 2026-12-25. The design is ADR-0188; it changed after that yes, see below.
+**Status:** active. L0, L1 (#545) and L1b (#546) are merged and running. L1c (the player, the progress of a build, ready surfaces and the CAD switches) is merged (#547). L1d (a lean page on a phone) is merged (#549). L1e (categories, and inputs that keep their values, 2026-12-26) is built on the branch `lab-categories`. The owner said yes to E1 to E5 on 2026-12-25. The design is ADR-0188; it changed after that yes, see below.
 
 ## Shape
 - **One engine.** An experiment is the third kind of build in `backend/internal/core/scriptbuild`, beside a script and a widget. One service of the process writes all three.
@@ -58,6 +58,7 @@ The same requests again, with thinking on, on this computer's graphics card: all
 | L1b | Better pictures, Play, switches on the picture, effects, code | The owner's four requests look right to the owner |
 | L1c | A player (timeline, speeds), the first picture standing still, progress of a build with its code in a terminal, ready surfaces and rounded boxes for detail, CAD switches (views, section, edges, X-ray, measure) | The owner's bomb plays, goes to 0:14 and back to 0:04 |
 | L1d | A lean page on a phone: the log closed until opened, one row of icons for zoom, pan, views and tools, a player of one line and one row (ADR-0188, 18 to 20) | The owner finds it lean on their phone |
+| L1e | Categories (Auto, Scene, Explain, Code) with their own rules and examples, a filter of the list, inputs that keep their values at Start again and are seen while the picture stands still; better water (ADR-0188, 21 to 25) | Waves in a house are seen; a scene is as rich as before |
 | L2 | The model sees more: how it looks, then a picture, at the owner's press | A half-drawn shape is mended from one press; nothing is sent without it |
 | L3 | Computation: a long Python run with progress, stop and limits; its result file feeds the page | A five-minute simulation ends, or stops at a press, and is drawn. In Firefox a frame can leak what it is given (ADR-0160), so say so there |
 | L4 | Add to dashboard, export, and side tools as experiments ask for them | The copy goes on working after its experiment is deleted |
@@ -77,7 +78,7 @@ A picture needs new work: a message to a model is text only (`backend/models/llm
 L1 was tried on a separate copy of the service (own data folder and port) in Chrome at desktop and phone width: create, reload while it builds, restart, change, fix, stop, try again, older version, rename, pin, delete, delete all, and the tab on a layout
 saved before the Lab. A cloud model built the eight examples through it: seven looked right at the first try, in one picture each. Not tried: Firefox, Safari, a real phone, their sliders, and the final prompt with a local model.
 
-1. **The owner:** try L1c; read ADR-0188 with its two amendments and make it `accepted`; say whether the thinking may be shown too (the code is, since 2026-12-25).
+1. **The owner:** try L1e; read ADR-0188 with its amendments and make it `accepted`; say whether the thinking may be shown too (the code is, since 2026-12-25).
 2. **L2, the model sees more.** Start at `frontend/src/components/panels/WidgetFrame.vue` (`look`), which measures a widget's drawing and is not switched on in `components/lab/LabFrame.vue`. A picture needs a message that can hold one. A blank canvas, as the
    waves example had, is the first case.
 3. **L3, Python runs**, then **L4**. Both need their own design first; L3 changes what "none of your data" means for the frame (ADR-0160).

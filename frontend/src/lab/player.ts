@@ -13,7 +13,8 @@ const words = (b: Element) => (b.textContent ?? '').replace(/[^\p{L}\p{N} ]/gu, 
 const movesByStyle = () => document.getAnimations().filter((a) => !(a instanceof CSSTransition))
 
 const clock = clockOf(window, () => movesByStyle().length > 0)
-Object.assign(globalThis, { labClock: clock })
+// A page says with onRestart how it starts again, so that what was set on it stays.
+Object.assign(globalThis, { labClock: clock, onRestart: clock.onRestart })
 
 let again: HTMLButtonElement | null = null
 let settled = false
@@ -38,7 +39,7 @@ function tell(real: number) {
   // Movement by style has no loop to hold, so its own speed is set.
   const rate = playing || seeking ? clock.speed : 0
   if (moves) for (const a of movesByStyle()) if (a.playbackRate !== rate) a.playbackRate = rate
-  const said: LabClock = { time, playing, seeking, moves, restarts: !!again, fresh: !told }
+  const said: LabClock = { time, playing, seeking, moves, restarts: clock.restarts || !!again, fresh: !told }
   if (how !== told || time !== toldTime) window.parent.postMessage({ type: 'widget-clock', ...said }, '*')
   told = how
   toldTime = time
@@ -56,8 +57,10 @@ window.addEventListener('message', (e: MessageEvent) => {
   if (e.source !== window.parent || e.data?.type !== 'lab-player') return
   const asked = e.data as LabPlayerOrder
   if (asked.again) {
-    again?.click()
+    if (clock.restarts) clock.restart()
+    else again?.click()
     clock.zero()
+    clock.look()
   }
   if (asked.speed) clock.speed = asked.speed
   if (asked.playing !== undefined) clock.playing = asked.playing
@@ -68,8 +71,10 @@ window.addEventListener('message', (e: MessageEvent) => {
 
 // A change made by hand is seen at once while time stands still, and a press on one of the page's own buttons, before it was ever played, is a wish to see it go.
 const dragging = (e: Event) => e.type !== 'pointermove' || (e as PointerEvent).buttons > 0
+/** An input of the page's own was moved or pressed: a stage that reads it as it steps shows that too. The tools on the picture are not the page's. */
+const ownInput = (e: Event) => ['click', 'input', 'change'].includes(e.type) && e.target instanceof Element && !!e.target.closest('button, input, select, textarea') && !e.target.closest('[data-lab-own]')
 for (const name of ['click', 'input', 'change', 'keydown', 'pointerdown', 'pointermove', 'pointerup']) {
-  window.addEventListener(name, (e) => { if (dragging(e)) clock.look() }, { capture: true, passive: true })
+  window.addEventListener(name, (e) => { if (dragging(e)) clock.look(ownInput(e)) }, { capture: true, passive: true })
 }
 window.addEventListener('click', (e) => {
   const button = e.isTrusted && e.target instanceof Element && e.target.closest('button')

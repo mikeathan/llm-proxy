@@ -277,6 +277,8 @@ type build struct {
 	previous string
 	// readings are the values a widget will be given, by name and shape.
 	readings []widgetsource.Reading
+	// purpose is what an experiment is for.
+	purpose models.LabPurpose
 	// done is closed when the build has settled.
 	done chan struct{}
 	// byOwner is set when the owner cancelled the build, to tell that from a lane taking the model back.
@@ -322,7 +324,7 @@ func (s *Service) Start(request string, input json.RawMessage) (string, error) {
 // Request is what a build is started with: the owner's request, a note about the data, the data, and the values the script is built to read (a script
 // over MCP calls declares them; its passing dry run is then checked against them).
 type Request struct {
-	// Kind is what to write. A widget takes only Text, Previous, Readings and Model; an experiment the same without Readings.
+	// Kind is what to write. A widget takes only Text, Previous, Readings and Model; an experiment the same without Readings, and its Purpose.
 	Kind Kind
 	// Previous is the code of the widget or the script to change, "" for a new one.
 	Previous string
@@ -334,6 +336,8 @@ type Request struct {
 	Fields   []Field
 	// Model is the model of the chat that asked, "" for the owner's chosen one. Ask and Admit read it from their context (models.GetModelOverride).
 	Model string
+	// Purpose is what an experiment is for (models.LabPurpose); none for any other kind.
+	Purpose models.LabPurpose
 }
 
 // StartWith begins a build and returns its id at once. ErrInvalid for a request, input or fields out of bounds; ErrBusy while another build runs.
@@ -361,7 +365,7 @@ func (s *Service) StartWith(r Request) (string, error) {
 	}
 	ctx, cancel := context.WithCancel(s.ctx)
 	now := s.cfg.Now()
-	b := &build{view: View{ID: id, Kind: r.Kind, State: StateWaiting, Stage: StageWaiting, Request: request, Try: 1}, started: now, active: now, cancel: cancel, done: make(chan struct{}), input: append(json.RawMessage(nil), input...), hint: scriptsource.CleanHint(hint), fields: fields, previous: r.Previous, readings: r.Readings, model: r.Model}
+	b := &build{view: View{ID: id, Kind: r.Kind, State: StateWaiting, Stage: StageWaiting, Request: request, Try: 1}, started: now, active: now, cancel: cancel, done: make(chan struct{}), input: append(json.RawMessage(nil), input...), hint: scriptsource.CleanHint(hint), fields: fields, previous: r.Previous, readings: r.Readings, model: r.Model, purpose: r.Purpose}
 	s.builds[id] = b
 	s.wg.Add(1)
 	go s.run(ctx, b)
@@ -389,13 +393,16 @@ func (k Kind) maxRequest() int {
 
 // fits says whether what a build of this kind works on is within its bounds: a script's data, the older code of either.
 func (r Request) fits() bool {
+	if r.Kind != KindExperiment && r.Purpose != models.LabAuto {
+		return false
+	}
 	switch r.Kind {
 	case KindScript:
 		return len(r.Previous) <= scriptsource.MaxCodeBytes && len(r.Readings) == 0 && len(r.Input) <= scriptsource.MaxInputBytes && json.Valid(r.Input)
 	case KindWidget:
 		return r.isPage(widgetsource.MaxCodeBytes) && len(r.Readings) <= widgetsource.MaxReadings
 	case KindExperiment:
-		return r.isPage(widgetsource.MaxExperimentBytes) && len(r.Readings) == 0
+		return r.isPage(widgetsource.MaxExperimentBytes) && len(r.Readings) == 0 && r.Purpose.Valid()
 	}
 	return false
 }

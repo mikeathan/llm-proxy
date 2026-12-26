@@ -2,6 +2,7 @@
 import { computed, onActivated, onBeforeUnmount, onDeactivated, onMounted, ref, watch } from "vue"
 import BaseButton from "../common/buttons/BaseButton.vue"
 import { API_ENDPOINTS } from "../../constants/api"
+import { LAB_MAX_HEIGHT } from "../../constants/lab"
 import { FRAME_WORDS, WIDGET_FULL, WIDGET_FULL_LEAVE, WIDGET_RELOAD_MS, WIDGET_START_HEIGHT, WIDGET_START_AGAIN, WIDGET_START_MS, WIDGET_UNCHECKED, WIDGET_WITHHELD } from "../../constants/widgets"
 import { parseFrameMessage, widgetReadings, widgetTheme } from "../../domain/widgets"
 import { frameVerdict } from "../../services/agents/widgetProbe"
@@ -67,7 +68,7 @@ const theme = () => widgetTheme(frame.value!, current.value.scheme)
 
 function onMessage(e: MessageEvent) {
   if (!frame.value || e.source !== frame.value.contentWindow) return
-  const said = parseFrameMessage(e.data)
+  const said = parseFrameMessage(e.data, props.library ? LAB_MAX_HEIGHT : undefined)
   if (said?.type === "ready" && !told) {
     told = true
     send({ type: "widget-show", code: props.code, theme: theme(), ...(props.look ? { look: true } : {}), ...(props.library ? { library: props.library } : {}), ...(props.memory && !props.readings?.length ? { memory: props.memory } : {}) })

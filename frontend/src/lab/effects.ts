@@ -1,7 +1,8 @@
-import { BackSide, BufferAttribute, Color, DoubleSide, Mesh, type PerspectiveCamera, PlaneGeometry, type Scene, ShaderMaterial, Shape, ShapeGeometry, SphereGeometry, Vector3, type WebGLRenderer } from 'three'
+import { BackSide, BufferAttribute, Color, DoubleSide, Mesh, type PerspectiveCamera, PlaneGeometry, type Scene, ShaderMaterial, SphereGeometry, Vector3, type WebGLRenderer } from 'three'
 import { makeRig } from '../utils/canvas/sceneEffects'
 import { noise, noisePicture, texture } from './noise'
 import { particles } from './particles'
+import { carriedBy, FOAM_KEPT, MOST_FOAM, seaRound, STEEP } from './surf'
 import { box, fit, surface } from './surfaces'
 import { DRY, shallowWater } from './water'
 import type { LabSkyOptions, LabStage, LabWaterOptions, LabWaterSide } from '../types/lab'
@@ -67,45 +68,53 @@ function sky(stage: LabStage, options: LabSkyOptions = {}) {
 }
 
 const WATER_VERTEX = `
-attribute float foam; attribute float deepness; varying vec3 place; varying vec3 facing; varying float vFoam; varying float vDeep;
-void main() { vFoam = foam; vDeep = deepness; facing = normalize(mat3(modelMatrix) * normal); vec4 w = modelMatrix * vec4(position, 1.0); place = w.xyz; gl_Position = projectionMatrix * viewMatrix * w; }`
+attribute float foam; attribute float mud; attribute vec2 runs; attribute float deepness; varying vec3 place; varying vec3 facing; varying float vFoam; varying float vMud; varying vec2 vRuns; varying float vDeep;
+void main() { vFoam = foam; vMud = mud; vRuns = runs; vDeep = deepness; facing = normalize(mat3(modelMatrix) * normal); vec4 w = modelMatrix * vec4(position, 1.0); place = w.xyz; gl_Position = projectionMatrix * viewMatrix * w; }`
 const WATER_FRAGMENT = `
-uniform sampler2D grain; uniform vec3 deep; uniform vec3 shallow; uniform vec3 top; uniform vec3 horizon; uniform vec3 sun; uniform vec3 sunColor; uniform float time; uniform float unit; uniform float fathom; uniform float film; uniform float ripples;
-varying vec3 place; varying vec3 facing; varying float vFoam; varying float vDeep;
+uniform sampler2D grain; uniform vec3 deep; uniform vec3 shallow; uniform vec3 silt; uniform vec3 top; uniform vec3 horizon; uniform vec3 sun; uniform vec3 sunColor; uniform float time; uniform float unit; uniform float fathom; uniform float film; uniform float ripples;
+varying vec3 place; varying vec3 facing; varying float vFoam; varying float vMud; varying vec2 vRuns; varying float vDeep;
+const float TURN = 1.4;
+vec2 slopeAt(vec2 p) { return (texture2D(grain, p * 1.7 + time * vec2(0.012, 0.008)).ba - 0.5) + (texture2D(grain, p * 5.3 - time * vec2(0.016, 0.021)).ba - 0.5) * 0.7; }
+float laceAt(vec2 p) { return texture2D(grain, p * 4.0).r * 0.3 + texture2D(grain, p * 9.0 + 0.37).g * 0.4 + texture2D(grain, p * 23.0 + 0.71).r * 0.45; }
 void main() {
   if (vDeep < ${DRY.toFixed(3)}) discard;
   vec3 view = cameraPosition - place; float far = length(view); view /= far;
-  vec2 p = place.xz / unit;
-  vec2 slope = (texture2D(grain, p * 1.7 + time * vec2(0.012, 0.008)).ba - 0.5) + (texture2D(grain, p * 5.3 - time * vec2(0.016, 0.021)).ba - 0.5) * 0.7;
-  slope *= ripples * 0.55 / (1.0 + far / unit * 0.7);
-  vec3 n = normalize(facing + vec3(slope.x, 0.0, slope.y));
+  vec3 up = normalize(facing);
+  // On a steep face the pattern goes up it too: laid on from above it would be drawn out into threads.
+  vec2 p = (place.xz - up.xz * (place.y / max(0.35, length(up.xz) + 0.35))) / unit;
+  // The pattern goes with the water, for a moment at a time: two of them take turns, so that neither is seen to start again.
+  float t = time / TURN; vec2 phase = fract(vec2(t, t + 0.5)); float turn = abs(phase.x * 2.0 - 1.0);
+  vec2 drift = vRuns * TURN / unit;
+  vec2 pa = p - drift * (phase.x - 0.5), pb = p - drift * (phase.y - 0.5) + 0.43;
+  vec2 slope = mix(slopeAt(pa), slopeAt(pb), turn);
+  float speed = length(vRuns);
+  slope *= ripples * (0.55 + 0.5 * min(1.0, speed / 6.0)) / (1.0 + far / unit * 0.7);
+  float lace = mix(laceAt(pa), laceAt(pb), turn);
+  vec3 n = normalize(up + vec3(slope.x, 0.0, slope.y) + vec3(slope.x, 0.0, slope.y) * vFoam * 2.0);
   float fresnel = 0.02 + 0.98 * pow(1.0 - max(dot(n, view), 0.0), 5.0);
   vec3 r = reflect(-view, n); r.y = abs(r.y);
   vec3 mirror = mix(horizon, top, pow(r.y, 0.5));
   float thick = 1.0 - exp(-vDeep / fathom * 4.0);
-  float through = pow(max(0.0, dot(view, -sun) * 0.5 + 0.5), 3.0) * smoothstep(0.1, 0.8, 1.0 - n.y) + max(0.0, 1.0 - n.y) * 0.6;
-  vec3 body = mix(shallow, deep, thick) * (0.35 + 0.65 * max(dot(n, sun), 0.0)) + shallow * through * 0.7;
-  vec3 colour = mix(body, mirror, fresnel * 0.85);
-  colour += sunColor * pow(max(dot(r, sun), 0.0), 220.0) * 1.1;
-  float lace = texture2D(grain, p * 7.0 + time * 0.01).g * 0.6 + texture2D(grain, p * 19.0 - time * 0.02).r * 0.5;
-  // Foam is torn, not a sheet: thin threads where there is little, thick clots with holes where there is most.
-  float torn = (lace - 0.55) * 1.7 + 0.5;
-  float white = smoothstep(1.0 - vFoam, 1.7 - vFoam, torn + vFoam * 0.25);
-  colour = mix(colour, mix(vec3(1.0), sunColor, 0.4) * (0.35 + 0.35 * torn + 0.4 * max(dot(n, sun), 0.0)), white * step(0.01, vFoam));
+  float light = 0.35 + 0.65 * max(dot(n, sun), 0.0);
+  float through = pow(max(0.0, dot(view, -sun) * 0.5 + 0.5), 3.0) * smoothstep(0.1, 0.8, 1.0 - n.y) + max(0.0, 1.0 - n.y) * 0.5;
+  vec3 body = mix(shallow, deep, thick) * light + shallow * through * 0.7;
+  // Its edge is as ragged as the water is.
+  float dirt = clamp(vMud * 1.25 + (lace - 0.55) * 1.6 * (1.0 - vMud) * step(0.02, vMud), 0.0, 1.0);
+  body = mix(body, silt * (light + 0.12) * (0.75 + 0.5 * lace), dirt * 0.92);
+  vec3 colour = mix(body, mirror, fresnel * (0.85 - 0.45 * dirt));
+  colour += sunColor * pow(max(dot(r, sun), 0.0), 220.0) * 1.1 * (1.0 - dirt * 0.8);
+  // Foam is torn, not a sheet: thin threads where there is little, and where there is most a churned white with darker hollows.
+  float torn = clamp((lace - 0.55) * 2.6 + 0.5, 0.0, 1.0);
+  float white = smoothstep(1.0 - vFoam, 1.5 - vFoam, torn + vFoam * 0.12) * smoothstep(0.02, 0.12, vFoam);
+  vec3 froth = mix(mix(vec3(0.95), sunColor, 0.35), silt * 1.5, dirt * 0.45) * (0.4 + 0.5 * max(dot(n, sun), 0.0)) * (0.55 + 0.6 * torn);
+  colour = mix(colour, froth, white * 0.94);
   colour = mix(colour, horizon, smoothstep(unit * 2.0, unit * 9.0, far) * 0.92);
-  gl_FragColor = vec4(colour, max(white * step(0.01, vFoam), mix(0.45, 1.0, smoothstep(0.0, 0.9, thick))) * smoothstep(0.0, film, vDeep));${FINISH}
+  float clear = mix(0.45, 1.0, smoothstep(0.0, 0.9, thick));
+  gl_FragColor = vec4(colour, max(max(white, vMud * 0.93), clear) * smoothstep(0.0, film, vDeep));${FINISH}
 }`
 
 const WATER_CELLS = 128
 const MOST_CELLS = 200
-/** How far the still sea goes on round the square that moves, in its own sizes. */
-const SEA = 12
-/** Foam: what makes it, and how much of it is left after a second. */
-const STEEP = 0.28
-const FAST = 4
-const FOAM_KEPT = 0.45
-/** Even a breaking wave shows water through its foam. */
-const MOST_FOAM = 0.7
 
 /** The sea, a lake or a flood: a square of moving water with a still sea round it to the horizon. */
 function water(stage: LabStage, options: LabWaterOptions = {}) {
@@ -121,51 +130,58 @@ function water(stage: LabStage, options: LabWaterOptions = {}) {
     // A floor drawn at the very level of the sea lies under it.
     polygonOffset: true, polygonOffsetFactor: -1, polygonOffsetUnits: -4,
     uniforms: {
-      grain: { value: noisePicture() }, deep: { value: new Color(options.deep ?? '#06304a') }, shallow: { value: new Color(options.shallow ?? '#2fa39c') }, top: { value: air?.top ?? haze }, horizon: { value: haze },
+      grain: { value: noisePicture() }, deep: { value: new Color(options.deep ?? '#06304a') }, shallow: { value: new Color(options.shallow ?? '#2fa39c') }, silt: { value: new Color(options.mud ?? '#6b5a3f') }, top: { value: air?.top ?? haze }, horizon: { value: haze },
       sun: { value: air?.sun ?? new Vector3(0.5, 0.6, 0.4).normalize() }, sunColor: { value: air?.sunColor ?? new Color('#ffffff') }, time: { value: 0 }, unit: { value: size / 2 }, fathom: { value: fathom }, film: { value: flow?.film ?? DRY }, ripples: { value: ripples },
     },
   })
+  const tops = new Float32Array(n * n)
+  const carried = flow && carriedBy(flow, n, tops)
   const geometry = new PlaneGeometry(size, size, n - 1, n - 1).rotateX(-Math.PI / 2)
   const at = geometry.attributes.position as BufferAttribute
   const normal = geometry.attributes.normal as BufferAttribute
-  const foam = new BufferAttribute(new Float32Array(n * n), 1)
   const deepness = new BufferAttribute(new Float32Array(n * n).fill(fathom), 1)
-  geometry.setAttribute('foam', foam)
-  geometry.setAttribute('deepness', deepness)
+  const own = {
+    foam: new BufferAttribute(carried?.foam ?? new Float32Array(n * n), 1), mud: new BufferAttribute(carried?.mud ?? new Float32Array(n * n), 1),
+    runs: new BufferAttribute(carried?.runs ?? new Float32Array(n * n * 2), 2), deepness,
+  }
+  for (const [name, attribute] of Object.entries(own)) geometry.setAttribute(name, attribute)
   const mesh = new Mesh(geometry, material)
   mesh.frustumCulled = false
   mesh.renderOrder = 1
 
-  const outer = new Shape().moveTo(-SEA * size, -SEA * size).lineTo(SEA * size, -SEA * size).lineTo(SEA * size, SEA * size).lineTo(-SEA * size, SEA * size)
-  const e = size / 2
-  outer.holes.push(new Shape().moveTo(-e, -e).lineTo(-e, e).lineTo(e, e).lineTo(e, -e))
-  const rim = new ShapeGeometry(outer).rotateX(-Math.PI / 2)
-  const corners = rim.attributes.position!.count
-  rim.setAttribute('foam', new BufferAttribute(new Float32Array(corners), 1))
-  rim.setAttribute('deepness', new BufferAttribute(new Float32Array(corners).fill(fathom), 1))
-  const sea = new Mesh(rim, material)
-  sea.position.y = level
+  const round = seaRound(size, n, level, fathom, flow)
+  const sea = new Mesh(round.geometry, material)
+  sea.frustumCulled = false
   sea.userData.backdrop = true
   stage.scene.add(mesh, sea)
 
-  const tops = new Float32Array(n * n)
   const cell = size / (n - 1)
-  // A dry cell beside water carries that water's level on under the land, so the land itself cuts the edge of the water and not the grid.
+  // A dry cell beside water carries that water's level on under the land, so the land itself cuts the edge of the water and not the grid. It is as muddy and as
+  // white as that water, or a flood would have a clear rim.
   const runAshore = (depth: Float32Array) => {
     for (let i = 0; i < tops.length; i++) {
       if (depth[i]! > DRY) continue
       const x = i % n
-      let sum = 0
-      let wet = 0
-      if (x > 0 && depth[i - 1]! > DRY) { sum += tops[i - 1]!; wet++ }
-      if (x < n - 1 && depth[i + 1]! > DRY) { sum += tops[i + 1]!; wet++ }
-      if (i >= n && depth[i - n]! > DRY) { sum += tops[i - n]!; wet++ }
-      if (i < n * (n - 1) && depth[i + n]! > DRY) { sum += tops[i + n]!; wet++ }
+      let [sum, wet, foam, mud] = [0, 0, 0, 0]
+      const take = (inside: boolean, j: number) => {
+        if (!inside || depth[j]! <= DRY) return
+        sum += tops[j]!
+        foam += own.foam.getX(j)
+        mud += own.mud.getX(j)
+        wet++
+      }
+      take(x > 0, i - 1)
+      take(x < n - 1, i + 1)
+      take(i >= n, i - n)
+      take(i < n * (n - 1), i + n)
       if (!wet) continue
       tops[i] = Math.min(tops[i]!, sum / wet)
       deepness.setX(i, 2 * DRY)
+      own.foam.setX(i, foam / wet)
+      own.mud.setX(i, mud / wet)
     }
   }
+  const e = size / 2
   let now = 0
   let drawn = false
   const update = (dt: number, time: number) => {
@@ -177,15 +193,12 @@ function water(stage: LabStage, options: LabWaterOptions = {}) {
     flow?.advance(dt)
     for (let i = 0; i < tops.length; i++) {
       if (flow) {
-        const top = flow.land[i]! + flow.depth[i]!
-        tops[i] = flow.land[i]! < level ? level + (top - level) * flow.shown(i) : top
-        // At its edge the square looks as deep as the still sea it meets, or the line between them shows.
-        const own = flow.land[i]! < level ? flow.shown(i) : 1
-        deepness.setX(i, flow.depth[i]! * own + fathom * (1 - own))
+        tops[i] = flow.land[i]! + flow.depth[i]!
+        deepness.setX(i, flow.depth[i]!)
       } else tops[i] = level + (height ? height(at.getX(i), at.getZ(i), time) : 0)
     }
+    carried?.update(dt)
     if (flow) runAshore(flow.depth)
-    const kept = FOAM_KEPT ** dt
     for (let i = 0; i < tops.length; i++) {
       const x = i % n
       // Beside dry land the water is level with itself, not with the hill.
@@ -196,13 +209,10 @@ function water(stage: LabStage, options: LabWaterOptions = {}) {
       const long = 1 / Math.hypot(dx, 1, dz)
       at.setY(i, top)
       normal.setXYZ(i, -dx * long, long, -dz * long)
-      const steep = Math.hypot(dx, dz)
-      const made = Math.max((steep - STEEP) / STEEP, flow ? (flow.speedAt(i) - FAST) / FAST : 0)
-      // A film running off a hill is as steep as the hill, and is no breaking wave.
-      const body = flow ? Math.min(1, flow.depth[i]! / (3 * flow.film)) : 1
-      foam.setX(i, Math.min(MOST_FOAM * body, Math.max(foam.getX(i) * kept, made)))
+      if (!carried) own.foam.setX(i, Math.min(MOST_FOAM, Math.max(own.foam.getX(i) * FOAM_KEPT ** dt, (Math.hypot(dx, dz) - STEEP) / STEEP)))
     }
-    for (const a of [at, normal, foam, deepness]) a.needsUpdate = true
+    for (const a of [at, normal, ...Object.values(own)]) a.needsUpdate = true
+    if (carried) round.update(tops, carried)
   }
   update(0, 0)
   stage.onFrame(update)
@@ -216,8 +226,9 @@ function water(stage: LabStage, options: LabWaterOptions = {}) {
     depthAt: (x: number, z: number) => (flow ? flow.depth[flow.indexOf(x, z)]! : size),
     push: (x: number, z: number, radius: number, amount: number) => flow?.push(x, z, radius, amount),
     wave: (side: LabWaterSide, tall: number, width?: number) => flow?.wave(side, tall, width),
+    block: (x: number, z: number, width: number, deep: number, turn?: number) => flow?.block(x, z, width, deep, turn),
     /** Drawn at once, since a paused stage does not call for the next step. */
-    reset() { flow?.reset(); foam.array.fill(0); update(0, now) },
+    reset() { flow?.reset(); carried?.reset(); own.foam.array.fill(0); update(0, now) },
   }
 }
 

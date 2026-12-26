@@ -1,4 +1,5 @@
 import { describe, expect, it } from 'vitest'
+import { carriedBy, seaRound } from '../../lab/surf'
 import { shallowWater } from '../../lab/water'
 
 const SIZE = 40
@@ -100,5 +101,150 @@ describe('water that flows', () => {
     run(water, 0.5)
     water.reset()
     expect([...water.depth].every((d) => d === 2)).toBe(true)
+  })
+
+  it('digs no ditch along a beach that comes out of the sea', () => {
+    const water = shallowWater(SIZE, CELLS, 0, (x) => x * 0.05)
+    for (let i = 0; i < water.land.length; i++) expect(water.land[i]).toBeCloseTo(water.xOf(i) * 0.05, 5)
+  })
+
+  /** The surface along the middle of a flat sea, some seconds after one wave came in. */
+  const seaAfter = (seconds: number, height: number, width: number, deep = 4) => {
+    const water = shallowWater(SIZE, 96, 0, () => -deep)
+    water.wave('left', height, width)
+    run(water, seconds)
+    return Array.from({ length: 96 }, (_c, x) => water.depth[48 * 96 + x]! - deep)
+  }
+
+  it('leaves no hole in the sea behind a high wave, and is no higher than was asked', () => {
+    for (let t = 1; t < 6; t += 0.5) {
+      const sea = seaAfter(t, 4, 3)
+      expect(Math.min(...sea)).toBeGreaterThan(-0.5)
+      expect(Math.max(...sea)).toBeLessThan(4.4)
+    }
+  })
+
+  it('holds a flood for as long as the wave that brings it was asked to be', () => {
+    const flooded = (width: number) => {
+      const water = shallowWater(SIZE, CELLS, 0, (x) => (x > 5 ? 0.5 + (x - 5) * 0.05 : -3))
+      const village = water.indexOf(10, 0)
+      water.wave('left', 2.5, width)
+      let seconds = 0
+      for (let k = 0; k < 1800; k++) {
+        water.advance(1 / 60)
+        if (water.depth[village]! > 0.3) seconds += 1 / 60
+      }
+      expect(water.depth[village]).toBeLessThan(0.05)
+      return seconds
+    }
+    expect(flooded(30)).toBeGreaterThan(1.8 * flooded(4))
+  })
+
+  it('brings a wave in whole, from one side of the water to the other', () => {
+    const water = shallowWater(SIZE, CELLS, 0, () => -4)
+    water.wave('left', 2, 4)
+    run(water, 3)
+    const highest = (z: number) => Math.max(...Array.from({ length: CELLS }, (_c, x) => water.depth[z * CELLS + x]!)) - 4
+    for (const z of [0, 2, CELLS - 1]) expect(highest(z)).toBeGreaterThan(0.95 * highest(CELLS / 2))
+  })
+
+  it('lets a wave out over the far side and brings little of it back', () => {
+    const sea = seaAfter(14, 2, 6)
+    expect(Math.max(...sea.map(Math.abs))).toBeLessThan(0.2)
+  })
+
+  it('goes round what is solid, and never through it', () => {
+    const water = shallowWater(SIZE, CELLS, 0, (x) => (x > 0 ? 0.4 : -3))
+    water.block(8, 0, 4, 6)
+    water.wave('left', 2.5, 12)
+    const [inside, before, beside] = [water.indexOf(8, 0), water.indexOf(4.5, 0), water.indexOf(8, 8)]
+    const most = { before: 0, beside: 0 }
+    for (let k = 0; k < 480; k++) {
+      water.advance(1 / 60)
+      expect(water.depth[inside]).toBe(0)
+      most.before = Math.max(most.before, water.depth[before]!)
+      most.beside = Math.max(most.beside, water.depth[beside]!)
+    }
+    expect(most.beside).toBeGreaterThan(0.5)
+    expect(most.before).toBeGreaterThan(most.beside)
+  })
+})
+
+describe('what the water carries', () => {
+  const beach = () => {
+    const water = shallowWater(SIZE, CELLS, 0, (x) => (x > 0 ? 0.3 + x * 0.03 : -3))
+    const tops = new Float32Array(CELLS * CELLS)
+    const carried = carriedBy(water, CELLS, tops)
+    const go = (seconds: number) => {
+      for (let t = 0; t < seconds; t += 1 / 60) {
+        water.advance(1 / 60)
+        for (let i = 0; i < tops.length; i++) tops[i] = water.land[i]! + water.depth[i]!
+        carried.update(1 / 60)
+      }
+    }
+    return { water, carried, go }
+  }
+
+  it('is clear and without foam while the sea is still', () => {
+    const { carried, go } = beach()
+    go(1)
+    expect(Math.max(...carried.foam, ...carried.mud)).toBe(0)
+  })
+
+  it('is white at the front of a breaking wave, clear behind it, and muddy once it has run over land', () => {
+    const { water, carried, go } = beach()
+    water.wave('left', 2.5, 20)
+    go(4)
+    const front = Array.from({ length: CELLS }, (_c, x) => carried.foam[24 * CELLS + x]!)
+    const at = front.indexOf(Math.max(...front))
+    expect(front[at]).toBeGreaterThan(0.5)
+    expect(front[Math.max(4, at - 14)]).toBeLessThan(0.3)
+    expect(carried.mud[water.indexOf(-15, 0)]).toBeLessThan(0.05)
+    go(2)
+    expect(carried.mud[water.indexOf(8, 0)]).toBeGreaterThan(0.3)
+  })
+})
+
+describe('the sea round the water', () => {
+  it('shows a wave on its way, joined to the edge, and is flat again when it is gone', () => {
+    const water = shallowWater(SIZE, CELLS, 0, () => -4)
+    const tops = new Float32Array(CELLS * CELLS)
+    const carried = carriedBy(water, CELLS, tops)
+    const sea = seaRound(SIZE, CELLS, 0, 4, water)
+    const at = sea.geometry.attributes.position!
+    const highest = (from: (x: number, z: number) => boolean) => {
+      let most = 0
+      for (let v = 0; v < at.count; v++) if (from(at.getX(v), at.getZ(v))) most = Math.max(most, at.getY(v))
+      return most
+    }
+    const go = (seconds: number) => {
+      run(water, seconds)
+      for (let i = 0; i < tops.length; i++) tops[i] = water.depth[i]! - 4
+      carried.update(1 / 60)
+      sea.update(tops, carried)
+    }
+    water.wave('left', 2, 4)
+    go(0.4)
+    expect(highest((x) => x < -SIZE / 2 - 1)).toBeGreaterThan(1)
+    expect(highest((x) => x > 0)).toBe(0)
+    go(2.6)
+    for (let v = 0; v < at.count; v++) {
+      const [x, z] = [at.getX(v), at.getZ(v)]
+      if (Math.max(Math.abs(x), Math.abs(z)) <= SIZE / 2 + 1e-3) expect(at.getY(v)).toBeCloseTo(tops[water.indexOf(x, z)]!, 1)
+    }
+    go(25)
+    expect(highest(() => true)).toBeLessThan(0.1)
+  })
+
+  it.each([0, 0.4, Math.PI / 4])('lets nothing through a wall thinner than its cells, turned by %s', (turn) => {
+    const water = shallowWater(SIZE, CELLS, 0, () => -2)
+    water.block(0.1, 0, 0.01, 4 * SIZE, turn)
+    water.push(-12, 0, 3, 2)
+    for (let k = 0; k < 40; k++) water.advance(0.05)
+    // How far a cell lies behind the wall, well clear of the open sides.
+    const behind = (i: number) => (water.xOf(i) - 0.1) * Math.cos(turn) - water.zOf(i) * Math.sin(turn)
+    let most = 0
+    for (let i = 0; i < water.depth.length; i++) if (behind(i) > 2) most = Math.max(most, Math.abs(water.depth[i]! - 2))
+    expect(most).toBeLessThan(1e-3)
   })
 })

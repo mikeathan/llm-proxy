@@ -21,7 +21,7 @@ stage.onFrame(() => { document.getElementById('n').textContent = String(++n) })
 async function openLab(page: Page, code: string, open = false) {
   await mockAdminApi(page, { answers: {
     '/dashboard': { boards: [] },
-    '/lab/experiments': { experiments: [brief('e1', 'A red cube'), brief('e2', 'Kept on top', { pinned: true }), brief('e3', 'Not finished', { state: 'failed' })] },
+    '/lab/experiments': { experiments: [brief('e1', 'A red cube'), brief('e2', 'Kept on top', { pinned: true, purpose: 'explain' }), brief('e3', 'Not finished', { state: 'failed' })] },
     '/lab/experiments/e1': { id: 'e1', title: 'A red cube', created_at: AT, updated_at: AT, versions: [{ n: 1, request: 'A red cube that turns', state: 'ready', at: AT }] },
     '/lab/experiments/e1/versions/1': { code },
   } })
@@ -101,6 +101,14 @@ test('the Lab starts with a box, examples and the list of experiments', async ({
   await page.locator('[data-test="lab-example"]').first().click()
   await expect(page.locator('[data-test="lab-request"]')).toHaveValue(/solar system/)
   await expect(page.locator('[data-test="lab-make"]')).toBeEnabled()
+  // The example brings its category, whose other examples are then listed.
+  await expect(page.getByRole('radiogroup', { name: 'Category', exact: true }).getByRole('radio', { name: 'Scene' })).toBeChecked()
+  await expect(page.locator('[data-test="lab-example"]').filter({ hasText: 'Explain' })).toHaveCount(0)
+  const filter = page.getByRole('radiogroup', { name: 'Show a category' })
+  await filter.evaluate((e) => e.scrollIntoView({ block: 'center' }))
+  for (const choice of await filter.getByRole('radio').all()) await expectTapArea(choice, info.project.name === 'mobile' ? 44 : 26)
+  await filter.getByRole('radio', { name: 'Explain' }).click()
+  await expect(page.locator('.session-row')).toHaveCount(1)
   await expectNoSidewaysScroll(page)
   await lookAt(page, info, 'lab-start', true)
 })
@@ -187,6 +195,44 @@ test('it opens on its first picture; the player plays, waits, hurries and goes t
   await expect(inFrame(page).locator('#s')).toHaveValue('80')
   await expectNoSidewaysScroll(page)
   await lookAt(page, info, 'lab-player', true)
+})
+
+// As the builder is told to write one: it reads its slider as it steps, and says how it starts again.
+const INPUTS = `<div id="box"></div><label>Size <input id="s" type="range" min="1" max="5" value="1"></label><p id="n"></p><script>
+const stage = stage3d(document.getElementById('box'), { height: 300 }), cube = new THREE.Mesh(new THREE.BoxGeometry(1, 1, 1), new THREE.MeshStandardMaterial({ color: '#ff0000' }))
+stage.scene.add(cube)
+let way = 0
+onRestart(() => { way = 0 })
+stage.onFrame((dt, time) => { way += dt; cube.scale.setScalar(Number(document.getElementById('s').value)); document.getElementById('n').textContent = [cube.scale.x, way.toFixed(2), time.toFixed(2)].join(' ') })
+</script>`
+
+test('a slider is seen while the picture stands still, and keeps its value when it starts again or goes back', async ({ page }) => {
+  await openLab(page, INPUTS)
+  await openStill(page)
+  const bar = (name: string) => page.locator(`[data-test="lab-${name}"]`)
+  const said = async () => (await inFrame(page).locator('#n').textContent())!.split(' ').map(Number)
+  await expect.poll(said).toEqual([1, 0.02, 0.02])
+  await inFrame(page).locator('#s').fill('3')
+  await expect.poll(said).toEqual([3, 0.02, 0.02])
+  const frame = frameOf(page)
+  await frame.evaluate(() => { Object.assign(globalThis, { stillHere: true }) })
+  await bar('timeline').fill('12')
+  await expect.poll(async () => (await said())[1], { timeout: 15_000 }).toBeGreaterThan(11.9)
+  await bar('timeline').fill('4')
+  await expect.poll(async () => (await said())[1], { timeout: 15_000 }).toBeCloseTo(4, 1)
+  await expect(bar('time')).toHaveText('0:04')
+  await bar('again').click()
+  // Its first picture, with the size that was set, and the time of the stage from the start.
+  await expect.poll(said).toEqual([3, 0.02, 0.02])
+  await expect(bar('time')).toHaveText('0:00')
+  await expect(inFrame(page).locator('#s')).toHaveValue('3')
+  expect(await frame.evaluate(() => (globalThis as unknown as { stillHere?: boolean }).stillHere)).toBe(true)
+})
+
+test('a page with several parts is shown whole, up to its own limit', async ({ page }) => {
+  await openLab(page, '<div style="height: 1400px">Parts</div>')
+  await openStill(page)
+  await expect.poll(async () => (await page.locator('[data-test="widget-frame"] iframe').boundingBox())!.height).toBeGreaterThan(1390)
 })
 
 test('a flat page with a loop of its own is played, slowed and started again too', async ({ page }) => {

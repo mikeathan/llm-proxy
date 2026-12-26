@@ -10,6 +10,8 @@ import (
 	"time"
 
 	"llm-proxy/internal/core/scriptbuild"
+	"llm-proxy/internal/core/widgetsource"
+	"llm-proxy/models"
 )
 
 // memStore is a Store in memory; what it is asked to fail at is set by a test.
@@ -89,14 +91,15 @@ type labBench struct {
 	answers chan string
 	mu      sync.Mutex
 	asked   []string
+	told    []string
 }
 
 func bench(t *testing.T, store *memStore) *labBench {
 	t.Helper()
 	b := &labBench{store: store, answers: make(chan string, 100)}
-	b.builds = scriptbuild.New(scriptbuild.Config{Ask: func(ctx context.Context, _, user string) (string, error) {
+	b.builds = scriptbuild.New(scriptbuild.Config{Ask: func(ctx context.Context, system, user string) (string, error) {
 		b.mu.Lock()
-		b.asked = append(b.asked, user)
+		b.asked, b.told = append(b.asked, user), append(b.told, system)
 		b.mu.Unlock()
 		select {
 		case a := <-b.answers:
@@ -136,7 +139,7 @@ func (b *labBench) settled(t *testing.T, id string) Experiment {
 func (b *labBench) made(t *testing.T, request string) Experiment {
 	t.Helper()
 	b.says(page)
-	e, err := b.Create(request, "")
+	e, err := b.Create(request, "", "")
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -145,7 +148,7 @@ func (b *labBench) made(t *testing.T, request string) Experiment {
 
 func TestCreate_IsKeptFromTheStartAndFinishesByItself(t *testing.T) {
 	b := bench(t, newStore())
-	e, err := b.Create("  a globe\nthat turns ", "m")
+	e, err := b.Create("  a globe\nthat turns ", "m", "")
 	if err != nil || e.Title != "a globe that turns" || e.State() != StateBuilding || b.store.count() != 1 {
 		t.Fatalf("%+v, %v, %d saved", e, err, b.store.count())
 	}
@@ -172,13 +175,13 @@ func TestWritten_IsOfTheExperimentsOwnBuild(t *testing.T) {
 
 func TestCreate_ARefusedBuildKeepsNothing(t *testing.T) {
 	b := bench(t, newStore())
-	if _, err := b.Create("  ", ""); !errors.Is(err, ErrInvalid) {
+	if _, err := b.Create("  ", "", ""); !errors.Is(err, ErrInvalid) {
 		t.Errorf("empty: %v", err)
 	}
-	if _, err := b.Create("one", ""); err != nil {
+	if _, err := b.Create("one", "", ""); err != nil {
 		t.Fatal(err)
 	}
-	if _, err := b.Create("two", ""); !errors.Is(err, ErrBusy) || b.store.count() != 1 || len(b.List()) != 1 {
+	if _, err := b.Create("two", "", ""); !errors.Is(err, ErrBusy) || b.store.count() != 1 || len(b.List()) != 1 {
 		t.Errorf("busy: %v, %d saved", err, b.store.count())
 	}
 }
@@ -187,14 +190,14 @@ func TestCreate_WhatCannotBeSavedIsNotBuilt(t *testing.T) {
 	store := newStore()
 	store.failSave = errors.New("disk full")
 	b := bench(t, store)
-	if _, err := b.Create("one", ""); err == nil || len(b.List()) != 0 {
+	if _, err := b.Create("one", "", ""); err == nil || len(b.List()) != 0 {
 		t.Fatalf("%v, %d listed", err, len(b.List()))
 	}
 	store.mu.Lock()
 	store.failSave = nil
 	store.mu.Unlock()
 	for range 500 { // the build was stopped, so the next one may start
-		if _, err := b.Create("two", ""); err == nil {
+		if _, err := b.Create("two", "", ""); err == nil {
 			return
 		}
 		time.Sleep(2 * time.Millisecond)
@@ -227,7 +230,7 @@ func TestChange_StartsFromTheVersionItNames(t *testing.T) {
 func TestFix_TellsTheKindOfErrorAndNothingElse(t *testing.T) {
 	b := bench(t, newStore())
 	b.says("<script>\nnothing.here()\n</script>")
-	made, _ := b.Create("a cube", "")
+	made, _ := b.Create("a cube", "", "")
 	b.settled(t, made.ID)
 	b.says(page)
 	if _, err := b.Fix(made.ID, 1, Fault{Name: "TypeError", Line: 2}); err != nil {
@@ -245,7 +248,7 @@ func TestFix_TellsTheKindOfErrorAndNothingElse(t *testing.T) {
 func TestRetry_AsksForTheSameAgain(t *testing.T) {
 	b := bench(t, newStore())
 	b.answers <- "CANNOT: it needs the internet"
-	made, _ := b.Create("the weather", "")
+	made, _ := b.Create("the weather", "", "")
 	e := b.settled(t, made.ID)
 	if v := *last(&e); v.State != StateFailed || v.Sentence == "" || !strings.Contains(v.Reason, "internet") {
 		t.Fatalf("%+v", v)
@@ -264,7 +267,7 @@ func TestRetry_AsksForTheSameAgain(t *testing.T) {
 
 func TestStop_LeavesTheExperiment(t *testing.T) {
 	b := bench(t, newStore())
-	made, _ := b.Create("a globe", "")
+	made, _ := b.Create("a globe", "", "")
 	if err := b.Stop(made.ID); err != nil {
 		t.Fatal(err)
 	}
@@ -276,7 +279,7 @@ func TestStop_LeavesTheExperiment(t *testing.T) {
 // A build that ends after its experiment was deleted must not bring it back.
 func TestDelete_StopsTheBuildAndNothingComesBack(t *testing.T) {
 	b := bench(t, newStore())
-	made, _ := b.Create("a globe", "")
+	made, _ := b.Create("a globe", "", "")
 	b.says(page)
 	if err := b.Delete(made.ID); err != nil {
 		t.Fatal(err)
@@ -303,7 +306,7 @@ func TestRestart_KeepsEverythingAndSettlesWhatWasInterrupted(t *testing.T) {
 	store := newStore()
 	first := bench(t, store)
 	done := first.made(t, "done")
-	running, _ := first.Create("running", "")
+	running, _ := first.Create("running", "", "")
 	first.Close()
 	first.builds.Close()
 
@@ -362,5 +365,42 @@ func TestVersions_TheOldestGoAndTheNewestFinishedStays(t *testing.T) {
 func TestTitleOf_CutsBetweenWords(t *testing.T) {
 	if got := titleOf(strings.Repeat("word ", 40)); !strings.HasSuffix(got, "word…") || len([]rune(got)) > MaxTitleRunes {
 		t.Errorf("%q", got)
+	}
+}
+
+// Without it, the first change to an explanation would make a scene of it.
+func TestPurpose_StaysWithTheExperimentUntilTheOwnerChangesIt(t *testing.T) {
+	b := bench(t, newStore())
+	b.says(page)
+	e, err := b.Create("waves in a house", "", models.LabExplain)
+	if err != nil || e.Purpose != models.LabExplain {
+		t.Fatalf("%+v, %v", e, err)
+	}
+	b.settled(t, e.ID)
+	step := func(run func() (Experiment, error)) {
+		t.Helper()
+		b.says(page)
+		if _, err := run(); err != nil {
+			t.Fatal(err)
+		}
+		b.settled(t, e.ID)
+	}
+	step(func() (Experiment, error) { return b.Change(e.ID, 1, "slower") })
+	step(func() (Experiment, error) { return b.Fix(e.ID, 1, Fault{Name: "TypeError"}) })
+	scene, wrong := models.LabScene, models.LabPurpose("poem")
+	if _, err := b.Update(e.ID, Edit{Purpose: &wrong}); !errors.Is(err, ErrPurpose) {
+		t.Errorf("a purpose that is none: %v", err)
+	}
+	if e, err := b.Update(e.ID, Edit{Purpose: &scene}); err != nil || e.Purpose != scene || b.store.saved[e.ID].Purpose != scene {
+		t.Errorf("%+v, %v", e, err)
+	}
+	step(func() (Experiment, error) { return b.Change(e.ID, 1, "richer") })
+	for i, want := range []models.LabPurpose{models.LabExplain, models.LabExplain, models.LabExplain, models.LabScene} {
+		if b.told[i] != widgetsource.ExperimentPrompt(want) {
+			t.Errorf("build %d was not told of %q", i+1, want)
+		}
+	}
+	if _, err := b.Create("x", "", wrong); !errors.Is(err, ErrPurpose) {
+		t.Errorf("made with a purpose that is none: %v", err)
 	}
 }

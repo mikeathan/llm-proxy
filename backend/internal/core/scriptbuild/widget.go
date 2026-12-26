@@ -7,6 +7,7 @@ import (
 
 	"llm-proxy/internal/core/scriptsource"
 	"llm-proxy/internal/core/widgetsource"
+	"llm-proxy/models"
 )
 
 const (
@@ -24,7 +25,9 @@ const (
 
 	// experimentAgain keeps what was asked for: told to write "a much smaller experiment", a model answered a request for a realistic explosion with a ball on a
 	// cylinder (2026-12-25).
-	experimentAgain         = "Keep everything the request asks for and its quality. Plan in a few sentences only, use the ready effects where they fit, write no comments, and build anything that repeats in a loop."
+	experimentAgain = "Keep everything the request asks for and its quality. Plan in a few sentences only, use the ready effects where they fit, write no comments, and build anything that repeats in a loop."
+	// explainAgain is for an explanation, which is not to be made richer by effects.
+	explainAgain            = "Keep everything the request asks for. Plan in a few sentences only, write no comments, and build anything that repeats in a loop."
 	changeExperimentSmaller = "Write the experiment once, no longer than it is now plus the change."
 )
 
@@ -57,6 +60,9 @@ func experimentFormat(b *build) format {
 	f.brief = "Think only briefly this time."
 	f.noCode = "Your last reply held no experiment."
 	f.form = "Reply with the whole experiment in one fenced code block marked html. Start with the block and write nothing after it."
+	if b.purpose == models.LabExplain || b.purpose == models.LabCode {
+		f.smaller = explainAgain
+	}
 	if b.previous != "" {
 		f.smaller = changeExperimentSmaller
 	}
@@ -66,7 +72,7 @@ func experimentFormat(b *build) format {
 // composePage writes a widget or an experiment: the builder call, a static check, and one repair told what the check found. Nothing is run here: the owner's own browser
 // runs it, in the widget frame, when they look at it.
 func (s *Service) composePage(ctx context.Context, b *build) (View, Failure) {
-	ask := widgetsource.Ask{Request: b.view.Request, Previous: b.previous, Readings: b.readings, Experiment: b.view.Kind == KindExperiment}
+	ask := widgetsource.Ask{Request: b.view.Request, Previous: b.previous, Readings: b.readings, Experiment: b.view.Kind == KindExperiment, Purpose: b.purpose}
 	system, user := ask.Prompt()
 	f := widgetFormat(b)
 	if ask.Experiment {

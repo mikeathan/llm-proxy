@@ -29,13 +29,15 @@ var (
 	ErrBusy    = errors.New("another build is running: try again when it is done")
 	ErrInvalid = errors.New("the request is empty or too long")
 	ErrTitle   = errors.New("a title is 1 to 80 characters")
+	ErrPurpose = errors.New("that is no category of the Lab")
 	// ErrKept: the last version did not fail, so there is nothing to try again.
 	ErrKept = errors.New("the last version did not fail")
 )
 
-// State, Version, Fault and Experiment are the Lab's data (models/lab.go); what may be done with an experiment is here.
+// State, Purpose, Version, Fault and Experiment are the Lab's data (models/lab.go); what may be done with an experiment is here.
 type (
 	State      = models.LabState
+	Purpose    = models.LabPurpose
 	Version    = models.LabVersion
 	Fault      = models.LabFault
 	Experiment = models.LabExperiment

@@ -5,7 +5,7 @@ import { HttpError } from '../../services/httpClient'
 import { errorMessage } from '../../utils/errors'
 import { usePersistedState } from '../ui/usePersistedState'
 import { usePolling } from '../ui/usePolling'
-import type { LabBrief, LabChange, LabExperiment, LabVersion } from '../../types/lab'
+import type { LabBrief, LabChange, LabEdit, LabExperiment, LabPurpose, LabVersion } from '../../types/lab'
 
 const NOT_THERE = 404
 const newest = (versions: readonly LabVersion[]): LabVersion | null => versions[versions.length - 1] ?? null
@@ -111,11 +111,11 @@ export function useLab() {
     take(e)
   }, LAB_NOT_STARTED)
 
-  const create = (request: string, model: string) => build(() => LabService.create(request, model))
+  const create = (request: string, model: string, purpose: LabPurpose) => build(() => LabService.create(request, model, purpose))
   const change = (asked: LabChange) => build(() => LabService.change(openId.value, shown.value?.n ?? 0, asked))
   const retry = () => build(() => LabService.retry(openId.value))
   const stop = (id: string) => act(() => LabService.stop(id), LAB_NOT_SAVED)
-  const update = (id: string, edit: { title?: string; pinned?: boolean }) => act(() => LabService.update(id, edit), LAB_NOT_SAVED)
+  const update = (id: string, edit: LabEdit) => act(() => LabService.update(id, edit), LAB_NOT_SAVED)
   const remove = (id: string) => act(() => LabService.remove(id), LAB_NOT_SAVED)
   const removeAll = () => act(() => LabService.removeAll(), LAB_NOT_SAVED)
   const pick = (n: number) => { picked.value = n }

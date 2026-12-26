@@ -13,6 +13,7 @@ describe('parseFrameMessage', () => {
 
   it('holds the height and the text to their bounds', () => {
     expect(parseFrameMessage({ type: 'widget-height', height: 1e9 })).toEqual({ type: 'height', height: WIDGET_MAX_HEIGHT })
+    expect(parseFrameMessage({ type: 'widget-height', height: 1e9 }, 1600)).toEqual({ type: 'height', height: 1600 })
     expect(parseFrameMessage({ type: 'widget-height', height: -5 })).toEqual({ type: 'height', height: WIDGET_MIN_HEIGHT })
     expect(parseFrameMessage({ type: 'widget-error', text: 'x'.repeat(5000) })).toMatchObject({ type: 'error', text: 'x'.repeat(WIDGET_ERROR_MAX) })
   })

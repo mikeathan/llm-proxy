@@ -20,7 +20,7 @@ type fakeLab struct {
 
 func (f *fakeLab) one(said string) (lab.Experiment, error) {
 	f.said = append(f.said, said)
-	return lab.Experiment{ID: "e1", Title: "A globe", UpdatedAt: time.Unix(0, 0).UTC(), Versions: []lab.Version{{N: 1, Request: "a globe", State: lab.StateBuilding}}}, f.err
+	return lab.Experiment{ID: "e1", Title: "A globe", Purpose: "explain", UpdatedAt: time.Unix(0, 0).UTC(), Versions: []lab.Version{{N: 1, Request: "a globe", State: lab.StateBuilding}}}, f.err
 }
 func (f *fakeLab) List() []lab.Experiment { e, _ := f.one("list"); return []lab.Experiment{e} }
 func (f *fakeLab) Get(id string) (lab.Experiment, *scriptbuild.View, error) {
@@ -35,8 +35,8 @@ func (f *fakeLab) Written(id string, reply, from int) (scriptbuild.Written, erro
 	_, err := f.one(fmt.Sprintf("written %s %d %d", id, reply, from))
 	return scriptbuild.Written{Reply: 1, Text: "<p>"}, err
 }
-func (f *fakeLab) Create(request, model string) (lab.Experiment, error) {
-	return f.one("create " + request + " " + model)
+func (f *fakeLab) Create(request, model string, purpose lab.Purpose) (lab.Experiment, error) {
+	return f.one("create " + request + " " + model + " " + string(purpose))
 }
 func (f *fakeLab) Change(id string, _ int, request string) (lab.Experiment, error) {
 	return f.one("change " + id + " " + request)
@@ -68,11 +68,11 @@ func TestLabHandlers_PassOnWhatWasAsked(t *testing.T) {
 		call              http.HandlerFunc
 		body, said, holds string
 	}{
-		{h.List, "", "list", `"experiments":[{"id":"e1","title":"A globe","pinned":false,"state":"building"`},
+		{h.List, "", "list", `"experiments":[{"id":"e1","title":"A globe","pinned":false,"purpose":"explain","state":"building"`},
 		{h.Get, "", "get e1", `"stage":"thinking"`},
 		{h.Code, "", "code e1", `"code":`},
 		{h.Written, "", "written e1 2 30", `"reply":1,"from":0,"next":0,"text":`},
-		{h.Create, `{"request":"a globe","model":"m"}`, "create a globe m", `"versions":[`},
+		{h.Create, `{"request":"a globe","model":"m","purpose":"scene"}`, "create a globe m scene", `"versions":[`},
 		{h.Change, `{"from":1,"request":"red"}`, "change e1 red", `"id":"e1"`},
 		{h.Change, `{"from":1,"error":{"name":"TypeError","line":3}}`, "fix e1 TypeError", `"id":"e1"`},
 		{h.Retry, "", "retry e1", `"id":"e1"`},
@@ -93,7 +93,7 @@ func TestLabHandlers_SayWhyInFixedWords(t *testing.T) {
 	for _, c := range []struct {
 		err  error
 		want int
-	}{{lab.ErrNotFound, 404}, {lab.ErrBusy, 409}, {lab.ErrVersion, 409}, {lab.ErrKept, 409}, {lab.ErrInvalid, 400}, {lab.ErrTitle, 400}, {errors.New("open /home/someone/x: no"), 500}} {
+	}{{lab.ErrNotFound, 404}, {lab.ErrBusy, 409}, {lab.ErrVersion, 409}, {lab.ErrKept, 409}, {lab.ErrInvalid, 400}, {lab.ErrTitle, 400}, {lab.ErrPurpose, 400}, {errors.New("open /home/someone/x: no"), 500}} {
 		h := NewLabHandlers(&fakeLab{err: c.err})
 		w := labCall(h.Get, "")
 		if w.Code != c.want || strings.Contains(w.Body.String(), "/home/") {

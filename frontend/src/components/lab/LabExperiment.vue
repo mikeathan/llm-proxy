@@ -1,17 +1,18 @@
 <script setup lang="ts">
 import { computed, ref, watch } from "vue"
 import BaseButton from "../common/buttons/BaseButton.vue"
+import SelectInput from "../common/forms/SelectInput.vue"
 import ScriptCodeBlock from "../agents/ScriptCodeBlock.vue"
 import LabBuildProgress from "./LabBuildProgress.vue"
 import LabFrame from "./LabFrame.vue"
-import { LAB_BUILDING, LAB_CHANGE, LAB_CHANGE_LABEL, LAB_FIX, LAB_FIXED, LAB_FIX_NOTE, LAB_HISTORY, LAB_REQUEST_MAX, LAB_RETRY, LAB_STARTING } from "../../constants/lab"
-import type { LabChange, LabExperiment, LabVersion } from "../../types/lab"
+import { LAB_BUILDING, LAB_CHANGE, LAB_CHANGE_LABEL, LAB_FIX, LAB_FIXED, LAB_FIX_NOTE, LAB_HISTORY, LAB_PURPOSE, LAB_PURPOSES, LAB_PURPOSE_NOTE, LAB_REQUEST_MAX, LAB_RETRY, LAB_STARTING } from "../../constants/lab"
+import type { LabChange, LabExperiment, LabPurpose, LabVersion } from "../../types/lab"
 import type { WidgetFault } from "../../types/widgets"
 
 // An open experiment: the version that is shown, running; what the last build is doing or why it failed; the box that asks for a change of the version shown;
 // and every request so far, each of which brings its version back. The words of a change stay in the box until the server has taken them.
 const props = defineProps<{ experiment: LabExperiment; shown: LabVersion | null; last: LabVersion; code: string; busy: boolean; problem: string }>()
-const emit = defineEmits<{ change: [asked: LabChange]; retry: []; stop: []; pick: [n: number] }>()
+const emit = defineEmits<{ change: [asked: LabChange]; retry: []; stop: []; pick: [n: number]; purpose: [purpose: LabPurpose] }>()
 
 const words = ref("")
 const fault = ref<WidgetFault | null>(null)
@@ -56,7 +57,10 @@ function change() {
         <label class="flex flex-col gap-1 text-[length:var(--text-small)] text-secondary">{{ LAB_CHANGE_LABEL }}
           <textarea v-model="words" rows="2" :maxlength="LAB_REQUEST_MAX" class="rounded-[var(--radius-md)] border border-control bg-canvas px-3 py-2 text-[length:var(--text-body)] text-primary" data-test="lab-change-words" />
         </label>
-        <BaseButton type="submit" variant="primary" class-name="self-start" :disabled="blocked || !words.trim()" data-test="lab-change">{{ busy ? LAB_STARTING : LAB_CHANGE }}</BaseButton>
+        <div class="flex flex-wrap items-center gap-2">
+          <BaseButton type="submit" variant="primary" :disabled="blocked || !words.trim()" data-test="lab-change">{{ busy ? LAB_STARTING : LAB_CHANGE }}</BaseButton>
+          <SelectInput class="ml-auto" :model-value="experiment.purpose ?? ''" :options="LAB_PURPOSES" :label="LAB_PURPOSE" :title="LAB_PURPOSE_NOTE" data-test="lab-purpose-set" @update:model-value="emit('purpose', $event as LabPurpose)" />
+        </div>
       </form>
     </template>
 

@@ -52,7 +52,7 @@ under the root must be added to `coreStoreKinds`, or it shows under "Other files
 
 ## lab/ — experiments
 
-- Path: `{root}/lab/{id}/`: `experiment.json` (title, pin, dates, model, and each version's request and state) and `v{n}.html` (the code of a finished version).
+- Path: `{root}/lab/{id}/`: `experiment.json` (title, pin, dates, model, purpose, and each version's request and state) and `v{n}.html` (the code of a finished version).
 - Accessor: `backend/internal/platform/labstore/labstore.go`; rules: `backend/internal/core/lab/service.go` (ADR-0188).
 - Kept until the owner deletes the experiment; each keeps its last 30 versions. Outside every workspace, so no agent reads it. *Clear runtime data* leaves it, *Factory reset* removes it.
 

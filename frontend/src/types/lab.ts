@@ -5,11 +5,15 @@ import type { WidgetFault } from './widgets'
 
 export type LabState = 'building' | 'ready' | 'failed'
 
+/** What an experiment is for, which decides how its page is written; '' leaves it to the model. */
+export type LabPurpose = '' | 'scene' | 'explain' | 'code'
+
 /** An experiment as the list shows it. */
 export interface LabBrief {
   id: string
   title: string
   pinned: boolean
+  purpose?: LabPurpose
   state: LabState
   updated_at: string
 }
@@ -35,6 +39,7 @@ export interface LabExperiment {
   title: string
   pinned?: boolean
   model?: string
+  purpose?: LabPurpose
   created_at: string
   updated_at: string
   versions: LabVersion[]
@@ -50,10 +55,13 @@ export interface LabWritten { reply: number; from: number; next: number; text: s
 /** What a change asks for: something in the owner's words, or the place the page stopped at. */
 export type LabChange = { request: string } | { error: WidgetFault }
 
-/** A request to start from: what it is called, what kind of thing it is, and the words that go in the box. */
+/** What is changed of an experiment without a build. */
+export interface LabEdit { title?: string; pinned?: boolean; purpose?: LabPurpose }
+
+/** A request to start from: what it is called, what it is for, and the words that go in the box. */
 export interface LabExample {
   title: string
-  kind: '3D' | 'Simulation' | 'Explore' | 'Code'
+  purpose: Exclude<LabPurpose, ''>
   request: string
 }
 
@@ -98,7 +106,13 @@ export interface LabFrameClock {
   goTo(seconds: number | null): void
   zero(): void
   /** Lets the page's loops draw once more while it stands still, for a change made by hand. */
-  look(): void
+  /** `stepping` also gives what draws by steps (stage.onFrame) one too small to see: for an input of the page that was moved. */
+  look(stepping?: boolean): void
+  /** Whether the page said how it starts again; `restart` then does that, and lets the library's own parts follow. */
+  readonly restarts: boolean
+  onRestart(run: () => void): void
+  afterRestart(run: () => void): void
+  restart(): void
   /** Told each stretch of time that passes, in seconds. Who asks moves something. */
   onStep(step: (dt: number) => void): void
   /** Called after every picture of the screen, whether time passes or not. */
@@ -135,12 +149,40 @@ export interface LabPuff {
 }
 export interface LabSkyOptions { top?: ColorRepresentation; horizon?: ColorRepresentation; sun?: [number, number, number]; sunColor?: ColorRepresentation; clouds?: number; stars?: number }
 export type LabWaterSide = 'left' | 'right' | 'front' | 'back'
+/** A wave on its way in over a side: how long its front and its back are, and since when, in seconds, it has been coming. */
+export interface LabIncomingWave { side: LabWaterSide; height: number; front: number; back: number; time: number }
+/** What flowing water carries, cell by cell: `runs` is its speed along x and along z, two numbers a cell. */
+export interface LabCarried { foam: Float32Array; mud: Float32Array; runs: Float32Array }
+/** Water that flows, on a square grid (lab/water.ts). */
+export interface LabFlowingWater {
+  cell: number
+  /** Less water than this on dry land is only a wet film. */
+  film: number
+  land: Float32Array
+  depth: Float32Array
+  /** The depth of the still sea. */
+  rest: Float32Array
+  advance: (dt: number) => void
+  xOf: (i: number) => number
+  zOf: (i: number) => number
+  indexOf: (x: number, z: number) => number
+  runX: (i: number) => number
+  runZ: (i: number) => number
+  /** How high the waves that come in over a side stand this far outside it: they are seen on their way. Null when none does. */
+  offshore: (side: LabWaterSide) => ((off: number) => number) | null
+  push: (x: number, z: number, radius: number, amount: number) => void
+  wave: (side: LabWaterSide, height: number, width?: number) => void
+  block: (x: number, z: number, width: number, deep: number, turn?: number) => void
+  reset: () => void
+}
 export interface LabWaterOptions {
   size?: number
   cells?: number
   level?: number
   deep?: ColorRepresentation
   shallow?: ColorRepresentation
+  /** The colour of a flood that has run over dry land. */
+  mud?: ColorRepresentation
   sky?: ColorRepresentation
   ripples?: number
   /** The height of the water where the experiment works it out itself. */

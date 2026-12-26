@@ -11,6 +11,26 @@ const (
 	LabFailed   LabState = "failed"
 )
 
+// LabPurpose is what an experiment is for, which decides how its page is written: a scene is rich, an explanation is clear.
+type LabPurpose string
+
+const (
+	// LabAuto leaves it to the model that writes the page. Experiments from before there were purposes have it too.
+	LabAuto    LabPurpose = ""
+	LabScene   LabPurpose = "scene"
+	LabExplain LabPurpose = "explain"
+	LabCode    LabPurpose = "code"
+)
+
+// Valid says whether p is one of the purposes above.
+func (p LabPurpose) Valid() bool {
+	switch p {
+	case LabAuto, LabScene, LabExplain, LabCode:
+		return true
+	}
+	return false
+}
+
 // LabVersion is one request and what came of it. Its code is kept apart, so that a list never reads any.
 type LabVersion struct {
 	N int `json:"n"`
@@ -43,7 +63,9 @@ type LabExperiment struct {
 	Title  string `json:"title"`
 	Pinned bool   `json:"pinned,omitempty"`
 	// Model is the model that writes it, "" for the one the owner chose for the assistant.
-	Model     string       `json:"model,omitempty"`
+	Model string `json:"model,omitempty"`
+	// Purpose holds for every version that is built from now on.
+	Purpose   LabPurpose   `json:"purpose,omitempty"`
 	CreatedAt time.Time    `json:"created_at"`
 	UpdatedAt time.Time    `json:"updated_at"`
 	Versions  []LabVersion `json:"versions"`

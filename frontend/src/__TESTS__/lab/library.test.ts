@@ -37,6 +37,8 @@ describe('the library of the Lab frame', () => {
     for (const name of new Set(names)) expect(frame.THREE[name], name).toBeTypeOf('function')
     expect(frame.stage3d).toBeTypeOf('function')
     expect(frame.codepad).toBeTypeOf('function')
+    expect(prompt).toContain('onRestart(')
+    expect(frame.onRestart).toBeTypeOf('function')
     const effects = [...prompt.matchAll(/\bfx\.([a-z]\w+)\(/g)].map((m) => m[1]!)
     expect(new Set(effects)).toEqual(new Set(['sky', 'water', 'particles', 'texture', 'noise', 'surface', 'box', 'fit']))
     for (const name of effects) expect(frame.fx[name], name).toBeTypeOf('function')

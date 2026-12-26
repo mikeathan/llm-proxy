@@ -208,6 +208,12 @@ export function stage3d(host: Element, options: LabStageOptions = {}): LabStage 
     stepped = true
     for (const step of steps) step(dt, time)
   }
+  // As when it was opened: the time from 0, and one step that puts things in their place.
+  clock?.afterRestart(() => {
+    time = 0
+    pass(FIRST_STEP)
+    wake()
+  })
   const tick = (now: number) => {
     const gap = now - last
     const dt = Math.min(MAX_STEP, gap / 1000 || 0)

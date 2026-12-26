@@ -130,6 +130,34 @@ describe('the clock of the Lab frame', () => {
     expect(at[1]).toBe(at[0])
   })
 
+  it('gives what draws by steps a step too small to see for an input that was moved while it stands still, and none for a drag', async () => {
+    const step = vi.fn()
+    clock.onStep(step)
+    await pictures(3)
+    clock.look()
+    await pictures(2)
+    expect(step).not.toHaveBeenCalled()
+    clock.look(true)
+    await pictures(3)
+    expect(step).toHaveBeenCalledOnce()
+    // Never 0: a page may divide by it.
+    expect(step.mock.calls[0]![0]).toBeGreaterThan(0)
+    expect(step.mock.calls[0]![0]).toBeLessThan(1e-4)
+    expect(clock.time).toBe(0)
+  })
+
+  it('starts again by the page\'s own word, then lets the library follow, and goes on when the page fails at it', () => {
+    const order: string[] = []
+    expect(clock.restarts).toBe(false)
+    clock.afterRestart(() => order.push('stage'))
+    expect(clock.restarts).toBe(false)
+    clock.onRestart(() => { order.push('page'); throw new Error('mine') })
+    expect(clock.restarts).toBe(true)
+    clock.restart()
+    expect(order).toEqual(['page', 'stage'])
+    expect(it_.fail).toHaveBeenCalledOnce()
+  })
+
   it('counts from nothing again without turning the time a page reads back', async () => {
     clock.playing = true
     await pictures(60)
