@@ -146,6 +146,8 @@ export interface ModelMeta {
 
 export interface ProviderModelInfo {
   id: string
+  /** The catalogue's own label, sent only when it differs from the id. Shown and searched, never saved. */
+  display_name?: string
   pricing?: ModelPricing
   limits?: ModelLimits
   meta?: ModelMeta
