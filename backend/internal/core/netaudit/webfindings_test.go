@@ -75,7 +75,7 @@ func TestWebFindings_AreByteIdenticalToWhatTheyWereBeforeTheMove(t *testing.T) {
 	got := WebFindings([]WebHit{hit("apache_status_page", 80), hit("grafana_login", 80)})
 	want := Finding{
 		Device: "192.168.1.20", Port: 80, Proto: "tcp", Check: CheckWebExposure, Severity: SeverityLow,
-		Evidence: "The web checks found: An Apache status page that anyone can open; The login page of Grafana", Version: "f11970191815",
+		Evidence: "The web checks found: An Apache status page that anyone can open; The login page of Grafana", Version: "f11970191815", Matched: []string{"apache_status_page", "grafana_login"},
 	}
 	if len(got) != 1 || !reflect.DeepEqual(got[0], want) || got[0].Key() != want.Key() {
 		t.Fatalf("finding = %+v, want exactly %+v", got, want)

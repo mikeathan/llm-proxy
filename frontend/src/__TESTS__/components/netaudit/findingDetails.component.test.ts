@@ -1,10 +1,15 @@
 import { describe, expect, it } from 'vitest'
-import { mount } from '@vue/test-utils'
+import { config, mount, RouterLinkStub } from '@vue/test-utils'
+import { DEVICE_DIRECTORY_INJECTION } from '../../../composables/netaudit/useDeviceNames'
+import { deviceRef } from '../../../utils/netaudit/deviceRef'
 import FindingDetails from '../../../components/netaudit/FindingDetails.vue'
 import QuietDevices from '../../../components/netaudit/QuietDevices.vue'
 import type { FindingDetail } from '../../../types/netaudit'
 
 const rows = (n: number): FindingDetail[] => Array.from({ length: n }, (_, i) => ({ label: 'Edited', value: `/etc/systemd/system/u${i}.service` }))
+
+// A device is named with a link wherever it appears; these cards are mounted without a router.
+config.global.stubs = { ...config.global.stubs, RouterLink: RouterLinkStub }
 
 describe('FindingDetails', () => {
   it('lists each label with its value and shows a short list whole', () => {
@@ -45,7 +50,8 @@ describe('FindingDetails', () => {
 
 describe('QuietDevices', () => {
   it('says how many answered with nothing open and names each one', async () => {
-    const w = mount(QuietDevices, { props: { devices: ['10.0.0.4', '10.0.0.7'], names: { '10.0.0.7': 'Printer' } } })
+    const directory = { refOf: (d: string) => deviceRef(d, [], { '10.0.0.7': 'Printer' }) }
+    const w = mount(QuietDevices, { props: { devices: ['10.0.0.4', '10.0.0.7'] }, global: { provide: { [DEVICE_DIRECTORY_INJECTION as symbol]: directory } } })
     expect(w.text()).toContain('2 devices')
     await w.get('button').trigger('click')
     expect(w.findAll('[data-test="quiet-device"]')).toHaveLength(2)

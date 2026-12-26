@@ -219,6 +219,7 @@ export const VULN_DOWNLOAD_SIZE = 'Downloading fetches more than 100 MB, only wh
 /** Network · Devices: the words the card uses. */
 export const DEVICES_LOAD_FAILED = 'The list of devices could not be read.'
 export const DEVICES_ACTION_FAILED: Record<DeviceAction, string> = {
+  'ssh-skip': 'The SSH check setting for this device could not be saved.',
   name: 'The name could not be saved.',
   approve: 'The device could not be approved.',
   important: 'The mark could not be saved.',
@@ -612,6 +613,26 @@ export const ATTACK_PATHS_FIX_LABEL = 'The one fix'
 export const DEVICE_MARK_IMPORTANT = 'Mark as important'
 export const DEVICE_UNMARK_IMPORTANT = 'Not important'
 export const DEVICE_IMPORTANT_NOTE = 'Marked as important.'
+
+/** The label the server gives the address of a web page it found; only that row is a link. */
+export const OPEN_IT_LABEL = 'Open it'
+
+/** How a device's SSH server lets people sign in, on its row. */
+export const SSH_SERVICE_PORT = 22
+export const SSH_PREFIX = (port: number): string => (port === SSH_SERVICE_PORT ? 'SSH' : `SSH on port ${port}`)
+export const SSH_KEYS_ONLY = (on: string): string => `keys only, no passwords (checked ${on})`
+export const SSH_PASSWORDS_EARLIER = 'accepts passwords, found by an earlier check'
+export const SSH_PASSWORDS = (on: string): string => `accepts passwords (checked ${on})`
+export const SSH_INTERACTIVE = (on: string): string => `asks by keyboard prompt, usually a password (checked ${on})`
+export const SSH_UNANSWERED = (on: string): string => `not checked, it did not answer on ${on}`
+export const SSH_NOT_CHECKED = 'not checked'
+export const SSH_SKIPPED_NOTE = 'Left out of the nightly SSH check.'
+export const SSH_TURN_ON_LINK = 'Nightly SSH check settings'
+export const SSH_FINDING_LINK = 'See the problem and the fix'
+export const DEVICE_SKIP_SSH = 'Leave out of the SSH check'
+export const DEVICE_INCLUDE_SSH = 'Include in the SSH check'
+export const SSH_CHECK_MODULE_ID = 'ssh_login_checks'
+export const SSH_PASSWORD_CHECK = 'ssh_password_login'
 
 /** Network · Settings · Known-bad names. */
 export const KNOWN_BAD_TITLE = 'Known-bad names'

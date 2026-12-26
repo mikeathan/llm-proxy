@@ -47,7 +47,7 @@ const FOLD_ABOVE = 2
 const ADVANCED_ACCEPT = "Accept…"
 const ACCEPT_ALL = "This is fine for all"
 const DEVICES_NAMED = 3
-// Every place of a check carries the same guide (it is keyed by the check), so the group shows the first one it finds.
+// Every place of a group carries the same guide (groupProblems puts places with different steps in different groups).
 const guideOf = (g: ProblemGroup) => (isMixed(g) ? undefined : g.items.find((f) => f.guide)?.guide)
 // A kind made of several checks (the places the host watch follows): each row has its own title and its own fix.
 const isMixed = (g: ProblemGroup) => g.items.some((f) => f.check !== g.items[0]!.check)
@@ -70,24 +70,24 @@ const startOpen = computed(() => !props.notes && props.groups.length <= FOLD_ABO
 const sharedOf = (g: ProblemGroup) => (g.check === KNOWN_VULNS ? "" : sharedEvidence(g.items))
 const canAcceptAll = (g: ProblemGroup) => g.items.length > 1 && g.items.every((f) => !f.deep_at)
 const focused = inject(FOCUSED_FINDING_INJECTION, null)
-const isOpen = (g: ProblemGroup) => toggled.value[g.check] ?? (startOpen.value || (!!focused?.value && g.items.some((f) => f.key === focused.value)))
+const isOpen = (g: ProblemGroup) => toggled.value[g.id] ?? (startOpen.value || (!!focused?.value && g.items.some((f) => f.key === focused.value)))
 // A new link wins over a card folded by hand before it.
 watch(() => focused?.value, (key) => { if (key) toggled.value = Object.fromEntries(Object.entries(toggled.value).filter(([, open]) => open)) }, { flush: "sync" })
 const moreOpen = ref("")
 const toggleMore = (key: string) => { moreOpen.value = moreOpen.value === key ? "" : key }
-watch(() => props.fold?.n, () => { toggled.value = Object.fromEntries(props.groups.map((g) => [g.check, props.fold?.all !== true])) })
+watch(() => props.fold?.n, () => { toggled.value = Object.fromEntries(props.groups.map((g) => [g.id, props.fold?.all !== true])) })
 </script>
 
 <template>
   <section v-if="groups.length" :aria-label="nested ? undefined : 'Problems found by checks'" :class="['flex flex-col', nested ? '' : 'gap-2']" data-test="problem-groups">
     <CollapsibleCard
       v-for="g in groups"
-      :key="g.check"
+      :key="g.id"
       :data-severity="g.severity"
       :data-check="g.check"
       :flat="nested"
       :open="isOpen(g)"
-      @update:open="toggled[g.check] = $event"
+      @update:open="toggled[g.id] = $event"
     >
       <template #title>
         <StatusTag :state="severityState(g.severity)" :label="g.severity" />

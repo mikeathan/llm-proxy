@@ -88,6 +88,8 @@ describe('a link to a problem', () => {
   it('says so only when the problem really is not in the report', async () => {
     const { w } = await open(toFinding('192.0.2.1|tcp|1|gone'))
     expect(w.find('[data-test="focus-missing"]').exists()).toBe(true)
+    // Gone, but not a dead end: the message names the device and leads to it.
+    expect(w.get('[data-test="focus-missing"] [data-test="device-link"]').attributes('href')).toContain('192.0.2.1')
   })
 
   it('names the device on every problem, and links a known device to its row', async () => {

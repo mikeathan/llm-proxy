@@ -785,7 +785,7 @@ func TestNetworkStack_AWebPageThroughTheSensorIsTheSameFindingAsBefore(t *testin
 	}
 	got := netaudit.WebFindings(res.Hits)
 	want := netaudit.Finding{Device: "192.168.1.30", Port: 8123, Proto: "tcp", Check: netaudit.CheckWebExposure, Severity: netaudit.SeverityInfo,
-		Evidence: "The web checks found: The page of Home Assistant", Version: got[0].Version}
+		Evidence: "The web checks found: The page of Home Assistant", Version: got[0].Version, Matched: []string{"home_assistant_page"}}
 	if len(got) != 1 || !reflect.DeepEqual(got[0], want) || got[0].Version == "" {
 		t.Fatalf("findings = %+v, want %+v", got, want)
 	}

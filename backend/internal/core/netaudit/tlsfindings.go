@@ -1,6 +1,7 @@
 package netaudit
 
 import (
+	"llm-proxy/models"
 	"slices"
 	"strings"
 	"time"
@@ -37,7 +38,7 @@ func TLSFindings(facts []TLSFact, now time.Time) []Finding {
 	var out []Finding
 	for _, f := range facts {
 		add := func(check, severity, evidence, version string) {
-			out = append(out, Finding{Device: f.Addr.String(), Port: f.Port, Proto: "tcp", Check: check, Severity: severity, Evidence: evidence, Version: version})
+			out = append(out, Finding{Device: f.Addr.String(), Port: f.Port, Proto: "tcp", Check: check, Severity: severity, Evidence: evidence, Version: version, Details: certDates(f)})
 		}
 		day := f.NotAfter.UTC().Format(dateLayout)
 		switch {
@@ -55,6 +56,14 @@ func TLSFindings(facts []TLSFact, now time.Time) []Finding {
 		}
 	}
 	return out
+}
+
+// certDates are the two dates the handshake read off the certificate; none when it gave none.
+func certDates(f TLSFact) []models.FindingDetail {
+	if f.NotAfter.IsZero() || f.NotBefore.IsZero() {
+		return nil
+	}
+	return []models.FindingDetail{{Label: "Valid from", Value: f.NotBefore.UTC().Format(dateLayout)}, {Label: "Valid until", Value: f.NotAfter.UTC().Format(dateLayout)}}
 }
 
 // tlsVersionWords are the protocol versions older than 1.2 the core has words for, named as a person reads them, keyed by the number the

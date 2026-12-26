@@ -132,6 +132,7 @@ func testNetworkServices(store netaudit.PolicyStore) *netauditServices {
 		RouterConnConfig:    netaudit.NewRouterConnConfig(store),
 		RouterClientsConfig: netaudit.NewRouterClientsConfig(store),
 		WebChecksConfig:     netaudit.NewWebChecksConfig(store),
+		SSHLoginConfig:      netaudit.NewSSHLoginConfig(store),
 		UDPChecksConfig:     netaudit.NewUDPChecksConfig(store),
 		LoginWatchConfig:    netaudit.NewLoginWatchConfig(store),
 		WifiConfig:          netaudit.NewWifiConfig(store),
@@ -175,7 +176,7 @@ func TestStackRegistry_NetworkModulesAndTheirLayers(t *testing.T) {
 	want := map[string]string{
 		"presence": "discover", "ipv6_discovery": "discover", "device_names": "discover", "nearby": "discover",
 		"router_clients": "discover", "router_log": "listen", "router_connections": "listen", "phone_home": "listen", "known_bad": "listen", "decoys": "listen", "login_watch": "listen", "wifi_lookalikes": "discover",
-		"scan_on_arrival": "test", "web_checks": "test", "udp_probes": "test",
+		"scan_on_arrival": "test", "web_checks": "test", "udp_probes": "test", "ssh_login_checks": "test",
 		"outside_lookup": "outside", "dns_check": "outside",
 		"attack_paths": "understand", "weekly_summary": "tell",
 	}
@@ -230,7 +231,7 @@ var legacyPaths = map[string]string{
 
 // modulesWithNoOldRoute are the modules that never had a switch route of their own, and whether each needs the passphrase. Only a
 // module that probes the network or opens a socket does.
-var modulesWithNoOldRoute = map[string]bool{"router_connections": true, "router_clients": true, "attack_paths": false, "phone_home": false, "known_bad": false, "web_checks": true, "udp_probes": true, "login_watch": false, "wifi_lookalikes": false}
+var modulesWithNoOldRoute = map[string]bool{"router_connections": true, "router_clients": true, "attack_paths": false, "phone_home": false, "known_bad": false, "web_checks": true, "udp_probes": true, "ssh_login_checks": true, "login_watch": false, "wifi_lookalikes": false}
 
 func TestStackRegistry_StepUpMatchesTheOldRoutes(t *testing.T) {
 	// The DNS check's write moved into its stack, which declares the step-up in its manifest; the core table holds the rest.
@@ -259,21 +260,22 @@ func TestStackRegistry_StepUpMatchesTheOldRoutes(t *testing.T) {
 func TestStackRegistry_AModuleSitsOnTheSwitchItAlwaysHad(t *testing.T) {
 	d := newTestStacks(t)
 	for id, read := range map[string]func() bool{
-		"presence":        func() bool { return d.store.cfg.PresenceCheck },
-		"ipv6_discovery":  func() bool { return d.store.cfg.IPv6Discovery },
-		"device_names":    func() bool { return !d.store.cfg.DeviceNamesOff },
-		"nearby":          func() bool { return d.store.cfg.NearbyEnabled },
-		"scan_on_arrival": func() bool { return d.store.cfg.FollowUpScan },
-		"outside_lookup":  func() bool { return d.store.cfg.OutsideLookupEnabled },
-		"dns_check":       func() bool { return d.store.cfg.DNSCheckEnabled },
-		"weekly_summary":  func() bool { return d.store.cfg.WeeklySummary },
-		"attack_paths":    func() bool { return !d.store.cfg.AttackPathsOff },
-		"phone_home":      func() bool { return d.store.cfg.PhoneHomeEnabled },
-		"known_bad":       func() bool { return d.store.cfg.KnownBadEnabled },
-		"web_checks":      func() bool { return d.store.cfg.WebChecksEnabled },
-		"udp_probes":      func() bool { return d.store.cfg.UDPProbesEnabled },
-		"login_watch":     func() bool { return d.store.cfg.LoginWatchEnabled },
-		"wifi_lookalikes": func() bool { return d.store.cfg.WifiLookalikesEnabled },
+		"presence":         func() bool { return d.store.cfg.PresenceCheck },
+		"ipv6_discovery":   func() bool { return d.store.cfg.IPv6Discovery },
+		"device_names":     func() bool { return !d.store.cfg.DeviceNamesOff },
+		"nearby":           func() bool { return d.store.cfg.NearbyEnabled },
+		"scan_on_arrival":  func() bool { return d.store.cfg.FollowUpScan },
+		"outside_lookup":   func() bool { return d.store.cfg.OutsideLookupEnabled },
+		"dns_check":        func() bool { return d.store.cfg.DNSCheckEnabled },
+		"weekly_summary":   func() bool { return d.store.cfg.WeeklySummary },
+		"attack_paths":     func() bool { return !d.store.cfg.AttackPathsOff },
+		"phone_home":       func() bool { return d.store.cfg.PhoneHomeEnabled },
+		"known_bad":        func() bool { return d.store.cfg.KnownBadEnabled },
+		"web_checks":       func() bool { return d.store.cfg.WebChecksEnabled },
+		"udp_probes":       func() bool { return d.store.cfg.UDPProbesEnabled },
+		"ssh_login_checks": func() bool { return d.store.cfg.SSHLoginChecksEnabled },
+		"login_watch":      func() bool { return d.store.cfg.LoginWatchEnabled },
+		"wifi_lookalikes":  func() bool { return d.store.cfg.WifiLookalikesEnabled },
 	} {
 		m, _ := d.reg.Module(stack.Network, id)
 		want := !read()

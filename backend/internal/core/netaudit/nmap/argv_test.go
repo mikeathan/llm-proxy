@@ -344,3 +344,22 @@ func TestArgs_NoOrdinaryModeAsksForADeepScript(t *testing.T) {
 		}
 	}
 }
+
+// The nightly SSH login check is one device, the ports it was given, gently, and the one script (Constitution II.3, ADR-0194).
+func TestArgs_SSHLoginModeAsksOneDeviceWithTheOneScript(t *testing.T) {
+	r := netaudit.ScanRequest{Targets: []netip.Addr{deepTarget}, Mode: netaudit.ModeSSHLogin, Ports: "22"}
+	args, err := Args(r)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if i := slices.Index(args, "--script"); i < 0 || args[i+1] != netaudit.SSHAuthScript {
+		t.Errorf("the one script: %v", args)
+	}
+	if j := slices.Index(args, "-p"); j < 0 || args[j+1] != "22" || !slices.Contains(args, "-Pn") || args[len(args)-1] != "192.168.1.5" {
+		t.Errorf("one device on its port: %v", args)
+	}
+	r.Targets = append(r.Targets, netip.MustParseAddr("192.168.1.6"))
+	if _, err := Args(r); err == nil {
+		t.Error("two devices must be refused")
+	}
+}

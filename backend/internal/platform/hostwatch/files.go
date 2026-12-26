@@ -312,7 +312,13 @@ func (s Source) Integrity(ctx context.Context) IntegrityResult {
 }
 
 // Privilege returns the marks of privilege and persistence this computer has.
-func (s Source) Privilege() Privilege { return s.Privileges.Check() }
+func (s Source) Privilege() Privilege {
+	p := s.Privileges.Check()
+	// A raised-rights file that a package shipped and that is unchanged (Chrome's sandbox) is that package's, not an intruder's.
+	shipped := s.Packages.Unchanged(p.SetID)
+	p.SetID = slices.DeleteFunc(p.SetID, func(path string) bool { return shipped[path] })
+	return p
+}
 
 // Installed lists the installed packages with their versions.
 func (s Source) Installed() (map[string]string, error) { return s.Pkgs.Installed() }

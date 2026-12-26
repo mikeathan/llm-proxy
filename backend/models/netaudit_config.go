@@ -78,6 +78,9 @@ type NetauditConfig struct {
 	// WebChecksEnabled has the nightly audit ask the web pages of the devices it scanned a fixed list of questions (core/netaudit/webprobe).
 	// Off until the operator turns it on; the operator's deep check of one device asks them whenever it runs.
 	WebChecksEnabled bool `yaml:"web_checks_enabled,omitempty" json:"web_checks_enabled"`
+	// SSHLoginChecksEnabled has the nightly audit ask each SSH server it found which login methods it allows (Constitution II.3, ADR-0194): a
+	// sign-in with a made-up name that sends no password, at most once a day a device. Off until the operator turns it on.
+	SSHLoginChecksEnabled bool `yaml:"ssh_login_checks_enabled,omitempty" json:"ssh_login_checks_enabled"`
 	// UDPProbesEnabled has the nightly audit ask each device it scanned two fixed UDP questions, an SNMPv3 engine discovery and a unicast
 	// SSDP search (core/netaudit/udpchecks, Constitution item 12). No community string is sent. It is off until the operator turns it on.
 	UDPProbesEnabled bool `yaml:"udp_probes_enabled,omitempty" json:"udp_probes_enabled"`

@@ -61,7 +61,7 @@ func hostTimeout(p profile, req netaudit.ScanRequest) string {
 	base := req.HostTimeout
 	if base <= 0 {
 		base, _ = time.ParseDuration(p.hostTimeout)
-		if req.Mode == netaudit.ModeChecks || req.Mode == netaudit.ModeDeep {
+		if req.Mode == netaudit.ModeChecks || req.Mode == netaudit.ModeDeep || req.Mode == netaudit.ModeSSHLogin {
 			base += scriptAllowance
 		}
 	}
@@ -82,6 +82,8 @@ var modeFlags = map[netaudit.Mode][]string{
 	netaudit.ModeChecks: {"-sT", "-sV", "--version-intensity", versionIntensity},
 	// Deep is services plus the intrusive list (see scriptFlags); nothing in a request can add to it.
 	netaudit.ModeDeep: {"-sT", "-sV", "--version-intensity", versionIntensity},
+	// The SSH login check needs service detection: the script only runs on a port nmap knows is SSH, and routers use port 23.
+	netaudit.ModeSSHLogin: {"-sT", "-sV", "--version-intensity", versionIntensity},
 }
 
 // flagsFor is the flags a mode adds to nmap's base flags; a checks scan also runs the reviewed scripts.
@@ -92,6 +94,8 @@ func flagsFor(m netaudit.Mode) ([]string, bool) {
 		flags = append(slices.Clone(flags), scriptFlags(netaudit.CheckScriptNames())...)
 	case ok && m == netaudit.ModeDeep:
 		flags = append(slices.Clone(flags), scriptFlags(netaudit.DeepScriptNames())...)
+	case ok && m == netaudit.ModeSSHLogin:
+		flags = append(slices.Clone(flags), scriptFlags([]string{netaudit.SSHAuthScript})...)
 	}
 	return flags, ok
 }
@@ -149,7 +153,7 @@ func Args(req netaudit.ScanRequest) ([]string, error) {
 // intrusive scripts are never run on a sweep.
 func profileFor(req netaudit.ScanRequest) (profile, error) {
 	switch {
-	case req.Mode == netaudit.ModeDeep:
+	case req.Mode == netaudit.ModeDeep || req.Mode == netaudit.ModeSSHLogin:
 		if len(req.Targets) != 1 {
 			return profile{}, fmt.Errorf("nmap: a deep check is of exactly one device, got %d", len(req.Targets))
 		}
@@ -166,7 +170,7 @@ func profileFor(req netaudit.ScanRequest) (profile, error) {
 // skipsLivenessCheck is true when the addresses are known to be up (a deep check's device, a prefiltered or thorough
 // request), so nmap's own liveness check (-Pn) is skipped.
 func skipsLivenessCheck(req netaudit.ScanRequest) bool {
-	return req.Mode == netaudit.ModeDeep || req.Mode != netaudit.ModeDiscover && (req.Thorough || req.Prefiltered)
+	return req.Mode == netaudit.ModeDeep || req.Mode == netaudit.ModeSSHLogin || req.Mode != netaudit.ModeDiscover && (req.Thorough || req.Prefiltered)
 }
 
 func portFlags(ports string, p profile) ([]string, error) {

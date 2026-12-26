@@ -2,6 +2,7 @@
 import { useRouter } from "vue-router"
 import Callout from "../common/feedback/Callout.vue"
 import BaseButton from "../common/buttons/BaseButton.vue"
+import DeviceLink from "./DeviceLink.vue"
 import { useNetauditViewMode } from "../../composables/netaudit/useNetauditViewMode"
 import { SCAN_TIME_ANCHOR } from "../../constants/netaudit"
 import { toNetwork } from "../../router/routes"
@@ -27,7 +28,7 @@ function allowMoreTime() {
 
 <template>
   <Callout v-if="devices.length" tone="warning" :title="unscannedSentence(devices.length)">
-    <span class="break-words font-mono">{{ devices.join(", ") }}</span> ran out of time, even after a second try. Their ports are unknown, not "none".<template v-if="hasEarlier"> Their earlier findings are kept.</template>
+    <span class="inline-flex flex-wrap gap-x-3"><DeviceLink v-for="d in devices" :key="d" :device="d" any /></span> ran out of time, even after a second try. Their ports are unknown, not "none".<template v-if="hasEarlier"> Their earlier findings are kept.</template>
     <template #actions>
       <BaseButton variant="secondary" size="sm" @click="scanAgain">Scan it again</BaseButton>
       <BaseButton variant="secondary" size="sm" @click="allowMoreTime">Allow more time</BaseButton>

@@ -180,6 +180,9 @@ type netauditServices struct {
 	RouterConnReady func() (bool, string)
 	// RouterConnGate holds the report's reads of the router to one per three hours, whoever starts the runs.
 	RouterConnGate *readGate
+	// SSHLoginConfig is the nightly switch of the SSH login check, SSHLogins what each SSH server last answered.
+	SSHLoginConfig *netaudit.SSHLoginConfig
+	SSHLogins      *netaudit.SSHLogins
 	// WebChecksConfig is the nightly switch of the web checks; WebChecker asks the web pages their fixed questions.
 	WebChecksConfig *netaudit.WebChecksConfig
 	WebChecker      netaudit.WebChecker
@@ -419,6 +422,22 @@ func (s AppServices) NetauditWebChecks() (func() bool, netaudit.WebChecker, *net
 		return nil, nil, nil
 	}
 	return s.netaudit.WebChecksConfig.Enabled, s.netaudit.WebChecker, s.netaudit.RunHealth
+}
+
+// NetauditSSHLogins is the SSH login check for the run reporter; nil until the services are wired.
+func (s AppServices) NetauditSSHLogins() *netaudit.SSHLogins {
+	if s.netaudit == nil {
+		return nil
+	}
+	return s.netaudit.SSHLogins
+}
+
+// NetauditUbuntu is Canonical's security notices for the run reporter; nil until the services are wired.
+func (s AppServices) NetauditUbuntu() netaudit.UbuntuSource {
+	if s.netaudit == nil || s.netaudit.Ubuntu == nil {
+		return nil
+	}
+	return s.netaudit.Ubuntu.Index
 }
 
 // NetauditUDPChecks is the nightly UDP questions for the run reporter: whether they are switched on and what asks them; nil until the
@@ -740,6 +759,9 @@ func (s *AppServices) wireNetaudit(dataMgr *storage.DataManager) {
 	s.AppCtx.AfterFactoryReset("The downloaded Ubuntu security data", ubuntu.Clear)
 	known.Host.WithFlaws(netaudit.PackageFlaws{Index: ubuntu.Index, Exploited: func() map[string]string { return scan.Vulns.Index().Exploited }, Release: hostPackages.Release})
 
+	sshConfig := netaudit.NewSSHLoginConfig(store)
+	sshStore := withReset(s.AppCtx, "How each SSH server lets people sign in", persistence.NewSSHLoginStore(s.AppCtx.RootDir()))
+	sshLogins := netaudit.NewSSHLogins(scan.Service, sshStore, sshConfig.Enabled)
 	s.netaudit = &netauditServices{
 		Scope:     scope,
 		Readiness: scan.Readiness,
@@ -768,6 +790,8 @@ func (s *AppServices) wireNetaudit(dataMgr *storage.DataManager) {
 		RouterConnGate:      newReadGate(routerConnReadGap, time.Now),
 		RouterHistory:       routerConn.History,
 		WebChecksConfig:     netaudit.NewWebChecksConfig(store),
+		SSHLoginConfig:      sshConfig,
+		SSHLogins:           sshLogins,
 		WebChecker:          webChecker,
 		UDPChecksConfig:     netaudit.NewUDPChecksConfig(store),
 		UDPChecks:           &netaudit.UDPChecks{Asker: stackUDPAsker{host: network}},
@@ -805,7 +829,7 @@ func (s *AppServices) wireNetaudit(dataMgr *storage.DataManager) {
 		Acks:         netaudit.NewAcks(s.Persistence(), s.Persistence()),
 		Fixes:        netaudit.NewFixes(s.Persistence(), s.Persistence()),
 		Expectations: netaudit.NewExpectations(s.Persistence(), scope),
-		Deep:         netaudit.NewDeepChecks(scan.Service, s.Persistence(), s.Persistence()).WithWebChecks(webChecker),
+		Deep:         netaudit.NewDeepChecks(scan.Service, s.Persistence(), s.Persistence()).WithWebChecks(webChecker).WithSSHLogins(sshLogins),
 		Recheck:      netaudit.NewRecheck(netaudit.RecheckDeps{Scan: scan.Service.Scan, Baselines: s.Persistence(), Life: s.Persistence()}),
 	}
 	s.netaudit.Footprint = s.newFootprint(store, netTools)
@@ -1145,7 +1169,7 @@ func moveRadioNetworkNames(radio radioPolicy, store netaudit.PolicyStore) {
 // assistant's network_findings tool and the screen never disagree.
 func (s *AppServices) findingsReader() findingsview.Reader {
 	n := s.netaudit
-	return findingsview.Reader{Baselines: s.Persistence(), Acks: n.Acks, Fixes: n.Fixes, Deep: n.Deep, Life: s.Persistence(), Guide: s.netauditGuides().Guide}
+	return findingsview.Reader{Baselines: s.Persistence(), Acks: n.Acks, Fixes: n.Fixes, Deep: n.Deep, Life: s.Persistence(), Guide: s.netauditGuides().Guide, Devices: s.netauditGuides().DeviceFacts}
 }
 
 // digestSource is what the audit's scan result adds after the scan: the window of what the program kept about the network. It reads

@@ -216,6 +216,11 @@ export class NetauditService {
     return put<DeviceInventory>(`${API_ENDPOINTS.netauditDevices}/${encodeURIComponent(mac)}`, { clear_probe: kind })
   }
 
+  /** Leaves a device out of the nightly SSH login check, or includes it again. Answers with the new list. */
+  static skipSSHCheck(mac: string, skip: boolean): Promise<DeviceInventory> {
+    return put<DeviceInventory>(`${API_ENDPOINTS.netauditDevices}/${encodeURIComponent(mac)}`, { skip_ssh_check: skip })
+  }
+
   /** Marks a device as important, or clears the mark. It approves nothing. Answers with the new list. */
   static markImportant(mac: string, important: boolean): Promise<DeviceInventory> {
     return put<DeviceInventory>(`${API_ENDPOINTS.netauditDevices}/${encodeURIComponent(mac)}`, { important })

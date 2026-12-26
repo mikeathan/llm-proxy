@@ -164,3 +164,13 @@ describe('quietDevices', () => {
     expect(quietDevices({ findings: [f('10.0.0.2')] })).toEqual([])
   })
 })
+
+describe('groupProblems by advice', () => {
+  const place = (key: string, device: string, steps: string[]) => ({ key, device, check: 'tls_self_signed', check_title: 'Self-signed certificate', severity: 'low', fix: 'f', guide: { steps, risk: '', undo: '' } }) as never
+
+  it('keeps devices that need different steps in different groups', () => {
+    const groups = groupProblems([place('a', '192.168.1.1', ['router']), place('b', '192.168.1.9', ['camera']), place('c', '192.168.1.10', ['camera'])])
+    expect(groups.map((g) => g.items.map((i) => i.key))).toEqual([['a'], ['b', 'c']])
+    expect(new Set(groups.map((g) => g.id)).size).toBe(2)
+  })
+})

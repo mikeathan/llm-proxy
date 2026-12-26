@@ -174,7 +174,11 @@ func (r *RunReporter) addKnownVulns(ctx context.Context, result *Result) VulnCov
 	idx := r.vulns()
 	found, cov := KnownVulnFindings(result.Hosts, idx)
 	cov.Skipped = len(idx.Entries) == 0
-	result.Findings = append(result.Findings, found...)
+	var index models.UbuntuIndex
+	if r.ubuntu != nil {
+		index = r.ubuntu()
+	}
+	result.Findings = append(result.Findings, judgeBuilds(found, result.Hosts, index)...)
 	return cov
 }
 

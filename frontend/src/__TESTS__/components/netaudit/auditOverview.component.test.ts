@@ -1,6 +1,9 @@
 import { describe, expect, it } from 'vitest'
-import { mount } from '@vue/test-utils'
+import { config, mount, RouterLinkStub } from '@vue/test-utils'
 import AuditOverview from '../../../components/netaudit/AuditOverview.vue'
+import { DEVICE_DIRECTORY_INJECTION } from '../../../composables/netaudit/useDeviceNames'
+import { deviceRef } from '../../../utils/netaudit/deviceRef'
+import { toDeviceFindings } from '../../../router/routes'
 import type { AuditRecord } from '../../../types/auditRecord'
 
 const base: AuditRecord = {
@@ -17,6 +20,9 @@ const full: AuditRecord = {
     activity: { new_devices: 1, ports_opened: 2 }, modules: [{ title: 'Router DNS check', noun: 'comparisons', flagged_word: 'differed', done: 885, flagged: 0, unclear: 0 }], unread: [],
   },
 }
+
+config.global.stubs = { RouterLink: RouterLinkStub }
+const directory = { refOf: (device: string) => deviceRef(device, [], { '10.0.0.5': 'NAS' }) }
 
 describe('AuditOverview', () => {
   it('shows the figures and the severity split even when the record has nothing else', () => {
@@ -39,13 +45,15 @@ describe('AuditOverview', () => {
   })
 
   it('opens a part to its detail', async () => {
-    const w = mount(AuditOverview, { props: { record: full, names: { '10.0.0.5': 'NAS' } } })
+    const w = mount(AuditOverview, { props: { record: full }, global: { provide: { [DEVICE_DIRECTORY_INJECTION as symbol]: directory } } })
     await w.get('[data-test="overview-exposed"] button').trigger('click')
     expect(w.get('[data-test="exposed-service"]').text()).toContain('NAS')
     expect(w.get('[data-test="exposed-service"]').text()).toContain('445/tcp')
     await w.get('[data-test="overview-window"] button').trigger('click')
     expect(w.get('[data-test="window-changes"]').text()).toContain('New open port')
     expect(w.get('[data-test="window-changes"]').text()).toContain('and 3 more')
+    // A change names its device with a way to it, never only an address in words.
+    expect(w.get('[data-test="change-place"]').findComponent(RouterLinkStub).props('to')).toEqual(toDeviceFindings('10.0.0.9'))
     expect(w.get('[data-test="window-activity"]').text()).toContain('2 ports opened')
   })
 

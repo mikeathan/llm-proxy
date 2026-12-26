@@ -23,6 +23,9 @@ const (
 	// already found open. Only the operator's own request starts it (Service.DeepScan); the ordinary scan path, an agent's
 	// tool call and a scheduled audit all refuse it.
 	ModeDeep Mode = "deep"
+	// ModeSSHLogin asks the SSH ports of one device which login methods they allow (ADR-0194). It is intrusive, so the ordinary scan
+	// path refuses it; only Service.SSHLoginScan runs it, for the operator's switched-on nightly check.
+	ModeSSHLogin Mode = "ssh_login"
 )
 
 // ModeSpec is what the platform knows about a mode.
@@ -44,6 +47,7 @@ var modeTable = map[Mode]ModeSpec{
 	ModePorts:    {Label: "Open ports", Description: "Find open TCP ports", Sends: "One TCP connection attempt per port per live device; no data is sent."},
 	ModeServices: {Label: "Services and versions", Description: "Identify the service and version on each open port", NeedsNmap: true, Sends: "Open ports, then light service probes (version intensity 2) on each."},
 	ModeChecks:   {Label: "Safe weak-settings checks", Description: "Identify services, then run a short fixed list of safe checks on them", NeedsNmap: true},
+	ModeSSHLogin: {Description: "Ask SSH servers which login methods they allow", Intrusive: true, NeedsNmap: true},
 	ModeDeep:     {Description: "Deep check of one device: TLS versions and ciphers, SSH password login", Intrusive: true, NeedsNmap: true},
 }
 

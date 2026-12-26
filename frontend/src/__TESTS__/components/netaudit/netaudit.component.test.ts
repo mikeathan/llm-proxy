@@ -1,5 +1,5 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
-import { enableAutoUnmount, flushPromises, mount } from '@vue/test-utils'
+import { config, enableAutoUnmount, flushPromises, mount, RouterLinkStub } from '@vue/test-utils'
 import type { FindingsReport as Report, ScanFinding, ScanScope, ScanSettings, VulnDataStatus } from '../../../types/netaudit'
 
 const service = vi.hoisted(() => ({ checkTargets: vi.fn(), readiness: vi.fn(), scope: vi.fn(), updateScope: vi.fn(), findings: vi.fn(), accept: vi.fn(), revoke: vi.fn(), vulnData: vi.fn(), startVulnDownload: vi.fn(), importVulnData: vi.fn(), cancelVulnDownload: vi.fn(), markFixed: vi.fn(), unmarkFixed: vi.fn(), clearVulnData: vi.fn(), expectations: vi.fn(), setExpectation: vi.fn(), removeExpectation: vi.fn(), devices: vi.fn(), presence: vi.fn(), ipv6Discovery: vi.fn(), decoys: vi.fn() }))
@@ -90,6 +90,9 @@ beforeEach(() => {
   useNetauditViewMode().set('simple')
   useNetauditHelp().hide()
 })
+
+// A device is named with a link wherever it appears; these cards are mounted without a router.
+config.global.stubs = { ...config.global.stubs, RouterLink: RouterLinkStub }
 
 describe('FindingsReport', () => {
   async function mountReport() {

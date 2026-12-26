@@ -41,6 +41,7 @@ type Reader struct {
 	Deep      Deep
 	Life      Life
 	Guide     func(string) (netaudit.FixGuide, bool)
+	Devices   func() map[string]netaudit.DeviceFacts
 }
 
 // Read builds the report of one audit. Only the baseline can fail it.
@@ -49,7 +50,14 @@ func (r Reader) Read(workspaceID, automation string) (Report, error) {
 	if err != nil {
 		return Report{}, err
 	}
-	return Of(Input{Baseline: b, Acks: r.acks(workspaceID), Fixes: r.fixes(workspaceID), DeepAt: r.deepAt(workspaceID), Life: r.life(workspaceID), Guide: r.Guide, Now: time.Now()}), nil
+	return Of(Input{Baseline: b, Acks: r.acks(workspaceID), Fixes: r.fixes(workspaceID), DeepAt: r.deepAt(workspaceID), Life: r.life(workspaceID), Guide: r.Guide, Devices: r.devices(), Now: time.Now()}), nil
+}
+
+func (r Reader) devices() map[string]netaudit.DeviceFacts {
+	if r.Devices == nil {
+		return nil
+	}
+	return r.Devices()
 }
 
 func (r Reader) acks(workspaceID string) map[string]models.ScanAck {

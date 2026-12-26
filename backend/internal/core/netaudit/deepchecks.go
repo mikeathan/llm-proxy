@@ -47,6 +47,7 @@ type DeepChecks struct {
 	scanner   DeepScanner
 	baselines DeepBaselines
 	store     DeepStore
+	ssh       *SSHLogins // optional: where the SSH login answers are kept for the device list
 	web       WebChecker // optional: the web checks, run on the device's web ports
 	now       func() time.Time
 }
@@ -98,7 +99,18 @@ func (d *DeepChecks) Run(ctx context.Context, workspaceID, automation, device st
 	if err := d.store.WriteDeepChecks(workspaceID, withDeepCheck(stored, check)); err != nil {
 		return models.DeepCheck{}, err
 	}
+	if d.ssh != nil {
+		if err := d.ssh.Note(check); err != nil {
+			check.Warnings = append(check.Warnings, fmt.Sprintf("the SSH login result could not be kept for the device list: %v", err))
+		}
+	}
 	return check, nil
+}
+
+// WithSSHLogins keeps a deep check's SSH login answers where the device list reads them.
+func (d *DeepChecks) WithSSHLogins(s *SSHLogins) *DeepChecks {
+	d.ssh = s
+	return d
 }
 
 // openPorts is the device's open TCP ports in the automation's latest scan, sorted, at most MaxDeepPorts.
@@ -146,14 +158,22 @@ func deepPortResults(ports []int, hosts []Host, device netip.Addr) []models.Deep
 					continue
 				}
 				for _, s := range p.Scripts {
-					answered := strings.TrimSpace(s.Output) != ""
-					out[i].TLS = out[i].TLS || (s.ID == "ssl-enum-ciphers" && answered)
-					out[i].SSH = out[i].SSH || (s.ID == "ssh-auth-methods" && answered)
+					noteDeepScript(&out[i], s)
 				}
 			}
 		}
 	}
 	return out
+}
+
+// noteDeepScript records what one script's output says about a port.
+func noteDeepScript(out *models.DeepPortResult, s Script) {
+	answered := strings.TrimSpace(s.Output) != ""
+	out.TLS = out.TLS || (s.ID == "ssl-enum-ciphers" && answered)
+	out.SSH = out.SSH || (s.ID == SSHAuthScript && answered)
+	if state, ok := sshLoginState(s.Output); ok && s.ID == SSHAuthScript {
+		out.Login = state
+	}
 }
 
 // withDeepCheck is the stored list with this check replacing the device's earlier one, newest first, at most

@@ -106,7 +106,7 @@ func (e *Engine) Scan(ctx context.Context, req netaudit.ScanRequest) (netaudit.R
 	out, err := e.runner.Run(ctx, Program, profile, args...)
 	if errors.Is(err, isolation.ErrTimedOut) {
 		return netaudit.Result{
-			Hosts: ParsePartialXML(out.Stdout),
+			Hosts: markFixedVersions(ParsePartialXML(out.Stdout), dataDir),
 			Warnings: []string{fmt.Sprintf("the scan hit its %s time limit and was stopped: the hosts listed finished before then, "+
 				"so more may exist. Scan fewer addresses at a time or use a quick scan.", scanTimeout)},
 		}, nil
@@ -118,7 +118,7 @@ func (e *Engine) Scan(ctx context.Context, req netaudit.ScanRequest) (netaudit.R
 	if err != nil {
 		return netaudit.Result{}, err
 	}
-	res := netaudit.Result{Hosts: hosts}
+	res := netaudit.Result{Hosts: markFixedVersions(hosts, dataDir)}
 	if out.Truncated {
 		res.Warnings = append(res.Warnings, "nmap output was cut at the size limit; some hosts may be missing")
 	}

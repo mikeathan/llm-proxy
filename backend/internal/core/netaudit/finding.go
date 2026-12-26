@@ -21,6 +21,8 @@ type Port struct {
 	// answers nmap's version.bind probe with "not implemented" is labelled "Cloudflare public DNS" whatever it is. The text is kept
 	// but shown as a guess, and no rule fires on it.
 	ProductGuessed bool `json:"product_guessed,omitempty"`
+	// VersionUnconfirmed means Version is written into nmap's rule, not read from the reply, so it may not be what the device runs.
+	VersionUnconfirmed bool `json:"version_unconfirmed,omitempty"`
 	// CPEs are the identifiers nmap printed for the software it recognised (CPE 2.2 form, e.g.
 	// "cpe:/a:openbsd:openssh:9.6p1"), already checked for shape. The version inside one is the device's own text, so
 	// like Version it is untrusted; known-vulnerability matching reads them, nothing serialises them.

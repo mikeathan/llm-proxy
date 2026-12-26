@@ -117,6 +117,20 @@ func withNetauditWindow(reporter *netaudit.RunReporter, svc handlers.AssistantSe
 	}
 }
 
+// withNetauditSSHLogins gives the run reporter the SSH login check.
+func withNetauditSSHLogins(reporter *netaudit.RunReporter, svc handlers.AssistantService) {
+	if v, ok := svc.(interface{ NetauditSSHLogins() *netaudit.SSHLogins }); ok && v.NetauditSSHLogins() != nil {
+		reporter.WithSSHLogins(v.NetauditSSHLogins())
+	}
+}
+
+// withNetauditUbuntu gives the run reporter Canonical's fixed versions.
+func withNetauditUbuntu(reporter *netaudit.RunReporter, svc handlers.AssistantService) {
+	if v, ok := svc.(interface{ NetauditUbuntu() netaudit.UbuntuSource }); ok && v.NetauditUbuntu() != nil {
+		reporter.WithUbuntu(v.NetauditUbuntu())
+	}
+}
+
 // withNetauditInsight gives the run reporter what turns findings into judgements: the phone-home watch's signals and the switch of
 // the attack paths.
 func withNetauditInsight(reporter *netaudit.RunReporter, svc handlers.AssistantService) {
@@ -132,6 +146,8 @@ func withNetauditInsight(reporter *netaudit.RunReporter, svc handlers.AssistantS
 	}); ok && v.NetauditPhoneHome() != nil {
 		reporter.WithPhoneHome(v.NetauditPhoneHome())
 	}
+	withNetauditSSHLogins(reporter, svc)
+	withNetauditUbuntu(reporter, svc)
 	withNetauditHostWatches(reporter, svc)
 	if v, ok := svc.(interface {
 		NetauditRouterConn() netaudit.RouterConnSource

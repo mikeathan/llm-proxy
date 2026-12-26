@@ -4,16 +4,17 @@ import Disclosure from "../common/layout/Disclosure.vue"
 import MarkdownViewer from "../common/display/MarkdownViewer.vue"
 import StatCard from "../common/display/StatCard.vue"
 import StatusTag from "../common/display/StatusTag.vue"
-import { deviceLabel, severityState } from "../../utils/netaudit/friendly"
+import DeviceLink from "./DeviceLink.vue"
+import { severityState } from "../../utils/netaudit/friendly"
 import { moduleLine, severityCounts, vulnLine, windowSummary } from "../../utils/netaudit/auditRecord"
 import { formatAbsoluteTime } from "../../utils/format/time"
-import type { AuditRecord, AuditRecordChange, AuditRecordWindow } from "../../types/auditRecord"
+import type { AuditRecord, AuditRecordWindow } from "../../types/auditRecord"
 
 // The overview of one audit run, above the problems: the assessment, the figures, and the parts a reader opens when they want the
 // detail (how the network moved over the window, the exposed services, what the background checks did, the notes). It reads the typed record the
 // audit saved beside its report, so nothing here is parsed out of text. Parts fold to one line that says what is inside, as the
 // saved report does. Presentation only.
-const props = defineProps<{ record: AuditRecord; names?: Readonly<Record<string, string>> }>()
+const props = defineProps<{ record: AuditRecord }>()
 
 const SECTION = { window: "window", exposed: "exposed", modules: "modules", notes: "notes" } as const
 const open = reactive<Record<string, boolean>>({})
@@ -24,8 +25,6 @@ const window = computed(() => props.record.window)
 const modules = computed(() => window.value?.modules ?? [])
 const exposed = computed(() => props.record.exposed)
 const vuln = computed(() => vulnLine(props.record.vulns))
-const nameOf = (device: string) => props.names?.[device]
-const placeOf = (c: AuditRecordChange) => [deviceLabel(c.device), c.port ? `port ${c.port}` : ""].filter(Boolean).join(" · ")
 const changeGroups = computed(() => {
   const w = window.value
   if (!w) return []
@@ -79,7 +78,7 @@ const hasWindowBody = computed(() => changeGroups.value.length > 0 || activity.v
             <ul class="m-0 flex list-none flex-col gap-1 p-0">
               <li v-for="(c, i) in g.items" :key="`${c.device}|${c.port}|${c.check}|${i}`" class="flex min-w-0 flex-wrap items-baseline gap-x-3 text-[length:var(--text-small)]">
                 <span class="min-w-0 break-words text-primary">{{ c.check }}</span>
-                <span class="min-w-0 [overflow-wrap:anywhere] font-mono text-secondary">{{ placeOf(c) }}</span>
+                <span class="flex min-w-0 flex-wrap items-baseline gap-x-2 text-secondary" data-test="change-place"><DeviceLink :device="c.device" address any /><span v-if="c.port" class="font-mono">port {{ c.port }}</span></span>
                 <span class="text-muted">{{ formatAbsoluteTime(c.at) }}</span>
               </li>
               <li v-if="g.more" class="text-[length:var(--text-small)] text-muted">and {{ g.more }} more</li>
@@ -94,8 +93,7 @@ const hasWindowBody = computed(() => changeGroups.value.length > 0 || activity.v
       <Disclosure v-if="exposed.length" title="Exposed services worth reviewing" :summary="exposedSummary" :open="!!open[SECTION.exposed]" data-test="overview-exposed" @update:open="setOpen(SECTION.exposed, $event)">
         <ul class="m-0 flex list-none flex-col p-0">
           <li v-for="e in exposed" :key="`${e.device}|${e.port}|${e.proto}`" class="flex min-w-0 flex-wrap items-baseline gap-x-3 gap-y-0.5 border-t border-hairline py-2 text-[length:var(--text-small)] first:border-t-0" data-test="exposed-service">
-            <span class="min-w-0 [overflow-wrap:anywhere] font-mono text-primary">{{ deviceLabel(e.device) }}</span>
-            <span v-if="nameOf(e.device)" class="min-w-0 break-words text-muted">{{ nameOf(e.device) }}</span>
+            <span class="min-w-0 [overflow-wrap:anywhere] text-primary"><DeviceLink :device="e.device" address any /></span>
             <span class="font-mono text-secondary">{{ e.port }}/{{ e.proto }}</span>
             <span class="min-w-0 break-words text-secondary">{{ [e.service, e.detail].filter(Boolean).join(" · ") }}</span>
             <span class="basis-full text-muted">{{ e.kind }}</span>

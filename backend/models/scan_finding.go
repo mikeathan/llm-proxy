@@ -24,6 +24,8 @@ type ScanFinding struct {
 	// CVEScores gives each of those CVEs its base score, so a screen can list them most serious first. It is for showing
 	// only: comparing scans and accepting a finding use the id sets above.
 	CVEScores map[string]float64 `json:"cve_scores,omitempty"`
+	// Matched are the ids of this program's own checks that matched (web pages), so a screen can say which; never device text.
+	Matched []string `json:"matched,omitempty"`
 	// Details are the facts behind Evidence as label and value pairs, so a screen can show them as a list instead of a sentence. Each
 	// value is fixed words or text the finding's own check already vetted (a plain path, a port number); never raw device text.
 	Details []FindingDetail `json:"details,omitempty"`

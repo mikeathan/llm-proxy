@@ -5,6 +5,8 @@ import (
 	"slices"
 	"strings"
 	"time"
+
+	"llm-proxy/models"
 )
 
 // The deep check is a separate, interactive scan of one device (network-audit.md 13.J, Constitution II.3 "Intrusive runs").
@@ -26,7 +28,7 @@ const (
 // deepTable maps a deep script id to the evaluator of its output. It is the whole of what a deep scan may run.
 var deepTable = map[string]func(output string, now time.Time) []checkHit{
 	"ssl-enum-ciphers": evalTLSCiphers,
-	"ssh-auth-methods": evalSSHAuthMethods,
+	SSHAuthScript:      evalSSHAuthMethods,
 }
 
 // IsDeepCheck reports whether a check name is one only a deep check produces.
@@ -123,14 +125,49 @@ func oldTLSVersions(out string) (names []string, ssl bool) {
 	return names, ssl
 }
 
-func evalSSHAuthMethods(out string, _ time.Time) []checkHit {
+// SSHAuthScript is nmap's script that lists the login methods an SSH server allows.
+const SSHAuthScript = "ssh-auth-methods"
+
+// sshAuthHeading is the line that starts the list in the script's output. Without it the script did not get a list (it prints a
+// failure as ordinary text), and nothing is known.
+const sshAuthHeading = "Supported authentication methods"
+
+// sshLoginState reads the script's output. ok is false unless a list of methods was read that proves an answer: a password method,
+// or a key with none. Anything else is "not checked", never "keys only".
+func sshLoginState(out string) (state models.SSHLoginState, ok bool) {
+	if !strings.Contains(out, sshAuthHeading) {
+		return "", false
+	}
+	listed := map[string]bool{}
 	for _, line := range strings.Split(out, "\n") {
-		switch strings.TrimSpace(line) {
-		case "password":
-			return one(CheckSSHPasswordLogin, SeverityMedium, "The SSH server accepts password login")
-		case "keyboard-interactive":
-			return one(CheckSSHPasswordLogin, SeverityMedium, "The SSH server accepts keyboard-interactive login, which is usually a password")
-		}
+		listed[strings.TrimSpace(line)] = true
+	}
+	switch {
+	case listed["password"]:
+		return models.SSHLoginPasswords, true
+	case listed["keyboard-interactive"]:
+		return models.SSHLoginInteractive, true
+	case listed["publickey"]:
+		return models.SSHLoginKeysOnly, true
+	}
+	return "", false
+}
+
+// sshLoginEvidence is the finding's words for a state that accepts a password; "" for one that does not.
+func sshLoginEvidence(state models.SSHLoginState) string {
+	switch state {
+	case models.SSHLoginPasswords:
+		return "The SSH server accepts password login"
+	case models.SSHLoginInteractive:
+		return "The SSH server accepts keyboard-interactive login, which is usually a password"
+	}
+	return ""
+}
+
+func evalSSHAuthMethods(out string, _ time.Time) []checkHit {
+	state, ok := sshLoginState(out)
+	if evidence := sshLoginEvidence(state); ok && evidence != "" {
+		return one(CheckSSHPasswordLogin, SeverityMedium, evidence)
 	}
 	return nil
 }

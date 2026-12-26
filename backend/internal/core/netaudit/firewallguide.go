@@ -141,6 +141,8 @@ func plainNetworks(in []string) []string {
 type HostGuides struct {
 	// Facts reads the firewall facts at the moment the guide is shown; an error falls back to the fixed guide.
 	Facts func() (FirewallFacts, error)
+	// Devices gives what is known of each device by address, so its steps fit it; nil means none is known.
+	Devices func() map[string]DeviceFacts
 }
 
 // Guide returns the guide of a check.
@@ -151,4 +153,12 @@ func (g HostGuides) Guide(check string) (FixGuide, bool) {
 		}
 	}
 	return GuideFor(check)
+}
+
+// DeviceFacts is what is known of the devices, by address.
+func (g HostGuides) DeviceFacts() map[string]DeviceFacts {
+	if g.Devices == nil {
+		return nil
+	}
+	return g.Devices()
 }

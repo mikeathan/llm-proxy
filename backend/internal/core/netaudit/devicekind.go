@@ -83,3 +83,14 @@ func spacedWords(s string) string {
 	fields := strings.FieldsFunc(strings.ToLower(s), func(r rune) bool { return !unicode.IsLetter(r) && !unicode.IsDigit(r) })
 	return " " + strings.Join(fields, " ") + " "
 }
+
+// SetKinds puts what each device probably is on its entry, from its name, maker, open ports and what it announced (by address).
+// The device list and the fix guides both use it, so they never disagree about what a device is.
+func SetKinds(view *InventoryView, services map[string][]string) {
+	for i, d := range view.Devices {
+		view.Devices[i].Kind = DeviceKindOf(KindEvidence{
+			Gateway: d.MAC == view.Gateway.MAC && d.MAC != "", Name: d.Name,
+			Class: ClassEvidence{Vendor: d.Vendor, Services: services[d.IP], Ports: d.OpenPorts},
+		})
+	}
+}
