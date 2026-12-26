@@ -34,7 +34,21 @@ Scripts and widgets already share `core/scriptbuild`. The first plan made an exp
 10. **Nothing plays by itself.** An opened or finished experiment is a cover with Play; before the press neither the library nor the code is loaded into the frame.
 11. **The stage has switches on the picture**: move the view, axes, grid, wireframe, shadows, reset. It respects a camera that the page placed, and gives a slow computer fewer pixels, unless that does not help.
 
+**Amended again the same day**, after the owner's first long build: two sets of the same buttons, a wish for a timeline and speeds, and the first picture in the place of the cover:
+
+12. **An experiment opens on its first picture and stands still** (replaces the cover of 10). Its library and code are loaded and run when it is opened, up to that picture; time passes only after Play, or after a press on one of the page's own buttons.
+13. **The frame's time is one clock of ours** (`frontend/src/lab/clock.ts`), the first part of the library to run. The page's `requestAnimationFrame`, timers, `performance.now` and `Date.now` follow it, so any page can be stopped, slowed and hurried whatever the model wrote.
+    It never runs backwards: an earlier place is a fresh start and a hurry there. The frame tells the page a number of seconds and yes or no, nothing else.
+14. **The player is ours, not the model's.** The builder is told to write no Pause, Start again or speed. In older pages those buttons are found by their words and hidden.
+15. **The switches on the picture are a small set of drawing tools** (extends 11): standard views, a flat view, edges, X-ray, a section and measuring (`frontend/src/lab/inspect.ts`). They work on any scene, also older ones, and each undoes what it did. Edges, X-ray and Section act on solids; smoke, fire and shapes with a shader of their own stay as they are.
+    Solids are cut open, not capped, and shapes drawn by a shader of the page's own are not cut.
+16. **Surfaces are worked out in the frame** (`frontend/src/lab/surfaces.ts`), since it can load no picture: colour, relief and roughness from one description, shared between materials.
+17. **The code of an experiment may be read while it is written** (the owner's word, 2026-12-25), in a terminal that is a strip of three lines under the picture until it is expanded. ADR-0152 allows counts only for a script, whose model has seen
+    the shape of the owner's data; an experiment is written from the request alone. Only the reply is told, never the thinking, as text and only while the build runs. The build service holds it, so a page that is opened again goes on where it was.
+
 ## Consequences
+- Opening an experiment now runs its code before any press. The frame is as closed as before; one whose code never returns is taken away by the frame's own start limit where the browser runs the frame apart from the page.
+- A page that uses chance does not come back exactly the same after going to an earlier place.
 - One build at a time holds across the Lab, widgets and scripts: while one runs, another is refused and says so.
 - A version is one page that works in the browser. Python, long runs and result files are not part of this.
 - three.js is in two bundles of the UI, one version from one package: the chat's canvas scenes (ADR-0127) load it in the page, and the frame gets it as text (about 780 KB for the scene, 69 KB for the effects, 4 KB for the code pad), only when an experiment that names it is played.
@@ -42,6 +56,8 @@ Scripts and widgets already share `core/scriptbuild`. The first plan made an exp
 - A canvas scene stays data that our own code draws (ADR-0125). It does not go through the build service.
 
 ## Alternatives considered
+- **A player that asks each page to pause** (12 to 14): only pages written for it would obey, and none of those that exist.
+- **Keeping pictures of the past to go back to**: exact, but a second of a scene is tens of megabytes, and it could not be turned or changed.
 - **A folder and a chat for each experiment**: the frame would run any file an agent wrote, and a list would span two stores.
 - **A new stack**: see 2.
 - **No library**: with 8,192 tokens a cloud model finished 3 of 12 pages by hand, 4 with three.js and 7 with the stage. A small local model put its canvas outside the page with three.js alone.

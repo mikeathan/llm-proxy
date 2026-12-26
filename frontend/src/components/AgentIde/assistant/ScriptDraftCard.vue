@@ -17,6 +17,7 @@ import { placeOnHome } from "../../../composables/panels/usePanelDraftActions"
 import { HttpError } from "../../../services/httpClient"
 import { nameFromRequest } from "../../../utils/assistant/scriptChange"
 import { errorMessage } from "../../../utils/errors"
+import { formatClock } from "../../../utils/format/time"
 import { toAgentsTools, toDashboard } from "../../../router/routes"
 import { HOME_BOARD_ID } from "../../../constants/dashboard"
 import type { ScriptBuildView, ScriptDraftCard, ScriptView } from "../../../types/agentHousekeeping"
@@ -103,8 +104,7 @@ const label = computed(() => {
   if (added.value) return placed.value ? "Script added · on your dashboard" : panelPending.value ? "Script saved · no panel yet" : "Script added"
   return { waiting: "Script · waiting for the model", building: "Script · building", ready: "Script · ready, not added yet", failed: "Script · not built", gone: "Script · build closed" }[state.value]
 })
-const clock = (seconds: number) => `${Math.floor(seconds / 60)}:${String(seconds % 60).padStart(2, "0")}`
-const elapsed = computed(() => clock(Math.max(0, build.value?.elapsed_seconds ?? 0)))
+const elapsed = computed(() => formatClock(build.value?.elapsed_seconds ?? 0))
 // What the build is doing now, as the Nth step it has reached. The steps a build takes differ (a model that does not think has no thinking step), so
 // a step is numbered by the order it was reached in, and no total is promised. Sending and loading are one step, and so are testing and rewriting.
 const STEP_GROUP: Record<string, string> = { asking: "start", loading: "start", thinking: "think", writing: "write", testing: "test", fixing: "test", again: "write" }
@@ -401,7 +401,7 @@ async function add() {
     <template v-else-if="running">
       <p class="m-0 flex items-center gap-2 text-secondary" data-test="script-draft-progress"><Icon name="spinner" size="sm" class="shrink-0 text-state-running" />{{ stage }} · {{ elapsed }}<template v-if="build?.try === 2"> · second try</template></p>
       <ol v-if="open && log.length > 1" class="script-log" data-test="script-draft-log">
-        <li v-for="(line, i) in log" :key="i" class="flex gap-2"><span class="text-muted">{{ clock(line.at) }}</span><span class="break-words">{{ line.text }}</span></li>
+        <li v-for="(line, i) in log" :key="i" class="flex gap-2"><span class="text-muted">{{ formatClock(line.at) }}</span><span class="break-words">{{ line.text }}</span></li>
       </ol>
       <p v-if="quiet" class="m-0 text-[length:var(--text-small)] text-state-error" data-test="script-draft-quiet">Nothing has changed for {{ build?.idle_seconds }} s. The model may be stuck: you can stop it and ask again.</p>
       <p v-if="problem" class="m-0 text-state-error" role="alert" data-test="script-draft-error">{{ problem }}</p>
@@ -415,7 +415,7 @@ async function add() {
       <template v-if="log.length > 1">
         <BaseButton variant="ghost" size="sm" class-name="min-h-11 sm:min-h-0 self-start" data-test="script-draft-log-toggle" :aria-expanded="showLog" @click="showLog = !showLog">{{ showLog ? "Hide the steps" : "Show the steps" }}</BaseButton>
         <ol v-if="showLog" class="script-log" data-test="script-draft-log">
-          <li v-for="(line, i) in log" :key="i" class="flex gap-2"><span class="text-muted">{{ clock(line.at) }}</span><span class="break-words">{{ line.text }}</span></li>
+          <li v-for="(line, i) in log" :key="i" class="flex gap-2"><span class="text-muted">{{ formatClock(line.at) }}</span><span class="break-words">{{ line.text }}</span></li>
         </ol>
       </template>
       <div v-if="build?.preview?.length" class="flex flex-col gap-2 rounded-[var(--radius-md)] bg-surface-raised p-3" data-test="script-draft-preview">
@@ -466,7 +466,7 @@ async function add() {
       <template v-if="log.length > 1">
         <BaseButton variant="ghost" size="sm" class-name="min-h-11 sm:min-h-0 self-start" data-test="script-draft-log-toggle" :aria-expanded="showLog" @click="showLog = !showLog">{{ showLog ? "Hide the steps" : "Show the steps" }}</BaseButton>
         <ol v-if="showLog" class="script-log" data-test="script-draft-log">
-          <li v-for="(line, i) in log" :key="i" class="flex gap-2"><span class="text-muted">{{ clock(line.at) }}</span><span class="break-words">{{ line.text }}</span></li>
+          <li v-for="(line, i) in log" :key="i" class="flex gap-2"><span class="text-muted">{{ formatClock(line.at) }}</span><span class="break-words">{{ line.text }}</span></li>
         </ol>
       </template>
       <p class="m-0 text-state-error" role="alert" data-test="script-draft-failed">{{ build?.sentence || "The script could not be built." }}</p>

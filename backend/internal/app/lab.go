@@ -38,6 +38,7 @@ func registerLabRoutes(router *api.Router, h *handlers.LabHandlers, notAllowed a
 	router.Get(one, h.Get, notAllowed)
 	router.Patch(one, h.Update, notAllowed)
 	router.Delete(one, h.Delete, notAllowed)
+	router.Get(one+"/written", h.Written, notAllowed)
 	router.Post(one+"/change", h.Change, notAllowed)
 	router.Post(one+"/retry", h.Retry, notAllowed)
 	router.Post(one+"/stop", h.Stop, notAllowed)

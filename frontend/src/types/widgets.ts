@@ -1,3 +1,4 @@
+import type { LabClock } from './lab'
 import type { PanelPiece } from './panels'
 
 /** A widget's code as the server keeps it, named by its content: the same id is always the same code. */
@@ -12,8 +13,8 @@ export interface WidgetTheme {
   [colour: string]: string
 }
 
-/** What the widget frame may say to the page: it is there, how tall it is, something it wants kept for its next start, that something in it failed, or what is wrong with how it looks. Anything else is ignored. */
-export type WidgetFrameMessage = { type: 'ready' } | { type: 'height'; height: number } | { type: 'memory'; text: string } | { type: 'error'; text: string; at: WidgetFault } | { type: 'look'; faults: WidgetLookFault[] }
+/** What the widget frame may say to the page: it is there, how tall it is, something it wants kept for its next start, that something in it failed, what is wrong with how it looks, or (the Lab's) how far its time has got. Anything else is ignored. */
+export type WidgetFrameMessage = { type: 'ready' } | { type: 'height'; height: number } | { type: 'memory'; text: string } | { type: 'error'; text: string; at: WidgetFault } | { type: 'look'; faults: WidgetLookFault[] } | { type: 'clock'; clock: LabClock }
 
 /** What the frame can see is wrong with how a widget looks: words cut off, over each other, too small, or hard to tell from what is behind them. */
 export type WidgetLookFault = 'cut' | 'overlap' | 'tiny' | 'faint' | 'narrow' | 'speck'

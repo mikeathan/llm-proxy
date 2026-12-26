@@ -281,6 +281,9 @@ type build struct {
 	done chan struct{}
 	// byOwner is set when the owner cancelled the build, to tell that from a lane taking the model back.
 	byOwner bool
+	// asked counts the questions put to the model; written is the text of reply number `reply`, held while an experiment is built (written.go).
+	asked, reply int
+	written      string
 }
 
 // Service runs builds one at a time and remembers a few.
@@ -427,7 +430,7 @@ func (s *Service) run(ctx context.Context, b *build) {
 		view.State = StateReady
 	}
 	b.finished = s.cfg.Now()
-	b.input = nil
+	b.input, b.written = nil, ""
 	b.view = view
 	close(b.done)
 }

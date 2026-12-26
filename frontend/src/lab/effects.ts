@@ -2,6 +2,7 @@ import { BackSide, BufferAttribute, Color, DoubleSide, Mesh, type PerspectiveCam
 import { makeRig } from '../utils/canvas/sceneEffects'
 import { noise, noisePicture, texture } from './noise'
 import { particles } from './particles'
+import { box, fit, surface } from './surfaces'
 import { DRY, shallowWater } from './water'
 import type { LabSkyOptions, LabStage, LabWaterOptions, LabWaterSide } from '../types/lab'
 
@@ -222,4 +223,4 @@ function water(stage: LabStage, options: LabWaterOptions = {}) {
 
 const glow = (gl: WebGLRenderer, scene: Scene, camera: PerspectiveCamera, width: number, height: number) => makeRig(gl, scene, camera, { bloom: true, occlusion: false }, width, height)
 
-Object.assign(globalThis, { fx: { sky, water, particles, texture, noise, glow } })
+Object.assign(globalThis, { fx: { sky, water, particles, texture, noise, glow, surface, box, fit } })

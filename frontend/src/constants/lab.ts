@@ -1,4 +1,5 @@
 import type { LabExample } from '../types/lab'
+import type { ScriptBuildStage } from '../types/agentHousekeeping'
 import type { ChatListWords } from '../types/assistant'
 
 export const LAB_BOARD = 'lab-view'
@@ -21,12 +22,19 @@ export const LAB_STARTING = 'Starting…'
 export const LAB_EXAMPLES = 'Or start from an example'
 export const LAB_NEW = 'New experiment'
 export const LAB_ALL = 'All experiments'
-export const LAB_RUNS_CLOSED = 'It runs in a closed frame: no internet and none of your data. Start again runs it from the beginning.'
+export const LAB_RUNS_CLOSED = 'It runs in a closed frame: no internet and none of your data.'
 export const LAB_AGAIN = 'Start again'
 export const LAB_PLAY = 'Play'
-export const LAB_LOADING = 'Loading…'
-export const LAB_PLAY_NOTE = 'Nothing runs until you press Play.'
-export const LAB_HALT = 'Stop'
+export const LAB_PAUSE = 'Pause'
+export const LAB_LOADING = 'Loading the experiment'
+export const LAB_PLAYER = 'Player'
+export const LAB_TIMELINE = 'Timeline'
+export const LAB_SPEED_LABEL = 'Speed'
+/** The speeds of the player, as the control holds them. */
+export const LAB_SPEEDS = ['0.25', '0.5', '1', '2', '4'].map((value) => ({ value, label: `${value}×` }))
+/** How many seconds the timeline shows: the first that holds what has been played, so that it grows with a simulation that never ends. */
+export const LAB_SPANS = [30, 60, 120, 300, 600, 1800, 3600] as const
+export const labPlace = (at: string, of: string) => `${at} of ${of}`
 export const LAB_CHANGE_LABEL = 'What to change'
 export const LAB_CHANGE = 'Change it'
 export const LAB_FIX = 'Fix it'
@@ -39,6 +47,19 @@ export const LAB_NOT_STARTED = 'The experiment was not started.'
 export const LAB_NOT_READ = 'The experiments could not be read.'
 export const LAB_NOT_SAVED = 'That was not saved.'
 export const LAB_BUILDING = 'Building'
+/** The most is the server's (core/scriptbuild, TotalTimeout). */
+export const LAB_BUILD_LENGTH = 'A detailed scene often takes 5 to 10 minutes, and some take longer. It stops by itself after 25 minutes with the model. You can leave this page: it goes on.'
+/** What the model writes in a stage, after a count; a stage without one writes nothing. */
+export const LAB_WRITTEN: Partial<Record<ScriptBuildStage, string>> = { thinking: 'characters of thinking', writing: 'characters of code' }
+export const LAB_SPEED = 'Writing speed'
+export const LAB_SPEED_UNIT = 'characters a second'
+export const LAB_TERMINAL = 'Terminal'
+export const LAB_TERMINAL_TEXT = 'What the build does and the code it writes'
+export const LAB_EXPAND = 'Expand'
+export const LAB_COLLAPSE = 'Collapse'
+export const LAB_FOLLOW = 'Follow'
+export const LAB_SECOND_TRY = 'second try'
+export const labQuiet = (since: string) => `Nothing has come from the model for ${since}. It may be stuck: you can stop it and try again.`
 
 export const LAB_LIST_WORDS: ChatListWords = {
   heading: 'Experiments',
@@ -60,14 +81,14 @@ export const labDeleteAllQuestion = (n: number) => ({
 })
 
 export const LAB_EXAMPLE_LIST: readonly LabExample[] = [
-  { kind: '3D', title: 'Solar system', request: 'A 3D solar system: the sun and the eight planets on flat orbits, each in its own colour and moving at its real speed compared with the others. Distances and sizes are made smaller so that all fit; say so. A slider for the speed, a Pause button, and a checkbox that shows the orbits.' },
+  { kind: '3D', title: 'Solar system', request: 'A 3D solar system: the sun and the eight planets on flat orbits, each in its own colour and moving at its real speed compared with the others. Distances and sizes are made smaller so that all fit; say so. A checkbox that shows the orbits.' },
   { kind: '3D', title: 'Molecules', request: 'A 3D ball-and-stick model of a molecule. A dropdown chooses water, methane, ammonia or benzene, with the right angles between the bonds. Colour the atoms by element and show which colour is which.' },
   { kind: '3D', title: 'Surface of a formula', request: 'A 3D surface of z = sin(a·x)·cos(b·y) over x and y from -5 to 5, coloured by height. Sliders for a and b change it at once.' },
-  { kind: 'Simulation', title: 'Bouncing balls', request: '30 balls of different sizes fall into a 3D glass box, bounce off the walls, the floor and each other, and lose a little energy each time. Sliders for gravity and bounciness, and buttons for Pause and Drop again.' },
-  { kind: 'Simulation', title: 'Double pendulum', request: 'A double pendulum on a 2D canvas, simulated with its real equations. The end draws a trail that fades. Sliders for the two lengths and the two masses, and buttons for Pause and Start again. A second pendulum in another colour starts a hundredth of a degree away, to show chaos.' },
-  { kind: 'Simulation', title: 'Spread of an illness', request: '200 dots move about on a 2D canvas. One is ill at the start; an ill dot can infect one it touches and recovers after a while. Below, a chart draws how many are healthy, ill and recovered as time goes on. Sliders for the chance to infect and the time to recover, and a Start again button.' },
+  { kind: 'Simulation', title: 'Bouncing balls', request: '30 balls of different sizes fall into a 3D glass box, bounce off the walls, the floor and each other, and lose a little energy each time. Sliders for gravity and bounciness, and a button for Drop again.' },
+  { kind: 'Simulation', title: 'Double pendulum', request: 'A double pendulum on a 2D canvas, simulated with its real equations. The end draws a trail that fades. Sliders for the two lengths and the two masses. A second pendulum in another colour starts a hundredth of a degree away, to show chaos.' },
+  { kind: 'Simulation', title: 'Spread of an illness', request: '200 dots move about on a 2D canvas. One is ill at the start; an ill dot can infect one it touches and recovers after a while. Below, a chart draws how many are healthy, ill and recovered as time goes on. Sliders for the chance to infect and the time to recover.' },
   { kind: 'Explore', title: 'Waves that meet', request: 'Two sources in water seen from above on a 2D canvas, sending round waves that add up and cancel out. Sliders for the distance between the sources and the wavelength. The sources can be dragged.' },
   { kind: 'Simulation', title: 'Tsunami', request: 'A tsunami that hits an island, with real water physics: it slows and grows as it nears the shore, breaks, floods the land and drains back. Trees and houses on the island, spray and foam, a stormy sky. A slider for the height of the wave and a button that sends one.' },
   { kind: 'Code', title: 'Prime numbers', request: 'Code that finds the prime numbers up to a limit with a sieve, and prints how many there are, the last ten and the time it took. In an editor, so that I can change it and run it again.' },
-  { kind: 'Explore', title: 'Sorting, side by side', request: 'Bubble sort, insertion sort, merge sort and quicksort run side by side on the same shuffled bars, one step at a time, with the number of comparisons under each. A speed slider, and buttons for Pause and Shuffle again.' },
+  { kind: 'Explore', title: 'Sorting, side by side', request: 'Bubble sort, insertion sort, merge sort and quicksort run side by side on the same shuffled bars, one step at a time, with the number of comparisons under each. A Shuffle again button.' },
 ]

@@ -2,13 +2,11 @@ import { computed, onActivated, onBeforeUnmount, onDeactivated, onMounted, ref, 
 import { ScriptsService } from '../../services/agents/scriptsService'
 import { HttpError } from '../../services/httpClient'
 import { holdBuild, markFollowed, releaseBuild } from './buildFollow'
-import { BUILD_STAGES } from '../../constants/drafts'
+import { BUILD_QUIET_SECONDS, BUILD_STAGES } from '../../constants/drafts'
 import { errorMessage } from '../../utils/errors'
 import type { FollowedBuild, ScriptBuildView } from '../../types/agentHousekeeping'
 
 const POLL_MS = 3000
-/** After this long with no change the card says the model may be stuck. */
-const STUCK_AFTER_SECONDS = 90
 const MINUTE_MS = 60_000
 
 interface Options {
@@ -37,7 +35,7 @@ export function useBuildWatch(about: FollowedBuild, options: Options) {
   const state = computed(() => (gone.value ? 'gone' : build.value?.state ?? 'waiting'))
   const running = computed(() => state.value === 'waiting' || state.value === 'building')
   const stage = computed(() => BUILD_STAGES[build.value?.stage ?? 'waiting'] ?? 'Building')
-  const quiet = computed(() => state.value === 'building' && (build.value?.idle_seconds ?? 0) >= STUCK_AFTER_SECONDS)
+  const quiet = computed(() => state.value === 'building' && (build.value?.idle_seconds ?? 0) >= BUILD_QUIET_SECONDS)
 
   async function poll(): Promise<void> {
     clearTimeout(timer)

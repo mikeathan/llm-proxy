@@ -5,6 +5,7 @@ import { API_ENDPOINTS } from "../../constants/api"
 import { FRAME_WORDS, WIDGET_FULL, WIDGET_FULL_LEAVE, WIDGET_RELOAD_MS, WIDGET_START_HEIGHT, WIDGET_START_AGAIN, WIDGET_START_MS, WIDGET_UNCHECKED, WIDGET_WITHHELD } from "../../constants/widgets"
 import { parseFrameMessage, widgetReadings, widgetTheme } from "../../domain/widgets"
 import { frameVerdict } from "../../services/agents/widgetProbe"
+import type { LabClock, LabPlayerOrder } from "../../types/lab"
 import type { PieceView } from "../../types/panels"
 import type { FrameVerdict, WidgetFault, WidgetLookFault } from "../../types/widgets"
 import { useFullScreen } from "../../composables/ui/useFullScreen"
@@ -21,9 +22,10 @@ import { useTheme } from "../../composables/ui/useTheme"
 // `memory` is what this widget asked to be kept the last time (ADR-0161), as it wrote it; what it asks now goes out as an event. A widget with readings has neither.
 // With `sample` the readings are ones this page made up (domain/widgetSamples): there is nothing to keep in, so any browser shows them.
 // `library` is a script of this page's own that the frame runs before the code (the Lab's, ADR-0188): never anything a server answered. A widget has none.
+// `clock` is how far the time of an experiment has got, which its player shows (components/lab/LabPlayer.vue).
 // With `look` the frame also measures what is drawn and says what is wrong with it: for a widget that can still be changed, so a saved one does no such work.
 const props = defineProps<{ code: string; title: string; readings?: PieceView[]; allowed?: boolean; sample?: boolean; look?: boolean; memory?: string; library?: string }>()
-const emit = defineEmits<{ memory: [text: string]; fault: [WidgetFault | null]; looks: [WidgetLookFault[]] }>()
+const emit = defineEmits<{ memory: [text: string]; fault: [WidgetFault | null]; looks: [WidgetLookFault[]]; clock: [LabClock] }>()
 
 const words = computed(() => (props.library ? FRAME_WORDS.experiment : FRAME_WORDS.widget))
 const frame = ref<HTMLIFrameElement | null>(null)
@@ -76,6 +78,8 @@ function onMessage(e: MessageEvent) {
     emit("memory", said.text)
   } else if (said?.type === "look" && props.look) {
     emit("looks", said.faults)
+  } else if (said?.type === "clock" && props.library) {
+    emit("clock", said.clock)
   } else if (said?.type === "error" && !problem.value) {
     problem.value = said.text
     emit("fault", said.at)
@@ -126,7 +130,9 @@ onBeforeUnmount(() => {
   window.removeEventListener("message", onMessage)
   clearTimeout(timer)
 })
-defineExpose({ restart: again })
+/** Asks something of the time of an experiment (the Lab's library in the frame hears it, src/lab/player.ts); a widget has nothing that listens. */
+const order = (asked: LabPlayerOrder) => { if (told) send({ type: "lab-player", ...asked }) }
+defineExpose({ restart: again, order })
 </script>
 
 <template>
@@ -149,6 +155,8 @@ defineExpose({ restart: again })
           />
         </div>
       </div>
+      <!-- Under the picture and inside what fills the screen, so that it is there in both. -->
+      <slot name="player" />
       <BaseButton v-if="possible && shown && !full" variant="ghost" size="sm" class-name="self-end" data-test="widget-full" @click="enter">{{ WIDGET_FULL }}</BaseButton>
     </template>
     <p v-if="withheld && !stopped" class="m-0 text-[length:var(--text-small)] text-state-running" role="status" data-test="widget-withheld">{{ withheld }}</p>

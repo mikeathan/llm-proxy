@@ -13,7 +13,7 @@ supersedes:
 
 ## Changelog
 
-- **2.162 (2026-12-25)** — **The Network overview says what to do first, and never calls an unwatched network quiet (ADR-0189).** (2.161 is the Lab's, on another branch.)
+- **2.162 (2026-12-25)** — **The Network overview says what to do first, and never calls an unwatched network quiet (ADR-0189).**
   (a) *Verdict.* While a switched-on monitor has stopped the tag is **Partly blind** and each stopped part is named. (b) *Do this first*
   (`OverviewNextSteps.vue`): up to four kinds of problem with their fix, from `next`, `next_more` and `stopped` of `GET /admin/api/netaudit/overview`.
   (c) *Removed:* the "Are we getting better?" panel (one line now) and the New-device check tile (now under Last audit). (d) A problem on a device
@@ -23,6 +23,13 @@ supersedes:
   month is in a folded group, unless it is new, important or has a problem. (g) *One message per new device* (ADR-0190): the scan on arrival
   records the ports on the device and sends a message only when something is worth a look. (h) *Removed:* the capture window
   (`GET /admin/api/netaudit/capture-window`, helper action `capture_window`). The traffic look stays.
+- **2.161 (2026-12-25)** — **The Lab: a player with a timeline and speeds, a first picture that stands still, and a build that shows it is working (ADR-0188 amended).** (a) *First picture.* An opened experiment draws its first picture and stands still; there is no cover to press first.
+  (b) *Player* (`components/lab/LabPlayer.vue`), only for one that moves by itself: Play and Pause, Start again, a timeline that can be dragged and grows with what was played, and 0.25 to 4 times the speed. It is there on the full screen too and stays at the foot of the window.
+  An earlier place is reached by starting again and hurrying there. A page's own *Pause* and *Start again* are hidden, and the player presses the latter. One that does not move, or a code pad, has only *Start again*. (c) *A running build* (`LabBuildProgress.vue`) shows its step and
+  time, how many characters of thinking or code were written and how fast, a small chart of the speed, and says so after 90 s without anything new. A *Terminal* (`LabTerminal.vue`) lists the steps and the code as it is written (`GET /admin/api/lab/experiments/{id}/written?reply=&from=`, only what is new; an experiment only, never the thinking).
+  It is three lines tall until *Expand*; expanded it follows the end until one scrolls up, and *Follow* goes on. A picture that is there stays first and keeps playing: one line above it says that a build runs, the rest is below.
+  (d) *View* on a 3D picture is now a small panel in three parts; on a picture under 480 px wide it lies along the bottom, one line to swipe for each part, so that what is cut stays in sight. Edges, X-ray and Section leave smoke, fire and shapes with a shader of their own as they are. *Look from*: 3D, Top, Front, Side, Reset view, Flat (no perspective), Move. *Show*: Axes, Grid, Edges, Wireframe, X-ray, Shadows. *Cut and measure*: Section with a slider along x, y or z,
+  Size of the whole, and Measure between two pressed places, in the units of the scene. (e) *Surfaces and parts* for the builder: `fx.surface` (eleven, such as brick, wood, metal), `fx.box` (rounded edges) and `fx.fit` (a texture in its real size); asked for detail, it builds a subject from its real parts.
 - **2.160 (2026-12-25)** — **The Lab: Play, switches on the picture, effects and code (ADR-0188 amended).** (a) *Play.* An experiment that is opened, or whose build ends while it is open, shows a cover with *Play*; nothing is loaded or run before the
   press. *Stop* ends it, also when its code never returns, and *Start again* runs it afresh. (b) *View* on a 3D picture unfolds *Move*, *Axes*, *Grid*, *Wireframe*, *Shadows* and *Reset view*. (c) *Picture.* Light, soft shadows, reflections and tone mapping are the chat
   scenes' own (ADR-0128); a camera the page placed is kept, otherwise the scene fills the picture. (d) *Library.* Three parts (`src/lab/library.ts`, `effects.ts`, `codepad.ts`), of which the frame is handed those the code names. (e) *Code.* `codepad` is an editor with Start and Stop and a

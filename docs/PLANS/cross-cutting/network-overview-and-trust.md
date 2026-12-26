@@ -9,7 +9,7 @@ evidence: Read-only look at the running service on 2026-12-25 (v0.208.104) and i
 
 # Network: trust what it says, and a simpler Overview
 
-**Status:** partial (2026-12-25). Built and tested on branch `network-stack-rethink` (worktree, based on 61830e82), committed there, not pushed, not run live.
+**Status:** partial (2026-12-25). Built and tested on branch `network-stack-rethink` (worktree, based on 61830e82), in pull request #548, not run live.
 Why: [ADR-0189](../../decisions/ADR-0189-a-device-that-does-not-answer-is-unchecked-not-fixed-and-the-monitor-watch-remembers-across-restarts.md),
 [ADR-0190](../../decisions/ADR-0190-one-message-per-new-device-the-capture-window-goes-and-no-outside-detection-engine.md).
 
@@ -25,8 +25,7 @@ Why: [ADR-0189](../../decisions/ADR-0189-a-device-that-does-not-answer-is-unchec
 
 ## Remaining Work
 1. **Owner:** point the router's remote log at this computer (UDP 5514) with DNS query logging. Three modules see nothing until then.
-2. **Owner:** merge and deploy. Branch `lab-player-terminal-cad` conflicts with this one in `docs/PLANS/README.md`, `docs/SPECS/discovery-panel.md`
-   (keep both sides) and `frontend_dist/index.html` (rebuild it, do not merge it by hand).
+2. **Owner:** merge pull request #548 and deploy.
 3. After a deploy: check the Overview the next morning; that the router-log modules are called stopped after 24 hours; that UDP scan and
    the traffic look still start (the helper ignores the old `capture_window` in its list); and that a new device gives one message.
 4. **Radio, later:** the owner reviews it separately. "Radio listening stopped" is sent once per service restart (19 of about 50 alerts in five weeks);
