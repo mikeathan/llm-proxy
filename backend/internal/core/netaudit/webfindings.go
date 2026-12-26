@@ -195,7 +195,7 @@ func WebFindings(hits []WebHit) []Finding {
 		slices.Sort(ids)
 		out = append(out, Finding{
 			Device: k.addr.String(), Port: k.port, Proto: "tcp", Check: CheckWebExposure, Severity: worst,
-			Evidence: "The web checks found: " + strings.Join(titles, "; "), Version: namesDigest(ids),
+			Evidence: "The web checks found: " + strings.Join(titles, "; "), Version: namesDigest(ids), Matched: ids,
 		})
 	}
 	return out

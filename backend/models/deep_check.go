@@ -20,4 +20,6 @@ type DeepPortResult struct {
 	Port int  `json:"port"`
 	TLS  bool `json:"tls_answered"`
 	SSH  bool `json:"ssh_answered"`
+	// Login is which login methods the SSH server listed; empty when it listed none.
+	Login SSHLoginState `json:"ssh_login,omitempty"`
 }

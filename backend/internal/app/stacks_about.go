@@ -85,6 +85,11 @@ var moduleAbout = map[string]stack.About{
 		Never:   "It sends plain page requests and handshakes only, and never signs in or sends data.",
 		ShowsUp: "As findings in the nightly report and in a deep check of one device.",
 	},
+	"ssh_login_checks": {
+		Watches: "Which login methods each SSH server the audit finds allows, at most once a day for each device.",
+		Never:   "It sends no password: it signs in with a made-up name, which the device logs as one failed sign-in.",
+		ShowsUp: "As a finding when a server takes passwords, and as keys only or not checked on the device.",
+	},
 	"udp_probes": {
 		Watches: "Whether each device the audit scans answers two fixed UDP questions: an SNMPv3 discovery on port 161 and a UPnP search on port 1900.",
 		Never:   "It sends no community string and no password, only those two fixed datagrams, one device at a time, and only to addresses inside the range you chose to scan.",

@@ -234,3 +234,13 @@ func TestIntegrity_ADirectoryThatCannotBeReadIsNotACleanPass(t *testing.T) {
 		t.Errorf("result = %+v", got)
 	}
 }
+
+func TestIntegrity_UnchangedNamesOnlyShippedFilesThatStillMatch(t *testing.T) {
+	tr := newTree(t)
+	tr.write("chrome", "opt/x/sandbox", "shipped", sum("shipped"))
+	tr.write("tool", "usr/bin/tool", "swapped", sum("shipped"))
+	got := Integrity{InfoDir: tr.info, Root: tr.root, Prefixes: DefaultIntegrityPrefixes}.Unchanged([]string{"/opt/x/sandbox", "/usr/bin/tool", "/tmp/planted"})
+	if len(got) != 1 || !got["/opt/x/sandbox"] {
+		t.Errorf("unchanged = %v", got)
+	}
+}

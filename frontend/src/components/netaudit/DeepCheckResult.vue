@@ -2,6 +2,7 @@
 import { computed } from "vue"
 import StatusTag from "../common/display/StatusTag.vue"
 import FixGuideSteps from "./FixGuideSteps.vue"
+import FindingDetails from "./FindingDetails.vue"
 import { deepOutcome } from "../../utils/netaudit/deepCheck"
 import { portLabel, severityState } from "../../utils/netaudit/friendly"
 import { formatAbsoluteTime } from "../../utils/format/time"
@@ -34,6 +35,7 @@ const TAG: Record<string, { state: StatusState; label: string }> = {
         </span>
         <span class="text-[length:var(--text-small)] text-secondary">{{ f.evidence }}</span>
         <span v-if="f.fix" class="text-[length:var(--text-small)] text-muted">{{ f.fix }}</span>
+        <FindingDetails v-if="f.details?.length" :details="f.details" />
         <FixGuideSteps v-if="f.guide" :guide="f.guide" advanced />
       </li>
     </ul>

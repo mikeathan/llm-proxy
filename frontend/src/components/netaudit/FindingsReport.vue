@@ -50,7 +50,7 @@ const tlsNotice = computed(() => readiness.readiness.value?.notices?.find((n) =>
 const closerLook = computed<CloserLook>(() => (!Array.isArray(readiness.readiness.value?.notices) ? "unknown" : tlsNotice.value ? "missing" : "installed"))
 const installCommand = computed(() => (tlsNotice.value?.fix?.kind === "copy" ? tlsNotice.value.fix.text : undefined))
 const deviceNames = useDeviceNames()
-const { names, self } = deviceNames
+const { self } = deviceNames
 provide(DEVICE_DIRECTORY_INJECTION, deviceNames)
 
 // A scan is running when the page says so (`busy`) or when we have just started one and the page has not heard yet. While
@@ -81,6 +81,8 @@ async function runDeep() {
 const section = ref<HTMLElement | null>(null)
 const focus = useFindingFocus(section, computed(() => !!report.value?.scanned && !!summary.value), { filtersDevice: true })
 provide(FOCUSED_FINDING_INJECTION, focus.finding)
+// The device a missing finding was about (the first part of its key), so the message still leads somewhere.
+const missingDevice = computed(() => (focus.finding.value.includes("|") ? focus.finding.value.split("|")[0]! : ""))
 const only = computed(() => (focus.finding.value ? "" : focus.device.value))
 const shown = computed(() => (report.value && only.value ? reportForDevice(report.value, only.value, self.value) : report.value))
 const router = inject(routerKey, null)
@@ -165,12 +167,12 @@ onMounted(() => { void findings.load(); void deepCheck.load(); void sources.load
       <p v-else class="m-0 text-[length:var(--text-small)] text-muted" data-test="scan-meta">{{ meta }}</p>
       <p v-if="actionError" role="alert" class="m-0 text-[length:var(--text-small)] text-state-error">{{ actionError }}</p>
       <p v-if="notice" role="status" class="m-0 text-[length:var(--text-small)] text-secondary" data-test="scan-notice">{{ notice }}</p>
-      <p v-if="focus.missing.value" role="status" class="m-0 text-[length:var(--text-small)] text-secondary" data-test="focus-missing">{{ FINDING_NOT_OPEN }}</p>
+      <p v-if="focus.missing.value" role="status" class="m-0 text-[length:var(--text-small)] text-secondary" data-test="focus-missing">{{ FINDING_NOT_OPEN }}<template v-if="missingDevice">{{ " " }}<DeviceLink :device="missingDevice" any /></template></p>
 
       <p v-if="only && !summary.problems.length && !deepProblems.length" class="m-0 text-muted" data-test="device-clear">{{ DEVICE_HAS_NO_PROBLEMS }}</p>
-      <AuditOverview v-if="overview && !only" :record="overview" :names="names" />
+      <AuditOverview v-if="overview && !only" :record="overview" />
 
-      <FindingsAdvanced v-if="advanced" :report="shown!" :summary="summary" :self="self" :only="!!only" :extra-problems="deepProblems" :names="names" :expectations="expectations" :deep-checks="deepCheck.checks.value" :deep-running="deepCheck.running.value" @deep="deepDevice = $event" @expect="findings.setExpected" @edit-expected="editing = $event" @unexpect="findings.removeExpected($event)" @accept="accepting = $event" @accept-many="acceptingMany = $event" @revoke="findings.revoke($event.key)" @rescan="findings.rescan($event)" @mark="findings.markFixed($event.key)" @unmark="findings.unmarkFixed($event.key)">
+      <FindingsAdvanced v-if="advanced" :report="shown!" :summary="summary" :self="self" :only="!!only" :extra-problems="deepProblems" :expectations="expectations" :deep-checks="deepCheck.checks.value" :deep-running="deepCheck.running.value" @deep="deepDevice = $event" @expect="findings.setExpected" @edit-expected="editing = $event" @unexpect="findings.removeExpected($event)" @accept="accepting = $event" @accept-many="acceptingMany = $event" @revoke="findings.revoke($event.key)" @rescan="findings.rescan($event)" @mark="findings.markFixed($event.key)" @unmark="findings.unmarkFixed($event.key)">
         <template #notice><UnscannedNotice :devices="shown!.unscanned" :has-earlier="hasEarlier" @rescan="findings.rescan($event)" /></template>
       </FindingsAdvanced>
       <template v-else>

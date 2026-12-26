@@ -1,5 +1,6 @@
 <script setup lang="ts">
-import { computed, onMounted } from "vue"
+import { computed, inject, nextTick, onMounted } from "vue"
+import { routeLocationKey } from "vue-router"
 import ErrorState from "../common/feedback/ErrorState.vue"
 import LoadingState from "../common/feedback/LoadingState.vue"
 import BaseButton from "../common/buttons/BaseButton.vue"
@@ -38,7 +39,15 @@ function goTo(id: string): void {
   el?.scrollIntoView({ block: "center", behavior: "smooth" })
   el?.focus({ preventScroll: true })
 }
-onMounted(load)
+// A link to one module (the hash names its tile) lands on it once the modules are read.
+const route = inject(routeLocationKey, null)
+onMounted(async () => {
+  await load()
+  const id = route?.hash.startsWith(`#${moduleElementId("")}`) ? route.hash.slice(moduleElementId("").length + 1) : ""
+  if (!id) return
+  await nextTick()
+  goTo(id)
+})
 </script>
 
 <template>

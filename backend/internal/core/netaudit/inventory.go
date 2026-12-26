@@ -560,6 +560,22 @@ func (v *Inventory) Approve(mac string) error {
 	})
 }
 
+// SetSkipSSHCheck leaves a device out of the nightly SSH login check, or includes it again.
+func (v *Inventory) SetSkipSSHCheck(mac string, skip bool) error {
+	mac, err := normalizeMAC(mac)
+	if err != nil {
+		return err
+	}
+	return v.edit(func(inv *models.DeviceInventory) error {
+		d := deviceByMAC(*inv, mac)
+		if d == nil {
+			return ErrNoSuchDevice
+		}
+		d.SkipSSHCheck = skip
+		return nil
+	})
+}
+
 // SetImportant marks a device as one the operator cares most about, or clears the mark. It decides only what the attack paths
 // treat as a prize; it neither approves the device nor changes any alert.
 func (v *Inventory) SetImportant(mac string, important bool) error {

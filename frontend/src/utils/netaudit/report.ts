@@ -55,14 +55,21 @@ export function deepProblemsOf(report: FindingsReport, checks: readonly DeepChec
 
 const UNTITLED = 'A check found a problem'
 
-/** One group per check, worst first; within a group the worst place first, then in the order the scan listed them. */
+/**
+ * What makes two findings one kind: the check and the advice. A router, a camera and a computer can fail the same check and need
+ * different steps, and a group writes its steps once, so places with different steps are different groups.
+ */
+const kindId = (f: ScanFinding): string => JSON.stringify([f.check, f.check_title ?? '', f.fix ?? '', f.guide?.steps ?? []])
+
+/** One group per check and advice, worst first; within a group the worst place first, then in the order the scan listed them. */
 export function groupProblems(problems: readonly ScanFinding[]): ProblemGroup[] {
   const groups = new Map<string, ProblemGroup>()
   for (const f of problems) {
-    const group = groups.get(f.check) ?? { check: f.check, title: f.check_title || f.evidence || UNTITLED, severity: f.severity, fix: f.fix ?? '', items: [] }
+    const id = kindId(f)
+    const group = groups.get(id) ?? { id, check: f.check, title: f.check_title || f.evidence || UNTITLED, severity: f.severity, fix: f.fix ?? '', items: [] }
     group.items.push(f)
     if (severityRank(f.severity) > severityRank(group.severity)) group.severity = f.severity
-    groups.set(f.check, group)
+    groups.set(id, group)
   }
   const worstFirst = (a: { severity: string }, b: { severity: string }) => severityRank(b.severity) - severityRank(a.severity)
   return [...groups.values()].sort(worstFirst).map((g) => ({ ...g, items: [...g.items].sort(worstFirst) }))
@@ -107,7 +114,7 @@ export function groupDeviceKinds(problems: readonly ScanFinding[]): ProblemGroup
   const groups = groupProblems(problems)
   const changes = groups.filter((g) => g.check.startsWith(HOST_CHANGE_PREFIX))
   if (changes.length < 2) return groups
-  const merged: ProblemGroup = { check: HOST_CHANGES, title: HOST_CHANGES_TITLE, severity: changes[0]!.severity, fix: '', items: changes.flatMap((g) => g.items) }
+  const merged: ProblemGroup = { id: HOST_CHANGES, check: HOST_CHANGES, title: HOST_CHANGES_TITLE, severity: changes[0]!.severity, fix: '', items: changes.flatMap((g) => g.items) }
   return groups.flatMap((g) => (g === changes[0] ? [merged] : changes.includes(g) ? [] : [g]))
 }
 

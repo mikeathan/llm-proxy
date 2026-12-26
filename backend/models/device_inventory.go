@@ -62,6 +62,8 @@ type NetworkDevice struct {
 	Approved bool `json:"approved"`
 	// Important means the operator marked it as one they care most about; the attack paths treat it as a prize.
 	Important bool `json:"important,omitempty"`
+	// SkipSSHCheck means the operator asked the nightly SSH login check to leave this device alone.
+	SkipSSHCheck bool `json:"skip_ssh_check,omitempty"`
 	// Alerted means the operator has already been told this device is new.
 	Alerted bool `json:"alerted,omitempty"`
 	// Randomized is true for a locally administered MAC, which phones and laptops use to hide their hardware address.

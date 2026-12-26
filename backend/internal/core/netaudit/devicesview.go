@@ -44,6 +44,10 @@ type DeviceView struct {
 	UDPScannedAt time.Time             `json:"udp_scanned_at,omitzero"`
 	OSGuesses    []models.ProbeOSGuess `json:"os_guesses,omitempty"`
 	OSDetectedAt time.Time             `json:"os_detected_at,omitzero"`
+	// SSHLogins is how each of its SSH ports last said it lets people sign in (ADR-0194); empty when none was ever answered.
+	SSHLogins []models.SSHLogin `json:"ssh_logins,omitempty"`
+	// SkipSSHCheck is true when the operator left this device out of the nightly SSH login check.
+	SkipSSHCheck bool `json:"skip_ssh_check,omitempty"`
 	// Air is what the Radio stack heard of the device, as fixed values (ADR-0061); nil when it has nothing for it. Shown on screen only.
 	Air *models.DeviceAir `json:"air,omitempty"`
 }
@@ -92,7 +96,7 @@ func ViewOf(inv models.DeviceInventory, now time.Time, vendors VendorLookup) Inv
 	for _, d := range inv.Devices {
 		view.Devices = append(view.Devices, DeviceView{
 			MAC: d.MAC, IP: d.IP, IPv6: d.IPv6, Name: d.Name, FirstSeen: d.FirstSeen, LastSeen: d.LastSeen, RouterSeen: d.RouterSeen,
-			Approved: d.Approved, Important: d.Important, Randomized: d.Randomized, New: NewDeviceIsNews(d, now), Vendor: vendors.of(d.MAC),
+			Approved: d.Approved, Important: d.Important, SkipSSHCheck: d.SkipSSHCheck, Randomized: d.Randomized, New: NewDeviceIsNews(d, now), Vendor: vendors.of(d.MAC),
 			UDPPorts: d.UDPPorts, UDPScannedAt: d.UDPScannedAt, OSGuesses: d.OSGuesses, OSDetectedAt: d.OSDetectedAt,
 		})
 	}

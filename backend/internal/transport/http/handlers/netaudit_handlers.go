@@ -71,6 +71,25 @@ type NetauditHandlers struct {
 	guides    NetauditGuides       // optional: without it every finding gets its fixed guide
 	recheck   NetauditRechecker    // optional: without it "check again" answers 404
 	life      findingsview.Life    // optional: without it findings carry no first-seen time or came-back count
+	ssh       SSHLoginRecords      // optional: without it a deep check's SSH result is shown as stored
+}
+
+// WithSSHLogins lets a later SSH check overturn a deep check's password-login result.
+func (h *NetauditHandlers) WithSSHLogins(s SSHLoginRecords) *NetauditHandlers {
+	h.ssh = s
+	return h
+}
+
+// sshAnswers is the stored SSH answers; a record that cannot be read overturns nothing.
+func (h *NetauditHandlers) sshAnswers() []models.SSHLogin {
+	if h.ssh == nil {
+		return nil
+	}
+	logins, err := h.ssh.All()
+	if err != nil {
+		return nil
+	}
+	return logins
 }
 
 // NetauditGuides gives a finding its guide, built for this computer where that helps (the firewall plan). netaudit.HostGuides
@@ -89,6 +108,16 @@ func (h *NetauditHandlers) WithGuides(g NetauditGuides) *NetauditHandlers {
 func (h *NetauditHandlers) WithLife(life findingsview.Life) *NetauditHandlers {
 	h.life = life
 	return h
+}
+
+// deviceFacts is what the guide source knows of the devices; nil when it knows none.
+func (h *NetauditHandlers) deviceFacts() map[string]netaudit.DeviceFacts {
+	if facts, ok := h.guides.(interface {
+		DeviceFacts() map[string]netaudit.DeviceFacts
+	}); ok {
+		return facts.DeviceFacts()
+	}
+	return nil
 }
 
 // guideFor is the guide source in use.
@@ -124,7 +153,7 @@ func (h *NetauditHandlers) GetFindings(w http.ResponseWriter, r *http.Request) {
 		writeJSONError(w, http.StatusBadRequest, "workspace_id and automation are required")
 		return
 	}
-	reader := findingsview.Reader{Baselines: h.baselines, Guide: h.guideFor()}
+	reader := findingsview.Reader{Baselines: h.baselines, Guide: h.guideFor(), Devices: h.deviceFacts}
 	// An absent store stays a nil interface, so the reader skips it; a typed-nil assignment would not.
 	if h.acks != nil {
 		reader.Acks = h.acks
@@ -521,16 +550,15 @@ type deepCheckView struct {
 	Warnings []string                `json:"warnings,omitempty"`
 }
 
-func newDeepCheckView(c models.DeepCheck) deepCheckView {
+func newDeepCheckView(c models.DeepCheck, device netaudit.DeviceFacts, guide func(string) (netaudit.FixGuide, bool)) deepCheckView {
 	view := deepCheckView{Device: c.Device, At: c.At, Ports: c.Ports, Findings: make([]deepFindingView, 0, len(c.Findings)), Warnings: c.Warnings}
 	if view.Ports == nil {
 		view.Ports = []models.DeepPortResult{}
 	}
 	for _, f := range c.Findings {
-		fv := deepFindingView{ScanFinding: f, CheckTitle: netaudit.CheckTitle(f.Check), Fix: netaudit.RemediationFor(f.Check)}
-		if g, ok := netaudit.GuideFor(f.Check); ok {
-			fv.Guide = &g
-		}
+		advice := netaudit.AdviceFor(f, device, guide)
+		fv := deepFindingView{ScanFinding: f, CheckTitle: advice.Title, Fix: advice.Fix, Guide: advice.Guide}
+		fv.Details = append(slices.Clone(f.Details), netaudit.AddressDetails(f)...)
 		view.Findings = append(view.Findings, fv)
 	}
 	return view
@@ -557,7 +585,7 @@ func (h *NetauditHandlers) RunDeepCheck(w http.ResponseWriter, r *http.Request) 
 		writeDeepError(w, err)
 		return
 	}
-	respondJSON(w, newDeepCheckView(check))
+	respondJSON(w, newDeepCheckView(check, h.deviceFacts()[check.Device], h.guideFor()))
 }
 
 // writeDeepError answers a refused or failed deep check in words the operator can act on.
@@ -598,9 +626,10 @@ func (h *NetauditHandlers) ListDeepChecks(w http.ResponseWriter, r *http.Request
 		writeJSONError(w, http.StatusInternalServerError, err.Error())
 		return
 	}
-	out := make([]deepCheckView, 0, len(items))
+	out, facts, guide, logins := make([]deepCheckView, 0, len(items)), h.deviceFacts(), h.guideFor(), h.sshAnswers()
 	for _, c := range items {
-		out = append(out, newDeepCheckView(c))
+		c = netaudit.SupersededSSHLogin(c, logins)
+		out = append(out, newDeepCheckView(c, facts[c.Device], guide))
 	}
 	respondJSON(w, out)
 }

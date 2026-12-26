@@ -32,6 +32,7 @@ harness checks the plan's own status line matches this table).
 
 | Plan | Status | Date | Related Specs | What's left |
 |------|--------|------|---------------|-------------|
+| [Handoff: network findings that say what is wrong and how to fix it](cross-cutting/network-finding-quality-handoff-2026-12-26.md) | partial | 2026-12-26 | SPEC-003 | Built; not yet checked against real devices |
 | [Network: trust what it says, and a simpler Overview](cross-cutting/network-overview-and-trust.md) | partial | 2026-12-26 | SPEC-003 | First part merged (#548) and deployed; second part (the device as the hub, ADR-0191) in a pull request; left: merge and deploy, the router's remote log (owner), checks after the deploy |
 | [Handoff: the device as the hub of the Network pages](cross-cutting/network-device-hub-handoff-2026-12-26.md) | partial | 2026-12-26 | SPEC-003 | In a pull request; left: merge, deploy, check on a phone |
 | [Lab: 3D visuals, simulations and other experiments](cross-cutting/lab-experiments.md) | active | 2026-12-25 | SPEC-001, SPEC-003, SPEC-008 | L1 to L1d merged (ADR-0188), L1e (categories, inputs that keep their values, better water, cities, low poly) built on `lab-categories`; left: L2 (the model sees the picture), L3 (Python runs), L4 (add to dashboard, export) |

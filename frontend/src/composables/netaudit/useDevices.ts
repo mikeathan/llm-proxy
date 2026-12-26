@@ -70,6 +70,7 @@ export function useDevices() {
     setPresence,
     name: (mac: string, name: string) => act('name', () => NetauditService.nameDevice(mac, name)),
     markImportant: (mac: string, important: boolean) => act('important', () => NetauditService.markImportant(mac, important)),
+    skipSSHCheck: (mac: string, skip: boolean) => act('ssh-skip', () => NetauditService.skipSSHCheck(mac, skip)),
     approve: (mac: string) => act('approve', () => NetauditService.approveDevice(mac)),
     forget: (mac: string) => act('forget', () => NetauditService.forgetDevice(mac)),
     dismissSuggestion: (mac: string) => act('dismiss-suggestion', () => NetauditService.dismissSuggestion(mac)),

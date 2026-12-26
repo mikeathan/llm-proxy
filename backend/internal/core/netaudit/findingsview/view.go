@@ -4,6 +4,7 @@
 package findingsview
 
 import (
+	"slices"
 	"time"
 
 	"llm-proxy/internal/core/netaudit"
@@ -86,7 +87,9 @@ type Input struct {
 	Life map[string]models.FindingLife
 	// Guide gives a finding its guide; netaudit.GuideFor when nil.
 	Guide func(string) (netaudit.FixGuide, bool)
-	Now   time.Time
+	// Devices is what is known of each device by address, for advice that fits it.
+	Devices map[string]netaudit.DeviceFacts
+	Now     time.Time
 }
 
 // Of builds the report. A baseline that was never scanned gives Scanned false and empty (never nil) lists.
@@ -138,14 +141,16 @@ func (v viewer) checkedAt(f models.ScanFinding) time.Time {
 
 func (v viewer) finding(f models.ScanFinding) Finding {
 	key := f.Key()
-	view := Finding{ScanFinding: f, Key: key, New: v.isNew[key], CheckTitle: netaudit.CheckTitle(f.Check), Fix: netaudit.RemediationFor(f.Check)}
+	advice := netaudit.AdviceFor(f, v.in.Devices[f.Device], v.guide)
+	view := Finding{ScanFinding: f, Key: key, New: v.isNew[key], CheckTitle: advice.Title, Fix: advice.Fix}
+	view.Details = append(slices.Clone(f.Details), netaudit.AddressDetails(f)...)
 	view.PreviousVersion, view.Changed = v.in.Baseline.ChangedFrom[key]
 	view.Recheckable = netaudit.CanRecheck(f)
 	if at, away := v.in.Baseline.Away[f.Device]; away && f.Port != 0 {
 		view.AwaySince = at.UTC().Format(time.RFC3339)
 	}
-	if g, ok := v.guide(f.Check); ok {
-		view.Guide = &g
+	if advice.Guide != nil {
+		view.Guide = advice.Guide
 		if rec, marked := v.in.Fixes[key]; marked {
 			view.FixState, view.FixNote = string(netaudit.FixStateFor(rec, v.checkedAt(f))), rec.Note
 			view.FixMarkedAt = rec.AppliedAt.UTC().Format(time.RFC3339)

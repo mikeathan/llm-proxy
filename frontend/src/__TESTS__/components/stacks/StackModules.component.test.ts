@@ -1,5 +1,8 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { flushPromises, mount, type VueWrapper } from '@vue/test-utils'
+import { createMemoryHistory } from 'vue-router'
+import { createAppRouter } from '../../../router'
+import { toNetwork } from '../../../router/routes'
 import type { StackView, SwitchedStack } from '../../../types/stacks'
 
 const service = vi.hoisted(() => ({ stack: vi.fn(), setModule: vi.fn(), switchAll: vi.fn() }))
@@ -149,6 +152,15 @@ describe('StackModules', () => {
     expect(link.text()).toBe('Go to Presence check')
     await link.trigger('click')
     expect(scroll).toHaveBeenCalledTimes(1)
+    expect(document.activeElement?.id).toBe('module-presence')
+  })
+
+  it('lands on the module a link names, once the modules are read', async () => {
+    Element.prototype.scrollIntoView = vi.fn()
+    const router = createAppRouter(createMemoryHistory())
+    await router.push(toNetwork('modules', '#module-presence'))
+    wrapper = mount(StackModules, { props: { stack: 'network' }, attachTo: document.body, global: { plugins: [router] } })
+    await flushPromises()
     expect(document.activeElement?.id).toBe('module-presence')
   })
 })

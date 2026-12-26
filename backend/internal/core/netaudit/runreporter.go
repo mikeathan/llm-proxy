@@ -27,8 +27,10 @@ type RunReporter struct {
 	window     WindowSource     // optional: how the network moved over the audit's window, written into the report
 	life       LifeStore        // optional: when each finding first appeared, went away and came back
 	vulns      VulnSource       // optional: the vulnerability data known_vulns findings are matched against
+	ubuntu     UbuntuSource     // optional: Canonical's fixed versions, to judge an Ubuntu build by
 	expect     ExpectationStore // optional: what the operator says each device should offer
 	deep       DeepReader       // optional: the operator's last deep check of each device
+	ssh        *SSHLogins       // optional: which login methods each SSH server allows
 	look       InventoryLook    // optional: who is on the network, from the host's neighbour table
 	idents     IdentityTracker  // optional: SSH host keys and TLS certificates compared with the last look
 	router     RouterFindings   // optional: what the router itself offers (UPnP)
@@ -396,9 +398,11 @@ func (r *RunReporter) Augment(ctx context.Context, workspaceID, automation, repo
 	}
 	cov := r.addKnownVulns(ctx, &result)
 	result.Findings = append(result.Findings, EndOfLifeFindings(result.Hosts, r.now())...)
+	result.Findings = append(result.Findings, UbuntuEndedFindings(result.Hosts, r.now())...)
 	expectNote := r.addExpectations(workspaceID, &result) + r.addDeepChecks(workspaceID, &result)
 	inventoryNote, inventory := r.addInventory(ctx, &result)
 	devices := inventory.Devices
+	expectNote += r.addSSHLogins(ctx, workspaceID, &result, devices)
 	r.addPhoneHome(&result, inventory)
 	// A UDP scan the operator ran stays kept on the device: its findings are not restricted to tonight's scanned hosts, so a device that
 	// was offline tonight does not read as resolved.
@@ -825,7 +829,8 @@ func (r *RunReporter) addDeepChecks(workspaceID string, result *Result) string {
 			continue
 		}
 		for _, f := range check.Findings {
-			if !IsDeepCheck(f.Check) || !portOpen(result.Hosts, f) {
+			// The SSH login result is told by addSSHLogins, which compares it with the nightly check and keeps the newer one.
+			if !IsDeepCheck(f.Check) || f.Check == CheckSSHPasswordLogin || !portOpen(result.Hosts, f) {
 				continue
 			}
 			f.Evidence += " (from the deep check of " + check.At.UTC().Format("2006-01-02") + ")"

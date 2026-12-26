@@ -204,6 +204,8 @@ func networkModules(d stackDeps) []stack.Module {
 			Needs: []string{"presence"}, Switch: n.FollowUpConfig},
 		{ID: networkWebModule, Title: "Web and certificate checks, nightly", Purpose: "Looks at the web page and certificate of every device the audit finds.", Stack: stack.Network, Layer: "test", Sends: stack.SendsLAN, StepUp: true,
 			Ready: lan, Switch: n.WebChecksConfig, Monitors: []string{netaudit.MonitorWebChecks}},
+		{ID: "ssh_login_checks", Title: "SSH login check, nightly", Purpose: "Asks each SSH server whether it takes passwords, with one failed sign-in a day that sends none.", Stack: stack.Network, Layer: "test", Sends: stack.SendsLAN, StepUp: true,
+			Ready: lan, Switch: n.SSHLoginConfig},
 		{ID: networkUDPModule, Title: "UDP checks, nightly", Purpose: "Asks each device whether its SNMP or UPnP service answers.", Stack: stack.Network, Layer: "test", Sends: stack.SendsLAN, StepUp: true,
 			Ready: lan, Switch: n.UDPChecksConfig},
 		{ID: "outside_lookup", Title: "Internet view", Purpose: "Ports the internet can reach.", Stack: stack.Network, Layer: "outside", Sends: stack.SendsInternet, StepUp: true,

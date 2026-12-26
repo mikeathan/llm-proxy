@@ -7,13 +7,15 @@ import FactRow from "../common/display/FactRow.vue"
 import OverflowMenu from "../common/buttons/OverflowMenu.vue"
 import Icon from "../icons/Icon.vue"
 import DeviceProbe from "./DeviceProbe.vue"
+import DeviceSshStatus from "./DeviceSshStatus.vue"
+import { sshLines } from "../../utils/netaudit/sshLogin"
 import { RouterLink } from "vue-router"
 import { DEVICE_PROBLEMS_INJECTION } from "../../composables/netaudit/useDeviceProblems"
 import { toDeviceFindings, toDeviceTraffic, toFinding, toNewSourceAt, toRadioDevice } from "../../router/routes"
 import { webPortsOf } from "../../domain/foundServices"
 import { DEVICE_USE_AS_SOURCE, deviceUseAsSourceLabel } from "../../constants/panels"
 import { severityState } from "../../utils/netaudit/friendly"
-import { DEVICE_AIR_PAGE_LABEL, DEVICE_PROBLEMS_LINK, DEVICE_PROBLEMS_LINK_LABEL, DEVICE_TRAFFIC_LINK, DEVICE_DNS_NOTE, DEVICE_FACTS, DEVICE_IMPORTANT_NOTE, DEVICE_MARK_IMPORTANT, DEVICE_MORE_LABEL, DEVICE_NAME_MAX, DEVICE_NOT_SCANNED, DEVICE_REMOVE, DEVICE_UNMARK_IMPORTANT, SUGGESTION_ACCEPT, SUGGESTION_APPROVED, SUGGESTION_DISMISS, SUGGESTION_NEW_DEVICE } from "../../constants/netaudit"
+import { DEVICE_AIR_PAGE_LABEL, DEVICE_PROBLEMS_LINK, DEVICE_PROBLEMS_LINK_LABEL, DEVICE_TRAFFIC_LINK, DEVICE_DNS_NOTE, DEVICE_FACTS, DEVICE_IMPORTANT_NOTE, DEVICE_INCLUDE_SSH, DEVICE_MARK_IMPORTANT, DEVICE_SKIP_SSH, DEVICE_MORE_LABEL, DEVICE_NAME_MAX, DEVICE_NOT_SCANNED, DEVICE_REMOVE, DEVICE_UNMARK_IMPORTANT, SUGGESTION_ACCEPT, SUGGESTION_APPROVED, SUGGESTION_DISMISS, SUGGESTION_NEW_DEVICE } from "../../constants/netaudit"
 import { RADIO_KIND_ICON, RADIO_KIND_WORDS } from "../../constants/radioIdentity"
 import { isRecorded } from "../../utils/format/time"
 import { deviceLabel, deviceLine, deviceSeen, isOnline, portsLine, portsSummary } from "../../utils/netaudit/devices"
@@ -48,6 +50,7 @@ const emit = defineEmits<{
   (e: "cancel-naming"): void
   (e: "remove"): void
   (e: "toggle-important"): void
+  (e: "toggle-ssh-skip"): void
   (e: "accept-suggestion"): void
   (e: "dismiss-suggestion"): void
   (e: "probed"): void
@@ -73,10 +76,12 @@ const ipv6 = computed(() => (props.advanced ? (props.device.ipv6 ?? []).join(", 
 
 const menu = computed<OverflowMenuItem[]>(() => [
   { id: "important", label: props.device.important ? DEVICE_UNMARK_IMPORTANT : DEVICE_MARK_IMPORTANT, disabled: props.busy, dataTest: "device-important-toggle" },
+  ...(sshLines(props.device, own.value?.items).length || props.device.skip_ssh_check ? [{ id: "ssh", label: props.device.skip_ssh_check ? DEVICE_INCLUDE_SSH : DEVICE_SKIP_SSH, disabled: props.busy, dataTest: "device-ssh-skip" }] : []),
   { id: "remove", label: DEVICE_REMOVE, disabled: props.busy, danger: true, separated: true, dataTest: "device-remove" },
 ])
 function pick(id: string) {
   if (id === "remove") emit("remove")
+  else if (id === "ssh") emit("toggle-ssh-skip")
   else emit("toggle-important")
 }
 </script>
@@ -121,6 +126,7 @@ function pick(id: string) {
         <RouterLink v-if="own" :to="toDeviceFindings(device.ip)" :aria-label="DEVICE_PROBLEMS_LINK_LABEL(deviceLabel(device), own.count)" class="inline-flex min-h-11 items-center text-accent-info-text underline-offset-4 hover:underline focus-visible:outline-none focus-visible:ring-2 sm:min-h-7" data-test="device-findings-link">Findings</RouterLink>
         <RouterLink v-if="hasTraffic" :to="toDeviceTraffic(device.ip)" :aria-label="`${DEVICE_TRAFFIC_LINK}: ${deviceLabel(device)}`" class="inline-flex min-h-11 items-center text-accent-info-text underline-offset-4 hover:underline focus-visible:outline-none focus-visible:ring-2 sm:min-h-7" data-test="device-traffic-link">{{ DEVICE_TRAFFIC_LINK }}</RouterLink>
       </p>
+      <DeviceSshStatus :device="device" :problems="own?.items" />
       <p v-if="device.suggested_name && !device.name" class="m-0 flex flex-wrap items-center gap-2 text-[length:var(--text-small)] text-secondary" data-test="suggestion">
         <span class="min-w-0 break-words">{{ device.approved ? SUGGESTION_APPROVED(device.suggested_name) : SUGGESTION_NEW_DEVICE(device.suggested_name) }}</span>
         <BaseButton v-if="device.approved" variant="secondary" size="sm" :disabled="busy" @click="emit('accept-suggestion')">{{ SUGGESTION_ACCEPT }}</BaseButton>

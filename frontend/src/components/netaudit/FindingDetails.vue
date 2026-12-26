@@ -1,6 +1,8 @@
 <script setup lang="ts">
 import { computed, ref } from "vue"
 import BaseButton from "../common/buttons/BaseButton.vue"
+import { OPEN_IT_LABEL } from "../../constants/netaudit"
+import { webAddress } from "../../utils/netaudit/webAddress"
 import type { FindingDetail } from "../../types/netaudit"
 
 // The facts behind a finding as a short list: a label, then its value(s) (a file's path is monospace and wraps anywhere, so a long one never
@@ -8,13 +10,18 @@ import type { FindingDetail } from "../../types/netaudit"
 // shows its first values and a button for the rest. Presentation only.
 const props = defineProps<{ details: readonly FindingDetail[] }>()
 
+// The address of a web page the scan found is the one row that is a link: by the server's own label, never by what a value looks like,
+// since other values are words a device sent. It is drawn apart from the list, so a long list never folds it away.
+const links = computed(() => props.details.filter((d) => d.label === OPEN_IT_LABEL).map((d) => webAddress(d.value)).filter(Boolean))
+const facts = computed(() => (links.value.length ? props.details.filter((d) => d.label !== OPEN_IT_LABEL) : props.details))
+
 // SHOWN_VALUES is how many values show before the rest fold; one hidden value saves nothing, so a list folds only when it hides two or more.
 const SHOWN_VALUES = 5
 const MIN_HIDDEN = 2
 const all = ref(false)
-const folds = computed(() => props.details.length >= SHOWN_VALUES + MIN_HIDDEN)
-const shown = computed(() => (folds.value && !all.value ? props.details.slice(0, SHOWN_VALUES) : props.details))
-const hidden = computed(() => props.details.length - SHOWN_VALUES)
+const folds = computed(() => facts.value.length >= SHOWN_VALUES + MIN_HIDDEN)
+const shown = computed(() => (folds.value && !all.value ? facts.value.slice(0, SHOWN_VALUES) : facts.value))
+const hidden = computed(() => facts.value.length - SHOWN_VALUES)
 // Consecutive rows with one label become one group; the server writes a label's rows together.
 const groups = computed(() => {
   const out: { label: string; values: string[] }[] = []
@@ -37,6 +44,9 @@ const groups = computed(() => {
         </dd>
       </div>
     </dl>
+    <div v-if="links.length" class="flex min-w-0 flex-col items-start">
+      <a v-for="link in links" :key="link" :href="link" target="_blank" rel="noopener noreferrer" class="inline-flex min-h-11 min-w-0 items-center [overflow-wrap:anywhere] text-[length:var(--text-small)] text-accent-info-text underline underline-offset-4 focus-visible:outline-none focus-visible:ring-2 sm:min-h-7" data-test="finding-open">{{ OPEN_IT_LABEL }}: {{ link }}</a>
+    </div>
     <div v-if="folds" class="flex">
       <BaseButton variant="ghost" size="sm" data-test="details-toggle" :aria-expanded="all" @click="all = !all">{{ all ? "Show fewer" : `Show ${hidden} more` }}</BaseButton>
     </div>

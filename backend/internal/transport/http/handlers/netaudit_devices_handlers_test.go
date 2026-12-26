@@ -22,6 +22,7 @@ type fakeDevices struct {
 	forgotten string
 	confirmed bool
 	important map[string]bool
+	skipped   map[string]bool
 	cleared   [2]string
 	err       error
 }
@@ -31,6 +32,11 @@ func (f *fakeDevices) Name(mac, name string) error           { f.named = [2]stri
 func (f *fakeDevices) Approve(mac string) error              { f.approved = mac; return f.err }
 func (f *fakeDevices) Forget(mac string) error               { f.forgotten = mac; return f.err }
 func (f *fakeDevices) ConfirmGateway() error                 { f.confirmed = true; return f.err }
+func (f *fakeDevices) SetSkipSSHCheck(mac string, on bool) error {
+	f.skipped = map[string]bool{mac: on}
+	return nil
+}
+
 func (f *fakeDevices) SetImportant(mac string, on bool) error {
 	f.important = map[string]bool{mac: on}
 	return f.err
@@ -386,5 +392,34 @@ func TestNetauditDevices_UpdateClearsOneKeptProbeResult(t *testing.T) {
 	devices.err = netaudit.ErrBadProbeKind
 	if rec := withMAC(h.Update, http.MethodPut, `{"clear_probe":"x"}`, "aa:bb:cc:00:00:01"); rec.Code != http.StatusBadRequest {
 		t.Errorf("bad kind = %d", rec.Code)
+	}
+}
+
+func TestDevicesHandlers_LeavingADeviceOutOfTheSSHCheck(t *testing.T) {
+	devices := &fakeDevices{}
+	h := NewNetauditDevicesHandlers(devices, &fakePresence{})
+	if rec := withMAC(h.Update, http.MethodPut, `{"skip_ssh_check":true}`, "aa:bb:cc:00:00:01"); rec.Code != http.StatusOK || !devices.skipped["aa:bb:cc:00:00:01"] || devices.approved != "" {
+		t.Errorf("skip = %d %s %v approved=%q", rec.Code, rec.Body.String(), devices.skipped, devices.approved)
+	}
+}
+
+type fakeSSHRecords []models.SSHLogin
+
+func (f fakeSSHRecords) All() ([]models.SSHLogin, error) { return f, nil }
+
+// A server that was asked and gave no answer is listed too, so its row can say it was tried.
+func TestDevicesHandlers_ListCarriesAnsweredAndUnansweredSSHServers(t *testing.T) {
+	devices := &fakeDevices{inv: models.DeviceInventory{Devices: []models.NetworkDevice{{MAC: "aa:bb:cc:00:00:01", IP: "192.168.1.5"}}}}
+	at := time.Date(2026, 12, 26, 2, 0, 0, 0, time.UTC)
+	h := NewNetauditDevicesHandlers(devices, &fakePresence{}).WithSSHLogins(fakeSSHRecords{
+		{Device: "192.168.1.5", Port: 22, State: models.SSHLoginKeysOnly, CheckedAt: at},
+		{Device: "192.168.1.5", Port: 2222, AttemptedAt: at},
+		{Device: "192.168.1.9", Port: 22, State: models.SSHLoginPasswords, CheckedAt: at},
+	})
+	rec := httptest.NewRecorder()
+	h.List(rec, httptest.NewRequest(http.MethodGet, "/", nil))
+	body := rec.Body.String()
+	if strings.Count(body, `"port":`) != 2 || !strings.Contains(body, `"keys_only"`) || strings.Contains(body, `"passwords"`) {
+		t.Errorf("body = %s", body)
 	}
 }

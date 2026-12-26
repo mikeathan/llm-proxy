@@ -71,6 +71,20 @@ export interface FindingDetail {
   value: string
 }
 
+/** Which login methods an SSH server offered when it was last asked. */
+export type SSHLoginState = 'keys_only' | 'passwords' | 'keyboard_interactive'
+
+/** What is known about one SSH port. `state` and `checked_at` are of the last answer and absent when the server never answered. */
+export interface SSHLogin {
+  device: string
+  port: number
+  state?: SSHLoginState
+  checked_at?: string
+  attempted_at?: string
+  /** The answer came from the nightly check rather than a deep check. */
+  nightly?: boolean
+}
+
 /** One fact about a device, with whether the latest scan found it new and whether it has been accepted. */
 export interface ScanFinding {
   /** What the server accepts a finding by. */
@@ -87,6 +101,8 @@ export interface ScanFinding {
   evidence?: string
   /** The facts behind the evidence as rows (the files that changed, say); absent when the check has none. */
   details?: FindingDetail[]
+  /** A web finding: the ids of what was matched, which picks its title and advice on the server. */
+  matched?: string[]
   /** A known_vulns finding: every CVE id (sorted), the ones CISA lists as exploited, and each one's base score. */
   cves?: string[]
   exploited?: string[]
@@ -170,6 +186,8 @@ export interface ReportSummary {
 
 /** One kind of problem and everywhere the latest scan found it. */
 export interface ProblemGroup {
+  /** Unique among the groups of a list: one check can make several groups when the devices need different advice. */
+  id: string
   check: string
   title: string
   /** The worst severity among its items. */
@@ -180,6 +198,13 @@ export interface ProblemGroup {
 }
 
 /** The problems of one device, worst first; `severity` is the worst of them. */
+/** One line saying how an SSH server of a device lets people sign in. */
+export interface SSHLine {
+  port: number
+  state: SSHLoginState | 'unanswered' | 'unknown'
+  text: string
+}
+
 export interface DeviceProblems {
   device: string
   severity: string
@@ -399,7 +424,7 @@ export interface DeepCheck {
   ports: DeepPort[]
   /** Fixed sentences about the run itself, such as a closer look that did not work. */
   warnings?: string[]
-  findings: Array<Pick<ScanFinding, 'device' | 'port' | 'proto' | 'service' | 'check' | 'check_title' | 'severity' | 'evidence' | 'fix' | 'guide'>>
+  findings: Array<Pick<ScanFinding, 'device' | 'port' | 'proto' | 'service' | 'check' | 'check_title' | 'severity' | 'evidence' | 'fix' | 'guide' | 'details'>>
 }
 
 /** What a deep check came to: problems found, a service judged and clean, or no TLS or SSH service to judge at all. */
@@ -431,6 +456,10 @@ export interface NetworkDevice {
   new: boolean
   /** The person marked it as one they care most about; the attack paths treat it as a prize. */
   important?: boolean
+  /** How each of its SSH ports last said it lets people sign in; absent when none was ever asked. */
+  ssh_logins?: SSHLogin[]
+  /** The person left it out of the nightly SSH login check. */
+  skip_ssh_check?: boolean
   /** Online and has asked the router's DNS for nothing for a day: a note with harmless reasons, never a finding. */
   dns_silent?: boolean
   /** The ports it had open at its last completed scan, and when; absent until a scan has finished looking at it. */
@@ -534,7 +563,7 @@ export interface DeviceListGroup {
 }
 
 /** What the person did to a device. */
-export type DeviceAction = 'name' | 'approve' | 'important' | 'forget' | 'dismiss-suggestion' | 'confirm-gateway'
+export type DeviceAction = 'name' | 'approve' | 'important' | 'forget' | 'dismiss-suggestion' | 'confirm-gateway' | 'ssh-skip'
 
 /** One fake service the decoys offer. */
 export interface DecoyPort {

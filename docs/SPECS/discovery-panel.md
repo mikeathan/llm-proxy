@@ -1,7 +1,7 @@
 ---
 id: SPEC-003
 title: Admin UI (formerly Discovery Panel)
-version: "2.171"
+version: "2.172"
 status: stable
 last_updated: 2026-12-26
 constitution_references: []
@@ -13,6 +13,7 @@ supersedes:
 
 ## Changelog
 
+- **2.172 (2026-12-26)** — **Network findings say what was found, fit the device, and lead somewhere (ADR-0194, ADR-0191).** (a) *Fewer false alarms.* A version nmap's rule writes itself is not treated as read from the device; an Ubuntu build is judged by Ubuntu's fixed versions (all fixed: not listed; "no Ubuntu notice" is never "fixed"); a set-ID file a package shipped unchanged is not reported; an Ubuntu release that no longer gets updates is its own finding. (b) *Advice that fits.* A known Asus router or Tapo camera gets its own fix and steps, and says when something cannot be fixed on it; web findings are titled by what was found and carry an "Open it" link (the server's label and an http(s) address only). Problems of one check with different steps are separate cards. (c) *SSH.* A device row says, per SSH port, "keys only", "accepts passwords", "asks by keyboard prompt" or "not checked" with a date, with a link to the problem or to the switch; **SSH login check, nightly** is a module, off by default; a device can be left out. (d) *Navigation.* Devices named in the audit overview, the unscanned notice, the quiet-devices list and the "not in the latest report" message are links; a hash on Network → Modules lands on that module. Certificate findings give the dates the handshake read (the names on a certificate are not shown).
 - **2.171 (2026-12-26)** — **One physics for any scene of the Lab, and weather (ADR-0193).** (a) *World.* A page whose code names `fx.world` is handed one more part of the frame's library, `physics` (Rapier 0.21; 4.4 MB of text, for such a page only), and does not open before it has started. What the page adds has a
   material, from which come its weight, grip, bounce, breaking and burning; the place (`earth`, `moon`, `mars`, `space`, `underwater`) gives weight and air. Things fall, stack, roll, swing on joins, float and make waves, are blown, pulled, blasted, broken and burnt; cloth and jelly bend. The world takes steps of a sixtieth
   of a second whatever the player does, and Start again puts all back for the same fall. At most 1,000 things move; a line on the picture says when there were more. (b) *City and water.* The cars of a city become things of its world, its houses stand in it and throw pieces when they come down, and water there falls by the

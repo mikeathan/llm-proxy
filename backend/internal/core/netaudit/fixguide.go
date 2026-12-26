@@ -124,6 +124,17 @@ var guides = map[string]FixGuide{
 		Risk: "Old SSH clients that only know the removed algorithms can no longer log in. A mistake in the file can lock you out, which is why the current session stays open.",
 		Undo: "Delete /etc/ssh/sshd_config.d/10-hardening.conf and reload the service (sudo systemctl reload ssh; on some systems the service is called sshd).",
 	},
+	CheckOSEndOfLife: {
+		Steps: []string{
+			"Check the release on the device: it prints the version and codename.",
+			"Back up what matters, or take a snapshot if it is a virtual machine.",
+			"Upgrade one release at a time to the next supported one, or install the latest LTS afresh.",
+			"Restart, check that the services you rely on came back, and run the scan again.",
+		},
+		Commands: []GuideCommand{{platformLinux + " (Ubuntu)", "lsb_release -a\nsudo apt update && sudo apt upgrade\nsudo do-release-upgrade"}},
+		Risk:     "An upgrade can change settings or stop a program that does not support the new release, so keep the backup until you have checked.",
+		Undo:     "Restore the snapshot or backup; a release upgrade cannot be reversed in place.",
+	},
 	CheckEndOfLife: {
 		Steps: []string{
 			"Find out which program the finding is about from the software listed under it, and which release you have.",

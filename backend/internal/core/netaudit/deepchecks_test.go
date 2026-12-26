@@ -76,7 +76,7 @@ func TestDeepChecks_RunLooksAtTheOpenTCPPortsTheLastScanFound(t *testing.T) {
 	if scanner.device != "10.0.0.5" || !slices.Equal(scanner.ports, []int{22, 443}) {
 		t.Errorf("only this device's open TCP ports, once each, from the stored scan: %s %v", scanner.device, scanner.ports)
 	}
-	want := []models.DeepPortResult{{Port: 22, SSH: true}, {Port: 443}}
+	want := []models.DeepPortResult{{Port: 22, SSH: true, Login: models.SSHLoginPasswords}, {Port: 443}}
 	if !got.At.Equal(deepNow) || !slices.Equal(got.Ports, want) {
 		t.Errorf("per port, which deep script produced output: %+v", got)
 	}

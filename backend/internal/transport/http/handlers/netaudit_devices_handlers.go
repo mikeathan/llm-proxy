@@ -21,6 +21,7 @@ type DeviceInventory interface {
 	Forget(mac string) error
 	ConfirmGateway() error
 	SetImportant(mac string, important bool) error
+	SetSkipSSHCheck(mac string, skip bool) error
 	ClearProbe(mac, kind string) error
 }
 
@@ -63,6 +64,7 @@ type NetauditDevicesHandlers struct {
 	vendors     netaudit.VendorLookup
 	nearby      func() (models.NearbyState, error)
 	self        func() []string
+	sshLogins   SSHLoginRecords
 	now         func() time.Time
 }
 
@@ -102,6 +104,35 @@ func (h *NetauditDevicesHandlers) WithSelf(addrs func() []string) *NetauditDevic
 	return h
 }
 
+// SSHLoginRecords is what each SSH server last answered: *netaudit.SSHLogins.
+type SSHLoginRecords interface {
+	All() ([]models.SSHLogin, error)
+}
+
+// WithSSHLogins has the list say, for each device, how its SSH servers let people sign in.
+func (h *NetauditDevicesHandlers) WithSSHLogins(s SSHLoginRecords) *NetauditDevicesHandlers {
+	h.sshLogins = s
+	return h
+}
+
+// addSSHLogins puts each device's SSH answers on it. A record that cannot be read adds nothing: the page then says "not checked".
+func (h *NetauditDevicesHandlers) addSSHLogins(view *netaudit.InventoryView) {
+	if h.sshLogins == nil {
+		return
+	}
+	all, err := h.sshLogins.All()
+	if err != nil {
+		return
+	}
+	for i, d := range view.Devices {
+		for _, l := range all {
+			if l.Device == d.IP {
+				view.Devices[i].SSHLogins = append(view.Devices[i].SSHLogins, l)
+			}
+		}
+	}
+}
+
 // WithPorts has the list show, beside each device, the ports it had open at its last completed scan.
 func (h *NetauditDevicesHandlers) WithPorts(p PortRecords) *NetauditDevicesHandlers {
 	h.ports = p
@@ -130,6 +161,7 @@ func (h *NetauditDevicesHandlers) List(w http.ResponseWriter, r *http.Request) {
 	}
 	h.addPorts(&view)
 	h.addKinds(&view)
+	h.addSSHLogins(&view)
 	h.addSilence(&view, inv)
 	h.addAir(r.Context(), &view)
 	if h.self != nil {
@@ -174,12 +206,7 @@ func (h *NetauditDevicesHandlers) addKinds(view *netaudit.InventoryView) {
 			}
 		}
 	}
-	for i, d := range view.Devices {
-		view.Devices[i].Kind = netaudit.DeviceKindOf(netaudit.KindEvidence{
-			Gateway: d.MAC == view.Gateway.MAC && d.MAC != "", Name: d.Name,
-			Class: netaudit.ClassEvidence{Vendor: d.Vendor, Services: services[d.IP], Ports: d.OpenPorts},
-		})
-	}
+	netaudit.SetKinds(view, services)
 }
 
 // addPorts puts each scanned device's open ports on its entry.
@@ -206,6 +233,8 @@ type deviceRequest struct {
 	Name      *string `json:"name"`
 	Approved  *bool   `json:"approved"`
 	Important *bool   `json:"important"`
+	// SkipSSHCheck leaves the device out of the nightly SSH login check, or includes it again.
+	SkipSSHCheck *bool `json:"skip_ssh_check"`
 	// ClearProbe names a kept helper result to drop ("udp" or "os"). It changes nothing else on the device.
 	ClearProbe *string `json:"clear_probe"`
 }
@@ -225,10 +254,12 @@ func (h *NetauditDevicesHandlers) Update(w http.ResponseWriter, r *http.Request)
 		err = h.devices.Approve(mac)
 	case req.Important != nil:
 		err = h.devices.SetImportant(mac, *req.Important)
+	case req.SkipSSHCheck != nil:
+		err = h.devices.SetSkipSSHCheck(mac, *req.SkipSSHCheck)
 	case req.ClearProbe != nil:
 		err = h.devices.ClearProbe(mac, *req.ClearProbe)
 	default:
-		writeJSONError(w, http.StatusBadRequest, "say what to change: a name, approved, important or clear_probe")
+		writeJSONError(w, http.StatusBadRequest, "say what to change: a name, approved, important, skip_ssh_check or clear_probe")
 		return
 	}
 	h.respondChange(w, r, err)

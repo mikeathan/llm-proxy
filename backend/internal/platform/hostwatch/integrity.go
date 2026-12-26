@@ -370,3 +370,29 @@ func hashFileMD5(p string) (string, error) {
 	}
 	return hex.EncodeToString(h.Sum(nil)), nil
 }
+
+// Unchanged returns which of the absolute paths are files an installed package shipped and that still match its checksum.
+func (i Integrity) Unchanged(paths []string) map[string]bool {
+	out := map[string]bool{}
+	if len(paths) == 0 {
+		return out
+	}
+	wanted := map[string]string{}
+	for _, p := range paths {
+		wanted[strings.TrimPrefix(p, "/")] = p
+	}
+	lists, err := filepath.Glob(filepath.Join(i.InfoDir, "*.md5sums"))
+	if err != nil {
+		return out
+	}
+	for _, list := range lists {
+		for _, c := range readClaims(list) {
+			if p, ok := wanted[c.rel]; ok {
+				if v, _ := i.compare(c.rel, c.sum); v == verdictSame {
+					out[p] = true
+				}
+			}
+		}
+	}
+	return out
+}

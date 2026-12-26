@@ -17,7 +17,7 @@ import type { DeepCheck, DeviceExpectation, FindingFilter, FindingsReport, Probl
 
 // The Advanced report: a tile for each part (they filter the list), the problems the checks found grouped by kind, then
 // every device with its ports, services and versions. Both views read the same data.
-const props = withDefaults(defineProps<{ report: FindingsReport; summary: ReportSummary; expectations?: readonly DeviceExpectation[]; deepChecks?: readonly DeepCheck[]; deepRunning?: string; extraProblems?: readonly ScanFinding[]; names?: Readonly<Record<string, string>>; self?: readonly string[]; only?: boolean }>(), { self: () => [], expectations: () => [], deepChecks: () => [], deepRunning: "", extraProblems: () => [], names: () => ({}) })
+const props = withDefaults(defineProps<{ report: FindingsReport; summary: ReportSummary; expectations?: readonly DeviceExpectation[]; deepChecks?: readonly DeepCheck[]; deepRunning?: string; extraProblems?: readonly ScanFinding[]; self?: readonly string[]; only?: boolean }>(), { self: () => [], expectations: () => [], deepChecks: () => [], deepRunning: "", extraProblems: () => [] })
 const emit = defineEmits<{
   (e: "accept", finding: ScanFinding): void
   (e: "accept-many", findings: ScanFinding[]): void
@@ -155,7 +155,7 @@ const toggle = (device: string) => { toggled.value = { ...toggled.value, [device
       />
     </template>
 
-    <QuietDevices v-if="filter === 'all'" :devices="quiet" :names="names" />
+    <QuietDevices v-if="filter === 'all'" :devices="quiet" />
 
     <template v-if="filter === 'resolved'">
       <p v-if="!resolvedGroups.length" class="m-0 text-muted">Nothing has gone away since the scan before.</p>

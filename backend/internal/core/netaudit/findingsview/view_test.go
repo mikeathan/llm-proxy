@@ -1,6 +1,7 @@
 package findingsview
 
 import (
+	"strings"
 	"testing"
 	"time"
 
@@ -122,5 +123,22 @@ func TestOf_SaysSinceWhenAnAwayDevicesFindingWasNotChecked(t *testing.T) {
 		Findings: []models.ScanFinding{{Device: "10.0.0.2", Port: 445, Check: "open_port"}, {Device: "10.0.0.2", Check: "device_missing"}, {Device: "10.0.0.3", Port: 22, Check: "open_port"}}}})
 	if got := []string{rep.Findings[0].AwaySince, rep.Findings[1].AwaySince, rep.Findings[2].AwaySince}; got[0] != "2026-12-19T02:05:00Z" || got[1] != "" || got[2] != "" {
 		t.Fatalf("away since = %q", got)
+	}
+}
+
+// The advice fits the device the finding is on, and a web page's address comes with it.
+func TestOf_AdviceFitsTheDeviceAndAWebFindingGivesItsAddress(t *testing.T) {
+	upnp := models.ScanFinding{Device: "192.168.1.1", Port: 1900, Proto: "udp", Check: netaudit.CheckUPnPEnabled, Severity: "medium", Evidence: "e"}
+	web := models.ScanFinding{Device: "192.168.1.9", Port: 8080, Proto: "tcp", Service: "http", Check: netaudit.CheckWebExposure, Severity: "low", Evidence: "e"}
+	rep := Of(Input{Baseline: models.ScanBaseline{ScannedAt: at(time.Hour), Findings: []models.ScanFinding{upnp, web}}, Devices: map[string]netaudit.DeviceFacts{"192.168.1.1": {Kind: netaudit.KindRouter, Vendor: "ASUSTek COMPUTER INC."}}})
+	got := map[string]Finding{}
+	for _, f := range rep.Findings {
+		got[f.Check] = f
+	}
+	if fix := got[netaudit.CheckUPnPEnabled].Fix; !strings.Contains(fix, "Enable UPnP to No") {
+		t.Errorf("an Asus router's own steps: %q", fix)
+	}
+	if d := got[netaudit.CheckWebExposure].Details; len(d) != 1 || d[0].Label != "Open it" || d[0].Value != "http://192.168.1.9:8080/" {
+		t.Errorf("the address: %+v", d)
 	}
 }

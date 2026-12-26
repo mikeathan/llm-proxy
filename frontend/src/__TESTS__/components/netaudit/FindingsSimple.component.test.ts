@@ -56,7 +56,7 @@ describe('FindingsSimple sections', () => {
   })
 
   it('passes a request to accept several problems up, from either layout', async () => {
-    const many = [problem('a', 'low', { check: 'dns', device: '192.0.2.1' }), problem('b', 'low', { check: 'dns', device: '192.0.2.2' })]
+    const many = [problem('a', 'low', { check: 'dns', check_title: 'DNS', device: '192.0.2.1' }), problem('b', 'low', { check: 'dns', check_title: 'DNS', device: '192.0.2.2' })]
     const w = mountWith(many)
     await w.get('[data-test="notes"] [data-test="card-toggle"]').trigger('click')
     await w.get('[data-test="accept-all"]').trigger('click')

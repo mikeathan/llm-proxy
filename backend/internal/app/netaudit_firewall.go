@@ -71,5 +71,50 @@ func (s *AppServices) netauditGuides() netaudit.HostGuides {
 		decoysOn: n.DecoyConfig.Enabled,
 		routerOn: n.RouterLogConfig.Enabled,
 	}
-	return netaudit.HostGuides{Facts: src.facts}
+	return netaudit.HostGuides{Facts: src.facts, Devices: s.deviceFacts}
+}
+
+// deviceFacts is the kind and maker of each device by address, which the fix guides choose their words by.
+func (s *AppServices) deviceFacts() map[string]netaudit.DeviceFacts {
+	inv, err := s.netaudit.Inventory.View()
+	if err != nil {
+		return nil
+	}
+	view := netaudit.ViewOf(inv, time.Now(), cardMakerOf)
+	s.addOpenPorts(&view)
+	netaudit.SetKinds(&view, s.announcedServices())
+	out := map[string]netaudit.DeviceFacts{}
+	for _, d := range view.Devices {
+		out[d.IP] = netaudit.DeviceFacts{Kind: d.Kind, Vendor: d.Vendor}
+	}
+	return out
+}
+
+// addOpenPorts puts each device's ports from its last scan on the view.
+func (s *AppServices) addOpenPorts(view *netaudit.InventoryView) {
+	if s.netaudit.Ports == nil {
+		return
+	}
+	records := s.netaudit.Ports.All()
+	for i, d := range view.Devices {
+		for _, p := range records[d.MAC].Ports {
+			view.Devices[i].OpenPorts = append(view.Devices[i].OpenPorts, p.Port)
+		}
+	}
+}
+
+// announcedServices is what devices said they offer, by address; empty when Nearby is not running or cannot be read.
+func (s *AppServices) announcedServices() map[string][]string {
+	out := map[string][]string{}
+	if s.netaudit.Nearby == nil {
+		return out
+	}
+	state, err := s.netaudit.Nearby.Collector.State()
+	if err != nil {
+		return out
+	}
+	for _, d := range state.Devices {
+		out[d.IP] = d.Services
+	}
+	return out
 }
