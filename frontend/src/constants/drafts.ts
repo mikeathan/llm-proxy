@@ -27,6 +27,9 @@ export const draftDiscardQuestion = (title: string, state: WidgetDraft['state'])
   confirmText: DRAFT_DISCARD,
 })
 
+/** After this long with no change a running build is said to be stuck, perhaps. */
+export const BUILD_QUIET_SECONDS = 90
+
 /** What a running build is doing, in words. */
 export const BUILD_STAGES: Record<ScriptBuildStage, string> = {
   waiting: 'Waiting for the model to be free',

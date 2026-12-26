@@ -1,6 +1,6 @@
-import type { ColorRepresentation, DirectionalLight, Object3D, PerspectiveCamera, Scene, Vector3, WebGLRenderer } from 'three'
+import type { ColorRepresentation, DirectionalLight, MeshStandardMaterialParameters, Object3D, PerspectiveCamera, Scene, Vector3, WebGLRenderer } from 'three'
 import type { OrbitControls } from 'three/examples/jsm/controls/OrbitControls.js'
-import type { ScriptBuildView } from './agentHousekeeping'
+import type { ScriptBuildStage, ScriptBuildView } from './agentHousekeeping'
 import type { WidgetFault } from './widgets'
 
 export type LabState = 'building' | 'ready' | 'failed'
@@ -41,6 +41,12 @@ export interface LabExperiment {
   build?: ScriptBuildView
 }
 
+/** A step a running build was seen to reach: which try it belongs to, and how many seconds the build had run. */
+export interface LabBuildStep { stage: ScriptBuildStage; attempt: number; at: number }
+
+/** What the model has written of a running build after a place in it: another `reply` is another text, from its start. */
+export interface LabWritten { reply: number; from: number; next: number; text: string }
+
 /** What a change asks for: something in the owner's words, or the place the page stopped at. */
 export type LabChange = { request: string } | { error: WidgetFault }
 
@@ -50,6 +56,8 @@ export interface LabExample {
   kind: '3D' | 'Simulation' | 'Explore' | 'Code'
   request: string
 }
+
+export type LabAxis = 'x' | 'y' | 'z'
 
 /** The light a stage is seen in; none leaves the lights to the experiment. */
 export type LabLight = 'studio' | 'sunset' | 'night' | 'space' | 'none'
@@ -78,8 +86,35 @@ export interface LabStage {
 }
 export type LabStep = (dt: number, time: number) => void
 
+/** The time of the Lab's frame (src/lab/clock.ts). */
+export interface LabFrameClock {
+  playing: boolean
+  speed: number
+  /** The seconds this page has played since the last `zero`. */
+  readonly time: number
+  readonly seeking: boolean
+  /** Whether the page moves by itself. Settled with the first picture. */
+  readonly moves: boolean
+  goTo(seconds: number | null): void
+  zero(): void
+  /** Lets the page's loops draw once more while it stands still, for a change made by hand. */
+  look(): void
+  /** Told each stretch of time that passes, in seconds. Who asks moves something. */
+  onStep(step: (dt: number) => void): void
+  /** Called after every picture of the screen, whether time passes or not. */
+  onPicture(run: (now: number) => void): void
+  /** The browser's own, for what must go on while time stands still. */
+  nextFrame(run: (now: number) => void): void
+  now(): number
+}
+
+/** What the frame says of its time to the page: the first word of a frame is `fresh`. `restarts` says that its page can start again by itself. */
+export interface LabClock { time: number; playing: boolean; seeking: boolean; moves: boolean; restarts: boolean; fresh: boolean }
+/** What the page asks of the frame's time; what is left out stays as it is. `seek` is a place in seconds. */
+export interface LabPlayerOrder { playing?: boolean; speed?: number; seek?: number; again?: boolean }
+
 /** The parts of the frame's library: an experiment is handed only those its code names. */
-export type LabLibraryPart = 'scene' | 'effects' | 'code'
+export type LabLibraryPart = 'clock' | 'scene' | 'effects' | 'code'
 
 export type LabParticleKind = 'smoke' | 'fire' | 'spray' | 'sparks'
 export interface LabParticleOptions { kind?: LabParticleKind; max?: number; gravity?: number; drag?: number; turbulence?: number; flow?: LabFlow }
@@ -113,5 +148,9 @@ export interface LabWaterOptions {
   /** The height of the land: the water is then simulated and flows round and over it. */
   ground?: (x: number, z: number) => number
 }
+
+export type LabSurface = 'brick' | 'concrete' | 'stone' | 'wood' | 'metal' | 'rust' | 'tiles' | 'panels' | 'asphalt' | 'grass' | 'fabric'
+/** Its two colours, how often it repeats on a shape that keeps its own texture places, and anything else a MeshStandardMaterial takes. */
+export interface LabSurfaceOptions extends Omit<MeshStandardMaterialParameters, 'color'> { color?: ColorRepresentation; color2?: ColorRepresentation; repeat?: number }
 
 export interface LabCodepadOptions { code?: string; height?: number; terminal?: boolean }

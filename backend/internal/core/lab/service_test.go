@@ -159,6 +159,17 @@ func TestCreate_IsKeptFromTheStartAndFinishesByItself(t *testing.T) {
 	}
 }
 
+func TestWritten_IsOfTheExperimentsOwnBuild(t *testing.T) {
+	b := bench(t, newStore())
+	if _, err := b.Written("none", 0, 0); !errors.Is(err, ErrNotFound) {
+		t.Errorf("an experiment that is not there: %v", err)
+	}
+	e := b.made(t, "a cube")
+	if w, err := b.Written(e.ID, 0, 0); err != nil || w != (scriptbuild.Written{}) {
+		t.Errorf("none runs: %+v, %v", w, err)
+	}
+}
+
 func TestCreate_ARefusedBuildKeepsNothing(t *testing.T) {
 	b := bench(t, newStore())
 	if _, err := b.Create("  ", ""); !errors.Is(err, ErrInvalid) {

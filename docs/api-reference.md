@@ -73,7 +73,7 @@ webhook path are not affected.
   `GET /admin/api/widgets/drafts` lists the widgets that are built, being built or that failed (`state`), and not added: `{drafts: [{build, title, request, state, at, …}], max}`, without their code; `DELETE /admin/api/widgets/drafts?id=…` discards one with every version of it (204; ADR-0163).
   `GET /admin/api/lab/experiments` lists the Lab's experiments, `POST` `{request, model}` starts one and `DELETE` removes them all; `GET`, `PATCH` `{title, pinned}` and `DELETE /admin/api/lab/experiments/{id}` are for one.
   `POST …/{id}/change` `{from, request | error: {name, line}}` builds a new version from version `from`; `POST …/{id}/retry` builds the last one again after it failed, and `POST …/{id}/stop` stops its build.
-  `GET …/{id}/versions/{n}` answers `{code}`. No route takes code. One build at a time holds across experiments, widgets and scripts (ADR-0188).
+  `GET …/{id}/versions/{n}` answers `{code}`. `GET …/{id}/written?reply=&from=` answers `{reply, from, next, text}`: the code a running build has written after that place, as text. No route takes code. One build at a time holds across experiments, widgets and scripts (ADR-0188).
   `POST /admin/api/scripts/change` `{id, change}` starts a build that changes a saved script from its own code and answers its card; the script stays as it is until that build is saved over it.
   `DELETE /admin/api/agents/changes?kind=panel|script|source&name=…` deletes a removed item for good (204; 409 while it is saved again).
   `GET /admin/api/scripts/build?id=…` answers `expires_in_seconds` for a finished build that is kept for a while only.

@@ -5,32 +5,31 @@ last_reviewed: 2026-12-25
 related_specs: [SPEC-003, SPEC-008]
 constitution_references: [II.3, III.3]
 related_plans: [lab-experiments]
-evidence: Session of 2026-12-25 (second); the checks named below were run on the tree that was committed.
+evidence: Session of 2026-12-25 (third); the checks named below were run on the working tree.
 ---
 
 # Handoff: the Lab (2026-12-25)
 
-**Status:** partial. L1 of [`lab-experiments.md`](lab-experiments.md) is merged (#545). L1b (better pictures, Play, switches, effects, code) is built. That plan holds the design and what comes next.
+**Status:** partial. L1 (#545) and L1b (#546) of [`lab-experiments.md`](lab-experiments.md) are merged and run in the service. L1c (player, first picture, progress of a build with its code in a terminal, ready surfaces, CAD switches) is built. That plan holds the design and what comes next.
 
 ## State
-- L1b is on branch `lab-better-pictures`, from `f7e7e708`, pushed, with a pull request open. Nothing else has to merge first. The running service does not have it.
+- L1c is on the branch `lab-player-terminal-cad` with a pull request, not merged. The running service does not have it.
 - A frontend commit includes the rebuilt `backend/internal/transport/http/frontend_dist/index.html`.
 
 ## Checks
-- Run: all Go tests, complexity, all frontend unit tests, the build, the harness check, and the browser specs of the Lab, the widgets, the canvas and the boards.
-- Pictures and speed: pages built through `/v1` with the builder's own prompt, drawn in Chrome on the real graphics card in a copy of the frame's policy.
-- **Seen once:** one of 181 browser tests failed in a run beside the Go tests; its name was not kept, and 586 repeats under load passed.
-- **Not run:** a refusal of the token limit by a real provider, a build through the real service with this code, the other browser specs, Firefox, Safari, a real phone, a local model, and a change to an experiment made before L1b.
+- Run: all Go tests, complexity, all frontend unit tests, the build, the harness check and the browser specs. The owner's own page (a bomb over a town) was played on the real graphics card at 60 pictures a second, taken to 0:14 and back to 0:04, and Edges, Wireframe, X-ray, Section and Size each left its picture exactly as it was.
+- The whole browser suite passed in one run (1060 passed, 108 skipped, none failed). Beside another worktree's run two phone specs had failed, and passed alone.
+- **Not run:** a build by a model with the new prompt, Firefox, Safari, a real phone.
 
 ## Left, in order
-1. The owner tries it, says whether the pictures are good enough, merges the pull request and replaces the service.
-2. The owner reads ADR-0188 with its amendment and makes it `accepted`.
-3. L2 to L4 of the plan. Each needs a design and the owner's word first.
+1. Merge, replace the service, and the owner tries it. A build that runs when the service is replaced is lost (it can be tried again).
+2. The owner says whether the terminal may show the thinking too, which is most of a long build. It shows the steps and the code.
+3. The owner makes ADR-0188 `accepted`. Then L2 to L4 of the plan, each with a design and the owner's word first.
 
 ## Traps
-- After a change to `backend/internal/transport/http/widgetframe/`, run `UPDATE_GOLDEN=1 go test -run TestWidgetFrame ./internal/transport/http`, then the specs `widgets.visual` and `lab.visual`.
+- Nothing watches the thinking for a loop: `chat.Completer.Watch` sees the answer only. A model that thinks in circles ends at the time or token limit.
+- A new way for a page to move by itself must follow `frontend/src/lab/clock.ts`, or the player will not hold it.
 - A name in the builder's prompt must exist in `frontend/src/lab/`; `library.test.ts` holds some of them.
-- Speed measured in a test's browser is that of software drawing: see `docs/learnings/admin-ui.md`, 2026-12-25.
-- One build at a time holds for the Lab, widgets and scripts together: two browsers that both build get a refusal.
+- One build at a time holds for the Lab, widgets and scripts together.
 
-First file to open: `frontend/src/lab/stage.ts`, then `backend/internal/core/widgetsource/experiment.go`.
+First file to open: `frontend/src/lab/player.ts`, then `frontend/src/composables/lab/usePlayer.ts`.

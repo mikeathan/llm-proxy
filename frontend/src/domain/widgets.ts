@@ -34,7 +34,14 @@ export function parseFrameMessage(data: unknown): WidgetFrameMessage | null {
   if (type === 'widget-error' && typeof text === 'string') return { type: 'error', text: text.replace(/\s+/g, ' ').trim().slice(0, WIDGET_ERROR_MAX), at: faultOf(name, line) }
   // Built from the page's own list, so nothing but the four names goes on to the builder.
   if (type === 'widget-look' && Array.isArray(faults)) return { type: 'look', faults: WIDGET_LOOK_FAULTS.filter((f) => faults.includes(f)) }
+  if (type === 'widget-clock') return clockOf(data as Record<string, unknown>)
   return null
+}
+
+/** The time of an experiment, as its frame tells it: a number of seconds and yes or no, whatever else was written there. */
+function clockOf({ time, playing, seeking, moves, restarts, fresh }: Record<string, unknown>): WidgetFrameMessage | null {
+  if (typeof time !== 'number' || !Number.isFinite(time)) return null
+  return { type: 'clock', clock: { time: Math.max(0, time), playing: playing === true, seeking: seeking === true, moves: moves === true, restarts: restarts === true, fresh: fresh === true } }
 }
 
 // The widget's colour names and the design tokens they are.

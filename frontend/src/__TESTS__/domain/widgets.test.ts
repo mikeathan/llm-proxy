@@ -28,6 +28,13 @@ describe('parseFrameMessage', () => {
     for (const [name, line] of [['CPU is 42', 1.5], [{}, '12'], [undefined, -3], ['toString', 1e9]]) expect(at(name, line)).toEqual({ name: 'Error', line: 0 })
   })
 
+  it('takes of an experiment\'s time only a number and yes or no', () => {
+    const said = { time: 3.5, playing: true, seeking: false, moves: true, restarts: false, fresh: true }
+    expect(parseFrameMessage({ type: 'widget-clock', ...said, more: 'x' })).toEqual({ type: 'clock', clock: said })
+    expect(parseFrameMessage({ type: 'widget-clock', time: -1, playing: 'yes' })).toEqual({ type: 'clock', clock: { time: 0, playing: false, seeking: false, moves: false, restarts: false, fresh: false } })
+    for (const time of ['3', NaN, Infinity, undefined]) expect(parseFrameMessage({ type: 'widget-clock', time })).toBeNull()
+  })
+
   it('takes only the six names for how a widget looks, so no value can ride along to the builder', () => {
     expect(parseFrameMessage({ type: 'widget-look', faults: ['faint', 'the CPU is 42', 'cut', 'cut', { a: 1 }] })).toEqual({ type: 'look', faults: ['cut', 'faint'] })
     expect(parseFrameMessage({ type: 'widget-look', faults: 'cut' })).toBeNull()

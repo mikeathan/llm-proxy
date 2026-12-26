@@ -1,5 +1,5 @@
 import { API_ENDPOINTS } from '../../constants/api'
-import type { LabBrief, LabChange, LabExperiment } from '../../types/lab'
+import type { LabBrief, LabChange, LabExperiment, LabWritten } from '../../types/lab'
 import { del, get, patch, post } from '../httpClient'
 
 const at = (id: string) => `${API_ENDPOINTS.labExperiments}/${encodeURIComponent(id)}`
@@ -9,6 +9,7 @@ export const LabService = {
   list: async (): Promise<LabBrief[]> => (await get<{ experiments: LabBrief[] }>(API_ENDPOINTS.labExperiments)).experiments,
   open: (id: string): Promise<LabExperiment> => get(at(id)),
   code: async (id: string, version: number): Promise<string> => (await get<{ code: string }>(`${at(id)}/versions/${version}`)).code,
+  written: (id: string, reply: number, from: number): Promise<LabWritten> => get(`${at(id)}/written?reply=${reply}&from=${from}`),
   create: (request: string, model: string): Promise<LabExperiment> => post(API_ENDPOINTS.labExperiments, { request, model }),
   change: (id: string, from: number, change: LabChange): Promise<LabExperiment> => post(`${at(id)}/change`, { from, ...change }),
   retry: (id: string): Promise<LabExperiment> => post(`${at(id)}/retry`),

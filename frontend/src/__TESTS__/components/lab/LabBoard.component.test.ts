@@ -5,12 +5,12 @@ import LabBoard from '../../../components/lab/LabBoard.vue'
 import { LabService } from '../../../services/lab/labService'
 import { HttpError } from '../../../services/httpClient'
 import { LAB_EXAMPLE_LIST, LAB_POLL_MS, LAB_REQUEST_MAX } from '../../../constants/lab'
-import type { LabExperiment, LabVersion } from '../../../types/lab'
+import type { LabClock, LabExperiment, LabVersion } from '../../../types/lab'
 
 const confirm = vi.hoisted(() => vi.fn())
 vi.mock('../../../composables/ui/useConfirm', () => ({ useConfirm: () => ({ confirm }) }))
 vi.mock('../../../services/lab/labService', () => ({
-  LabService: { list: vi.fn(), open: vi.fn(), code: vi.fn(), create: vi.fn(), change: vi.fn(), retry: vi.fn(), stop: vi.fn(), update: vi.fn(), remove: vi.fn(), removeAll: vi.fn() },
+  LabService: { list: vi.fn(), open: vi.fn(), code: vi.fn(), written: vi.fn(), create: vi.fn(), change: vi.fn(), retry: vi.fn(), stop: vi.fn(), update: vi.fn(), remove: vi.fn(), removeAll: vi.fn() },
 }))
 const library = vi.hoisted(() => vi.fn())
 vi.mock('../../../services/lab/frameLibrary', () => ({ loadFrameLibrary: library }))
@@ -18,10 +18,17 @@ vi.mock('../../../composables/assistant/useAssistantModel', async () => {
   const { ref } = await import('vue')
   return { storedModel: () => ref(''), useModelChoice: () => ({ model: ref('m1'), options: ref([{ value: 'm1', label: 'M1' }]), primary: ref('m1') }) }
 })
+const restart = vi.fn()
+const order = vi.fn()
 const Frame = defineComponent({
-  props: { code: String, title: String, library: String }, emits: ['fault'],
-  setup: (p, { expose }) => { expose({ restart() {} }); return () => h('div', { 'data-test': 'frame' }, p.code) },
+  props: { code: String, title: String, library: String }, emits: ['fault', 'clock'],
+  setup: (p, { expose, slots }) => { expose({ restart, order }); return () => h('div', [h('div', { 'data-test': 'frame' }, p.code), slots.player?.()]) },
 })
+/** What the frame says of its time. */
+const hear = async (more: Partial<LabClock> = {}) => {
+  w.getComponent(Frame).vm.$emit('clock', { time: 0, playing: false, seeking: false, moves: true, restarts: false, fresh: false, ...more })
+  await flushPromises()
+}
 
 const service = vi.mocked(LabService)
 const at = '2026-12-25T10:00:00Z'
@@ -39,10 +46,6 @@ const openFirst = async () => {
   await w.findAll('.session-row button')[0]!.trigger('click')
   await flushPromises()
 }
-const play = async () => {
-  await has('lab-play').trigger('click')
-  await flushPromises()
-}
 const has = (name: string) => w.find(`[data-test="${name}"]`)
 
 describe('the Lab', () => {
@@ -57,6 +60,7 @@ describe('the Lab', () => {
       if (!e) throw new HttpError('gone', '', 404)
       return structuredClone(e)
     })
+    service.written.mockResolvedValue({ reply: 0, from: 0, next: 0, text: '' })
     service.code.mockImplementation(async (_id, n) => `<p>page ${n}</p>`)
   })
   afterEach(() => { w.unmount(); vi.useRealTimers() })
@@ -81,7 +85,6 @@ describe('the Lab', () => {
     await vi.advanceTimersByTimeAsync(LAB_POLL_MS)
     await flushPromises()
     expect(has('lab-building').exists()).toBe(false)
-    await play()
     expect(has('frame').text()).toBe('<p>page 1</p>')
     const reads = service.list.mock.calls.length
     await vi.advanceTimersByTimeAsync(LAB_POLL_MS * 3)
@@ -103,7 +106,6 @@ describe('the Lab', () => {
     await show(experiment([version(1, 'ready'), version(2, 'failed', { sentence: 'It did not work.' })]))
     await openFirst()
     expect(has('lab-failed').text()).toContain('It did not work.')
-    await play()
     expect(has('frame').text()).toBe('<p>page 1</p>')
     service.retry.mockImplementation(async () => { kept = [experiment([version(1, 'ready'), version(2, 'failed'), version(3, 'building')])]; return kept[0]! })
     await has('lab-retry').trigger('click')
@@ -112,28 +114,72 @@ describe('the Lab', () => {
     expect(has('frame').text()).toBe('<p>page 1</p>')
   })
 
+  it('shows how much a running build has written, how fast, and when it has gone quiet', async () => {
+    const running = (chars: number, more: object = {}) => experiment([version(1, 'building')], { build: { id: 'b1', state: 'building', request: 'r', stage: 'thinking', chars, try: 1, elapsed_seconds: 650, ...more } })
+    await show(running(263_000))
+    await openFirst()
+    expect(has('lab-written').text()).toBe('263K characters of thinking')
+    for (let i = 1; i <= 5; i++) {
+      kept = [running(263_000 + i * 800)]
+      await vi.advanceTimersByTimeAsync(LAB_POLL_MS)
+    }
+    expect(has('lab-written').text()).toBe('267K characters of thinking · about 400 a second')
+    expect(has('lab-speed').findAll('[data-test="spark-bar"]')).toHaveLength(5)
+    expect(has('lab-building').get('[role="status"]').text()).not.toContain('267')
+    expect(has('lab-quiet').exists()).toBe(false)
+    kept = [running(1200, { stage: 'writing', try: 2, idle_seconds: 95 })]
+    await vi.advanceTimersByTimeAsync(LAB_POLL_MS)
+    expect(has('lab-written').text()).toContain('1.2K characters of code')
+    expect(has('lab-building').text()).toContain('second try')
+    expect(w.findAll('[data-test="lab-step"]').map((s) => s.text())).toEqual(['10:50  The model is thinking', expect.stringContaining('second try')])
+    expect(has('lab-quiet').text()).toContain('1m 35s')
+  })
+
+  it('shows the code as text in a terminal that is a strip until it is expanded', async () => {
+    service.written.mockResolvedValue({ reply: 1, from: 0, next: 9, text: '<b>hi</b>' })
+    await show(experiment([version(1, 'building')], { build: { id: 'b1', state: 'building', request: 'r', stage: 'writing', chars: 9, try: 1, elapsed_seconds: 65 } }))
+    await openFirst()
+    expect(service.written).toHaveBeenCalledWith('e1', 0, 0)
+    expect(has('lab-terminal-code').text()).toBe('<b>hi</b>')
+    const button = has('lab-terminal-expand')
+    expect(button.attributes('aria-expanded')).toBe('false')
+    await button.trigger('click')
+    expect(button.attributes('aria-expanded')).toBe('true')
+    expect(button.text()).toBe('Collapse')
+  })
+
   it('changes the version that is shown, not always the last', async () => {
     await show(experiment([version(1, 'ready'), version(2, 'ready')]))
     await openFirst()
-    await play()
     expect(has('frame').text()).toBe('<p>page 2</p>')
     await has('lab-show').trigger('click')
     await flushPromises()
-    expect(has('frame').exists()).toBe(false)
-    await play()
     expect(has('frame').text()).toBe('<p>page 1</p>')
-    service.change.mockResolvedValue(experiment([version(1, 'ready'), version(2, 'ready'), version(3, 'building')]))
+    service.change.mockImplementation(async () => { kept = [experiment([version(1, 'ready'), version(2, 'ready'), version(3, 'building')])]; return kept[0]! })
     await has('lab-change-words').setValue('make it red')
     await has('lab-change-words').element.closest('form')!.dispatchEvent(new Event('submit'))
     await flushPromises()
     expect(service.change).toHaveBeenCalledWith('e1', 1, { request: 'make it red' })
+    expect(has('lab-building').exists()).toBe(true)
+  })
+
+  it('does not start the picture again when a build begins beside it', async () => {
+    await show(experiment([version(1, 'ready')]))
+    await openFirst()
+    const picture = has('frame').element
+    kept = [experiment([version(1, 'ready'), version(2, 'building')])]
+    service.change.mockResolvedValue(kept[0]!)
+    await has('lab-change-words').setValue('make it red')
+    has('lab-change-words').element.closest('form')!.dispatchEvent(new Event('submit'))
+    await flushPromises()
+    expect(has('lab-building').exists()).toBe(true)
+    expect(has('frame').element).toBe(picture)
   })
 
   it('tells the model of an error only when the owner asks, and then only its kind and line', async () => {
     await show(experiment([version(1, 'ready')]))
     await openFirst()
     expect(has('lab-fix').exists()).toBe(false)
-    await play()
     w.getComponent(Frame).vm.$emit('fault', { name: 'TypeError', line: 3 })
     await flushPromises()
     expect(service.change).not.toHaveBeenCalled()
@@ -142,17 +188,61 @@ describe('the Lab', () => {
     expect(service.change).toHaveBeenCalledWith('e1', 1, { error: { name: 'TypeError', line: 3 } })
   })
 
-  it('runs nothing until Play is pressed, and Stop takes it away', async () => {
+  it('opens on the first picture, standing still, and plays, waits and hurries when asked', async () => {
     await show(experiment([version(1, 'ready')]))
     await openFirst()
-    expect(has('frame').exists()).toBe(false)
-    expect(library).not.toHaveBeenCalled()
-    await play()
     expect(library).toHaveBeenCalledWith('<p>page 1</p>')
     expect(has('frame').exists()).toBe(true)
-    await has('lab-halt').trigger('click')
-    expect(has('frame').exists()).toBe(false)
-    expect(has('lab-play').exists()).toBe(true)
+    expect(has('lab-player').exists()).toBe(false)
+    await hear({ fresh: true })
+    expect(order).toHaveBeenCalledExactlyOnceWith({ speed: 1 })
+    expect(has('lab-play').attributes('aria-label')).toBe('Play')
+    expect(has('lab-restart').exists()).toBe(false)
+    await has('lab-play').trigger('click')
+    expect(order).toHaveBeenLastCalledWith({ playing: true })
+    expect(has('lab-play').attributes('aria-label')).toBe('Pause')
+    await hear({ time: 42, playing: true })
+    expect(has('lab-time').text()).toBe('0:42')
+    expect(has('lab-timeline').attributes('max')).toBe('60')
+    await has('lab-speed-choice').findAll('button')[4]!.trigger('click')
+    expect(order).toHaveBeenLastCalledWith({ speed: 4 })
+  })
+
+  it('goes to a later place at once and to an earlier one by starting again, playing as before', async () => {
+    await show(experiment([version(1, 'ready')]))
+    await openFirst()
+    await hear({ fresh: true })
+    await hear({ time: 10, playing: true })
+    const line = has('lab-timeline')
+    const drag = async (to: number) => { (line.element as HTMLInputElement).value = String(to); await line.trigger('input') }
+    order.mockClear()
+    await drag(20)
+    expect(has('lab-time').text()).toBe('0:20')
+    expect(order).not.toHaveBeenCalled()
+    await line.trigger('change')
+    expect(order).toHaveBeenLastCalledWith({ playing: true, seek: 20 })
+    await hear({ time: 20, playing: true })
+    await drag(5)
+    await line.trigger('change')
+    expect(restart).toHaveBeenCalledOnce()
+    expect(has('lab-player').exists()).toBe(true)
+    await hear({ fresh: true })
+    expect(order).toHaveBeenLastCalledWith({ speed: 1, playing: true, seek: 5 })
+    // Its own Start again is pressed when it has one: what was set on its page stays.
+    await hear({ time: 8, restarts: true })
+    await has('lab-again').trigger('click')
+    expect(order).toHaveBeenLastCalledWith({ again: true, playing: false })
+    expect(restart).toHaveBeenCalledOnce()
+  })
+
+  it('has no player for one that does not move, only a way to start it again', async () => {
+    await show(experiment([version(1, 'ready')]))
+    await openFirst()
+    await hear({ fresh: true, moves: false })
+    expect(order).not.toHaveBeenCalled()
+    expect(has('lab-player').exists()).toBe(false)
+    await has('lab-restart').trigger('click')
+    expect(restart).toHaveBeenCalledOnce()
   })
 
   it('deletes only after a question, and closes what is gone', async () => {
