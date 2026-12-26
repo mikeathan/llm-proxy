@@ -20,9 +20,10 @@ vi.mock('../../../composables/assistant/useAssistantModel', async () => {
 })
 const restart = vi.fn()
 const order = vi.fn()
+const fill = vi.fn()
 const Frame = defineComponent({
   props: { code: String, title: String, library: String }, emits: ['fault', 'clock'],
-  setup: (p, { expose, slots }) => { expose({ restart, order }); return () => h('div', [h('div', { 'data-test': 'frame' }, p.code), slots.player?.()]) },
+  setup: (p, { expose, slots }) => { expose({ restart, order }); return () => h('div', [h('div', { 'data-test': 'frame' }, p.code), slots.player?.({ canFill: true, fill })]) },
 })
 /** What the frame says of its time. */
 const hear = async (more: Partial<LabClock> = {}) => {
@@ -118,34 +119,39 @@ describe('the Lab', () => {
     const running = (chars: number, more: object = {}) => experiment([version(1, 'building')], { build: { id: 'b1', state: 'building', request: 'r', stage: 'thinking', chars, try: 1, elapsed_seconds: 650, ...more } })
     await show(running(263_000))
     await openFirst()
-    expect(has('lab-written').text()).toBe('263K characters of thinking')
+    expect(has('lab-written').text()).toBe('263K chars')
     for (let i = 1; i <= 5; i++) {
       kept = [running(263_000 + i * 800)]
       await vi.advanceTimersByTimeAsync(LAB_POLL_MS)
     }
-    expect(has('lab-written').text()).toBe('267K characters of thinking · about 400 a second')
-    expect(has('lab-speed').findAll('[data-test="spark-bar"]')).toHaveLength(5)
+    expect(has('lab-written').text()).toBe('267K chars · 400 chars/s')
     expect(has('lab-building').get('[role="status"]').text()).not.toContain('267')
     expect(has('lab-quiet').exists()).toBe(false)
     kept = [running(1200, { stage: 'writing', try: 2, idle_seconds: 95 })]
     await vi.advanceTimersByTimeAsync(LAB_POLL_MS)
-    expect(has('lab-written').text()).toContain('1.2K characters of code')
-    expect(has('lab-building').text()).toContain('second try')
-    expect(w.findAll('[data-test="lab-step"]').map((s) => s.text())).toEqual(['10:50  The model is thinking', expect.stringContaining('second try')])
+    expect(has('lab-written').text()).toContain('1.2K chars')
+    expect(has('lab-building').text()).toContain('attempt 2')
+    // How fast it went is drawn in the log, which is closed until it is asked for.
+    expect(has('lab-speed').exists()).toBe(false)
+    await has('lab-log-toggle').trigger('click')
+    expect(has('lab-speed').findAll('[data-test="spark-bar"]')).toHaveLength(5)
+    expect(w.findAll('[data-test="lab-step"]').map((s) => s.text())).toEqual(['10:50  Reasoning', expect.stringContaining('attempt 2')])
     expect(has('lab-quiet').text()).toContain('1m 35s')
   })
 
-  it('shows the code as text in a terminal that is a strip until it is expanded', async () => {
+  it('shows nothing of the log until it is opened, then the code as text, and nothing again when it is closed', async () => {
     service.written.mockResolvedValue({ reply: 1, from: 0, next: 9, text: '<b>hi</b>' })
     await show(experiment([version(1, 'building')], { build: { id: 'b1', state: 'building', request: 'r', stage: 'writing', chars: 9, try: 1, elapsed_seconds: 65 } }))
     await openFirst()
     expect(service.written).toHaveBeenCalledWith('e1', 0, 0)
-    expect(has('lab-terminal-code').text()).toBe('<b>hi</b>')
-    const button = has('lab-terminal-expand')
+    const button = has('lab-log-toggle')
     expect(button.attributes('aria-expanded')).toBe('false')
+    expect(has('lab-terminal').exists()).toBe(false)
     await button.trigger('click')
     expect(button.attributes('aria-expanded')).toBe('true')
-    expect(button.text()).toBe('Collapse')
+    expect(has('lab-terminal-code').text()).toBe('<b>hi</b>')
+    await button.trigger('click')
+    expect(has('lab-terminal').exists()).toBe(false)
   })
 
   it('changes the version that is shown, not always the last', async () => {
@@ -204,8 +210,10 @@ describe('the Lab', () => {
     await hear({ time: 42, playing: true })
     expect(has('lab-time').text()).toBe('0:42')
     expect(has('lab-timeline').attributes('max')).toBe('60')
-    await has('lab-speed-choice').findAll('button')[4]!.trigger('click')
+    await has('lab-speed-choice').setValue('4')
     expect(order).toHaveBeenLastCalledWith({ speed: 4 })
+    await has('widget-full').trigger('click')
+    expect(fill).toHaveBeenCalledOnce()
   })
 
   it('goes to a later place at once and to an earlier one by starting again, playing as before', async () => {

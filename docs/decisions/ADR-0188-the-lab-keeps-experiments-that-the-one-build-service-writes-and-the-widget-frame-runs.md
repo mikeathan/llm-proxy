@@ -46,6 +46,13 @@ Scripts and widgets already share `core/scriptbuild`. The first plan made an exp
 17. **The code of an experiment may be read while it is written** (the owner's word, 2026-12-25), in a terminal that is a strip of three lines under the picture until it is expanded. ADR-0152 allows counts only for a script, whose model has seen
     the shape of the owner's data; an experiment is written from the request alone. Only the reply is told, never the thinking, as text and only while the build runs. The build service holds it, so a page that is opened again goes on where it was.
 
+**Amended 2026-12-26**, after the owner used it on a phone and asked for a lean page with everything still at hand:
+
+18. **The log of a build is not on the page until it is opened** (replaces the strip of three lines in 17). One line above the picture says the step, the time, how much was written and how fast, with a button for the log and one to stop. Its words are the Lab's own (`LAB_STAGES`): an experiment gets a static check and is never run on the server, unlike a script.
+19. **The tools on the picture are one row of icons behind one button** (replaces the set of 11 and 15): zoom in, zoom out, Pan, Reset view, and two lists, Views (3D, Top, Front, Side, Flat) and Tools (Edges, X-ray, Grid with the axes, Section, Measure, which also says the size of all of it).
+    Move, Wireframe and Shadows are gone; the builder's prompt names what is there, so a page may offer the others itself when asked.
+20. **The player is a timeline over the whole width with one row under it.** A simulation has no end, so the line has a scale of times and names no length.
+
 ## Consequences
 - Opening an experiment now runs its code before any press. The frame is as closed as before; one whose code never returns is taken away by the frame's own start limit where the browser runs the frame apart from the page.
 - A page that uses chance does not come back exactly the same after going to an earlier place.

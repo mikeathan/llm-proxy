@@ -22,7 +22,6 @@ export const LAB_STARTING = 'Starting…'
 export const LAB_EXAMPLES = 'Or start from an example'
 export const LAB_NEW = 'New experiment'
 export const LAB_ALL = 'All experiments'
-export const LAB_RUNS_CLOSED = 'It runs in a closed frame: no internet and none of your data.'
 export const LAB_AGAIN = 'Start again'
 export const LAB_PLAY = 'Play'
 export const LAB_PAUSE = 'Pause'
@@ -34,32 +33,46 @@ export const LAB_SPEED_LABEL = 'Speed'
 export const LAB_SPEEDS = ['0.25', '0.5', '1', '2', '4'].map((value) => ({ value, label: `${value}×` }))
 /** How many seconds the timeline shows: the first that holds what has been played, so that it grows with a simulation that never ends. */
 export const LAB_SPANS = [30, 60, 120, 300, 600, 1800, 3600] as const
+/** The marks under the timeline, as shares of it. Every span above divides by three into whole seconds. */
+export const LAB_MARKS = [0, 1 / 3, 2 / 3, 1] as const
 export const labPlace = (at: string, of: string) => `${at} of ${of}`
 export const LAB_CHANGE_LABEL = 'What to change'
 export const LAB_CHANGE = 'Change it'
 export const LAB_FIX = 'Fix it'
 export const LAB_FIX_NOTE = 'It stopped with an error. Fix it tells the model the kind of error and the line, nothing else.'
 export const LAB_RETRY = 'Try again'
-export const LAB_STOP = 'Stop'
+export const LAB_STOP = 'Stop the build'
 export const LAB_HISTORY = 'Requests'
 export const LAB_FIXED = 'Fix the error it stopped with'
 export const LAB_NOT_STARTED = 'The experiment was not started.'
 export const LAB_NOT_READ = 'The experiments could not be read.'
 export const LAB_NOT_SAVED = 'That was not saved.'
 export const LAB_BUILDING = 'Building'
+/** What a running build is doing. The words are the Lab's own: its page is read by a check and never run on the server, unlike a script (BUILD_STAGES). */
+export const LAB_STAGES: Record<ScriptBuildStage, string> = {
+  waiting: 'Queued, model busy',
+  asking: 'Prompt sent, awaiting output',
+  loading: 'Loading model into memory',
+  thinking: 'Reasoning',
+  writing: 'Generating code',
+  testing: 'Static check',
+  fixing: 'Check failed, regenerating',
+  again: 'Unusable response, retrying',
+}
 /** The most is the server's (core/scriptbuild, TotalTimeout). */
-export const LAB_BUILD_LENGTH = 'A detailed scene often takes 5 to 10 minutes, and some take longer. It stops by itself after 25 minutes with the model. You can leave this page: it goes on.'
-/** What the model writes in a stage, after a count; a stage without one writes nothing. */
-export const LAB_WRITTEN: Partial<Record<ScriptBuildStage, string>> = { thinking: 'characters of thinking', writing: 'characters of code' }
-export const LAB_SPEED = 'Writing speed'
-export const LAB_SPEED_UNIT = 'characters a second'
-export const LAB_TERMINAL = 'Terminal'
-export const LAB_TERMINAL_TEXT = 'What the build does and the code it writes'
-export const LAB_EXPAND = 'Expand'
-export const LAB_COLLAPSE = 'Collapse'
+export const LAB_BUILD_LENGTH = 'Usually 5 to 10 min, 25 min at most. It runs on the server, so you can leave this page.'
+/** How much the model has written in this stage. The server counts characters, not tokens. */
+export const labWritten = (count: string) => `${count} chars`
+export const labRate = (rate: string) => `${rate} chars/s`
+export const LAB_SPEED = 'Output rate'
+export const LAB_SPEED_UNIT = 'characters per second'
+export const LAB_LOG = 'Build log'
+export const LAB_LOG_TEXT = 'Steps and code'
+export const LAB_LOG_SHOW = 'Show the build log'
+export const LAB_LOG_HIDE = 'Hide the build log'
 export const LAB_FOLLOW = 'Follow'
-export const LAB_SECOND_TRY = 'second try'
-export const labQuiet = (since: string) => `Nothing has come from the model for ${since}. It may be stuck: you can stop it and try again.`
+export const labAttempt = (n: number) => `attempt ${n}`
+export const labQuiet = (since: string) => `No output from the model for ${since}. The request may have stalled: stop it and try again.`
 
 export const LAB_LIST_WORDS: ChatListWords = {
   heading: 'Experiments',
@@ -70,7 +83,7 @@ export const LAB_LIST_WORDS: ChatListWords = {
   untitled: 'Untitled experiment',
   title: 'Experiment title',
   running: LAB_BUILDING,
-  stop: 'Stop the build',
+  stop: LAB_STOP,
 }
 
 export const labDeleteQuestion = (title: string) => ({

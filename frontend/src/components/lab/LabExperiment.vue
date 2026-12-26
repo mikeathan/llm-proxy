@@ -30,7 +30,7 @@ function change() {
 </script>
 
 <template>
-  <div class="flex min-w-0 flex-col gap-3 p-4" data-test="lab-experiment">
+  <div class="flex min-w-0 flex-col gap-3 p-4 max-sm:px-3 max-sm:pt-0" data-test="lab-experiment">
     <h2 class="m-0 break-words text-[length:var(--text-title)] font-semibold text-primary">{{ experiment.title }}</h2>
 
     <div v-if="last.state === 'failed'" class="flex flex-col items-start gap-1" data-test="lab-failed">

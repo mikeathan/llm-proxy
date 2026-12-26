@@ -44,6 +44,7 @@ const shown = computed(() => height.value > 0)
 const root = ref<HTMLElement | null>(null)
 const stage = ref<HTMLElement | null>(null)
 const { possible, full, width, scale, enter, leave } = useFullScreen(root, stage, height)
+const canFill = computed(() => possible && shown.value && !full.value)
 const boxStyle = computed(() => (full.value ? { width: `${width.value * scale.value}px`, height: `${height.value * scale.value}px` } : {}))
 const frameStyle = computed(() => ({
   height: `${shown.value ? height.value : WIDGET_START_HEIGHT}px`,
@@ -155,9 +156,9 @@ defineExpose({ restart: again, order })
           />
         </div>
       </div>
-      <!-- Under the picture and inside what fills the screen, so that it is there in both. -->
-      <slot name="player" />
-      <BaseButton v-if="possible && shown && !full" variant="ghost" size="sm" class-name="self-end" data-test="widget-full" @click="enter">{{ WIDGET_FULL }}</BaseButton>
+      <!-- Under the picture and inside what fills the screen, so that it is there in both. A player has its own button for the full screen. -->
+      <slot name="player" :can-fill="canFill" :fill="enter" />
+      <BaseButton v-if="canFill && !$slots.player" variant="ghost" size="sm" class-name="self-end" data-test="widget-full" @click="enter">{{ WIDGET_FULL }}</BaseButton>
     </template>
     <p v-if="withheld && !stopped" class="m-0 text-[length:var(--text-small)] text-state-running" role="status" data-test="widget-withheld">{{ withheld }}</p>
     <slot v-if="readings?.length && verdict === 'open' && !sample && !stopped" name="open" />

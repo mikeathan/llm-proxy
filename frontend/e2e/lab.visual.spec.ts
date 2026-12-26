@@ -1,7 +1,7 @@
 import { createServer, type Server } from 'node:http'
 import type { AddressInfo } from 'node:net'
 import { expect, test, type Page } from '@playwright/test'
-import { expectNoSidewaysScroll, lookAt, mockAdminApi } from './support/adminApi'
+import { expectNoSidewaysScroll, expectTapArea, lookAt, mockAdminApi } from './support/adminApi'
 import { inFrame, serveFrame } from './support/widgetFrame'
 
 // The Lab (ADR-0188): an experiment runs in the widgets' closed frame, with the library this page hands it. The frame and its headers are the server's own, and
@@ -46,7 +46,7 @@ async function openCube(page: Page) {
 }
 const frameOf = (page: Page) => page.frames().find((f) => f.url().includes('/widgets/frame'))!
 
-test('a change is written in a terminal that leaves the picture in view until it is expanded', async ({ page }, info) => {
+test('a change is written in a log that is not there until it is opened, under one line above the picture', async ({ page }, info) => {
   await openLab(page, CUBE)
   const line = (i: number) => `const part${i} = new THREE.Mesh(new THREE.BoxGeometry(1, 1, ${i}), new THREE.MeshStandardMaterial({ color: '#b04a2f' }))\n`
   let lines = 0
@@ -61,31 +61,34 @@ test('a change is written in a terminal that leaves the picture in view until it
     return route.fulfill({ json: { reply: 1, from, next: text.length, text: text.slice(from) } })
   })
   await openStill(page)
-  const text = page.locator('[data-test="lab-terminal-text"]'), expand = page.locator('[data-test="lab-terminal-expand"]')
+  const text = page.locator('[data-test="lab-terminal-text"]'), log = page.locator('[data-test="lab-log-toggle"]')
   const fromEnd = () => text.evaluate((e) => e.scrollHeight - e.scrollTop - e.clientHeight)
-  await expect(page.locator('[data-test="lab-terminal-code"]')).toContainText('part35')
-  expect((await text.boundingBox())!.height).toBeLessThan(90)
-  await expect.poll(fromEnd).toBeLessThan(2)
+  await expect(page.locator('[data-test="lab-written"]')).toContainText('chars/s', { timeout: 15_000 })
+  await expect(page.locator('[data-test="lab-terminal"]')).toHaveCount(0)
   // The picture comes first, with one line above it that says a build runs.
   const seen = (await page.locator('[data-test="widget-frame"] iframe').boundingBox())!, stop = (await page.locator('[data-test="lab-stop"]').boundingBox())!
   expect(stop.y).toBeLessThan(seen.y)
   expect(seen.y - (stop.y + stop.height)).toBeLessThan(30)
-  expect((await text.boundingBox())!.y).toBeGreaterThan(seen.y + seen.height)
-  await lookAt(page, info, 'lab-terminal', true)
-  await expand.click()
-  await expect.poll(async () => (await text.boundingBox())!.height).toBeGreaterThan(page.viewportSize()!.height * 0.5)
+  for (const name of ['lab-stop', 'lab-log-toggle']) await expectTapArea(page.locator(`[data-test="${name}"]`), info.project.name === 'mobile' ? 44 : 26)
+  await lookAt(page, info, 'lab-log-closed', true)
+  const frame = frameOf(page)
+  await frame.evaluate(() => { Object.assign(globalThis, { stillHere: true }) })
+  await log.click()
+  await expect(page.locator('[data-test="lab-terminal-code"]')).toContainText('part35')
   await expect.poll(fromEnd).toBeLessThan(2)
   // Reading further up is not disturbed by what comes, until Follow.
   await text.evaluate((e) => { e.scrollTop = 100 })
   await expect(page.locator('[data-test="lab-terminal-follow"]')).toBeVisible()
   await page.waitForTimeout(2500)
   expect(await text.evaluate((e) => e.scrollTop)).toBe(100)
-  await lookAt(page, info, 'lab-terminal-open')
+  await lookAt(page, info, 'lab-log-open')
   await page.locator('[data-test="lab-terminal-follow"]').click()
   await expect.poll(fromEnd).toBeLessThan(2)
   await expectNoSidewaysScroll(page)
-  await expand.click()
-  expect((await text.boundingBox())!.height).toBeLessThan(90)
+  await log.click()
+  await expect(page.locator('[data-test="lab-terminal"]')).toHaveCount(0)
+  // Opening and closing it never started the picture again.
+  expect(await frame.evaluate(() => (globalThis as unknown as { stillHere?: boolean }).stillHere)).toBe(true)
 })
 
 test('the Lab starts with a box, examples and the list of experiments', async ({ page }, info) => {
@@ -111,7 +114,8 @@ test('a running build shows what the model writes and how fast', async ({ page }
     return route.fulfill({ json: { id: 'e1', title: 'A red cube', created_at: AT, updated_at: AT, versions: [{ n: 1, request: 'A town', state: 'building', at: AT }], build } })
   })
   await page.locator('[data-test="lab-board"]').getByRole('button', { name: 'A red cube', exact: true }).click()
-  await expect(page.locator('[data-test="lab-written"]')).toContainText('a second', { timeout: 15_000 })
+  await expect(page.locator('[data-test="lab-written"]')).toContainText('chars/s', { timeout: 15_000 })
+  await page.locator('[data-test="lab-log-toggle"]').click()
   await expect(page.locator('[data-test="lab-step"]')).toHaveCount(2)
   await expect(page.locator('[data-test="lab-speed"]')).toBeVisible({ timeout: 25_000 })
   await expectNoSidewaysScroll(page)
@@ -159,6 +163,10 @@ test('it opens on its first picture; the player plays, waits, hurries and goes t
   await page.waitForTimeout(400)
   expect(await at()).toBeCloseTo(1 / 60, 1)
   await lookAt(page, info, 'lab-first-picture', true)
+  // The whole player is a line and one row under it, also on a phone.
+  expect((await bar('player').boundingBox())!.height).toBeLessThan(100)
+  await bar('player').evaluate((e) => e.scrollIntoView({ block: 'center' }))
+  for (const name of ['play', 'again', 'speed-choice']) await expectTapArea(bar(name), info.project.name === 'mobile' ? 44 : 26)
 
   await bar('play').click()
   await expect.poll(at).toBeGreaterThan(0.5)
@@ -226,37 +234,74 @@ const draws = async (page: Page, ms = 1500) => {
   return (await read()) - before
 }
 
-test('the switches on the picture turn the view, the axes and the shadows on and off', async ({ page }, info) => {
+test('the tools on the picture zoom, shift and turn the view, and stay folded away until asked for', async ({ page }, info) => {
   await openLab(page, CUBE.replace('stage.fit()', 'globalThis.stage = stage; stage.camera.position.set(3, 4, 9)'))
-  await openCube(page)
+  await openStill(page)
   const frame = frameOf(page)
-  type Held = { stage: { camera: { position: { x: number; y: number; z: number } }; controls: { enabled: boolean }; sun: { castShadow: boolean }; scene: { children: { type: string; visible: boolean }[] } } }
+  type Point = { x: number; y: number; z: number; distanceTo(p: unknown): number }
+  type Held = { stage: { camera: { position: Point }; controls: { target: Point }; scene: { children: { type: string }[] } } }
   const read = () => frame.evaluate(() => {
-    const { camera, controls, sun, scene } = (globalThis as unknown as Held).stage
-    return { at: [camera.position.x, camera.position.y, camera.position.z].map(Math.round), moves: controls.enabled, shadows: sun.castShadow, axes: scene.children.some((c) => c.type === 'AxesHelper' && c.visible) }
+    const { camera, controls, scene } = (globalThis as unknown as Held).stage
+    const { x, y, z } = controls.target
+    return { at: [camera.position.x, camera.position.y, camera.position.z].map(Math.round), off: camera.position.distanceTo(controls.target), shifted: Math.hypot(x, y, z), helpers: scene.children.filter((c) => /AxesHelper|GridHelper/.test(c.type)).length }
   })
   await page.waitForTimeout(300)
   // The script's own camera stays where it was put.
-  expect(await read()).toEqual({ at: [3, 4, 9], moves: true, shadows: true, axes: false })
+  const opened = await read()
+  expect(opened).toMatchObject({ at: [3, 4, 9], shifted: 0, helpers: 0 })
   const press = (name: string) => inFrame(page).getByRole('button', { name, exact: true }).click()
-  await expect(inFrame(page).getByRole('button', { name: 'Axes' })).toBeHidden()
-  await press('View')
-  await lookAt(page, info, 'lab-switches')
-  for (const name of ['Move', 'Axes', 'Shadows']) await press(name)
-  expect(await read()).toMatchObject({ moves: false, shadows: false, axes: true })
-  for (const name of ['Move', 'Axes', 'Shadows']) await press(name)
-  expect(await read()).toMatchObject({ moves: true, shadows: true, axes: false })
-  const far = () => frame.evaluate(() => {
-    const { camera } = (globalThis as unknown as { stage: { camera: { position: { length(): number } } } }).stage
-    return camera.position.length()
-  })
-  // A turned view goes back to how the picture opened, which here is where the script put it.
-  const was = await far()
-  await frame.locator('canvas').dispatchEvent('wheel', { deltaY: 600 })
-  await expect.poll(far).toBeGreaterThan(was + 0.2)
+  await expect(inFrame(page).getByRole('button', { name: 'Zoom in' })).toBeHidden()
+  await press('View tools')
+  // One row of icons at the top of the picture, each large enough for a finger.
+  const picture = (await inFrame(page).locator('canvas').boundingBox())!, bar = (await inFrame(page).getByRole('group', { name: 'View tools' }).boundingBox())!
+  expect(bar.height).toBeLessThan(60)
+  expect(bar.y - picture.y).toBeLessThan(20)
+  for (const name of ['Zoom in', 'Zoom out', 'Pan', 'Reset view', 'Views', 'Tools']) expect((await inFrame(page).getByRole('button', { name, exact: true }).boundingBox())!.width).toBeGreaterThanOrEqual(38)
+  await lookAt(page.locator('[data-test="widget-frame"]'), info, 'lab-tools')
+
+  await press('Zoom in')
+  await expect.poll(async () => (await read()).off).toBeLessThan(opened.off * 0.9)
+  await press('Zoom out')
+  await press('Zoom out')
+  await expect.poll(async () => (await read()).off).toBeGreaterThan(opened.off * 1.1)
+
+  const drag = async () => {
+    await page.waitForTimeout(300)
+    const at = (await inFrame(page).locator('canvas').boundingBox())!
+    await page.mouse.move(at.x + 60, at.y + 90)
+    await page.mouse.down()
+    await page.mouse.move(at.x + 130, at.y + 130, { steps: 5 })
+    await page.mouse.up()
+    await page.waitForTimeout(300)
+  }
+  await inFrame(page).locator('canvas').scrollIntoViewIfNeeded()
+  await drag()
+  expect((await read()).shifted).toBeLessThan(0.001)
+  await press('Pan')
+  await drag()
+  expect((await read()).shifted).toBeGreaterThan(0.1)
   await press('Reset view')
-  await expect.poll(far).toBeCloseTo(was, 1)
+  // At once and for good: what was left of the drag does not carry it off again.
+  await page.waitForTimeout(400)
+  expect((await read()).shifted).toBeLessThan(0.001)
   expect((await read()).at).toEqual([3, 4, 9])
+  await press('Pan')
+  await drag()
+  expect((await read()).shifted).toBeLessThan(0.001)
+
+  await press('Tools')
+  await press('Grid')
+  expect((await read()).helpers).toBe(2)
+  // One list at a time.
+  await press('Views')
+  await expect(inFrame(page).getByRole('button', { name: 'Grid' })).toBeHidden()
+  await press('Tools')
+  await press('Grid')
+  expect((await read()).helpers).toBe(0)
+  await press('View tools')
+  await expect(inFrame(page).getByRole('button', { name: 'Zoom in' })).toBeHidden()
+  // None of it is a press on the experiment itself, which would have started it.
+  await expect(page.locator('[data-test="lab-play"]')).toHaveAccessibleName('Play')
 })
 
 const HUT = `<div id="box"></div><script>
@@ -268,19 +313,18 @@ put(fx.box(0.8, 1.5, 0.1), fx.surface('metal', { color: '#6f8296' }), 0, 0.75, 1
 const kinds = ['concrete', 'stone', 'rust', 'tiles', 'panels', 'asphalt', 'grass', 'fabric']
 kinds.forEach((k, i) => put(new THREE.SphereGeometry(0.45, 32, 24), fx.surface(k, { repeat: 2 }), -3.5 + i, 0.45, 3))
 </script>`
-test('ready surfaces draw, and the switches look from above, cut, measure and see through', async ({ page }, info) => {
+test('ready surfaces draw, and the tools look from above, cut, measure and see through', async ({ page }, info) => {
   await openLab(page, HUT)
   await openStill(page)
   const frame = frameOf(page)
   const press = (name: string) => inFrame(page).getByRole('button', { name, exact: true }).click()
   await page.waitForTimeout(500)
   await lookAt(page.locator('[data-test="widget-frame"]'), info, 'lab-surfaces')
-  await press('View')
-  await press('Size')
-  await expect(inFrame(page).getByRole('status')).toContainText('wide ×')
-  await press('Size')
+  await press('View tools')
+  await press('Views')
   await press('Top')
   await press('Flat')
+  await press('Tools')
   await press('Edges')
   await page.waitForTimeout(400)
   type Held = { stage: { camera: { position: { x: number; y: number; z: number }; projectionMatrix: { elements: number[] } }; controls: { target: { x: number; z: number } }; renderer: { clippingPlanes: unknown[] } }; wall: { material: { opacity: number } } }
@@ -290,18 +334,22 @@ test('ready surfaces draw, and the switches look from above, cut, measure and se
   })
   expect(await read()).toEqual({ above: true, flat: true, cuts: 0, solid: 1 })
   await lookAt(page.locator('[data-test="widget-frame"]'), info, 'lab-plan')
-  for (const name of ['3D', 'Flat', 'Section', 'X-ray']) await press(name)
+  for (const name of ['Views', '3D', 'Flat', 'Tools', 'Section', 'X-ray']) await press(name)
   expect(await read()).toMatchObject({ above: false, flat: false, cuts: 1 })
   expect((await read()).solid).toBeLessThan(0.5)
-  // What is cut can be seen while it is cut: on a phone the switches lie along the bottom.
-  if (info.project.name === 'mobile') {
-    const picture = (await inFrame(page).locator('canvas').boundingBox())!, switches = (await inFrame(page).getByRole('group', { name: 'View', exact: true }).boundingBox())!
-    expect(switches.y).toBeGreaterThan(picture.y + picture.height * 0.6)
+  // What is cut can be seen while it is cut, and no tool is out of the picture.
+  const picture = (await inFrame(page).locator('canvas').boundingBox())!, tools = (await inFrame(page).getByRole('group', { name: 'View tools' }).boundingBox())!
+  expect(tools.y + tools.height).toBeLessThan(picture.y + picture.height * 0.4)
+  for (const name of ['Edges', 'X-ray', 'Grid', 'Section', 'Measure']) {
+    const b = (await inFrame(page).getByRole('button', { name, exact: true }).boundingBox())!
+    expect(b.x).toBeGreaterThanOrEqual(tools.x)
+    expect(b.x + b.width).toBeLessThanOrEqual(tools.x + tools.width)
   }
   await press('X-ray')
   await page.waitForTimeout(400)
   await lookAt(page.locator('[data-test="widget-frame"]'), info, 'lab-section')
-  for (const name of ['Section', 'Front', 'Measure', 'View']) await press(name)
+  for (const name of ['Section', 'Views', 'Front', 'Tools', 'Measure', 'View tools']) await press(name)
+  await expect(inFrame(page).getByRole('status')).toContainText('wide ×')
   const at = (await inFrame(page).locator('canvas').boundingBox())!
   for (const x of [0.46, 0.54]) await inFrame(page).locator('canvas').click({ position: { x: at.width * x, y: at.height * 0.5 } })
   await expect(inFrame(page).getByRole('status')).toContainText('apart')

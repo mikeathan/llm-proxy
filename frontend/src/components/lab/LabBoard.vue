@@ -45,7 +45,7 @@ const events = {
       <ChatSessionList class="max-h-[32vh] lg:max-h-[70vh]" :sessions="rows" :current-session-id="lab.openId.value || null" :workspace-id="LAB_BOARD" :words="LAB_LIST_WORDS" :pins="pins" v-on="events" />
     </aside>
     <main class="min-w-0 flex-1 rounded-[var(--radius-md)] border border-default bg-surface">
-      <div v-if="isMobile && isOpen" class="p-2"><BaseButton variant="ghost" icon="chevron-left" data-test="lab-back" @click="lab.close">{{ LAB_ALL }}</BaseButton></div>
+      <div v-if="isMobile && isOpen"><BaseButton variant="ghost" icon="chevron-left" data-test="lab-back" @click="lab.close">{{ LAB_ALL }}</BaseButton></div>
       <LabStart v-if="!isOpen" :busy="lab.busy.value" :problem="lab.problem.value" @create="lab.create" />
       <LabExperiment
         v-else-if="lab.experiment.value && lab.last.value" :key="lab.experiment.value.id" :experiment="lab.experiment.value" :shown="lab.shown.value" :last="lab.last.value" :code="lab.code.value"
