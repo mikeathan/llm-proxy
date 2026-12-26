@@ -108,36 +108,40 @@ describe('water that flows', () => {
     for (let i = 0; i < water.land.length; i++) expect(water.land[i]).toBeCloseTo(water.xOf(i) * 0.05, 5)
   })
 
-  /** The surface along the middle of a flat sea, some seconds after one wave came in. */
-  const seaAfter = (seconds: number, height: number, width: number, deep = 4) => {
-    const water = shallowWater(SIZE, 96, 0, () => -deep)
+  /** A flat sea with one wave coming in, and its surface along the middle after so many seconds more. */
+  const seaWith = (height: number, width: number, cells: number, deep = 4) => {
+    const water = shallowWater(SIZE, cells, 0, () => -deep)
     water.wave('left', height, width)
-    run(water, seconds)
-    return Array.from({ length: 96 }, (_c, x) => water.depth[48 * 96 + x]! - deep)
+    return (seconds: number) => {
+      run(water, seconds)
+      return Array.from({ length: cells }, (_c, x) => water.depth[(cells / 2) * cells + x]! - deep)
+    }
   }
 
   it('leaves no hole in the sea behind a high wave, and is no higher than was asked', () => {
+    const after = seaWith(4, 3, 96)
+    after(0.5)
     for (let t = 1; t < 6; t += 0.5) {
-      const sea = seaAfter(t, 4, 3)
+      const sea = after(0.5)
       expect(Math.min(...sea)).toBeGreaterThan(-0.5)
       expect(Math.max(...sea)).toBeLessThan(4.4)
     }
   })
 
   it('holds a flood for as long as the wave that brings it was asked to be', () => {
-    const flooded = (width: number) => {
+    const flooded = (width: number, watched: number) => {
       const water = shallowWater(SIZE, CELLS, 0, (x) => (x > 5 ? 0.5 + (x - 5) * 0.05 : -3))
       const village = water.indexOf(10, 0)
       water.wave('left', 2.5, width)
       let seconds = 0
-      for (let k = 0; k < 1800; k++) {
+      for (let k = 0; k < watched * 60; k++) {
         water.advance(1 / 60)
         if (water.depth[village]! > 0.3) seconds += 1 / 60
       }
       expect(water.depth[village]).toBeLessThan(0.05)
       return seconds
     }
-    expect(flooded(30)).toBeGreaterThan(1.8 * flooded(4))
+    expect(flooded(30, 30)).toBeGreaterThan(1.8 * flooded(4, 15))
   })
 
   it('brings a wave in whole, from one side of the water to the other', () => {
@@ -149,7 +153,7 @@ describe('water that flows', () => {
   })
 
   it('lets a wave out over the far side and brings little of it back', () => {
-    const sea = seaAfter(14, 2, 6)
+    const sea = seaWith(2, 6, CELLS)(14)
     expect(Math.max(...sea.map(Math.abs))).toBeLessThan(0.2)
   })
 
