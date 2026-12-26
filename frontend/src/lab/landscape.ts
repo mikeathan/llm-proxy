@@ -1,9 +1,11 @@
 import type { LabStage } from '../types/lab'
 import type { LabLandOptions } from '../types/labLand'
 import { land, landOf } from './land'
+import { life } from './life'
+import { herdOf } from './life/herd'
 
-// The part of the frame's library with the land round a scene (ADR-0194). It is put among the effects, which run before it, and a city stands on it.
+// The part of the frame's library with the land round a scene (ADR-0194) and the people and animals on it (ADR-0195). It is put among the effects, which run before it, and a city stands on it.
 
 type Fx = { sky: (stage: LabStage, options: object) => unknown }
 const fx = (globalThis as unknown as { fx: Fx }).fx
-Object.assign(fx, { land: Object.assign((stage: LabStage, options?: LabLandOptions) => land(stage, fx.sky, options), { of: landOf }) })
+Object.assign(fx, { land: Object.assign((stage: LabStage, options?: LabLandOptions) => land(stage, fx.sky, options), { of: landOf }), life: Object.assign(life, { of: herdOf }) })

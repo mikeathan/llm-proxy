@@ -1,15 +1,24 @@
-import { BoxGeometry, Color, Euler, IcosahedronGeometry, InstancedMesh, Matrix4, MeshStandardMaterial, Quaternion, Vector3 } from 'three'
+import { BoxGeometry, type BufferGeometry, Color, CylinderGeometry, Euler, ExtrudeGeometry, InstancedMesh, Matrix4, MeshStandardMaterial, Quaternion, Shape, Vector3 } from 'three'
+import { mergeGeometries } from 'three/examples/jsm/utils/BufferGeometryUtils.js'
 import type { CityPlan, CityRoad, CityWaters } from '../../types/labCity'
 import type { LabLooseHandle } from '../../types/labPhysics'
+import { painted, shapesOf } from '../land/shapes'
+import { CHARRED, GONE, standsOf, WHOLE } from '../land/stands'
 import { gridOf, insideRing } from './shapes'
 
 // What is in a city besides its buildings (ADR-0192): cars that drive along its streets, trees in its parks and along the wide streets, and rubble.
 
 const MOST_CARS = 420
-const MOST_TREES = 1400
+const MOST_TREES = 2200
+/** Cars drive in the streets up to here, in halves of the city: farther off nobody sees them. */
+const DRIVEN = 1.25
 const CAR_ROADS = 8
 const PAINTS = ['#d8d9da', '#1c1d20', '#6d7175', '#8c1f1c', '#23406e', '#b9bcbf', '#3b3d40', '#e6e4de']
 const UP = new Vector3(0, 1, 0)
+/** How high a tree of a street is, in metres; how many are drawn with their near shape; and their colours. */
+const TREE = 10
+const NEAR_TREES = 90
+const LEAVES = ['#4f6638', '#5d7345', '#435834', '#6b7a49']
 const NONE = new Matrix4().makeScale(0, 0, 0)
 
 /** How high a car stands, in metres; then how deep water stops one, how deep it lifts one, and how much of one that floats is under water. */
@@ -34,13 +43,33 @@ const BOX = new Vector3(4.4, 1.35, 1.8)
 const MIDDLE = new Vector3(0, 0.85, 0)
 const WEIGHT = 2400
 
+/** A shape seen from the side, so wide, with its edges taken off. */
+function sideways(points: readonly (readonly [number, number])[], wide: number): BufferGeometry {
+  const shape = new Shape()
+  points.forEach(([x, y], i) => (i ? shape.lineTo(x, y) : shape.moveTo(x, y)))
+  const edge = 0.06
+  return new ExtrudeGeometry(shape, { depth: wide - 2 * edge, bevelEnabled: true, bevelSize: 0.03, bevelThickness: edge, bevelSegments: 1, steps: 1 }).translate(0, 0, -wide / 2 + edge)
+}
+/** All of a car but its windows: paint, roof, wheels, lights. What is dark stays so in any paint. */
+function bodyOfCar(): BufferGeometry {
+  const wheel = (x: number, z: number) => painted(new CylinderGeometry(0.33, 0.33, 0.24, 9).rotateX(Math.PI / 2).translate(x, 0.33, z), '#101112')
+  const block = (x: number, y: number, z: number, w: number, h: number, d: number, color: string) => painted(new BoxGeometry(w, h, d).translate(x, y, z), color)
+  return mergeGeometries([
+    painted(sideways([[-2.18, 0.36], [-2.2, 0.82], [-1.98, 0.95], [1.02, 0.97], [1.98, 0.78], [2.18, 0.6], [2.16, 0.34]], 1.78), '#ffffff', 0.7, 1),
+    painted(sideways([[-1.06, 1.39], [-0.96, 1.46], [0.36, 1.47], [0.5, 1.39]], 1.42), '#ffffff'),
+    ...[-1.35, 1.38].flatMap((x) => [wheel(x, 0.82), wheel(x, -0.82)]),
+    ...[0.62, -0.62].flatMap((z) => [block(2.17, 0.64, z, 0.08, 0.13, 0.34, '#ffffff'), block(-2.19, 0.78, z, 0.06, 0.14, 0.32, '#7a1210')]),
+    block(0, 0.42, 0, 3.9, 0.16, 1.82, '#1a1b1d'),
+  ])
+}
+
 interface Lane { road: CityRoad; ends: number[]; long: number }
 interface Car { lane: Lane; at: number; speed: number; side: number; stopped: boolean; x: number; z: number; swept: boolean; y: number; turn: number; runX: number; runZ: number; afloat: number; lent?: LabLooseHandle | null | undefined; loose?: boolean }
 /** The share of a way to go that is gone after `dt`, whatever the steps are. */
 const nearer = (dt: number, takes: number) => 1 - Math.exp(-dt / takes)
 
 export function carsOf(plan: CityPlan, traffic: number, random: () => number) {
-  const lanes = plan.roads.filter((r) => r.width >= CAR_ROADS).map((road): Lane => {
+  const lanes = plan.roads.filter((r) => r.width >= CAR_ROADS && r.line.some((_v, i) => i % 2 === 0 && Math.hypot(r.line[i]!, r.line[i + 1]!) < plan.half * DRIVEN)).map((road): Lane => {
     const ends = [0]
     for (let i = 0; i + 3 < road.line.length; i += 2) ends.push(ends[ends.length - 1]! + Math.hypot(road.line[i + 2]! - road.line[i]!, road.line[i + 3]! - road.line[i + 1]!))
     return { road, ends, long: ends[ends.length - 1]! }
@@ -55,8 +84,8 @@ export function carsOf(plan: CityPlan, traffic: number, random: () => number) {
   })
   const start = cars.map((c) => c.at)
   const paint = cars.map(() => new Color(PAINTS[Math.floor(random() * PAINTS.length)]))
-  const body = new InstancedMesh(new BoxGeometry(4.4, 0.85, 1.8).translate(0, 0.72, 0), new MeshStandardMaterial({ roughness: 0.3, metalness: 0.4 }), count)
-  const cab = new InstancedMesh(new BoxGeometry(2.3, 0.6, 1.55).translate(0, 1.42, 0), new MeshStandardMaterial({ color: '#15191d', roughness: 0.15 }), count)
+  const body = new InstancedMesh(bodyOfCar(), new MeshStandardMaterial({ vertexColors: true, roughness: 0.32, metalness: 0.35 }), count)
+  const cab = new InstancedMesh(sideways([[-1.5, 0.92], [-1.02, 1.4], [0.42, 1.42], [1.12, 0.92]], 1.5), new MeshStandardMaterial({ color: '#12161a', roughness: 0.12, metalness: 0.2 }), count)
   const [m, q, one] = [new Matrix4(), new Quaternion(), new Vector3(1, 1, 1)]
   const place = (car: Car, i: number) => {
     const { ends, road, long } = car.lane
@@ -199,7 +228,7 @@ export function treesOf(plan: CityPlan, taken: (x: number, z: number) => boolean
       const [ax, az, bx, bz] = line.slice(i, i + 4) as [number, number, number, number]
       const long = Math.hypot(bx - ax, bz - az)
       for (let t = 9; t < long; t += 13) for (const s of [-1, 1]) {
-        if (random() > 0.45) continue
+        if (random() > 0.62) continue
         const off = (width / 2 + 1.6) * s
         const [x, z] = [ax + ((bx - ax) * t - (bz - az) * off) / long, az + ((bz - az) * t + (bx - ax) * off) / long]
         if (free(x, z)) at.push([x, z, 0.5 + 0.4 * random()])
@@ -207,36 +236,19 @@ export function treesOf(plan: CityPlan, taken: (x: number, z: number) => boolean
     }
   }
   while (at.length > MOST_TREES) at[Math.floor(random() * at.length)] = at.pop()!
-  const shape = new IcosahedronGeometry(3, 1)
-  const points = shape.attributes.position!
-  for (let i = 0; i < points.count; i++) {
-    const [x, y, z] = [points.getX(i), points.getY(i), points.getZ(i)]
-    const k = 1 + 0.16 * Math.sin(x * 2.1 + y) + 0.12 * Math.sin(z * 2.7 - y * 1.3)
-    points.setXYZ(i, x * k, y * k, z * k)
-  }
-  shape.computeVertexNormals()
-  const crowns = new InstancedMesh(shape, new MeshStandardMaterial({ roughness: 1 }), at.length)
-  const trunks = new InstancedMesh(new BoxGeometry(0.4, 4, 0.4).translate(0, 2, 0), new MeshStandardMaterial({ color: '#4d3c2c', roughness: 1 }), at.length)
+  // The trees of the land (lab/land), one by one where a park or a street has them.
+  const stands = standsOf<'broadleaf'>(plan.half * 2, false)
+  const stand = stands.add('broadleaf', shapesOf('broadleaf'), at.length, NEAR_TREES)
   const [m, q, color] = [new Matrix4(), new Quaternion(), new Color()]
-  at.forEach(([x, z, k], i) => {
-    q.setFromAxisAngle(UP, random() * 6.3)
-    crowns.setMatrixAt(i, m.compose(new Vector3(x, 5.6 * k, z), q, new Vector3(k, k * (0.9 + 0.35 * random()), k)))
-    trunks.setMatrixAt(i, m.compose(new Vector3(x, 0, z), q, new Vector3(k, k, k)))
-    crowns.setColorAt(i, color.set('#3c5227').offsetHSL(-0.03 + 0.06 * random(), -0.1 + 0.15 * random(), -0.05 + 0.1 * random()))
-  })
-  const [first, firstTrunks] = [crowns.instanceMatrix.array.slice(), trunks.instanceMatrix.array.slice()]
+  for (const [x, z, k] of at) {
+    const high = TREE * k * (0.85 + 0.3 * random())
+    m.compose(new Vector3(x, 0, z), q.setFromAxisAngle(UP, random() * 6.3), new Vector3(high * (0.8 + 0.3 * random()), high, high * (0.8 + 0.3 * random())))
+    stands.put(stand!, m, color.set(LEAVES[Math.floor(random() * LEAVES.length)]!).offsetHSL((random() - 0.5) * 0.04, (random() - 0.5) * 0.1, (random() - 0.5) * 0.06))
+  }
   return {
-    meshes: at.length ? [crowns, trunks] : [],
+    stands,
     /** Burns the crowns, and with `whole` takes the trunks as well. */
-    strike(struck: (x: number, z: number) => boolean, whole = false) {
-      const meshes = whole ? [crowns, trunks] : [crowns]
-      at.forEach(([x, z], i) => { if (struck(x, z)) for (const mesh of meshes) mesh.setMatrixAt(i, NONE) })
-      for (const mesh of meshes) mesh.instanceMatrix.needsUpdate = true
-    },
-    reset() {
-      crowns.instanceMatrix.array.set(first)
-      trunks.instanceMatrix.array.set(firstTrunks)
-      crowns.instanceMatrix.needsUpdate = trunks.instanceMatrix.needsUpdate = true
-    },
+    strike(struck: (x: number, z: number) => boolean, whole = false) { stands.mark((_kind, x, z) => (struck(x, z) ? (whole ? GONE : CHARRED) : WHOLE)) },
+    reset: stands.reset,
   }
 }

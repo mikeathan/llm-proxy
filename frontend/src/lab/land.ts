@@ -1,4 +1,4 @@
-import { Box3, BoxGeometry, Color, Group, type InstancedMesh, Matrix4, type Mesh, Object3D, type PerspectiveCamera, Vector3 } from 'three'
+import { Box3, BoxGeometry, Color, Group, type InstancedMesh, Matrix4, Mesh, MeshStandardMaterial, Object3D, type PerspectiveCamera, Vector3 } from 'three'
 import type { LabSceneSetting, LabSceneShares, LabStage } from '../types/lab'
 import type { LabLandOptions, LabLandPlan } from '../types/labLand'
 import { isBackdrop } from './framing'
@@ -6,6 +6,8 @@ import { hazeOver } from './haze'
 import { CLIMATES, climateOf } from './land/climates'
 import { plantsOf } from './land/plants'
 import { reliefOf } from './land/relief'
+import { isSmall } from './small'
+import { settleOf } from './land/settle'
 import { soilOf, woodsOf } from './land/soil'
 
 // The land round any scene of the Lab (ADR-0194): fx.land(stage, options). A model writes its subject; what lies round it to the horizon, which it wrote as a
@@ -28,12 +30,9 @@ const MARKS = 96
 const MARKED = 1.4
 const FLOOR = 0.7
 const COPIES = 3000
-const PHONE = 700
 
 const share = (v: unknown, usual: number) => (typeof v === 'number' && Number.isFinite(v) ? Math.max(0, Math.min(1, v)) : usual)
 const amount = (v: unknown, usual: number) => (typeof v === 'number' && Number.isFinite(v) && v > 0 ? v : usual)
-/** A phone, by its finger or its width: what it is given is less, and it shows no less for its size. */
-export const isSmall = () => (globalThis.matchMedia?.('(pointer: coarse)').matches ?? false) || (globalThis.innerWidth ?? PHONE) < PHONE
 
 /** Marks where the page's own things stand, so that nothing grows through them. */
 function marksOf(scene: Object3D, root: Object3D, size: number) {
@@ -71,33 +70,39 @@ export function landOf(stage: LabStage, plan: LabLandPlan) {
   const shares = scene.userData as LabSceneShares
   const few = isSmall()
   const woods = woodsOf(plan.size, plan.seed, plan.trees * CLIMATES[plan.climate].grows)
-  const wooded = (x: number, z: number) => (plan.allows(x, z) && Math.max(Math.abs(x), Math.abs(z)) > plan.size * 0.5 ? woods(x, z) : 0)
-  const soil = soilOf(plan, few, wooded)
-  const plants = plantsOf(plan, few, woods)
-  plan.parent.add(soil.mesh, plants.group)
+  const settled = settleOf(plan)
+  const wooded = (x: number, z: number) => (plan.allows(x, z) && settled.builtAt(x, z) < 0.1 && Math.max(Math.abs(x), Math.abs(z)) > plan.size * 0.5 ? woods(x, z) : 0)
+  const soil = soilOf(plan, few, wooded, settled)
+  const plants = plantsOf(plan, few, woods, settled)
+  const { stands } = plants
+  plan.parent.add(soil.mesh, stands.group)
+  const roads = settled.roads(soil)
+  if (roads) {
+    const mesh = new Mesh(roads, new MeshStandardMaterial({ color: '#4d4b48', roughness: 0.95, polygonOffset: true, polygonOffsetFactor: -2, polygonOffsetUnits: -8 }))
+    mesh.receiveShadow = true
+    mesh.userData = { shadowed: true, backdrop: true, low: () => {} }
+    plan.parent.add(mesh)
+  }
   let planted = false
+  let taken: ReturnType<typeof marksOf> | null = null
   const before = scene.onBeforeRender
   scene.onBeforeRender = function (...drawn) {
     before.apply(this, drawn)
     if (drawn[2] !== (stage.camera as unknown)) return
     if (!planted) {
       planted = true
-      plants.plant(soil, marksOf(scene, plan.parent, plan.size))
+      taken = marksOf(scene, plan.parent, plan.size)
+      plants.plant(soil, taken)
     }
-    plants.sort(drawn[2] as unknown as PerspectiveCamera, stage.controls.target, plan.parent, shares.pace ?? 1)
+    stands.sort(drawn[2] as unknown as PerspectiveCamera, stage.controls.target, plan.parent, shares.pace ?? 1)
   }
-  if (plants.group.children.length) stage.onFrame((_dt, time) => {
-    plants.wind.time.value = time
-    const { wind } = shares
-    // Metres a second into a share of the height, up to a storm.
-    const strong = wind ? Math.min(0.32, wind.length() * 0.011) / (wind.length() || 1) : 0
-    Object.assign(plants.wind.sway.value, { x: (wind?.x ?? 0) * strong, y: (wind?.z ?? 0) * strong })
-  })
+  if (stands.group.children.length || settled.any) stage.onFrame((_dt, time) => stands.blow(time, shares.wind))
   return {
     mesh: soil.mesh,
     heightAt: soil.heightAt,
+    taken: (x: number, z: number, room: number) => !!taken?.(x, z, room),
     get dug() { return soil.dug },
-    get plants() { return plants.count },
+    get plants() { return stands.count },
     burn(x: number, z: number, radius: number, power = 1) {
       if (!(radius > 0) || !Number.isFinite(x + z + radius + power)) return
       soil.burn(x, z, radius, power)
@@ -108,7 +113,7 @@ export function landOf(stage: LabStage, plan: LabLandPlan) {
       soil.dig(x, z, radius, depth)
       plants.burn(x, z, radius * 2.4, 1.4)
     },
-    reset() { soil.reset(); plants.reset() },
+    reset() { soil.reset(); stands.reset() },
   }
 }
 
@@ -130,12 +135,12 @@ export function land(stage: LabStage, sky: Sky, given: LabLandOptions = {}) {
   const treeHeight = amount(options.treeHeight, metre ? TREE * metre : Math.min(TREE, TREE_SHARE * size))
   const { clear } = options
   const made = landOf(stage, {
-    size, level, climate, seed, treeHeight, town: 0, scale: 1, parent: root, paint: options.paint, colors: options.colors ?? {},
+    size, level, climate, seed, treeHeight, town: 0, villages: share(options.villages, 0), metre: treeHeight / TREE, scale: 1, parent: root, paint: options.paint, colors: options.colors ?? {},
     height: reliefOf({ size, height: typeof options.height === 'function' ? options.height : undefined, level, around, seed, pits: CLIMATES[climate].pits ?? 0 }),
     trees: share(options.trees, 0.5), rocks: share(options.rocks, 0.4), grass: share(options.grass, 0.6),
     allows: (x, z) => !(typeof clear === 'function' && clear(x, z)),
   })
-  shares.land = { size, get dug() { return made.dug }, heightAt: made.heightAt }
+  shares.land = { size, level, metre: treeHeight / TREE, taken: made.taken, get dug() { return made.dug }, heightAt: made.heightAt }
   // A scene of nothing but its land is framed by this; where the page has a thing of its own, that is. It is no mesh: nothing draws it, points at it or lies under it.
   const frame = Object.assign(new Object3D(), { geometry: new BoxGeometry(size * 0.8, treeHeight, size * 0.8).translate(0, made.heightAt(0, 0) + treeHeight / 2, 0) })
   frame.userData = { backdrop: true, frames: true }

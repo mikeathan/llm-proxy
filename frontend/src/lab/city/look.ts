@@ -46,7 +46,10 @@ const PAINT = `
   glassy = 0.0; mirror = vec3(0.0); lamps = vec3(0.0);
   float run = vLook.x, kind = vLook.y, seed = vLook.z, top = vLook.w, harm = vDone.x, up = vWall.y;
   vec3 wall = mix(diffuseColor.rgb, vTint.rgb, vTint.a);
+  // Nothing that stands in the air for years keeps its full colour.
+  wall = mix(vec3(dot(wall, vec3(0.3, 0.55, 0.15))), wall, 0.8);
   vec3 base = wall;
+  float manner = isGlassKind(kind) ? 0.9 : fract(seed * 23.7);
   bool isWall = kind < 1.5, isGlass = kind > 0.5 && kind < 1.5, isRoof = kind > 1.5 && kind < 2.5;
   if (harm > 0.45) {
     if (!isWall) discard;
@@ -57,6 +60,8 @@ const PAINT = `
   float streak = n2(vec2(vWall.x * 0.6 + seed * 37.0, up * 0.05)) * 0.5 + n2(vec2(vWall.x * 3.0, up * 0.25 + seed * 9.0)) * 0.5;
   if (isWall && run > 2.2) {
     float storey = isGlass ? 3.8 : 3.0 + 0.5 * fract(seed * 5.3), bay = isGlass ? 1.7 : 2.4 + 1.3 * fract(seed * 9.1), g = isGlass ? fract(seed * 3.7) : 0.38 + 0.26 * fract(seed * 3.7);
+    // Bands of windows from side to side, or piers that run up between them, or each in its own hole.
+    if (manner < 0.2) g = 0.97;
     float bays = max(1.0, floor(run / bay + 0.5)), bx = vWall.x / run * bays, fy = up / storey, wx = fwidth(bx), wy = fwidth(fy);
     float shops = step(12.0, top) * (1.0 - smoothstep(4.0, 4.0 + max(0.05, fwidth(up)), up));
     vec2 a = isGlass ? vec2(0.03, 0.97) : vec2(0.5 - g * 0.5, 0.5 + g * 0.5), b = isGlass ? vec2(0.02, mix(0.7, 0.97, g)) : vec2(0.26, 0.82);
@@ -64,13 +69,22 @@ const PAINT = `
     float pane = bar(bx, a.x + 0.035, a.y - 0.035, wx) * bar(fy, b.x + 0.025, b.y - 0.03, wy);
     if (!isGlass) pane *= 1.0 - 0.8 * bar(bx, 0.48, 0.52, wx) * (1.0 - smoothstep(0.2, 0.5, wx));
     float edge = smoothstep(top - 0.9, top - 0.8, up), shop = bar(bx, 0.06, 0.94, wx) * smoothstep(0.5, 0.6, up) * (1.0 - smoothstep(3.1, 3.2, up));
+    float pier = manner > 0.2 && manner < 0.48 ? 1.0 - bar(bx, a.x, a.y, wx) : 0.0, under = manner > 0.2 && manner < 0.48 ? bar(bx, a.x, a.y, wx) * (1.0 - bar(fy, b.x, b.y, wy)) : 0.0;
+    float ledge = manner > 0.62 && !isGlass ? bar(up / (storey * 4.0), 0.0, 0.035, fwidth(up) / (storey * 4.0)) : 0.0;
     win = mix(win * (1.0 - edge), shop, shops); pane = mix(pane * (1.0 - edge), shop, shops);
     float far = smoothstep(0.35, 0.9, max(wx, wy)), one = mix(h1(vec2(floor(bx), floor(fy)) + seed * 113.0 + run), 0.5, far), fx1 = fract(bx), fy1 = fract(fy);
     // The reveal of a window: dark under its head and at one side, light on its sill.
     float reveal = (1.0 - far) * win * (smoothstep(b.y - 0.13, b.y, fy1) * 0.6 + smoothstep(a.x + 0.09, a.x, fx1) * 0.35);
     float sill = isGlass ? 0.0 : (1.0 - far) * (1.0 - win) * (1.0 - shops) * bar(bx, a.x - 0.05, a.y + 0.05, wx) * bar(fy, b.x - 0.06, b.x, wy);
     wall *= (0.80 + 0.32 * streak) * (1.0 - (1.0 - win) * (1.0 - far) * bar(fy, 0.0, 0.06, wy) * 0.10);
+    wall *= (1.0 + 0.10 * pier - 0.26 * under * (1.0 - shops)) * (1.0 + 0.16 * ledge);
+    // Over each shop hangs its sign, or a blind in its colour.
+    float shopOne = h1(vec2(floor(bx / 3.0), seed * 61.0)), sign1 = shops * smoothstep(3.15, 3.25, up) * (1.0 - smoothstep(3.95, 4.0, up)) * bar(bx / 3.0, 0.03, 0.97, wx / 3.0);
+    vec3 paint1 = shopOne < 0.2 ? vec3(0.30, 0.05, 0.04) : shopOne < 0.4 ? vec3(0.04, 0.10, 0.16) : shopOne < 0.55 ? vec3(0.05, 0.13, 0.07) : shopOne < 0.7 ? vec3(0.42, 0.33, 0.16) : shopOne < 0.85 ? vec3(0.05) : vec3(0.42, 0.40, 0.36);
+    // Rain leaves streaks under the sills and soot at the foot.
+    wall *= 1.0 - 0.16 * smoothstep(0.55, 0.9, n2(vec2(vWall.x * 2.2 + seed * 11.0, up * 0.07))) * (isGlass ? 0.0 : 1.0);
     wall = mix(wall, wall * 1.22, sill) * (1.0 - 0.11 * edge) * (isGlass ? 1.0 : mix(1.0, 0.72, shops));
+    wall = mix(wall, paint1 * (0.8 + 0.4 * streak), sign1);
     vec3 inside = mix(vec3(0.045, 0.055, 0.065), vec3(0.36, 0.34, 0.30), smoothstep(0.72, 0.95, one) * 0.8 * step(fract(one * 17.0), fy1));
     float broken = step(h1(vec2(floor(bx), floor(fy)) * 1.7 + seed * 7.0), harm * 1.6);
     float whole = pane * (1.0 - broken);
@@ -89,24 +103,33 @@ const PAINT = `
     diffuseColor.rgb = base;
   } else if (isRoof) {
     float grit = n2(vWorld.xz * 3.0 + seed * 50.0) * 0.5 + n2(vWorld.xz * 19.0) * 0.5;
+    vec2 r1 = vec2(vWorld.x * 0.95 + vWorld.z * 0.31, vWorld.z * 0.95 - vWorld.x * 0.31) / unit;
+    float px1 = length(fwidth(r1)), near1 = 1.0 - smoothstep(0.25, 1.2, px1);
+    // Flat ones are felt in strips, with patches of repair and standing water; laid ones have rows of tiles.
+    if (abs(normalize(cross(dFdx(vWorld), dFdy(vWorld))).y) > 0.97) {
+      float strip1 = floor(r1.x / 5.0), patch2 = h1(floor(r1 / vec2(5.0, 9.0)) + seed * 30.0);
+      wall *= 0.86 + 0.2 * h1(vec2(strip1, seed * 9.0)) - 0.16 * step(0.82, patch2) - 0.24 * smoothstep(0.6, 0.78, n2(r1 * 0.13 + seed * 20.0));
+      wall *= 1.0 - 0.3 * near1 * max(bar(r1.x / 5.0, 0.0, 0.03, px1 / 5.0), bar(r1.y / 9.0, 0.0, 0.02, px1 / 9.0));
+    } else wall *= (0.86 + 0.26 * h1(floor(vec2(r1.x / 0.6, up / 0.35)))) * (1.0 - 0.28 * near1 * bar(up / 0.35, 0.0, 0.2, fwidth(up) / 0.35));
     diffuseColor.rgb = wall * (0.74 + 0.45 * grit);
-  } else diffuseColor.rgb = wall * (0.8 + 0.32 * streak);
+  } else diffuseColor.rgb = wall * (0.8 + 0.32 * streak) * (1.0 - 0.4 * bar(up / 0.4, 0.0, 0.3, fwidth(up) / 0.4) * step(0.5, fract(seed * 77.0)));
   diffuseColor.rgb = mix(diffuseColor.rgb, vec3(0.055, 0.048, 0.042), clamp(harm * (0.75 + 0.7 * streak), 0.0, 0.95));
-  if (!gl_FrontFacing) { diffuseColor.rgb = vec3(0.05, 0.045, 0.04); glassy = 0.0; lamps = vec3(0.0); }
+  // The inner side of the edge of a roof is a wall too; what else is seen from behind is the inside of a ruin.
+  if (!gl_FrontFacing && (harm > 0.45 || up < top - 1.2)) { diffuseColor.rgb = vec3(0.05, 0.045, 0.04); glassy = 0.0; lamps = vec3(0.0); }
   // Less light reaches the foot of a street.
   diffuseColor.rgb *= mix(0.62, 1.0, smoothstep(0.0, 14.0, up));`
 
-export function lookOf(table: CityTable, air: { top: Color; horizon: Color }): CityLook {
+export function lookOf(table: CityTable, air: { top: Color; horizon: Color }, metre: number): CityLook {
   const night = { value: 0 }
   const low = { value: 0 }
   const sway = { value: new Vector2() }
   const moved = { table: { value: table.texture }, sway }
   const walls = new MeshStandardMaterial({ vertexColors: true, roughness: 0.88, side: DoubleSide })
   walls.onBeforeCompile = (s) => {
-    Object.assign(s.uniforms, moved, { night, low, skyTop: { value: air.top }, skyLow: { value: air.horizon } })
+    Object.assign(s.uniforms, moved, { night, low, unit: { value: metre }, skyTop: { value: air.top }, skyLow: { value: air.horizon } })
     s.vertexShader = s.vertexShader.replace('#include <common>', `#include <common>${PLACE}\nattribute vec2 wall; attribute vec4 look;${PARTS}`)
       .replace('#include <begin_vertex>', `#include <begin_vertex>\nvWall = wall; vLook = look;${MOVE}\nvDone = done; vTint = tableAt(1.0); vStreet = transformed.y; vWorld = (modelMatrix * vec4(transformed, 1.0)).xyz;`)
-    s.fragmentShader = s.fragmentShader.replace('#include <common>', `#include <common>\nuniform vec3 skyTop; uniform vec3 skyLow; uniform float night; uniform float low;${PARTS}${HELP}\nfloat glassy; vec3 mirror; vec3 lamps;`)
+    s.fragmentShader = s.fragmentShader.replace('#include <common>', `#include <common>\nuniform vec3 skyTop; uniform vec3 skyLow; uniform float night; uniform float low; uniform float unit;${PARTS}${HELP}\nbool isGlassKind(float k) { return k > 0.5 && k < 1.5; }\nfloat glassy; vec3 mirror; vec3 lamps;`)
       .replace('#include <color_fragment>', `#include <color_fragment>\nif (vStreet < -0.5) discard;${PAINT}`)
       .replace('#include <roughnessmap_fragment>', 'float roughnessFactor = mix(roughness, 0.25, glassy);')
       .replace('#include <opaque_fragment>', 'outgoingLight = mix(outgoingLight, mirror, glassy * (1.0 - night * 0.8)) + lamps;\n#include <opaque_fragment>')

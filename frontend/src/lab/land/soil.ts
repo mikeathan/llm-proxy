@@ -4,6 +4,7 @@ import { noise, noisePicture } from '../noise'
 import type { LabLandPlan } from '../../types/labLand'
 import { CLIMATES } from './climates'
 import { smooth } from './relief'
+import { NET as STREETS, type Settled } from './settle'
 
 // The ground of the land: one net of points, close together where the scene stands and ever wider apart towards the horizon, and one shader that gives it grass,
 // soil, rock, sand and snow by its height and its slope. Its pattern is taken at the size that suits how far off it is seen, so it is as fine at one's feet as
@@ -18,11 +19,15 @@ const THROWN = 1.9
 const WOOD = 0.75
 
 const VERTEX = `
-attribute vec4 laid; attribute vec2 state; varying vec3 vLand; varying vec3 vUp; varying vec4 vLaid; varying vec2 vState;`
+attribute vec4 laid; attribute vec3 state; varying vec3 vLand; varying vec3 vUp; varying vec4 vLaid; varying vec3 vState;`
 const HELP = `
 uniform sampler2D grain; uniform vec3 cGrass; uniform vec3 cGrass2; uniform vec3 cSoil; uniform vec3 cRock; uniform vec3 cSand; uniform vec3 cSnow; uniform vec3 cWood; uniform vec3 cTown;
 uniform float wide; uniform float scale; uniform float bare; uniform float snowline; uniform float shore; uniform float town; uniform float fields;
-varying vec3 vLand; varying vec3 vUp; varying vec4 vLaid; varying vec2 vState;
+varying vec3 vLand; varying vec3 vUp; varying vec4 vLaid; varying vec3 vState;
+uniform float metre; uniform float netSeed;
+// The same net of streets as in settle.ts.
+vec2 onNet(vec2 p) { vec2 a = vec2(p.x * ${Math.cos(STREETS.turn).toFixed(5)} + p.y * ${Math.sin(STREETS.turn).toFixed(5)}, -p.x * ${Math.sin(STREETS.turn).toFixed(5)} + p.y * ${Math.cos(STREETS.turn).toFixed(5)}) / metre; return a + ${STREETS.bend.toFixed(1)} * sin(a.yx / ${STREETS.over.toFixed(1)} + netSeed + vec2(0.0, 1.7)); }
+float strip(float x, float every, float half1, float px) { float d = abs(x - floor(x / every + 0.5) * every); return mix(1.0 - smoothstep(half1 - px * 0.5, half1 + px * 0.5 + 0.2, d), 2.0 * half1 / every, smoothstep(0.12, 0.45, px / every)); }
 vec4 grainAt(vec2 p, vec2 dx, vec2 dy, float s) { return textureGrad(grain, p * s, dx * s, dy * s); }
 float dice(vec2 p) { return fract(sin(dot(p, vec2(127.1, 311.7))) * 43758.5453); }
 // Fields in rows, each with its own crop and a hedge round it: xyz is the colour, w how much of it is seen.
@@ -50,10 +55,19 @@ const PAINT = `
   float high = vLand.y / wide;
   vec3 ground = mix(cGrass, cGrass2, smoothstep(0.36, 0.64, broad.r * 0.6 + patch1.g * 0.4 + rough1 * 0.25));
   ground = mix(ground, cSoil, smoothstep(0.78 - bare * 0.5, 0.92 - bare * 0.4, patch1.r + rough1 * 0.35));
+  float beach1 = 1.0 - smoothstep(0.010, 0.022, high - shore);
   if (fields > 0.0) {
     vec2 p = onto / (0.17 * wide);
     vec4 f = fieldAt(p, length(fwidth(p)), fields);
-    ground = mix(ground, f.rgb * (0.8 + 0.4 * fine1.g), f.w * (1.0 - smoothstep(0.02, 0.05, slope1)) * (1.0 - smoothstep(0.1, 0.25, vState.y)));
+    ground = mix(ground, f.rgb * (0.8 + 0.4 * fine1.g), f.w * (1.0 - smoothstep(0.02, 0.05, slope1)) * (1.0 - smoothstep(0.1, 0.25, vState.y)) * (1.0 - smoothstep(0.02, 0.2, vState.z)));
+  }
+  if (vState.z > 0.02) {
+    vec2 net = onNet(vLand.xz);
+    float px2 = length(fwidth(net)), lived = smoothstep(0.05, 0.4, vState.z + rough1 * 0.2);
+    vec3 yard = mix(ground, mix(vec3(0.10, 0.14, 0.055), vec3(0.23, 0.21, 0.16), smoothstep(0.42, 0.6, texture2D(grain, net / 190.0).g)), 0.75);
+    float paved = max(strip(net.y, ${STREETS.street.toFixed(1)}, 6.0, px2), strip(net.x, ${STREETS.side.toFixed(1)}, 5.6, px2)), way2 = max(strip(net.y, ${STREETS.street.toFixed(1)}, ${STREETS.half.toFixed(1)}, px2), strip(net.x, ${STREETS.side.toFixed(1)}, ${STREETS.half.toFixed(1)}, px2));
+    yard = mix(mix(yard, vec3(0.30, 0.29, 0.27), paved), vec3(0.055, 0.057, 0.06), way2);
+    ground = mix(ground, yard * (0.8 + 0.4 * fine1.g), lived * (1.0 - beach1));
   }
   ground = mix(ground, cWood * (0.75 + 0.6 * fine1.g), vState.y * ${WOOD.toFixed(2)});
   float stony = smoothstep(0.17, 0.34, slope1 + rough1 * 0.16 + max(0.0, high - 0.4) * 0.25);
@@ -89,19 +103,20 @@ function linesOf(size: number, inside: number, beyond: number): number[] {
   return [...out.map((v) => -v).reverse(), ...Array.from({ length: inside }, (_v, i) => i * cell - e), ...out]
 }
 
-export function soilOf(plan: LabLandPlan, few: boolean, wooded: (x: number, z: number) => number) {
+export function soilOf(plan: LabLandPlan, few: boolean, wooded: (x: number, z: number) => number, settled: Settled) {
   const { size, height, level } = plan
   const { inside, beyond } = few ? NET.few : NET.full
   const lines = linesOf(size, inside, beyond)
   const n = lines.length
   const position = new BufferAttribute(new Float32Array(n * n * 3), 3)
   const laid = new BufferAttribute(new Float32Array(n * n * 4), 4)
-  const state = new BufferAttribute(new Float32Array(n * n * 2), 2)
+  const state = new BufferAttribute(new Float32Array(n * n * 3), 3)
   const own = new Color()
   for (let k = 0; k < n; k++) for (let i = 0; i < n; i++) {
     const [v, x, z] = [k * n + i, lines[i]!, lines[k]!]
     position.setXYZ(v, x, height(x, z), z)
     state.setY(v, wooded(x, z))
+    if (settled.any && plan.allows(x, z)) state.setZ(v, settled.builtAt(x, z))
     const paint = Math.abs(x) <= size / 2 && Math.abs(z) <= size / 2 ? plan.paint?.(x, z) : null
     if (paint !== null && paint !== undefined) laid.setXYZW(v, own.set(paint).r, own.g, own.b, 1)
   }
@@ -125,7 +140,7 @@ export function soilOf(plan: LabLandPlan, few: boolean, wooded: (x: number, z: n
   const wood = climate.leaves.reduce((sum, c) => sum.add(new Color(c)), new Color(0, 0, 0)).multiplyScalar(0.62 / climate.leaves.length)
   const uniforms = {
     grain: { value: noisePicture() }, cGrass: { value: colour('grass') }, cGrass2: { value: colour('grass2') }, cSoil: { value: colour('soil') }, cRock: { value: colour('rock') }, cSand: { value: colour('sand') }, cSnow: { value: colour('snow') },
-    cWood: { value: wood }, cTown: { value: new Color('#6f6d68') }, wide: { value: size }, scale: { value: plan.scale }, bare: { value: climate.bare }, snowline: { value: climate.snowline }, shore: { value: level === null ? -1e3 : level / size }, town: { value: plan.town }, fields: { value: plan.fields ?? 0 },
+    cWood: { value: wood }, cTown: { value: new Color('#6f6d68') }, wide: { value: size }, scale: { value: plan.scale }, bare: { value: climate.bare }, snowline: { value: climate.snowline }, shore: { value: level === null ? -1e3 : level / size }, town: { value: plan.town }, fields: { value: plan.fields ?? 0 }, metre: { value: plan.metre }, netSeed: { value: plan.seed },
   }
   const material = new MeshStandardMaterial({ roughness: 0.96, metalness: 0 })
   plan.dress?.(material)

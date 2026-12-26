@@ -1,0 +1,132 @@
+import { type InstancedMesh, Scene, Vector3 } from 'three'
+import { describe, expect, it } from 'vitest'
+import { folkOf } from '../../lab/city/folk'
+import { life } from '../../lab/life'
+import { BEINGS, bodyOf } from '../../lab/life/bodies'
+import { herdOf } from '../../lab/life/herd'
+import type { LabSceneShares, LabStage, LabStep, LabWaterFelt } from '../../types/lab'
+import type { LabLifeOptions } from '../../types/labLife'
+
+function herd(options: LabLifeOptions, shares: Partial<LabSceneShares> = {}) {
+  const steps: LabStep[] = []
+  const again: (() => void)[] = []
+  const scene = new Scene()
+  Object.assign(scene.userData, shares)
+  const stage = { scene, onFrame: (s: LabStep) => { steps.push(s) }, onRestart: (r: () => void) => { again.push(r) } } as unknown as LabStage
+  const made = life(stage, options)
+  let time = 0
+  const run = (seconds: number) => { for (let t = 0; t < seconds; t += 0.05) { time += 0.05; for (const s of steps) s(0.05, time) } }
+  return { ...made, run, restart: () => { time = 0; again.forEach((r) => r()) }, scene }
+}
+const where = (h: { members: { x: number; z: number }[] }) => h.members.map((m) => [m.x, m.z])
+
+describe('the bodies of people and animals', () => {
+  it.each(BEINGS)('%s stands on the ground, faces along x and has few points', (kind) => {
+    const g = bodyOf(kind)
+    g.computeBoundingBox()
+    if (kind !== 'bird') { expect(g.boundingBox!.min.y).toBeGreaterThan(-0.05); expect(g.boundingBox!.min.y).toBeLessThan(0.1) }
+    expect(g.boundingBox!.max.y).toBeLessThan(6)
+    expect(g.attributes.position!.count / 3).toBeLessThan(1700)
+    expect([...g.attributes.position!.array].every(Number.isFinite)).toBe(true)
+  })
+})
+
+describe('fx.life', () => {
+  it('goes about its place, on the ground, and not far from it', () => {
+    const h = herd({ kind: 'person', count: 20, at: [10, 5], spread: 8, ground: (x) => x * 0.1 })
+    h.run(0.1)
+    const first = where(h)
+    h.run(20)
+    expect(where(h)).not.toEqual(first)
+    for (const m of h.members) { expect(Math.hypot(m.x - 10, m.z - 5)).toBeLessThan(11); expect(m.y).toBeCloseTo(m.x * 0.1) }
+  })
+  it('begins in the same places at each start', () => {
+    const h = herd({ kind: 'sheep', count: 8 })
+    h.run(0.05)
+    const first = where(h)
+    h.run(9)
+    h.restart()
+    h.run(0.05)
+    expect(where(h)).toEqual(first)
+  })
+  it('keeps along its way and turns at the end of it', () => {
+    const h = herd({ kind: 'person', count: 4, path: [[0, 0], [6, 0], [6, 6]] })
+    for (let i = 0; i < 40; i++) { h.run(1); for (const m of h.members) { expect(m.x).toBeGreaterThan(-3); expect(m.x).toBeLessThan(9.5); expect(m.z).toBeLessThan(9.5) } }
+  })
+  it('does not walk into water, up a cliff or through what the page has set up', () => {
+    const sea = (x: number, _z: number): LabWaterFelt => ({ top: 0, land: -2, depth: x > 3 ? 2 : 0, runX: 0, runZ: 0, flood: false })
+    const h = herd({ kind: 'cow', count: 12, spread: 10, ground: (x) => (x < -4 ? 20 : 0) }, { sea, land: { size: 40, level: null, metre: 1, dug: 0, heightAt: () => 0, taken: (_x, z) => z > 5 } })
+    h.run(40)
+    const low = h.members.filter((m) => m.y < 10)
+    expect(low.length).toBeGreaterThan(3)
+    for (const m of low) { expect(m.x).toBeLessThanOrEqual(3); expect(m.z).toBeLessThanOrEqual(5.01) }
+  })
+  it('runs from what it fears, and is gone where it is taken away until the next start', () => {
+    const h = herd({ kind: 'deer', count: 10, spread: 6 })
+    h.run(1)
+    const off = () => h.members.reduce((sum, m) => sum + Math.hypot(m.x, m.z), 0) / 10
+    const before = off()
+    h.flee(0, 0)
+    h.run(4)
+    expect(off()).toBeGreaterThan(before + 10)
+    expect(h.remove(0, 0, 1e4)).toBe(10)
+    h.run(0.1)
+    expect(h.mesh.visible).toBe(false)
+    h.reset()
+    h.run(0.1)
+    expect(h.members.some((m) => m.gone)).toBe(false)
+  })
+  it('stays where it stands when it is told to, and flies as a bird', () => {
+    const still = herd({ kind: 'horse', count: 3, walks: false })
+    still.run(0.1)
+    const first = where(still)
+    still.run(5)
+    expect(where(still)).toEqual(first)
+    const birds = herd({ kind: 'bird', count: 5, at: [3, 3] })
+    birds.run(2)
+    for (const m of birds.members) expect(m.y).toBeGreaterThan(8)
+  })
+  it('is as large as the scene says, and bears what a model writes', () => {
+    const h = herd({ count: 1 }, { metre: 0.1 })
+    h.run(0.1)
+    expect((h.mesh as InstancedMesh).instanceMatrix.array[5]).toBeCloseTo(0.1, 1)
+    for (const odd of [null, { kind: 'dragon', count: -3, at: 'here', path: [[1], 'x'], spread: NaN }, { kind: 'constructor', count: 1e9, ground: () => NaN }]) expect(() => herd(odd as unknown as LabLifeOptions).run(0.5)).not.toThrow()
+  })
+})
+
+describe('the people of a city', () => {
+  const plan = { half: 300, parts: [], water: [], green: [], roads: [{ width: 10, line: [-300, 0, 0, 0, 300, 0] }, { width: 12, line: [0, -300, 0, 300] }] }
+  const dry = { waterAt: () => null, topAt: () => 0 }
+  const people = () => { let k = 0; return folkOf(herdOf('person', 30, 1, 1), plan, () => ((k += 0.618034) % 1)) }
+  const here = (f: ReturnType<typeof people>) => f.herd.members.filter((m) => !m.gone)
+  it('are on the pavements near what is looked at, and nowhere when that is far below', () => {
+    const f = people()
+    f.step(0.05, new Vector3(0, 20, 60), new Vector3(0, 0, 0), dry)
+    expect(here(f).length).toBeGreaterThan(20)
+    for (const m of here(f)) { expect(Math.min(Math.abs(Math.abs(m.z) - 5), Math.abs(Math.abs(m.x) - 6))).toBeLessThan(2.6); expect(Math.hypot(m.x, m.z)).toBeLessThan(420) }
+    f.step(0.05, new Vector3(0, 900, 60), new Vector3(0, 0, 0), dry)
+    expect(here(f)).toHaveLength(0)
+  })
+  it('are gone where it is hit, run near there, and come back with the next start', () => {
+    const f = people()
+    const [eye, aim] = [new Vector3(0, 20, 60), new Vector3()]
+    f.step(0.05, eye, aim, dry)
+    f.strike(0, 0, 60, 200)
+    for (let i = 0; i < 20; i++) f.step(0.05, eye, aim, dry)
+    for (const m of here(f)) expect(Math.hypot(m.x, m.z)).toBeGreaterThan(59)
+    f.reset()
+    f.step(0.05, eye, aim, dry)
+    expect(here(f).some((m) => Math.hypot(m.x, m.z) < 60)).toBe(true)
+  })
+  it('are swept away by deep water', () => {
+    const f = people()
+    f.step(0.05, new Vector3(0, 20, 60), new Vector3(), dry)
+    const wet = { top: 2, land: 0, depth: 2, runX: 1, runZ: 0, flood: true }
+    f.step(0.05, new Vector3(0, 20, 60), new Vector3(), { waterAt: () => wet, topAt: () => 0 })
+    expect(here(f)).toHaveLength(0)
+  })
+  it('bear a city without streets', () => {
+    const f = folkOf(herdOf('person', 3, 1, 1), { ...plan, roads: [] }, Math.random)
+    expect(() => f.step(0.05, new Vector3(0, 5, 5), new Vector3(), dry)).not.toThrow()
+  })
+})

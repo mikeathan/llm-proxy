@@ -21,6 +21,8 @@ export interface LabLandOptions {
   /** 0 to 1. */
   trees?: number
   rocks?: number
+  /** 0 to 1: villages on the land beyond the square, with roads between them. */
+  villages?: number
   grass?: number
   treeHeight?: number
   colors?: LabLandColors
@@ -31,6 +33,8 @@ export interface LabLandOptions {
   seed?: number
 }
 
+/** A town on the land: half its side, whether it is the piece of a real one, and whether blocks of flats stand at its edge. */
+export interface LabTown { half: number; mapped: boolean; flats: boolean }
 /** What the land is made from, in units of its own: fx.land gives the scene's, a city its metres. */
 export interface LabLandPlan {
   size: number
@@ -50,6 +54,11 @@ export interface LabLandPlan {
   fields?: number
   /** The land is built over up to this distance from the middle. */
   town: number
+  /** The town goes on in suburbs. */
+  suburbs?: LabTown
+  villages: number
+  /** One metre, in its units. */
+  metre: number
   /** One of its units, in the scene's. */
   scale: number
   parent: Object3D
@@ -61,6 +70,6 @@ export interface LabLandPlan {
 export interface LabPlantShapes { near: BufferGeometry; far: BufferGeometry }
 
 /** What another part may ask of the land: the world lays its solid ground by it. */
-export interface LabLandShare { size: number; readonly dug: number; heightAt(x: number, z: number): number }
+export interface LabLandShare { size: number; level: number | null; /** One metre, in the scene's units, by its trees. */ metre: number; /** Whether something of the page stands within so far of a place; known from the first picture on. */ taken?(x: number, z: number, room: number): boolean; readonly dug: number; heightAt(x: number, z: number): number }
 /** The land as a city stands on it: made from a plan, in the units of its parent. */
 export type LabLandMaker = (stage: LabStage, plan: LabLandPlan) => { mesh: Object3D; heightAt(x: number, z: number): number; burn(x: number, z: number, radius: number, power?: number): void; reset(): void }

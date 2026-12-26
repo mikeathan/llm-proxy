@@ -8,11 +8,13 @@ import type { LabPlant, LabPlantShapes } from '../../types/labLand'
 // which are ragged and move in the wind, 0 for wood, which bends with them, and RIGID for what does not move at all.
 
 const RIGID = -1
+/** What does not move, and is never drawn in: a house. */
+export const FIXED = -2
 const BARK = '#5b4630'
 const white = new Color('#ffffff')
 
 /** Without an index, with a colour for each point: by its height, from `low` at the foot to `high` at the top. */
-function painted(shape: BufferGeometry, color: string | Color, low = 1, high = 1, leafy = 0, own = color === white): BufferGeometry {
+export function painted(shape: BufferGeometry, color: string | Color, low = 1, high = 1, leafy = 0, own = color === white): BufferGeometry {
   const g = shape.index ? shape.toNonIndexed() : shape
   for (const name of Object.keys(g.attributes)) if (name !== 'position' && name !== 'normal') g.deleteAttribute(name)
   g.computeBoundingBox()

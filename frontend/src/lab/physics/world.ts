@@ -27,6 +27,9 @@ const FEW = 150
 const TURNS = 8
 /** Squares along each side of the ground of a city once there is a crater in it, and how far that ground reaches, in halves of the city. */
 const DUG_CELLS = 160
+/** The solid ground of a land: so many squares along each side, over so many of its sizes. */
+const LAND_CELLS = 144
+const LAND_REACH = 1.5
 const DUG_REACH = 1.4
 /** A hit slower than this, in metres a second, is a touch; and two that lie on each other are not told of again for so long, in steps. */
 const TOUCH = 0.35
@@ -255,6 +258,22 @@ export function worldOf(starting: Promise<Engine>, stage: LabStage, options: Lab
     city.changed.clear()
   }
 
+  /** The land round the scene (fx.land), where neither a city nor the bed of its water is the ground: with its hills, and anew when it is dug. */
+  function meetLand() {
+    const { land, city, bed } = shares
+    if (!land || city || bed || (soil.length && land.dug === dug)) return
+    for (const part of soil) world!.removeCollider(part, true)
+    dug = land.dug
+    if (dug) {
+      for (const { floor } of laid) world!.removeCollider(floor, true)
+      laid = []
+    }
+    const [n, side] = [LAND_CELLS + 1, land.size * LAND_REACH]
+    const heights = new Float32Array(n * n)
+    for (let i = 0; i < n; i++) for (let k = 0; k < n; k++) heights[i * n + k] = land.heightAt((i / LAND_CELLS - 0.5) * side, (k / LAND_CELLS - 0.5) * side)
+    soil = [world!.createCollider(R!.ColliderDesc.heightfield(LAND_CELLS, LAND_CELLS, heights, { x: side, y: 1, z: side }).setFriction(GROUND.grip))]
+  }
+
   /** The land under the water of the scene, which a page often draws and seldom adds. */
   function meetBed() {
     const { bed } = shares
@@ -287,6 +306,7 @@ export function worldOf(starting: Promise<Engine>, stage: LabStage, options: Lab
     if (!opened) things = things.filter((t) => !t.gone)
     meetCity()
     meetBed()
+    meetLand()
     if (!opened) fires.prepare()
     for (const soft of [false, true]) for (const t of things) if (t.soft === soft) build(t)
     for (const j of joins) j.joint ??= joinedBy(R!, world!, j)

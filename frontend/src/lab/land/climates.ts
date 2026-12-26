@@ -16,6 +16,8 @@ export interface Climate extends Required<LabLandColors> {
   tufts?: number
   pits?: number
   tuft: string
+  /** Houses here have flat roofs. */
+  flatRoofs?: boolean
   /** Its sky, where the page made none. */
   sky: { top: string; horizon: string; sunColor: string; clouds: number; stars: number }
 }
@@ -32,7 +34,7 @@ export const CLIMATES: Record<LabClimate, Climate> = {
   autumn: { ...MEADOW, grass: '#7a7547', grass2: '#998756', bare: 0.3, leaves: ['#a4683a', '#b58a48', '#834631', '#797548', '#bd9c58'], tuft: '#a99a55' },
   tropical: { ...MEADOW, grass: '#55763f', grass2: '#7f8f50', soil: '#8a6a44', sand: '#e6d3a3', bare: 0.18, snowline: NEVER, plants: [['palm', 0.62], ['broadleaf', 0.38]], leaves: ['#557c42', '#6b8c4e', '#456a3a'], tuft: '#7a985a' },
   savanna: { ...MEADOW, grass: '#b09a55', grass2: '#8f8a48', soil: '#a5713f', rock: '#94826c', bare: 0.42, snowline: NEVER, plants: [['acacia', 0.85], ['dead', 0.15]], leaves: ['#74803a', '#87893f', '#61702f'], grows: 0.35, tuft: '#c2ab60' },
-  desert: { ...MEADOW, grass: '#ccad80', grass2: '#bd9870', soil: '#b5824e', rock: '#a9754c', sand: '#dcbd86', bare: 0.35, snowline: NEVER, plants: [['cactus', 0.8], ['dead', 0.2]], leaves: ['#5f7a45', '#6f8450'], grows: 0.12, tuft: '#a89a5c', sky: { ...DAY, horizon: '#e3d6bd', clouds: 0.12 } },
+  desert: { ...MEADOW, grass: '#ccad80', grass2: '#bd9870', soil: '#b5824e', rock: '#a9754c', sand: '#dcbd86', bare: 0.35, snowline: NEVER, plants: [['cactus', 0.8], ['dead', 0.2]], leaves: ['#5f7a45', '#6f8450'], grows: 0.12, flatRoofs: true, tuft: '#a89a5c', sky: { ...DAY, horizon: '#e3d6bd', clouds: 0.12 } },
   snow: { ...MEADOW, grass: '#e6ebf1', grass2: '#d3dce6', soil: '#a9a8a6', rock: '#73757a', bare: 0.08, snowline: 0.02, plants: [['conifer', 0.92], ['dead', 0.08]], leaves: ['#3b5746', '#4d6a58', '#5f7a6c'], needles: ['#3b5246', '#4a6256', '#5b7066'], tuft: '#b8b48f', tufts: 0.25, sky: { ...DAY, top: '#5a86b4', horizon: '#dbe6ee', clouds: 0.5 } },
   volcanic: { ...MEADOW, grass: '#3c3835', grass2: '#4d4641', soil: '#5a4235', rock: '#302d2c', sand: '#3a3634', bare: 0.4, snowline: NEVER, plants: [['dead', 1]], leaves: ['#4c443c'], grows: 0.1, tuft: '#6c6a45', sky: { ...DAY, top: '#6b6f78', horizon: '#c9b5a2', clouds: 0.6 } },
   moon: { ...MEADOW, grass: '#8c8a86', grass2: '#6f6d6a', soil: '#5d5b58', rock: '#7c7a77', sand: '#8c8a86', bare: 0.4, snowline: NEVER, plants: [], leaves: ['#777777'], grows: 0, pits: 1, tuft: '#777777', sky: { top: '#000000', horizon: '#050506', sunColor: '#ffffff', clouds: 0, stars: 1 } },

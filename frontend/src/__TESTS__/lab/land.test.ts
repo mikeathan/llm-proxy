@@ -159,3 +159,25 @@ describe('fx.land', () => {
     expect(copies()).toHaveLength(0)
   })
 })
+
+describe('a land in a world', () => {
+  it('is solid as it is drawn: things lie on its hills, and fall into what is dug', async () => {
+    const { ready, floor } = await (async () => {
+      const { default: RAPIER } = await import('@dimforge/rapier3d-compat')
+      await RAPIER.init()
+      const { worldOf } = await import('../../lab/physics/world')
+      const { made, scene, steps, shares } = setting({ height: (x) => x * 0.05 + 2 })
+      const stage = { scene, onFrame: (s: LabStep) => { steps.push(s) }, onRestart: () => {}, controls: { target: new Vector3() } } as unknown as LabStage
+      const world = worldOf(Promise.resolve(RAPIER), stage)
+      const ball = new Mesh(new SphereGeometry(0.5), new MeshStandardMaterial())
+      ball.position.set(4, 5, 0)
+      scene.add(ball)
+      world.add(ball, { material: 'wood' })
+      await new Promise((r) => setTimeout(r, 20))
+      for (let i = 0; i < 60; i++) for (const s of steps) s(1 / 60, i / 60)
+      return { ready: ball.position.y, floor: made.heightAt(ball.position.x, ball.position.z), shares }
+    })()
+    expect(ready).toBeGreaterThan(floor + 0.3)
+    expect(ready).toBeLessThan(floor + 1)
+  })
+})
