@@ -1,5 +1,6 @@
 import { BoxGeometry, Color, Euler, IcosahedronGeometry, InstancedMesh, Matrix4, MeshStandardMaterial, Quaternion, Vector3 } from 'three'
 import type { CityPlan, CityRoad, CityWaters } from '../../types/labCity'
+import type { LabLooseHandle } from '../../types/labPhysics'
 import { gridOf, insideRing } from './shapes'
 
 // What is in a city besides its buildings (ADR-0192): cars that drive along its streets, trees in its parks and along the wide streets, and rubble.
@@ -28,8 +29,13 @@ const BRISK = 5
 /** Spreads the cars evenly over what differs between them, without a part in the chance that builds the city. */
 const GOLDEN = 0.618034
 
+/** A car as a box: its size, where its middle is over the road, in metres, and its weight as one that lets water in, in kilograms. */
+const BOX = new Vector3(4.4, 1.35, 1.8)
+const MIDDLE = new Vector3(0, 0.85, 0)
+const WEIGHT = 2400
+
 interface Lane { road: CityRoad; ends: number[]; long: number }
-interface Car { lane: Lane; at: number; speed: number; side: number; stopped: boolean; x: number; z: number; swept: boolean; y: number; turn: number; runX: number; runZ: number; afloat: number }
+interface Car { lane: Lane; at: number; speed: number; side: number; stopped: boolean; x: number; z: number; swept: boolean; y: number; turn: number; runX: number; runZ: number; afloat: number; lent?: LabLooseHandle | null | undefined; loose?: boolean }
 /** The share of a way to go that is gone after `dt`, whatever the steps are. */
 const nearer = (dt: number, takes: number) => 1 - Math.exp(-dt / takes)
 
@@ -97,8 +103,28 @@ export function carsOf(plan: CityPlan, traffic: number, random: () => number) {
     body.setMatrixAt(i, m)
     cab.setMatrixAt(i, m)
   }
+  /** A car of a scene with a world is a thing of it: it drives as before until water, a blast or something that hits it sets it free. */
+  function lend(car: Car, i: number, give: NonNullable<CityWaters['lend']>) {
+    const [at, turn] = [new Vector3(), new Quaternion()]
+    car.lent = give({
+      material: 'metal', size: BOX, weight: WEIGHT, carried: true,
+      read(p, r) { r.setFromAxisAngle(UP, car.turn); p.set(car.x, ROAD, car.z).add(MIDDLE) },
+      write(p, r) {
+        at.copy(MIDDLE).applyQuaternion(turn.copy(r)).negate().add(p)
+        car.x = p.x
+        car.z = p.z
+        m.compose(at, turn, one)
+        body.setMatrixAt(i, m)
+        cab.setMatrixAt(i, m)
+      },
+      freed() { car.loose = car.stopped = true },
+      reset() { car.lent = undefined; car.loose = false },
+    })
+  }
   const shown = () => { body.instanceMatrix.needsUpdate = cab.instanceMatrix.needsUpdate = true }
   const reset = () => {
+    // One that was set free is taken from the world, and is lent to it anew.
+    for (const car of cars) if (car.loose) { car.lent?.back(); car.lent = undefined; car.loose = false }
     cars.forEach((car, i) => { Object.assign(car, { at: start[i]!, stopped: false, swept: false, y: ROAD, runX: 0, runZ: 0, afloat: 0 }); body.setColorAt(i, paint[i]!); place(car, i) })
     if (body.instanceColor) body.instanceColor.needsUpdate = true
     shown()
@@ -110,11 +136,14 @@ export function carsOf(plan: CityPlan, traffic: number, random: () => number) {
     drive(dt: number, around: CityWaters) {
       if (!count) return
       cars.forEach((car, i) => {
+        if (around.lend && car.lent === undefined && !car.swept) lend(car, i, around.lend)
+        if (car.loose) return
         if (!car.swept) {
           const water = around.waterAt(car.x, car.z)
           const deep = water?.depth ? water.top - ROAD : 0
           if (deep > STALLS) car.stopped = true
           car.swept = deep > FLOATS
+          if (car.swept && car.lent) return car.lent.free()
         }
         if (car.swept) return drift(car, i, dt, around)
         if (car.stopped) return

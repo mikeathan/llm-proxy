@@ -9,6 +9,10 @@ describe('the parts of the library an experiment is handed', () => {
     ['fx.water(stage)', ['clock', 'scene', 'effects']],
     ['const { water } = fx', ['clock', 'scene', 'effects']],
     ['const glow = true; stage3d(box, { glow })', ['clock', 'scene', 'effects']],
+    ['const w = fx.world(stage)', ['clock', 'scene', 'effects', 'physics']],
+    ['const { sky, world } = fx', ['clock', 'scene', 'effects', 'physics']],
+    ['fx.city(stage); fx.world (stage)', ['clock', 'scene', 'effects', 'city', 'physics']],
+    ['fx.sky(stage); const world = new THREE.Group()', ['clock', 'scene', 'effects']],
     ['codepad(box, { code: "1" })', ['code']],
     ['stage3d(box); codepad (box, {})', ['scene', 'code']],
   ])('%s', (code, parts) => { expect(partsFor(code)).toEqual(parts) })

@@ -21,7 +21,7 @@ evidence: Session of 2026-12-26 on the branch lab-categories; the checks named b
 - After that (2026-12-26, #556): cars that float, a flood that is seen, land just above the sea, the player above a phone's menu (SPEC-003 2.169). The owner's tsunami scene was played on the real graphics card at desktop and phone width. **Not run:** a real phone; a build by a model with the new line about cars.
   The owner's scene now floods to 36 m at the quay where 10 m was asked: ask for lower waves in that experiment.
 
-- Now (2026-12-26, branch `lab-phone-room`, with a pull request): on a phone an open experiment has the whole screen, its player is one row, and Play stays in sight when the page itself is zoomed in (SPEC-003 2.170; ADR-0188, 31). **Not run:** a real phone.
+- Now (2026-12-26, branch `lab-phone-room`, with a pull request): on a phone an open experiment has the whole screen, its player is one row, and Play stays in sight when the page itself is zoomed in (SPEC-003 2.170; ADR-0188, 31). In the same pull request: one physics for any scene, and weather (SPEC-003 2.171, ADR-0193, [`lab-physics.md`](lab-physics.md)). **Not run:** either in Brave on the phone; a page with `fx.world` written by a model.
 
 ## Checks
 - Run: all Go tests, complexity, frontend unit tests, the build, the harness check, and all browser specs at desktop and phone width.
@@ -30,12 +30,12 @@ evidence: Session of 2026-12-26 on the branch lab-categories; the checks named b
 - **Not run:** a page with `fx.city` written by a model, real cities through the running service (Places' own routes were mocked in the browser tests), the last wording of the rules for an explanation (`docs/learnings/mcp.md`, 2026-12-26), the category Code with a model, a build through the whole service, Firefox, Safari, a real phone.
 
 ## Left, in order
-1. Merge the pull request of the phone change, replace the service and try it on the phone. A build that runs when the service is replaced is lost (it can be tried again).
+1. Merge the pull request (phone and physics), replace the service, and try both on the phone in Brave. A build that runs when the service is replaced is lost (it can be tried again).
 2. A build with a city by the owner's model, for example "a nuclear bomb hits London" and "a storm over an old town": look whether it uses `fx.city` well, and tighten its lines in `widgetsource/experiment.go` if not.
 3. The tsunami the owner saw keeps its own mistakes (houses that let water through, spray on the hill, a restart at 46 s) until it is built again; the water under it is the new one.
 4. The owner says whether the terminal (the build log) may show the thinking too, which is most of a long build. It shows the steps and the code.
 5. The owner makes ADR-0188 `accepted`. Then L2 to L4 of the plan, each with a design and the owner's word first.
-6. **One physics for every scene**: the design is written, [`lab-physics.md`](lab-physics.md) with ADR-0193, and approved. Nothing is built; P0, Rapier on the owner's phone, comes first.
+6. **Physics**: what is left is in [`lab-physics.md`](lab-physics.md), above all three pages by the owner's model, one of which must come without `fx.world`.
 
 ## Traps
 - A dev server on port 5199 is reused by the browser tests, also one of another session, and it keeps the frame's library it built first: a change in `frontend/src/lab/` is then not what is tested. Run the tests on a port of your own.

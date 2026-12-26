@@ -1,5 +1,5 @@
 import { BufferAttribute, BufferGeometry } from 'three'
-import { DRY, G } from './water'
+import { DRY } from './water'
 import type { LabCarried, LabFlowingWater, LabWaterFelt } from '../types/lab'
 
 // What the Lab's water carries (foam, and the mud of a flood) and the sea it stands in: the parts of its look that need the flow and not only its height.
@@ -58,7 +58,7 @@ export function carriedBy(flow: LabFlowingWater, n: number, tops: Float32Array) 
         // The outer cells are pushed from outside, which is no breaking.
         const inside = Math.min(x, n - 1 - x, Math.floor(i / n), n - 1 - Math.floor(i / n)) > 3
         const breaks = inside && together > 0 ? Math.min(1, together * 3) * Math.max(0, (steep - STEEP) / STEEP) : 0
-        const races = 0.5 * Math.max(0, speed / Math.sqrt(9.8 * d) - 1.1)
+        const races = 0.5 * Math.max(0, speed / Math.sqrt(flow.gravity * d) - 1.1)
         // A film that runs off a hill is as steep and as fast, and is no breaking wave.
         const body = Math.min(1, d / (3 * flow.film))
         foam[i] = Math.min(MOST_FOAM, Math.max(foam[i]! * foamKept, Math.min(MOST_FOAM, breaks + races) * body))
@@ -88,7 +88,7 @@ export function feltIn(flow: LabFlowingWater, size: number, n: number, tops: Flo
     const deep = mix(flow.depth)
     const depth = deep > DRY ? deep : 0
     const [runX, runZ] = [mix(runs, 2), mix(runs, 2, 1)]
-    const slowed = Math.min(1, (FASTEST * Math.sqrt(G * depth)) / (Math.hypot(runX, runZ) || 1))
+    const slowed = Math.min(1, (FASTEST * Math.sqrt(flow.gravity * depth)) / (Math.hypot(runX, runZ) || 1))
     return { top: mix(tops), depth, land: mix(flow.land), runX: runX * slowed, runZ: runZ * slowed, flood: depth > 0 && flow.rest[flow.indexOf(x, z)] === 0 }
   }
 }

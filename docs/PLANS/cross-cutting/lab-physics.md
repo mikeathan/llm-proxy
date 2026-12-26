@@ -1,5 +1,5 @@
 ---
-status: approved
+status: partial
 date: 2026-12-26
 last_reviewed: 2026-12-26
 related_specs: [SPEC-003, SPEC-008]
@@ -10,21 +10,16 @@ evidence: Owner, 2026-12-26 - yes to one physics for every scene, with Rapier fo
 
 # One physics for every scene of the Lab
 
-**Status:** approved by the owner on 2026-12-26. Nothing is built, and Rapier is not a dependency yet. The decision is ADR-0193.
+**Status:** partial. All slices are built on the branch `lab-phone-room` (2026-12-26). Left: Brave on the owner's phone, and pages written by a model. The decision is ADR-0193; how it behaves is SPEC-003 2.171.
 
 ## What the owner gets
 Things in a scene fall, hit, stack, roll, float, burn and break by one set of rules, whatever the scene is: a table with six dominoes, a town in a flood, moons round a planet. A model says what a thing is made of; it writes no physics.
 
 ## What a page writes
-```js
-const world = fx.world(stage, { gravity: 'down' })               // 'down', 'none', or [x, y, z]
-const box = world.add(mesh, { material: 'wood' })                // size and shape are read from the mesh; the weight from its material
-world.add(floor, { fixed: true })
-world.pull(planet, 90)                                           // draws every thing to a body, less the farther off
-box.push([0, 5, 0]); box.speed([1, 0, 0]); world.onHit((a, b, force) => { ... })
-```
+The names a page may use are in the builder's prompt (`backend/internal/core/widgetsource/experiment.go`) and typed in `frontend/src/types/labPhysics.ts`.
+
 **The place decides the physics** (owner, 2026-12-26: "apply physics depending on where the experiment is"). `fx.world(stage, { place: 'moon' })` sets gravity and air together: `earth` (the usual one), `moon`, `mars`, `space` (no gravity, no air) and `underwater` (things are lifted and slowed); `gravity` and `air` set any other place. The model takes it from
-the request. **It is for general use, and optional**: a request for only a scene, a picture or an explanation gets no `fx.world`, and loads nothing of it. The names of the places are our proposal, to be tried in P1.
+the request. **It is for general use, and optional**: a request for only a scene, a picture or an explanation gets no `fx.world`, and loads nothing of it.
 
 The core knows things (shape, size, weight, material) and forces. It knows no ground, sea or city: each of those joins in by itself when the scene has one.
 
@@ -39,16 +34,16 @@ The core knows things (shape, size, weight, material) and forces. It knows no gr
 6. **Water, both ways.** A thing is lifted and carried by what `feltIn` (`lab/surf.ts`) says of the water at its place. It pushes water aside by a new call of its own: `block` is for what never moves, it takes the water of a cell away for good.
 7. **Limits that are said.** At most 1,000 loose things; a thing that rests sleeps; more than that is refused with a line under the picture, not a slow page.
 
-## Slices, each merged on its own
-| Slice | What | Done when |
+## Slices
+| Slice | What | State |
 |---|---|---|
-| P0 | Rapier started in the real frame **on the owner's phone** (Brave), with 200 boxes | It starts, and the time of a step is known. If it does not start there: stop, and choose again |
-| P1 | The core: solids and soft things, materials, gravity down, none or towards a body, the places, Start again; the builder is told when to use it and when not | A table with dominoes and moons round a planet, both without city or ground; the same drop on the earth, the moon and in space; a request for only a scene comes without physics; the same end twice; both seen by the owner |
-| P2 | Water and smoke act on things and things on them; the cars of a city become things | Wood floats, stone sinks, a dropped rock makes a wave; today's flood tests still pass |
-| P3 | Rain, snow, dust and wind | Wind moves light things more than heavy ones; snow lies on what is under it |
-| P4 | Blasts, breaking and fire; houses fall as pieces | A blast throws, breaks and lights by material; the 1,000 hold |
+| P0 | Rapier on the owner's phone | Done in the web view of an Android app: started in 36 ms, 60 pictures a second, a step 0.68 ms for 200 boxes and 2.81 ms for 1,000. **Not tried in Brave** |
+| P1 | Solids, soft things, materials, places, pulls, joins, Start again (`frontend/src/lab/physics/`) | Built |
+| P2 | Water and smoke, both ways; the cars of a city (`water.ts`, `particles.ts`, `city/moving.ts`) | Built |
+| P3 | Rain, snow, dust, wind (`weather.ts`) | Built |
+| P4 | Blasts, breaking, fire; houses fall as pieces (`physics/pieces.ts`, `physics/fire.ts`, `city/debris.ts`) | Built |
 
-Every slice brings a table of checks, each effect against each kind of thing (solid, soft, fixed, resting), so that no pair is forgotten.
+The checks of effects against kinds of thing are in `frontend/src/__TESTS__/lab/physics.test.ts`.
 
 ## Measured
 | What | Result |
@@ -58,8 +53,9 @@ Every slice brings a table of checks, each effect against each kind of thing (so
 | Start again, 200 boxes (Node) | built anew 1.7 ms; from a snapshot 12 ms to read, 826 KB |
 | A unit of 10 m (boxes of 0.1, `lengthUnit` 0.1) | they rest where they should, 0.0499 for 0.05 |
 | A pull towards a body, 3 rounds | stays in orbit, 10.0 to 10.7 for a round one of 10: needs a better sum than one push a step (P1) |
+| All work of a step, the desktop, mean | 1,000 boxes 1.4 ms; a blast in a city 3.3 (worst 45, when the houses break); things in water 3.6; cloths with a jelly 6.5, before the work of the wind on them was halved |
 
-**Not measured:** any phone, Firefox, Safari, soft things under load. Rapier's soft bodies (cloth, rope, solids that tear) are there in 0.21.0, but were not tried.
+**Not measured:** soft things and a blast in a city on a phone, Firefox, Safari.
 
 ## The owner decided (2026-12-26: yes to all three)
 1. Yes to this shape, and to Rapier as a new dependency (Apache-2.0, 1.66 MB compressed, only for pages that use it).
@@ -67,4 +63,8 @@ Every slice brings a table of checks, each effect against each kind of thing (so
 3. P0 first, on the phone.
 
 ## Remaining Work
-All of it, P0 first. First file to open: `frontend/vite/frameLibrary.ts` (a new part), then `frontend/src/lab/clock.ts` (it must wait for Rapier).
+1. The owner opens an experiment with a world in Brave on the phone, once the service runs this.
+2. Pages written by a model with the new rules: one with physics (dominoes, a wrecking ball), one in a city, and one that is only a scene, which must come without `fx.world`.
+3. If cloth is slow on a phone: fewer points (`frontend/src/lab/physics/soft.ts`).
+
+First file to open: `frontend/src/lab/physics/world.ts`.

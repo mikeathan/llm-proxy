@@ -1,6 +1,7 @@
 import type { Color, ColorRepresentation, DirectionalLight, MeshStandardMaterialParameters, Object3D, PerspectiveCamera, Scene, Vector3, WebGLRenderer } from 'three'
 import type { OrbitControls } from 'three/examples/jsm/controls/OrbitControls.js'
 import type { ScriptBuildStage, ScriptBuildView } from './agentHousekeeping'
+import type { LabCityShare, LabWorldShare } from './labPhysics'
 import type { WidgetFault } from './widgets'
 
 export type LabState = 'building' | 'ready' | 'failed'
@@ -116,6 +117,11 @@ export interface LabFrameClock {
   readonly restarts: boolean
   onRestart(run: () => void): void
   afterRestart(run: () => void): void
+  /** For what goes back to its start by itself, before the page does: it does not count as the page's word. */
+  beforeRestart(run: () => void): void
+  /** The page does not open before this is done, or has failed. */
+  waitFor(ready: Promise<unknown>): void
+  readonly waiting: boolean
   restart(): void
   /** Told each stretch of time that passes, in seconds. Who asks moves something. */
   onStep(step: (dt: number) => void): void
@@ -132,7 +138,7 @@ export interface LabClock { time: number; playing: boolean; seeking: boolean; mo
 export interface LabPlayerOrder { playing?: boolean; speed?: number; seek?: number; again?: boolean }
 
 /** The parts of the frame's library: an experiment is handed only those its code names. */
-export type LabLibraryPart = 'clock' | 'scene' | 'effects' | 'code' | 'city'
+export type LabLibraryPart = 'clock' | 'scene' | 'effects' | 'code' | 'city' | 'physics'
 
 export type LabParticleKind = 'smoke' | 'fire' | 'spray' | 'sparks'
 export interface LabParticleOptions { kind?: LabParticleKind; max?: number; gravity?: number; drag?: number; turbulence?: number; flow?: LabFlow }
@@ -156,6 +162,8 @@ export interface LabSkyOptions { top?: ColorRepresentation; horizon?: ColorRepre
 export interface LabAir { top: Color; horizon: Color; sun: Vector3; sunColor: Color }
 /** What a sky may turn into (lab/skyChange.ts). `light` is the share of the stage's own light that is left. */
 export interface LabSkyChange extends LabSkyOptions { light?: number }
+/** Rain, snow and dust from 0 to 1, and the wind in metres a second (lab/weather.ts). */
+export interface LabWeatherOptions { rain?: number; snow?: number; dust?: number; wind?: [number, number, number] }
 export type LabWaterSide = 'left' | 'right' | 'front' | 'back'
 /** A wave on its way in over a side: how long its front and its back are, and since when, in seconds, it has been coming. */
 export interface LabIncomingWave { side: LabWaterSide; height: number; front: number; back: number; time: number }
@@ -170,12 +178,28 @@ export interface LabSceneShares {
   water?: (x: number, z: number) => LabWaterFelt | null
   /** One metre, in the scene's units, where something in it has a real size. */
   metre?: number
+  /** Water of any kind at a place, and beyond the square of what flows. */
+  sea?: (x: number, z: number) => LabWaterFelt
+  /** Puts so much water, in cubic units, round a place, or takes it away: what a thing pushes aside. */
+  displace?: (x: number, z: number, radius: number, volume: number) => void
+  /** The land under the flowing water: its heights on a square grid, row by row along z. */
+  bed?: { size: number; cells: number; land: Float32Array }
+  /** How fast things fall, in units a second squared, where the scene has a world (fx.world). */
+  gravity?: number
+  /** The wind, in metres a second. */
+  wind?: Vector3
+  /** How hard it rains, 0 to 1. */
+  rain?: number
+  world?: LabWorldShare
+  city?: LabCityShare
 }
 /** Water that flows, on a square grid (lab/water.ts). */
 export interface LabFlowingWater {
   cell: number
   /** Less water than this on dry land is only a wet film. It may be set where the scale of the scene is known. */
   film: number
+  /** How fast it falls, in units a second squared. */
+  gravity: number
   land: Float32Array
   depth: Float32Array
   /** The depth of the still sea. */
@@ -189,6 +213,7 @@ export interface LabFlowingWater {
   /** How high the waves that come in over a side stand this far outside it: they are seen on their way. Null when none does. */
   offshore: (side: LabWaterSide) => ((off: number) => number) | null
   push: (x: number, z: number, radius: number, amount: number) => void
+  displace: (x: number, z: number, radius: number, volume: number) => void
   wave: (side: LabWaterSide, height: number, width?: number) => void
   block: (x: number, z: number, width: number, deep: number, turn?: number) => void
   reset: () => void

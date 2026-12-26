@@ -2,6 +2,7 @@ import { readFileSync } from 'node:fs'
 import { runInNewContext } from 'node:vm'
 import { fileURLToPath } from 'node:url'
 import { beforeAll, describe, expect, it } from 'vitest'
+import { PLACES, STUFF } from '../../lab/physics/materials'
 import { SURFACES } from '../../lab/surfaces'
 import { buildFrameLibrary } from '../../../vite/frameLibrary'
 
@@ -24,29 +25,36 @@ describe('the library of the Lab frame', () => {
   let frame: Record<string, any>
   beforeAll(async () => {
     const text = await buildFrameLibrary()
-    frame = { document: { createElement: () => ({ getContext: pen }) }, console }
+    frame = { document: { createElement: () => ({ getContext: pen }) }, console, TextDecoder, TextEncoder, WebAssembly, atob }
     frame.globalThis = frame
     runInNewContext(text, frame)
-    for (const part of ['effects', 'city', 'code'] as const) runInNewContext(await buildFrameLibrary(part), frame)
+    for (const part of ['effects', 'city', 'physics', 'code'] as const) runInNewContext(await buildFrameLibrary(part), frame)
   }, 60_000)
 
   it('gives the frame every name the builder is told of', () => {
     const prompt = readFileSync(PROMPT, 'utf8')
     const names = [...prompt.matchAll(/THREE\.([A-Z]\w+)/g)].map((m) => m[1]!)
     expect(names).toContain('EdgesGeometry')
-    for (const name of new Set(names)) expect(frame.THREE[name], name).toBeTypeOf('function')
+    for (const name of new Set(names)) expect(frame.THREE[name], name).toBeTypeOf(name === 'DoubleSide' ? 'number' : 'function')
     expect(frame.stage3d).toBeTypeOf('function')
     expect(frame.codepad).toBeTypeOf('function')
     expect(prompt).toContain('onRestart(')
     expect(frame.onRestart).toBeTypeOf('function')
     const effects = [...prompt.matchAll(/\bfx\.([a-z]\w+)\(/g)].map((m) => m[1]!)
-    expect(new Set(effects)).toEqual(new Set(['sky', 'water', 'particles', 'texture', 'noise', 'surface', 'box', 'fit', 'city']))
+    expect(new Set(effects)).toEqual(new Set(['sky', 'water', 'particles', 'texture', 'noise', 'surface', 'box', 'fit', 'city', 'world', 'weather']))
     for (const name of effects) expect(frame.fx[name], name).toBeTypeOf('function')
   })
 
   it('has every surface the builder is told of, and no other', () => {
     const told = /relief and shine: (.*?)\. Both/.exec(readFileSync(PROMPT, 'utf8'))![1]!.replace(/\(.*?\)/g, '').split(/,| or /).map((w) => w.trim())
     expect(told.sort()).toEqual([...SURFACES].sort())
+  })
+
+  it('has every material and place of a world the builder is told of, and no other', () => {
+    const prompt = readFileSync(PROMPT, 'utf8')
+    const told = (start: RegExp) => start.exec(prompt)![1]!.replace(/\(.*?\)/g, '').split(/,| or /).map((w) => w.trim()).sort()
+    expect(told(/ material: (wood.*?); it decides/)).toEqual(Object.keys(STUFF).sort())
+    expect(told(/follows from the request: (.*?)\. Optional/)).toEqual(Object.keys(PLACES).sort())
   })
 
   it('is the release the builder is told of', () => {

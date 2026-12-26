@@ -6,6 +6,7 @@ import { carriedBy, feltIn, FOAM_KEPT, MOST_FOAM, seaRound, STEEP } from './surf
 import { changingSky } from './skyChange'
 import { box, fit, surface } from './surfaces'
 import { DRY, filmOf, shallowWater } from './water'
+import { weather } from './weather'
 import type { LabAir, LabSceneShares, LabSkyOptions, LabStage, LabWaterOptions, LabWaterSide } from '../types/lab'
 
 // The effects an experiment may use by name (fx.sky, fx.water, fx.particles, …), handed to the frame only when its code names one (services/lab/frameLibrary.ts).
@@ -141,7 +142,21 @@ function water(stage: LabStage, options: LabWaterOptions = {}) {
   const carried = flow && carriedBy(flow, n, tops)
   const shares = stage.scene.userData as LabSceneShares
   // What stands in the water asks here: the cars of fx.city, which is a part of its own.
-  if (flow && carried) shares.water = feltIn(flow, size, n, tops, carried.runs)
+  if (flow && carried) {
+    shares.water = feltIn(flow, size, n, tops, carried.runs)
+    shares.displace = flow.displace
+    shares.bed = { size, cells: n, land: flow.land }
+  }
+  /** The same where nothing flows: a sea that only swells, and the still one beyond the square. */
+  shares.sea = (x, z) => {
+    const c = (v: number) => (v + size / 2) / (size / (n - 1))
+    const [a, b] = [c(x), c(z)]
+    const inside = !flow && a >= 0 && b >= 0 && a < n - 1 && b < n - 1
+    const [i, k] = [Math.floor(a), Math.floor(b)]
+    const [u, v, j] = [a - i, b - k, k * n + i]
+    const top = inside ? (tops[j]! * (1 - u) + tops[j + 1]! * u) * (1 - v) + (tops[j + n]! * (1 - u) + tops[j + n + 1]! * u) * v : level
+    return { top, depth: fathom, land: top - fathom, runX: 0, runZ: 0, flood: false }
+  }
   const geometry = new PlaneGeometry(size, size, n - 1, n - 1).rotateX(-Math.PI / 2)
   const at = geometry.attributes.position as BufferAttribute
   const normal = geometry.attributes.normal as BufferAttribute
@@ -197,7 +212,10 @@ function water(stage: LabStage, options: LabWaterOptions = {}) {
     if (drawn && !flow && !height) return
     drawn = true
     // The city may be made after its sea.
-    if (flow) material.uniforms.film!.value = flow.film = filmOf(size, shares.metre)
+    if (flow) {
+      material.uniforms.film!.value = flow.film = filmOf(size, shares.metre)
+      if (shares.gravity) flow.gravity = shares.gravity
+    }
     flow?.advance(dt)
     for (let i = 0; i < tops.length; i++) {
       if (flow) {
@@ -242,4 +260,4 @@ function water(stage: LabStage, options: LabWaterOptions = {}) {
 
 const glow = (gl: WebGLRenderer, scene: Scene, camera: PerspectiveCamera, width: number, height: number) => makeRig(gl, scene, camera, { bloom: true, occlusion: false }, width, height)
 
-Object.assign(globalThis, { fx: { sky, water, particles, texture, noise, glow, surface, box, fit } })
+Object.assign(globalThis, { fx: { sky, water, particles, texture, noise, glow, surface, box, fit, weather } })

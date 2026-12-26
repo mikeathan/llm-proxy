@@ -774,3 +774,60 @@ for (const make of [() => new THREE.TextureLoader().load('${base}/texture'), () 
     await expect.poll(() => hits.filter((h) => h.startsWith('GET')).length).toBeGreaterThan(1)
   })
 })
+
+const TABLE = `<div id="box"></div><p id="n"></p><script>
+const stage = stage3d(document.getElementById('box'), { height: 360 })
+const put = (g, m, x, y, z) => { const o = new THREE.Mesh(g, m); o.position.set(x, y, z); stage.scene.add(o); return o }
+const world = fx.world(stage)
+world.add(put(fx.box(6, 0.2, 2.4), fx.surface('wood'), 0, 1, 0), { fixed: true })
+world.floor(0)
+const row = Array.from({ length: 6 }, (_v, i) => world.add(put(new THREE.BoxGeometry(0.12, 0.9, 0.45), new THREE.MeshStandardMaterial({ color: '#c0392b' }), -1.8 + i * 0.5, 1.55, 0), { material: 'wood' }))
+world.add(put(new THREE.SphereGeometry(0.18, 24, 16), new THREE.MeshStandardMaterial(), -2.8, 1.8, 0), { material: 'metal', speed: [3, 0, 0] })
+const vase = world.add(put(new THREE.CylinderGeometry(0.2, 0.15, 0.6, 20), new THREE.MeshStandardMaterial({ color: '#7fb4c8' }), 2.4, 4, 0.6), { material: 'glass' })
+let hits = 0
+world.onHit(() => { hits++ })
+stage.camera.position.set(3, 4, 7); stage.controls.target.set(0, 1.2, 0)
+const tell = () => { document.getElementById('n').textContent = [world.ready, row.filter((t) => t.position.y < 1.5).length, vase.broken, hits > 5, row.map((t) => t.position.x.toFixed(5)).join()].join(' ') }
+stage.onFrame(tell)
+onRestart(() => { hits = 0 })
+</script>`
+/** Lets the page's time go to a place, by its own timeline. */
+const goTo = (page: Page, seconds: number) => page.locator('[data-test="lab-timeline"]').fill(String(seconds))
+
+test('dominoes on a table fall by the physics of the frame, a vase breaks, and Start again stands them up for the same fall', async ({ page }, info) => {
+  await openLab(page, TABLE)
+  await openStill(page)
+  const said = inFrame(page).locator('#n')
+  await expect(said).toHaveText(/^true 0 false false -1\.(8|79)/, { timeout: 20_000 })
+  await goTo(page, 5)
+  await expect(said).toHaveText(/^true 6 true true /, { timeout: 20_000 })
+  await expect(page.locator('[data-test="lab-time"]')).toHaveText('0:05')
+  const end = await said.textContent()
+  await lookAt(page, info, 'lab-world')
+  await page.getByRole('button', { name: 'Start again' }).first().click()
+  await expect(said).toHaveText(/^true 0 false false -1\.(8|79)/)
+  await goTo(page, 8)
+  await expect(said).toHaveText(/^true 6 true true /, { timeout: 20_000 })
+  await expect(page.locator('[data-test="lab-time"]')).toHaveText('0:08')
+  expect(await said.textContent()).toBe(end)
+  await expect(page.locator('[data-test="widget-problem"]')).toHaveCount(0)
+})
+
+test('moons go round a planet where there is no ground, and snow lies on what has no roof over it', async ({ page }, info) => {
+  await openLab(page, `<div id="box"></div><p id="n"></p><script>
+const stage = stage3d(document.getElementById('box'), { height: 360, light: 'space' })
+const ball = (r, c, x) => { const o = new THREE.Mesh(new THREE.SphereGeometry(r, 32, 20), new THREE.MeshStandardMaterial({ color: c })); o.position.x = x; stage.scene.add(o); return o }
+const world = fx.world(stage, { place: 'space' })
+world.pull(world.add(ball(2, '#3f6fbf', 0), { fixed: true }), 90)
+const moons = [4, 6, 9].map((r) => world.add(ball(0.35, '#cccccc', r), { material: 'stone', speed: [0, 0, Math.sqrt(90 / r)] }))
+const air = fx.weather(stage, { snow: 1 })
+stage.camera.position.set(0, 12, 16)
+stage.onFrame(() => { document.getElementById('n').textContent = [...moons.map((m) => m.position.length().toFixed(1)), air.lies.toFixed(1)].join(' ') })
+</script>`)
+  await openStill(page)
+  await expect(inFrame(page).locator('#n')).toHaveText('4.0 6.0 9.0 0.0', { timeout: 20_000 })
+  await goTo(page, 13)
+  await expect(inFrame(page).locator('#n')).toHaveText('4.0 6.0 9.0 0.5', { timeout: 25_000 })
+  await expect(page.locator('[data-test="widget-problem"]')).toHaveCount(0)
+  await lookAt(page, info, 'lab-moons')
+})

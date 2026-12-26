@@ -1,0 +1,86 @@
+import { Quaternion, Vector3 } from 'three'
+import type RAPIER from '@dimforge/rapier3d-compat'
+import type { LabEngine as Engine, LabPoint, LabSolid } from '../../types/labPhysics'
+
+// The shapes things have for the engine (ADR-0193): the simple form where a mesh has one, the smallest solid without hollows for a loose thing, and every
+// triangle for one that stays where it is.
+
+/** Flatter than this share of its length a shape has no thickness of its own. */
+const FLAT = 1e-3
+/** How thick a flat floor reaches down, and how thick any other sheet is, in metres. */
+const FLOOR = 1
+const SHEET = 0.02
+const MOST_HULL = 1200
+
+export const vec = (v: LabPoint | undefined, into = new Vector3()) => (!v ? into.set(0, 0, 0) : 'x' in v ? into.copy(v) : into.set(Number(v[0]) || 0, Number(v[1]) || 0, Number(v[2]) || 0))
+
+/** The box round shapes in the frame of their body. */
+export function boxOf(solids: readonly LabSolid[]): { half: Vector3; middle: Vector3 } {
+  const [low, high, v] = [new Vector3(Infinity, Infinity, Infinity), new Vector3(-Infinity, -Infinity, -Infinity), new Vector3()]
+  for (const { points } of solids) for (let i = 0; i < points.length; i += 3) { v.fromArray(points, i); low.min(v); high.max(v) }
+  if (!(high.x >= low.x)) return { half: new Vector3(), middle: new Vector3() }
+  return { half: high.clone().sub(low).multiplyScalar(0.5), middle: high.add(low).multiplyScalar(0.5) }
+}
+
+/** The points of a flat shape as a sheet, so that it can break; any other as they are. */
+export function thickened(points: Float32Array, metre: number): Float32Array {
+  const sides = boxOf([{ points } as LabSolid]).half.toArray()
+  const thin = sides.indexOf(Math.min(...sides))
+  if (!points.length || sides[thin]! >= FLAT * Math.max(...sides)) return points
+  const both = new Float32Array(points.length * 2)
+  both.set(points)
+  both.set(points, points.length)
+  for (let i = thin; i < both.length; i += 3) both[i]! += ((i < points.length ? 1 : -1) * SHEET * metre) / 2
+  return both
+}
+
+function thinned(points: Float32Array): Float32Array {
+  const every = Math.ceil(points.length / 3 / MOST_HULL)
+  if (every < 2) return points
+  const few: number[] = []
+  for (let i = 0; i < points.length / 3; i += every) few.push(points[3 * i]!, points[3 * i + 1]!, points[3 * i + 2]!)
+  return new Float32Array(few)
+}
+
+/** A flat shape as a slab. A floor reaches down from its face, so that nothing falls through; any other sheet has its face in the middle. */
+function slab(R: Engine, solid: LabSolid, thin: number, up: Vector3, metre: number): RAPIER.ColliderDesc | null {
+  const { half, middle } = boxOf([solid])
+  const normal = new Vector3().setComponent(thin, 1)
+  const facing = normal.dot(up)
+  const isFloor = Math.abs(facing) > 0.9
+  const thick = (isFloor ? FLOOR : SHEET) * metre
+  const [from, to] = isFloor ? (facing > 0 ? [-thick, 0] : [0, thick]) : [-thick / 2, thick / 2]
+  const [a, b] = [0, 1, 2].filter((k) => k !== thin) as [number, number]
+  // A sheet whose corners are all there is a rectangle; any other keeps its outline.
+  const corners = [[-1, -1], [1, -1], [1, 1], [-1, 1]].map(([s, t]) => new Vector3().copy(middle).setComponent(a, middle.getComponent(a) + s! * half.getComponent(a)).setComponent(b, middle.getComponent(b) + t! * half.getComponent(b)))
+  const v = new Vector3()
+  const near = 1e-3 * half.length()
+  const met = corners.filter((c) => { for (let i = 0; i < solid.points.length; i += 3) if (v.fromArray(solid.points, i).distanceTo(c) < near) return true; return false })
+  const rim = met.length === 4 ? new Float32Array(corners.flatMap((c) => c.toArray())) : thinned(solid.points)
+  const both = new Float32Array(rim.length * 2)
+  for (let i = 0; i < rim.length; i += 3) for (const [k, off] of [[0, from], [1, to]] as const) v.fromArray(rim, i).addScaledVector(normal, off).toArray(both, i + k * rim.length)
+  return R.ColliderDesc.convexHull(both)
+}
+
+/** `up` is the way up in the frame of the body. */
+export function colliderOf(R: Engine, solid: LabSolid, fixed: boolean, up: Vector3, metre: number): RAPIER.ColliderDesc | null {
+  const { form, points } = solid
+  const C = R.ColliderDesc
+  if (form) {
+    const least = 1e-4 * metre
+    const desc = form.kind === 'box' ? C.cuboid(Math.max(least, form.half.x), Math.max(least, form.half.y), Math.max(least, form.half.z))
+      : form.kind === 'ball' ? C.ball(form.radius)
+      : form.kind === 'cylinder' ? C.cylinder(form.half, form.radius) : form.kind === 'cone' ? C.cone(form.half, form.radius) : C.capsule(form.half, form.radius)
+    return desc.setTranslation(solid.at.x, solid.at.y, solid.at.z).setRotation(solid.turn)
+  }
+  if (points.length < 9) return null
+  const { half } = boxOf([solid])
+  const sides = half.toArray()
+  const thin = sides.indexOf(Math.min(...sides))
+  if (sides[thin]! < FLAT * Math.max(...sides)) return slab(R, solid, thin, fixed ? up : new Vector3(), metre)
+  if (fixed) return C.trimesh(points, solid.index ?? Uint32Array.from({ length: Math.floor(points.length / 9) * 3 }, (_v, i) => i), R.TriMeshFlags.FIX_INTERNAL_EDGES)
+  return C.convexHull(thinned(points)) ?? C.cuboid(half.x, half.y, half.z)
+}
+
+/** The turn that lays the x axis along a direction. */
+export const alongX = (way: Vector3) => new Quaternion().setFromUnitVectors(new Vector3(1, 0, 0), way.clone().normalize())
