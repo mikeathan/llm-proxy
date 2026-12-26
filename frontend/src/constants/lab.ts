@@ -7,6 +7,9 @@ export const LAB_BOARD_NAME = 'Lab'
 
 /** How tall the frame of an experiment may be: an explanation shows several stages under each other. The builder is told the same (core/widgetsource, purpose.go). */
 export const LAB_MAX_HEIGHT = 1600
+/** How long an experiment may take to show itself, longer than a widget: a scene is built in one go before its first picture, and a phone, or a browser that
+ * runs scripts without its optimiser, is many times slower at that than a computer. */
+export const LAB_START_MS = 30_000
 export const LAB_POLL_MS = 2000
 /** The most of a request; the server holds the same number (core/scriptbuild, MaxExperimentRunes). */
 export const LAB_REQUEST_MAX = 2000

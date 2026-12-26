@@ -24,6 +24,13 @@ describe('the ready surfaces', () => {
     expect(bytes(red.map)[0]!).toBeGreaterThan(3 * bytes(red.map)[1]!)
   })
 
+  it('works the relief of a kind out once, whatever its colours', () => {
+    const [plain, red] = [surface('stone'), surface('stone', { color: '#ff0000', color2: '#00ff00' })]
+    expect(red.normalMap).toBe(plain.normalMap)
+    expect(red.roughnessMap).toBe(plain.roughnessMap)
+    expect(red.map).not.toBe(plain.map)
+  })
+
   it('repeats for one material and not for the others', () => {
     const [often, once] = [surface('wood', { repeat: 3 }), surface('wood')]
     expect([often.map!.repeat.x, often.normalMap!.repeat.x, once.map!.repeat.x]).toEqual([3, 3, 1])

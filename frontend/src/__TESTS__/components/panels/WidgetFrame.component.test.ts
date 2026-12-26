@@ -3,7 +3,8 @@ import { mount, type VueWrapper } from '@vue/test-utils'
 import { flushPromises } from '@vue/test-utils'
 import { nextTick } from 'vue'
 import WidgetFrame from '../../../components/panels/WidgetFrame.vue'
-import { WIDGET_LEFT, WIDGET_RELOAD_MS, WIDGET_SILENT, WIDGET_START_MS, WIDGET_UNCHECKED, WIDGET_WITHHELD } from '../../../constants/widgets'
+import { LAB_START_MS } from '../../../constants/lab'
+import { FRAME_WORDS, WIDGET_LEFT, WIDGET_RELOAD_MS, WIDGET_SILENT, WIDGET_START_MS, WIDGET_UNCHECKED, WIDGET_WITHHELD } from '../../../constants/widgets'
 
 const verdict = vi.hoisted(() => vi.fn())
 vi.mock('../../../services/agents/widgetProbe', () => ({ frameVerdict: verdict }))
@@ -130,6 +131,26 @@ describe('WidgetFrame', () => {
     await w.setProps({ code: '<p>two</p>' })
     await vi.advanceTimersByTimeAsync(WIDGET_START_MS)
     expect(w.get('[data-test="widget-stopped"]').text()).toContain(WIDGET_SILENT)
+    expect(w.find('iframe').exists()).toBe(false)
+  })
+
+  it('gives an experiment longer to start than a widget, and then takes it away all the same', async () => {
+    w.unmount()
+    w = mount(WidgetFrame, { props: { code: '<p>one</p>', title: 'Tsunami', library: 'lib()' }, attachTo: document.body })
+    await nextTick()
+    await vi.advanceTimersByTimeAsync(LAB_START_MS - 1)
+    expect(w.find('[data-test="widget-stopped"]').exists()).toBe(false)
+    await vi.advanceTimersByTimeAsync(1)
+    expect(w.get('[data-test="widget-stopped"]').text()).toContain(FRAME_WORDS.experiment.silent)
+    expect(w.find('iframe').exists()).toBe(false)
+  })
+
+  it('still says what went wrong in one that never showed itself', async () => {
+    const { win } = standIn()
+    await say(win, { type: 'widget-error', text: 'x is not defined' })
+    await vi.advanceTimersByTimeAsync(WIDGET_START_MS)
+    expect(w.get('[data-test="widget-stopped"]').text()).toContain(WIDGET_SILENT)
+    expect(w.get('[data-test="widget-problem"]').text()).toContain('x is not defined')
   })
 })
 

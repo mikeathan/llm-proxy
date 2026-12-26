@@ -1,6 +1,6 @@
 ---
 subsystem: admin-ui
-last_updated: 2026-12-25
+last_updated: 2026-12-26
 ---
 
 # Learnings — Admin UI and chat rendering (SPEC-003)
@@ -290,3 +290,5 @@ eval, audit or merged phase teaches something (newest last within each section).
 - 2026-12-26 (zoom on the Lab's stage, `frontend/src/lab/zoom.ts`): `OrbitControls` nears its target only, and `zoomToCursor` alone still steps by the distance to the target, so it stops short of a thing behind it and goes through one before it. The target is put at the depth of what is under the pointer first, along the line of sight, so the picture does not jump. Not in the flat view, where that distance is the scale.
 - 2026-12-26 (CI): `water.test.ts` timed out at 5 s on a change that did not touch the water. Coverage makes its loops about eight times slower: 0.4 s here, 3.4 to 4.3 s in the last runs of CI, over 5 s on a slow runner. The file has a limit of 30 s now; measure a new simulation test with `--coverage` before it is trusted.
 - 2026-12-26 (low poly, `frontend/src/lab/lowPoly.ts`): points put on a coarse grid of the shape's own box keep its size and corners, need no library and take a terrain, a ball or a knot alike; large flat shapes such as streets and parks vanish on it and are left out.
+- 2026-12-26 (owner: a tsunami scene "did not start" on a phone, Brave on an S24): two faults. The page called `stage.onRestart`, which did not exist (now it does, `frontend/src/lab/stage.ts`), so nothing after that line ran. And the frame says its height only when all of the page's code has run, so a slow start reads as "did not start" and hides the page's own error. On vertex with the processor slowed 3 times it took 3.3 s, **with V8's optimiser off as well (`--js-flags=--no-turbofan --no-maglev`) 11.0 s, over the limit of 10**; that the phone's Brave runs so is likely, not confirmed. Try a heavy scene with those flags, not only with a slowed processor.
+- 2026-12-26 (speed of `fx.surface`): over half of that start was its pictures. The relief of a kind was worked out again for every colour, and the loops made lists and functions for every point. Worked out once for each kind and in plain numbers (`frontend/src/lab/surfaces.ts`, `noise.ts`), 24 pictures took 0.37 s and not 1.64 s, byte for byte the same; the scene starts in 6.2 s and not 11.0 with the optimiser off.

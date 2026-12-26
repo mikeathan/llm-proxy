@@ -11,17 +11,30 @@ const lattice = (x: number, y: number, z: number) => {
 const ease = (t: number) => t * t * (3 - 2 * t)
 const mix = (a: number, b: number, t: number) => a + (b - a) * t
 
+const plane = (left: number, right: number, top: number, below: number, k: number, u: number, v: number) =>
+  mix(mix(lattice(left, top, k), lattice(right, top, k), u), mix(lattice(left, below, k), lattice(right, below, k), u), v)
+
 /** One octave from 0 to 1. With `wrap` it repeats after that many cells. */
 function octave(x: number, y: number, z: number, wrap = 0): number {
-  const [i, j, k] = [Math.floor(x), Math.floor(y), Math.floor(z)]
-  const [u, v, w] = [ease(x - i), ease(y - j), ease(z - k)]
-  const at = (a: number, b: number, c: number) => (wrap ? lattice((((i + a) % wrap) + wrap) % wrap, (((j + b) % wrap) + wrap) % wrap, k + c) : lattice(i + a, j + b, k + c))
-  const plane = (c: number) => mix(mix(at(0, 0, c), at(1, 0, c), u), mix(at(0, 1, c), at(1, 1, c), u), v)
-  return w ? mix(plane(0), plane(1), w) : plane(0)
+  // Asked for millions of times before a scene is seen, so nothing is made here: no lists and no functions (a browser without its optimiser took seconds).
+  const i = Math.floor(x)
+  const j = Math.floor(y)
+  const k = Math.floor(z)
+  const u = ease(x - i)
+  const v = ease(y - j)
+  const w = ease(z - k)
+  const left = wrap ? ((i % wrap) + wrap) % wrap : i
+  const right = wrap ? (left + 1) % wrap : i + 1
+  const top = wrap ? ((j % wrap) + wrap) % wrap : j
+  const below = wrap ? (top + 1) % wrap : j + 1
+  const near = plane(left, right, top, below, k, u, v)
+  return w ? mix(near, plane(left, right, top, below, k + 1, u, v), w) : near
 }
 
 function layered(x: number, y: number, z: number, octaves: number, wrap = 0): number {
-  let [sum, size, all] = [0, 1, 0]
+  let sum = 0
+  let size = 1
+  let all = 0
   for (let o = 0; o < octaves; o++) {
     const f = 2 ** o
     sum += size * octave(x * f, y * f, z * f + (wrap ? o * 17 : 0), wrap * f)

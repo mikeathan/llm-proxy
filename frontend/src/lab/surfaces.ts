@@ -104,31 +104,64 @@ function picture(data: Uint8Array): DataTexture {
 const byte = (n: number) => clamp(n) * 255
 
 type Maps = Required<Pick<MeshStandardMaterialParameters, 'map' | 'normalMap' | 'roughnessMap'>>
+/** All of a kind that its colours do not change: its relief, its shine, and for each point how light it is and how far it goes to the second colour. */
+interface Form { light: Float64Array; other: Float64Array; normalMap: DataTexture; roughnessMap: DataTexture }
+const forms = new Map<string, Form>()
+// These loops run for every point before a scene is seen, so nothing is made in them: no lists and no functions.
+function formOf(kind: Kind, name: string): Form {
+  const held = forms.get(name)
+  if (held) return held
+  const [slopes, rough] = [new Uint8Array(SIDE * SIDE * 4), new Uint8Array(SIDE * SIDE * 4)]
+  const [light, other, high] = [new Float64Array(SIDE * SIDE), new Float64Array(SIDE * SIDE), new Float32Array(SIDE * SIDE)]
+  for (let i = 0; i < high.length; i++) {
+    const p = kind.at(((i % SIDE) + 0.5) / SIDE, (Math.floor(i / SIDE) + 0.5) / SIDE)
+    light[i] = p.light
+    other[i] = clamp(p.other ?? 0)
+    high[i] = p.high
+    rough[i * 4] = rough[i * 4 + 2] = rough[i * 4 + 3] = 255
+    rough[i * 4 + 1] = byte(p.rough)
+  }
+  const strength = RELIEF * (kind.relief ?? 1)
+  for (let y = 0; y < SIDE; y++) {
+    const row = y * SIDE
+    const above = ((y + SIDE - 1) % SIDE) * SIDE
+    const below = ((y + 1) % SIDE) * SIDE
+    for (let x = 0; x < SIDE; x++) {
+      const nx = (high[row + ((x + SIDE - 1) % SIDE)]! - high[row + ((x + 1) % SIDE)]!) * strength
+      const ny = (high[above + x]! - high[below + x]!) * strength
+      const long = Math.hypot(nx, ny, 1)
+      const at = (row + x) * 4
+      slopes[at] = byte((nx / long) * 0.5 + 0.5)
+      slopes[at + 1] = byte((ny / long) * 0.5 + 0.5)
+      slopes[at + 2] = byte((1 / long) * 0.5 + 0.5)
+      slopes[at + 3] = 255
+    }
+  }
+  const form = { light, other, normalMap: picture(slopes), roughnessMap: picture(rough) }
+  forms.set(name, form)
+  return form
+}
+
 const made = new Map<string, Maps>()
 function mapsOf(kind: Kind, name: string, color: string, other: string): Maps {
   const key = [name, color, other].join()
   const held = made.get(key)
   if (held) return held
+  const form = formOf(kind, name)
   // Mixed as they are written, not as light: that is how the picture holds them.
   const [a, b] = [color, other].map((c) => new Color(c).getRGB({ r: 0, g: 0, b: 0 }, SRGBColorSpace)) as [{ r: number; g: number; b: number }, { r: number; g: number; b: number }]
-  const [colours, slopes, rough] = [new Uint8Array(SIDE * SIDE * 4), new Uint8Array(SIDE * SIDE * 4), new Uint8Array(SIDE * SIDE * 4)]
-  const high = new Float32Array(SIDE * SIDE)
-  for (let i = 0; i < high.length; i++) {
-    const p = kind.at(((i % SIDE) + 0.5) / SIDE, (Math.floor(i / SIDE) + 0.5) / SIDE)
-    const t = clamp(p.other ?? 0)
-    high[i] = p.high
-    colours.set([a.r + (b.r - a.r) * t, a.g + (b.g - a.g) * t, a.b + (b.b - a.b) * t].map((c) => byte(c * p.light)).concat(255), i * 4)
-    rough.set([255, byte(p.rough), 255, 255], i * 4)
+  const colours = new Uint8Array(SIDE * SIDE * 4)
+  for (let i = 0; i < form.light.length; i++) {
+    const t = form.other[i]!
+    const light = form.light[i]!
+    colours[i * 4] = byte((a.r + (b.r - a.r) * t) * light)
+    colours[i * 4 + 1] = byte((a.g + (b.g - a.g) * t) * light)
+    colours[i * 4 + 2] = byte((a.b + (b.b - a.b) * t) * light)
+    colours[i * 4 + 3] = 255
   }
-  const strength = RELIEF * (kind.relief ?? 1)
-  for (let y = 0; y < SIDE; y++) for (let x = 0; x < SIDE; x++) {
-    const at = (dx: number, dy: number) => high[((y + dy + SIDE) % SIDE) * SIDE + ((x + dx + SIDE) % SIDE)]!
-    const [nx, ny] = [(at(-1, 0) - at(1, 0)) * strength, (at(0, -1) - at(0, 1)) * strength]
-    const long = Math.hypot(nx, ny, 1)
-    slopes.set([nx / long, ny / long, 1 / long].map((n) => byte(n * 0.5 + 0.5)).concat(255), (y * SIDE + x) * 4)
-  }
-  const maps: Maps = { map: picture(colours), normalMap: picture(slopes), roughnessMap: picture(rough) }
-  maps.map!.colorSpace = SRGBColorSpace
+  const map = picture(colours)
+  map.colorSpace = SRGBColorSpace
+  const maps: Maps = { map, normalMap: form.normalMap, roughnessMap: form.roughnessMap }
   made.set(key, maps)
   return maps
 }

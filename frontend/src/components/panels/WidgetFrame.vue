@@ -2,7 +2,7 @@
 import { computed, onActivated, onBeforeUnmount, onDeactivated, onMounted, ref, toRaw, watch } from "vue"
 import BaseButton from "../common/buttons/BaseButton.vue"
 import { API_ENDPOINTS } from "../../constants/api"
-import { LAB_MAX_HEIGHT } from "../../constants/lab"
+import { LAB_MAX_HEIGHT, LAB_START_MS } from "../../constants/lab"
 import { FRAME_WORDS, WIDGET_FULL, WIDGET_FULL_LEAVE, WIDGET_RELOAD_MS, WIDGET_START_HEIGHT, WIDGET_START_AGAIN, WIDGET_START_MS, WIDGET_UNCHECKED, WIDGET_WITHHELD } from "../../constants/widgets"
 import { parseFrameMessage, widgetReadings, widgetTheme } from "../../domain/widgets"
 import { frameVerdict } from "../../services/agents/widgetProbe"
@@ -102,7 +102,7 @@ function stop(why: string) {
 }
 function waitForIt() {
   clearTimeout(timer)
-  timer = setTimeout(() => stop(words.value.silent), WIDGET_START_MS)
+  timer = setTimeout(() => stop(words.value.silent), props.library ? LAB_START_MS : WIDGET_START_MS)
 }
 function start() {
   loads = 0
@@ -165,6 +165,6 @@ defineExpose({ restart: again, order })
     </template>
     <p v-if="withheld && !stopped" class="m-0 text-[length:var(--text-small)] text-state-running" role="status" data-test="widget-withheld">{{ withheld }}</p>
     <slot v-if="readings?.length && verdict === 'open' && !sample && !stopped" name="open" />
-    <p v-if="problem && !stopped" class="m-0 break-words text-[length:var(--text-small)] text-state-error" data-test="widget-problem">{{ words.problem }} {{ problem }}</p>
+    <p v-if="problem" class="m-0 break-words text-[length:var(--text-small)] text-state-error" data-test="widget-problem">{{ words.problem }} {{ problem }}</p>
   </div>
 </template>

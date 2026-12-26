@@ -116,6 +116,7 @@ export function stage3d(host: Element, options: LabStageOptions = {}): LabStage 
       steps.push(step)
       if (steps.length === 1) clock?.onStep(pass)
     },
+    onRestart: (run) => clock?.onRestart(run),
     fit: (subject, from = VIEW_FROM) => lookFrom(from, subject),
   }
   /** A view that still glides from a drag would carry on from wherever it is put: without damping, one update uses up what is left of it. */
