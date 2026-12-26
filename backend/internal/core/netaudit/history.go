@@ -138,29 +138,6 @@ func (h *History) MarkDigest(at time.Time) error {
 	return h.store.Write(hist)
 }
 
-// LastCheckIn is when the last daily check-in was sent; the zero time if none was.
-func (h *History) LastCheckIn() (time.Time, error) {
-	h.mu.Lock()
-	defer h.mu.Unlock()
-	hist, err := h.store.Read()
-	if err != nil {
-		return time.Time{}, fmt.Errorf("failed to read the network history: %w", err)
-	}
-	return hist.CheckInAt, nil
-}
-
-// MarkCheckIn records that a daily check-in was sent at the given time.
-func (h *History) MarkCheckIn(at time.Time) error {
-	h.mu.Lock()
-	defer h.mu.Unlock()
-	hist, err := h.store.Read()
-	if err != nil {
-		return fmt.Errorf("failed to read the network history: %w", err)
-	}
-	hist.CheckInAt = at
-	return h.store.Write(hist)
-}
-
 func cloneDay(d models.NetworkDay) models.NetworkDay {
 	d.BlockedPorts = slices.Clone(d.BlockedPorts)
 	return d

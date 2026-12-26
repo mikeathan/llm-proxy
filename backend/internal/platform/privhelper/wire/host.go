@@ -5,9 +5,8 @@ import (
 	"errors"
 )
 
-// The framing of the capture_host action's output (Constitution I.13: a look at this computer's own traffic). It is a different layout from
-// capture_window's on purpose: that one promises 64 bytes of a few kinds of frame and its tests pin it, this one keeps a little more of a
-// few kinds of frame (a DNS message holds names) and so has its own limits. The helper's capture program writes variable-length records and
+// The framing of the capture_host action's output (Constitution I.13: a look at this computer's own traffic). It keeps the headers of
+// ordinary frames and a little more of a few kinds (a DNS message holds names), with fixed limits. The helper's capture program writes variable-length records and
 // one trailer; it parses nothing, so a frame is never read in the privileged process. The service decodes the records and reads the
 // headers in its own, unprivileged process. This file is only the byte layout both sides share.
 const (

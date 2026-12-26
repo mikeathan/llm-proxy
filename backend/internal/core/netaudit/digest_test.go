@@ -133,3 +133,24 @@ func TestWeeklyDigest_AFailedSendIsNotMarkedAndIsReportedOncePerCause(t *testing
 		t.Errorf("after the connector exists it is sent: sent %d, marked %d", len(r.sent), len(r.hist.marked))
 	}
 }
+
+// "A week ago" is the audit nearest to a week ago, not the oldest day the history holds: with months of history the summary compared
+// every week with the same first day.
+func TestDigestFindings_ComparesWithAWeekAgoNotTheOldestDay(t *testing.T) {
+	now := time.Date(2026, 12, 19, 11, 0, 0, 0, time.Local)
+	day := func(ago, findings int) models.NetworkDay {
+		return models.NetworkDay{Date: now.AddDate(0, 0, -ago).Format(historyDateLayout), Findings: findings, Audited: true}
+	}
+	for name, c := range map[string]struct {
+		series []models.NetworkDay
+		want   string
+	}{
+		"months of history":           {[]models.NetworkDay{day(60, 47), day(9, 31), day(7, 26), day(1, 25), day(0, 28)}, "28 (was 26 a week ago)"},
+		"no audit exactly a week ago": {[]models.NetworkDay{day(60, 47), day(8, 30), day(0, 28)}, "28 (was 30 a week ago)"},
+		"only older audits":           {[]models.NetworkDay{day(60, 47), day(0, 28)}, "28, "},
+	} {
+		if got := digestFindings(c.series, now); !strings.Contains(got, c.want) {
+			t.Errorf("%s: %q does not contain %q", name, got, c.want)
+		}
+	}
+}

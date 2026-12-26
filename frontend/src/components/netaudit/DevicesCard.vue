@@ -1,14 +1,16 @@
 <script setup lang="ts">
-import { computed, onMounted, ref, watch } from "vue"
+import { computed, inject, onMounted, ref, watch } from "vue"
 import Panel from "../common/layout/Panel.vue"
 import BaseButton from "../common/buttons/BaseButton.vue"
 import Disclosure from "../common/layout/Disclosure.vue"
+import SearchInput from "../common/forms/SearchInput.vue"
 import SegmentedControl from "../common/forms/SegmentedControl.vue"
 import Callout from "../common/feedback/Callout.vue"
 import ErrorState from "../common/feedback/ErrorState.vue"
 import LoadingState from "../common/feedback/LoadingState.vue"
 import DeviceRow from "./DeviceRow.vue"
 import { useConfirm } from "../../composables/ui/useConfirm"
+import { DEVICE_PROBLEMS_INJECTION } from "../../composables/netaudit/useDeviceProblems"
 import { useDevices } from "../../composables/netaudit/useDevices"
 import { useNetauditViewMode } from "../../composables/netaudit/useNetauditViewMode"
 import {
@@ -32,8 +34,8 @@ import {
 import { deviceSummary, filterCounts, groupDevices, nameableDevices, presenceLine, udpCoverageLine } from "../../utils/netaudit/devices"
 import type { DeviceFilter, DeviceStatus, NetworkDevice } from "../../types/netaudit"
 
-// Network · Devices: who has been seen on the network. A search box and filter chips narrow the list; the devices fall into
-// Needs a look, Online and Offline, each folded to one line. A device is one row that opens in place. Naming a device
+// Network · Devices: who has been seen on the network. A search box and filter chips narrow the list (a chip with nothing behind it is
+// not drawn); the devices fall into New, Online, Offline and Not seen for a month, each folded to one line. A device is one row that opens in place. Naming a device
 // approves it. A new device is never hidden: it is in the first group, open, and All shows it. The switches that control the
 // check are on the Settings tab. Simple shows names and one decision per device; Advanced adds hardware and IPv6 addresses
 // and the open-port list.
@@ -45,16 +47,18 @@ const filter = ref<DeviceFilter>("all")
 const query = ref("")
 const devices = computed(() => inventory.value?.devices ?? [])
 const udpCoverage = computed(() => udpCoverageLine(devices.value))
-const counts = computed(() => filterCounts(devices.value))
-const filterOptions = computed(() => DEVICE_FILTERS.map((value) => ({ value, label: `${DEVICE_FILTER_LABELS[value]} (${counts.value[value]})` })))
-const groups = computed(() => groupDevices(devices.value, filter.value, query.value))
+const problems = inject(DEVICE_PROBLEMS_INJECTION, null)
+const hasProblem = (device: NetworkDevice) => Boolean(device.ip && problems?.of(device.ip))
+const counts = computed(() => filterCounts(devices.value, Date.now(), hasProblem))
+const filterOptions = computed(() => DEVICE_FILTERS.filter((value) => value === "all" || value === filter.value || counts.value[value] > 0).map((value) => ({ value, label: `${DEVICE_FILTER_LABELS[value]} (${counts.value[value]})` })))
+const groups = computed(() => groupDevices(devices.value, filter.value, query.value, Date.now(), hasProblem))
 const narrowed = computed(() => filter.value !== "all" || query.value.trim() !== "")
 const showUnnamedHint = computed(() => filter.value === "unnamed" && nameableDevices(devices.value).length > 0)
 
-// A group is open unless it is Offline, which is folded to a line; searching or filtering opens every group, because the person
+// A group is open unless it is Offline or Not seen for a month, which are folded to a line; searching or filtering opens every group, because the person
 // asked to see those devices. A fold the person made themselves wins.
 const folded = ref<Partial<Record<DeviceStatus, boolean>>>({})
-const isOpen = (status: DeviceStatus) => folded.value[status] ?? (narrowed.value || status !== "offline")
+const isOpen = (status: DeviceStatus) => folded.value[status] ?? (narrowed.value || status === "attention" || status === "online")
 
 // Rows open themselves for a device that needs a decision, once, when the list first arrives, so claiming it is one tap; a row
 // the person opens or closes is theirs, and approving the last new device does not fold anything under them.
@@ -99,9 +103,10 @@ onMounted(load)
       <LoadingState v-else-if="!inventory && !presence" label="Reading the devices" />
 
       <template v-else>
-        <div v-if="presence" class="flex flex-col gap-0.5">
-          <p :class="['m-0 text-[length:var(--text-small)]', presence.problem && presence.enabled ? 'text-state-error' : 'text-muted']" data-test="presence-line">{{ presenceLine(presence) }}</p>
-          <p v-if="!presence.enabled && devices.length" class="m-0 text-[length:var(--text-small)] text-muted" data-test="check-off">{{ DEVICES_CHECK_OFF }}</p>
+        <div class="flex flex-col gap-0.5">
+          <p v-if="inventory && devices.length" class="m-0 text-primary" data-test="devices-summary">{{ deviceSummary(devices) }}</p>
+          <p v-if="presence" :class="['m-0 text-[length:var(--text-small)]', presence.problem && presence.enabled ? 'text-state-error' : 'text-muted']" data-test="presence-line">{{ !presence.enabled && devices.length ? DEVICES_CHECK_OFF : presenceLine(presence) }}</p>
+          <p v-if="advanced && udpCoverage" class="m-0 text-[length:var(--text-small)] text-muted" data-test="udp-coverage">{{ udpCoverage }}</p>
         </div>
 
         <Callout v-if="inventory?.gateway.changed" tone="error" :title="GATEWAY_CHANGED_TITLE" data-test="gateway-changed">
@@ -114,20 +119,9 @@ onMounted(load)
         <p v-if="inventory && !inventory.baselined" class="m-0 text-[length:var(--text-small)] text-muted">{{ DEVICES_BASELINE_NOTE }}</p>
 
         <template v-if="inventory && devices.length">
-          <p class="m-0 text-secondary" data-test="devices-summary">{{ deviceSummary(devices) }}</p>
-          <p v-if="udpCoverage" class="m-0 text-[length:var(--text-small)] text-muted" data-test="udp-coverage">{{ udpCoverage }}</p>
           <div class="flex flex-col gap-2">
-            <input
-              v-model="query"
-              type="search"
-              autocomplete="off"
-              spellcheck="false"
-              :aria-label="DEVICE_SEARCH_LABEL"
-              :placeholder="DEVICE_SEARCH_PLACEHOLDER"
-              data-test="devices-search"
-              class="h-8 w-full min-w-0 rounded-[var(--radius-md)] border border-control bg-canvas px-2 text-[length:var(--text-small)] text-primary placeholder:text-faint focus-visible:outline-none focus-visible:ring-2 max-sm:h-11"
-            />
-            <SegmentedControl v-model="filter" :options="filterOptions" :label="DEVICE_FILTER_LABEL" strip />
+            <SearchInput v-model="query" :label="DEVICE_SEARCH_LABEL" :placeholder="DEVICE_SEARCH_PLACEHOLDER" data-test="devices-search" />
+            <SegmentedControl v-model="filter" :options="filterOptions" :label="DEVICE_FILTER_LABEL" variant="pills" />
           </div>
           <p v-if="showUnnamedHint" class="m-0 text-[length:var(--text-small)] text-muted" data-test="unnamed-hint">{{ UNNAMED_HINT }}</p>
 

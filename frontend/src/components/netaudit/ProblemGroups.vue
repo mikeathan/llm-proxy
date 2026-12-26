@@ -11,7 +11,7 @@ import FoundBy from "./FoundBy.vue"
 import { placeSentence, serviceName, severityState } from "../../utils/netaudit/friendly"
 import { flawsOf, flawSummary, nvdUrl } from "../../utils/netaudit/flaws"
 import { formatAbsoluteTime } from "../../utils/format/time"
-import { MORE_ACTIONS_LABEL, SIMPLE_ACCEPT, VULN_NOT_PROOF } from "../../constants/netaudit"
+import { FINDING_AWAY, MORE_ACTIONS_LABEL, SIMPLE_ACCEPT, VULN_NOT_PROOF } from "../../constants/netaudit"
 import { isScannable } from "../../utils/netaudit/friendly"
 import { sharedEvidence } from "../../utils/netaudit/report"
 import type { ProblemGroup, ScanFinding } from "../../types/netaudit"
@@ -93,6 +93,7 @@ watch(() => props.fold?.n, () => { toggled.value = Object.fromEntries(props.grou
             <span class="min-w-0 break-words font-medium text-primary" data-test="problem-place">{{ placeLabel(f) }}</span>
             <span class="flex min-w-0 flex-col gap-1 break-words text-[length:var(--text-small)] text-secondary" data-test="check">
               <template v-if="!sharedOf(g)">{{ placeLine(f) }}</template>
+              <span v-if="f.away_since" class="text-muted" data-test="problem-away">{{ FINDING_AWAY(formatAbsoluteTime(f.away_since)) }}</span>
               <template v-if="advanced && f.check === KNOWN_VULNS">
                 <span class="break-words font-mono text-muted" data-test="vuln-software">Compared: {{ [serviceName(f.service), f.version].filter(Boolean).join(" · ") }}</span>
               </template>

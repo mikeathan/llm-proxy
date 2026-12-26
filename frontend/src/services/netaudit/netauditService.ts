@@ -1,7 +1,7 @@
 import { API_ENDPOINTS } from '../../constants/api'
 import { del, get, post, postFile, put } from '../httpClient'
 import type { KnownBadState,
-  DestinationDataState, AcceptRequest, DeepCheck, DeviceExpectation, DecoyState, ScanProfile, RouterLogState, OutsideLookupState, OutsideLookupUpdate, DnsCheckState, DnsCheckUpdate, DeviceInventory, IPv6DiscoveryState, PresenceState, PresenceUpdate, ExpectationRequest, FixRequest, FootprintCommand, FootprintState, RecheckResult, FindingsReport, NetworkActivity, NetworkOverview, Readiness, TimelineSummary, UbuntuDataStatus, ScanAck, ScanScope, ScopeUpdate, TargetProblem, VulnDataStatus, VulnImportSource, NetauditSwitch, NearbyState, WifiState, HelperStatus, HelperRunResult, CaptureRunResult, CaptureSummary, HostTraffic, HostTrafficRunResult, RouteTracesState, DeviceLookupsState, RouterConnState } from '../../types/netaudit'
+  DestinationDataState, AcceptRequest, DeepCheck, DeviceExpectation, DecoyState, ScanProfile, RouterLogState, OutsideLookupState, OutsideLookupUpdate, DnsCheckState, DnsCheckUpdate, DeviceInventory, IPv6DiscoveryState, PresenceState, PresenceUpdate, ExpectationRequest, FixRequest, FootprintCommand, FootprintState, RecheckResult, FindingsReport, NetworkActivity, NetworkOverview, Readiness, TimelineSummary, UbuntuDataStatus, ScanAck, ScanScope, ScopeUpdate, TargetProblem, VulnDataStatus, VulnImportSource, NetauditSwitch, NearbyState, WifiState, HelperStatus, HelperRunResult, HostTraffic, HostTrafficRunResult, RouteTracesState, DeviceLookupsState, RouterConnState } from '../../types/netaudit'
 import type { NetworkAlertEvents } from '../../types/notifications'
 import type { ScopePreview } from '../../types/setup'
 
@@ -34,7 +34,7 @@ export class NetauditService {
     const params = audit ? query({ workspace_id: audit.workspaceId, automation: audit.automation }) : ''
     const overview = await get<NetworkOverview>(`${API_ENDPOINTS.netauditOverview}${params}`)
     // The server encodes an empty list as null; the page reads them as lists.
-    return { ...overview, series: overview.series ?? [], recent: overview.recent ?? [] }
+    return { ...overview, series: overview.series ?? [], recent: overview.recent ?? [], next: overview.next ?? [], stopped: overview.stopped ?? [] }
   }
 
   /** The Activity timeline: what happened lately, newest first. `limit` is how many rows. */
@@ -264,11 +264,6 @@ export class NetauditService {
     return post<HelperRunResult>(API_ENDPOINTS.helperOsDetect, { target })
   }
 
-  /** Listens on this computer's own link for up to 60 seconds (the helper's capture_window; the passphrase step as for a scan). No body: the server picks the interface. */
-  static captureWindow(): Promise<CaptureRunResult> {
-    return post<CaptureRunResult>(API_ENDPOINTS.helperCaptureWindow)
-  }
-
   /** Listens to this computer's own traffic for up to 60 seconds (the helper's capture_host; the passphrase step as for a scan). No body: the server picks the interface. */
   static captureHost(): Promise<HostTrafficRunResult> {
     return post<HostTrafficRunResult>(API_ENDPOINTS.helperCaptureHost)
@@ -327,11 +322,6 @@ export class NetauditService {
   /** The last host traffic summary the server kept, or null when there has been none. */
   static async lastHostTraffic(): Promise<HostTraffic | null> {
     return (await get<{ summary: HostTraffic | null }>(API_ENDPOINTS.netauditHostTraffic)).summary
-  }
-
-  /** The last capture summary the server kept, or null when there has been none. */
-  static async lastCapture(): Promise<CaptureSummary | null> {
-    return (await get<{ summary: CaptureSummary | null }>(API_ENDPOINTS.netauditCaptureWindow)).summary
   }
 
   static scanProfiles(): Promise<ScanProfile[]> {

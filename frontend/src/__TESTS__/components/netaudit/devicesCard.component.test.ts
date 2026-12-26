@@ -36,6 +36,11 @@ const open = async (w: Awaited<ReturnType<typeof mountCard>>, mac: string) => {
   return r
 }
 const press = async (r: ReturnType<typeof row>, label: string) => r.findAll('button').find((b) => b.text() === label)!.trigger('click')
+// The rare actions are behind the row's More button.
+const more = async (r: ReturnType<typeof row>, id: string) => {
+  await r.get('button[aria-haspopup="dialog"]').trigger('click')
+  await r.get(`[data-test="device-${id}"]`).trigger('click')
+}
 const group = (w: Awaited<ReturnType<typeof mountCard>>, status: string) => w.get(`[data-test="group-${status}"]`)
 const folded = (w: Awaited<ReturnType<typeof mountCard>>, status: string) => (group(w, status).get('[role="region"]').attributes('style') ?? '').includes('display: none')
 const chip = (w: Awaited<ReturnType<typeof mountCard>>, label: string) => w.findAll('[role="radio"]').find((b) => b.text().startsWith(label))!
@@ -59,11 +64,12 @@ describe('DevicesCard', () => {
       service.markImportant.mockResolvedValue(inventory({ devices: [device({ mac: MAC_NEW, ip: '192.168.1.77', approved: false, new: true, important: true })] }))
       const w = await mountCard()
       const r = await open(w, MAC_NEW)
-      await press(r, 'Mark as important')
+      await more(r, 'important-toggle')
       await flushPromises()
       expect(service.markImportant).toHaveBeenCalledWith(MAC_NEW, true)
       expect(service.approveDevice).not.toHaveBeenCalled()
       expect(row(w, MAC_NEW).get('[data-test="device-important"]').text()).toBe('Marked as important.')
+      await row(w, MAC_NEW).get('button[aria-haspopup="dialog"]').trigger('click')
       expect(row(w, MAC_NEW).get('[data-test="device-important-toggle"]').text()).toBe('Not important')
       w.unmount()
     })
@@ -72,11 +78,11 @@ describe('DevicesCard', () => {
       service.devices.mockResolvedValue(inventory({ devices: [device({ mac: MAC_NEW, ip: '192.168.1.77', approved: false, new: true, vendor: 'Espressif Inc.' })] }))
       const w = await mountCard()
       const r = await open(w, MAC_NEW)
-      expect(r.text()).toContain('Espressif Inc. device')
-      expect(r.get('[data-test="device-maker"]').text()).toBe('Made by Espressif Inc.')
+      expect(r.text()).toContain('Espressif device')
+      expect(r.get('[data-test="device-maker"]').text()).toBe('Espressif Inc.')
     })
 
-    it('puts a device nobody approved first, in Needs a look, open, with a way to claim it', async () => {
+    it('puts a device nobody approved first, in New, open, with a way to claim it', async () => {
       const w = await mountCard()
       const groups = w.findAll('[data-test^="group-"]').map((g) => g.attributes('data-test'))
       expect(groups).toEqual(['group-attention', 'group-online'])
@@ -109,7 +115,7 @@ describe('DevicesCard', () => {
     })
 
     it('folds Offline to one line, and says how many are in it', async () => {
-      service.devices.mockResolvedValue(inventory({ devices: [device({ name: 'Printer' }), device({ mac: 'aa:bb:cc:00:00:02', name: 'Old laptop', last_seen: '2026-10-01T00:00:00Z' })] }))
+      service.devices.mockResolvedValue(inventory({ devices: [device({ name: 'Printer' }), device({ mac: 'aa:bb:cc:00:00:02', name: 'Old laptop', last_seen: '2026-10-20T00:00:00Z' })] }))
       const w = await mountCard()
       expect(folded(w, 'online')).toBe(false)
       expect(folded(w, 'offline')).toBe(true)
@@ -118,9 +124,19 @@ describe('DevicesCard', () => {
       expect(folded(w, 'offline')).toBe(false)
     })
 
+    it('puts a device not seen for a month in a folded group of its own, and the search still finds it', async () => {
+      service.devices.mockResolvedValue(inventory({ devices: [device({ name: 'Printer' }), device({ mac: 'aa:bb:cc:00:00:02', name: 'Old laptop', last_seen: '2026-09-01T00:00:00Z' })] }))
+      const w = await mountCard()
+      expect(w.find('[data-test="group-offline"]').exists()).toBe(false)
+      expect(folded(w, 'away')).toBe(true)
+      expect(group(w, 'away').text()).toContain('Not seen for a month')
+      await w.get('[data-test="devices-search"] input').setValue('old')
+      expect(folded(w, 'away')).toBe(false)
+    })
+
     it('says what it holds in one line', async () => {
       const w = await mountCard()
-      expect(w.get('[data-test="devices-summary"]').text()).toBe('2 devices · 1 new')
+      expect(w.get('[data-test="devices-summary"]').text()).toBe('2 devices · 2 online · 1 new')
     })
 
     it('lists a device only seen over IPv6 by that address, and every address in Advanced', async () => {
@@ -138,24 +154,24 @@ describe('DevicesCard', () => {
       device({ mac: MAC_NEW, ip: '192.168.1.77', approved: false, new: true }),
       device({ mac: 'aa:bb:cc:00:00:02', ip: '192.168.1.20', name: 'Living room TV' }),
       device({ mac: 'aa:bb:cc:00:00:03', ip: '192.168.1.21', name: 'Printer' }),
-      device({ mac: 'aa:bb:cc:00:00:04', ip: '192.168.1.30', name: 'Old laptop', last_seen: '2026-10-01T00:00:00Z' }),
+      device({ mac: 'aa:bb:cc:00:00:04', ip: '192.168.1.30', name: 'Old laptop', last_seen: '2026-10-20T00:00:00Z' }),
     ] }))
     const macsShown = (w: Awaited<ReturnType<typeof mountCard>>) => w.findAll('li[data-test^="device-"]').map((li) => li.attributes('data-test')!.replace('device-', ''))
 
-    it('has a labelled search box and a chip for each filter, each with its count', async () => {
+    it('has a labelled search box and a chip for each filter that has something behind it, each with its count', async () => {
       many()
       const w = await mountCard()
       expect(w.find('input[aria-label="Search devices"]').exists()).toBe(true)
       const chips = w.get('[role="radiogroup"][aria-label="Show devices"]').findAll('[role="radio"]').map((b) => b.text())
-      expect(chips).toEqual(['All (4)', 'Needs a look (1)', 'Online (2)', 'Offline (1)', 'Unnamed (1)'])
+      expect(chips).toEqual(['All (4)', 'New (1)', 'Online (2)', 'Offline (1)', 'Unnamed (1)'])
     })
 
     it('finds a device by name or address as the person types', async () => {
       many()
       const w = await mountCard()
-      await w.get('[data-test="devices-search"]').setValue('living')
+      await w.get('[data-test="devices-search"] input').setValue('living')
       expect(macsShown(w)).toEqual(['aa:bb:cc:00:00:02'])
-      await w.get('[data-test="devices-search"]').setValue('192.168.1.21')
+      await w.get('[data-test="devices-search"] input').setValue('192.168.1.21')
       expect(macsShown(w)).toEqual(['aa:bb:cc:00:00:03'])
     })
 
@@ -165,16 +181,16 @@ describe('DevicesCard', () => {
       await chip(w, 'Offline').trigger('click')
       expect(macsShown(w)).toEqual(['aa:bb:cc:00:00:04'])
       expect(folded(w, 'offline')).toBe(false)
-      await chip(w, 'Needs a look').trigger('click')
+      await chip(w, 'New').trigger('click')
       expect(macsShown(w)).toEqual([MAC_NEW])
     })
 
     it('says so when nothing matches, and All brings everything back', async () => {
       many()
       const w = await mountCard()
-      await w.get('[data-test="devices-search"]').setValue('nothing like this')
+      await w.get('[data-test="devices-search"] input').setValue('nothing like this')
       expect(w.get('[data-test="devices-no-match"]').text()).toContain('No device matches')
-      await w.get('[data-test="devices-search"]').setValue('')
+      await w.get('[data-test="devices-search"] input').setValue('')
       expect(macsShown(w)).toHaveLength(4)
     })
 
@@ -235,7 +251,7 @@ describe('DevicesCard', () => {
     it('asks before removing a device and does nothing when declined', async () => {
       confirm.mockResolvedValue(false)
       const w = await mountCard()
-      await press(row(w, MAC_NEW), 'Remove')
+      await more(row(w, MAC_NEW), 'remove')
       await flushPromises()
       expect(confirm).toHaveBeenCalled()
       expect(service.forgetDevice).not.toHaveBeenCalled()
@@ -274,8 +290,7 @@ describe('DevicesCard', () => {
     it('says whether the check is on, and leaves its switch to the Settings tab', async () => {
       service.presence.mockResolvedValue(presence({ enabled: false }))
       const w = await mountCard()
-      expect(w.get('[data-test="presence-line"]').text()).toBe('Off.')
-      expect(w.get('[data-test="check-off"]').text()).toContain('only as fresh as the last scan')
+      expect(w.get('[data-test="presence-line"]').text()).toContain('only as fresh as the last scan')
       expect(w.find('[role="switch"]').exists()).toBe(false)
     })
 

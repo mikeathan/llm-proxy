@@ -1,7 +1,9 @@
 package app
 
 import (
+	"bytes"
 	"encoding/json"
+	"errors"
 	"net"
 	"net/http"
 	"os"
@@ -13,6 +15,7 @@ import (
 	"llm-proxy/internal/core/netaudit"
 	"llm-proxy/internal/core/netaudit/hosttraffic"
 	"llm-proxy/internal/platform/logging"
+	"llm-proxy/internal/platform/neighbors"
 	"llm-proxy/internal/platform/persistence"
 	"llm-proxy/internal/platform/privhelper/catalog"
 	api "llm-proxy/internal/transport/http"
@@ -138,5 +141,37 @@ func hostTrafficHandler(sink hostTrafficSink) http.HandlerFunc {
 		}
 		w.Header().Set("Content-Type", "application/json")
 		_ = json.NewEncoder(w).Encode(view)
+	}
+}
+
+// errNoDefaultInterface is what the operator is told when the default route is not known; the wording is fixed.
+var errNoDefaultInterface = errors.New("this computer has no default network interface to listen on")
+
+// defaultInterface is the interface the default route leaves by, read from the route table.
+func defaultInterface() (string, error) {
+	f, err := os.Open("/proc/net/route")
+	if err != nil {
+		return "", errNoDefaultInterface
+	}
+	defer f.Close()
+	name, err := neighbors.ParseDefaultInterface(f)
+	if err != nil {
+		return "", errNoDefaultInterface
+	}
+	return name, nil
+}
+
+// helperDefaults completes an empty capture_host request with the default interface and the longest window. A body the
+// operator wrote is passed on as it is: the catalogue checks it and the helper checks that the interface exists.
+func helperDefaults(iface func() (string, error)) api.HelperDefaults {
+	return func(action string, body []byte) ([]byte, error) {
+		if action != "capture_host" || len(bytes.TrimSpace(body)) != 0 {
+			return body, nil
+		}
+		name, err := iface()
+		if err != nil {
+			return nil, err
+		}
+		return json.Marshal(catalog.CaptureHostParams{Iface: name})
 	}
 }

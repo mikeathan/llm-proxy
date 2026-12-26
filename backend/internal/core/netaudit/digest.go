@@ -3,6 +3,7 @@ package netaudit
 import (
 	"context"
 	"fmt"
+	"slices"
 	"strings"
 	"time"
 
@@ -68,8 +69,9 @@ func digestFindings(series []models.NetworkDay, now time.Time) string {
 	}
 	out := fmt.Sprintf("Problems found by the audit: %d", latest.Findings)
 	weekAgo := now.AddDate(0, 0, -7).Format(historyDateLayout)
-	for _, d := range series {
-		if d.Audited && d.Date <= weekAgo && d.Date != latest.Date {
+	oldest := now.AddDate(0, 0, -digestLookback).Format(historyDateLayout)
+	for _, d := range slices.Backward(series) { // the newest audited day that is a week back, not the first of the history
+		if d.Audited && d.Date <= weekAgo && d.Date >= oldest {
 			out += fmt.Sprintf(" (was %d a week ago)", d.Findings)
 			break
 		}

@@ -4,7 +4,7 @@ date: 2026-11-09
 last_reviewed: 2026-11-09
 related_specs: [SPEC-003, SPEC-006]
 constitution_references: [I.5, I.7, I.8, I.11, II.3]
-evidence: CONSTITUTION.md I.8 and I.11; backend/internal/platform/privhelper/{capture,wire,catalog}/ (read 2026-11-09); core/netaudit/phonehomefindings.go:113 (the DNS finding's only rule); docs/PLANS/cross-cutting/network-capture-window-plan.md; verify-deployment run against vertex 2026-11-09 (64 open findings, 9 of them "does not use the router's DNS"); mockups at https://claude.ai/artifact/KvsXHYiLkx9UpZgs6vs6rF (private; boards A, B, C).
+evidence: CONSTITUTION.md I.8 and I.11; backend/internal/platform/privhelper/{capture,wire,catalog}/ (read 2026-11-09); core/netaudit/phonehomefindings.go:113 (the DNS finding's only rule); docs/PLANS/ARCHIVE/cross-cutting/network-capture-window-plan.md; verify-deployment run against vertex 2026-11-09 (64 open findings, 9 of them "does not use the router's DNS"); mockups at https://claude.ai/artifact/KvsXHYiLkx9UpZgs6vs6rF (private; boards A, B, C).
 ---
 
 # Network: a calmer Findings tab, and a traffic view for the computer running the program

@@ -16,8 +16,9 @@ import (
 // The follow-up scan: a device that just appeared gets one ordinary service scan of its own address, so what it offers is known
 // within minutes rather than at the next nightly audit. It is off until the operator turns it on. It goes through the scan
 // service (the declared scope, one scan at a time), never runs the deep check, and involves no model: the presence check that
-// finds the device is a model-free loop (ADR-0014). Its findings are told as counts in one alert and are not stored: the nightly
-// audit scans the device again and compares it with the rest.
+// finds the device is a model-free loop (ADR-0014). The open ports go on the device's own record, where the device list shows them.
+// The arrival itself was already told by the presence alert, so this one is sent only when the scan found something worth a look
+// (ADR-0190); its findings are not stored: the nightly audit scans the device again and compares it with the rest.
 const (
 	// followUpFresh is how recently a device must have first appeared to count as just arrived.
 	followUpFresh = time.Hour
@@ -38,8 +39,11 @@ const (
 type FollowUpDeps struct {
 	Enabled func() bool
 	// Scan runs one ordinary service scan of one address through the scan service; ErrScanBusy defers it.
-	Scan    func(ctx context.Context, addr string) (Result, error)
-	Notify  func(ctx context.Context, message string) error
+	Scan   func(ctx context.Context, addr string) (Result, error)
+	Notify func(ctx context.Context, message string) error
+	// Ports is the record of each device's open ports. The scan is written to it, and a device it holds a scan of since the device
+	// appeared is not scanned again, so a restart repeats nothing.
+	Ports   *PortLog
 	Now     func() time.Time
 	OnError func(error)
 }
@@ -71,6 +75,7 @@ func (f *FollowUp) Offer(snap Snapshot) {
 		return
 	}
 	now := f.deps.Now()
+	records := f.records()
 	f.mu.Lock()
 	for mac, at := range f.scanned {
 		if now.Sub(at) >= followUpEvery {
@@ -78,7 +83,7 @@ func (f *FollowUp) Offer(snap Snapshot) {
 		}
 	}
 	for _, d := range snap.Inventory.Devices {
-		if f.wanted(d, now) && len(f.pending) < followUpPending {
+		if f.wanted(d, now) && !records[d.MAC].ScannedAt.After(d.FirstSeen) && len(f.pending) < followUpPending {
 			f.pending = append(f.pending, followUpItem{mac: d.MAC, ip: d.IP})
 		}
 	}
@@ -90,6 +95,14 @@ func (f *FollowUp) Offer(snap Snapshot) {
 		default:
 		}
 	}
+}
+
+// records is each device's kept scan, by hardware address; none without a port record.
+func (f *FollowUp) records() map[string]models.DevicePortRecord {
+	if f.deps.Ports == nil {
+		return nil
+	}
+	return f.deps.Ports.All()
 }
 
 // wanted reports whether a device is a fresh arrival not followed up or waiting already. f.mu is held.
@@ -139,10 +152,23 @@ func (f *FollowUp) Step(ctx context.Context) {
 		f.report(fmt.Errorf("follow-up scan: %w", err))
 		return
 	}
-	if f.deps.Notify != nil {
-		if err := f.deps.Notify(ctx, FollowUpMessage(item.ip, FindingsOf(res.Hosts))); err != nil && !errors.Is(err, ErrNoConnector) {
-			f.report(fmt.Errorf("follow-up alert: %w", err))
-		}
+	f.keep(item, res.Hosts)
+	message := FollowUpMessage(item.ip, FindingsOf(res.Hosts))
+	if message == "" || f.deps.Notify == nil {
+		return
+	}
+	if err := f.deps.Notify(ctx, message); err != nil && !errors.Is(err, ErrNoConnector) {
+		f.report(fmt.Errorf("follow-up alert: %w", err))
+	}
+}
+
+// keep writes the scan to the device's port record. A device that did not answer changes nothing there, so it still reads as not scanned.
+func (f *FollowUp) keep(item followUpItem, hosts []Host) {
+	if f.deps.Ports == nil {
+		return
+	}
+	if err := f.deps.Ports.RecordArrival(item.mac, hosts, f.deps.Now()); err != nil {
+		f.report(fmt.Errorf("follow-up scan: %w", err))
 	}
 }
 
@@ -175,7 +201,7 @@ func (f *FollowUp) report(err error) {
 }
 
 // FollowUpMessage is the alert for one follow-up scan: the address the network gave the device, how many ports it has open, and
-// the fixed titles of what is worth a look on them. Nothing the device sent is in it.
+// the fixed titles of what is worth a look on them, or "" when nothing is. Nothing the device sent is in it.
 func FollowUpMessage(addr string, findings []Finding) string {
 	open := 0
 	var worth []string
@@ -189,12 +215,11 @@ func FollowUpMessage(addr string, findings []Finding) string {
 			}
 		}
 	}
-	msg := fmt.Sprintf("Network audit: the new device at %s was scanned on arrival: it has %s.", addr, plural(open, "open port", "open ports"))
-	if len(worth) > 0 {
-		shown := worth[:min(len(worth), followUpNamedMost)]
-		msg += " Worth a look: " + strings.Join(shown, "; ") + "."
+	if len(worth) == 0 {
+		return ""
 	}
-	return msg + " The nightly audit compares it with the rest."
+	shown := worth[:min(len(worth), followUpNamedMost)]
+	return fmt.Sprintf("Network audit: the new device at %s has %s. Worth a look: %s.", addr, plural(open, "open port", "open ports"), strings.Join(shown, "; "))
 }
 
 // FollowUpConfig reads and changes whether new devices are scanned on arrival. It is off until the operator turns it on.

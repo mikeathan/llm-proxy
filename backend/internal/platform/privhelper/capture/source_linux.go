@@ -14,21 +14,6 @@ import (
 // pollInterval is how long one read waits, so the window's end is noticed even when no frame arrives.
 var pollInterval = unix.Timeval{Sec: 1}
 
-// packetSource reads frames from an AF_PACKET socket.
-type packetSource struct {
-	fd  int
-	buf [snapLen]byte
-}
-
-// Open opens a packet socket on the interface for the capture_window action.
-func Open(name string) (Source, wire.CaptureStop, error) {
-	fd, stop, err := openSocket(name, captureFilter())
-	if err != nil {
-		return nil, stop, err
-	}
-	return &packetSource{fd: fd}, wire.StopWindow, nil
-}
-
 // OpenHost opens a packet socket on the interface for the capture_host action, with the host filter at sampling rate 1.
 func OpenHost(name string) (HostSource, wire.CaptureStop, error) {
 	prog, err := hostFilter(1)
@@ -95,21 +80,7 @@ func attachFilter(fd int, prog []filterInstruction) error {
 
 func htons(v uint16) uint16 { return v<<8 | v>>8 }
 
-// Next reads one frame, at most snapLen bytes of it.
-func (s *packetSource) Next() ([]byte, error) {
-	n, _, err := unix.Recvfrom(s.fd, s.buf[:], 0)
-	switch {
-	case err == nil:
-		return append([]byte(nil), s.buf[:n]...), nil
-	case errors.Is(err, unix.EAGAIN), errors.Is(err, unix.EINTR):
-		return nil, nil
-	}
-	return nil, err
-}
-
-// Stats reads the socket's counters once; reading them resets them in the kernel.
-func (s *packetSource) Stats() (uint32, uint32) { return packetStats(s.fd) }
-
+// packetStats reads the socket's counters.
 func packetStats(fd int) (uint32, uint32) {
 	st, err := unix.GetsockoptTpacketStats(fd, unix.SOL_PACKET, unix.PACKET_STATISTICS)
 	if err != nil || st == nil {
@@ -117,8 +88,6 @@ func packetStats(fd int) (uint32, uint32) {
 	}
 	return st.Packets, st.Drops
 }
-
-func (s *packetSource) Close() error { return unix.Close(s.fd) }
 
 // hostPacketSource reads frames for the host traffic look: up to wire.HostSnapMax bytes of each, and a filter the sampling rate can replace.
 type hostPacketSource struct {

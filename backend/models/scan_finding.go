@@ -56,6 +56,8 @@ type ScanBaseline struct {
 	// Unscanned are the devices the engine ran out of time on in this scan: their ports are unknown, not "none", and
 	// their earlier findings were kept.
 	Unscanned []string `json:"unscanned,omitempty"`
+	// Away maps each device that has not answered, and whose earlier findings were kept unchecked, to the first scan it missed.
+	Away map[string]time.Time `json:"away,omitempty"`
 	// FirstScan is true when no scan came before this one, so every finding is the baseline rather than a change. It is
 	// absent in a baseline saved by an older version, which reads as "not the first scan".
 	FirstScan bool `json:"first_scan,omitempty"`

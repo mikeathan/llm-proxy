@@ -8,7 +8,25 @@ const scope = { ranges: [{ cidr: '192.168.1.0/24', devices: 254 }], allow_unconf
 const seen = new Date(Date.now() - 5 * 60_000).toISOString()
 const device = (over: object) => ({ mac: 'aa:bb:cc:00:00:01', ip: '192.168.1.5', first_seen: seen, last_seen: seen, approved: true, randomized: false, new: false, ...over })
 const presence = { enabled: true, interval_minutes: 10, allowed_intervals: [5, 10, 15, 30], last_check: seen }
+const DAY_MS = 24 * 60 * 60_000
+const daysAgo = (n: number) => new Date(Date.now() - n * DAY_MS).toISOString()
+// A home of thirty devices, all known: the size and the mix the list has to stay easy to read at.
+const HOME_NAMES: [string, string, string | undefined][] = [
+  ['Living room TV', 'tv', 'Roku, Inc'], ['Work laptop', 'computer', 'Intel Corporate'], ['Kitchen speaker', 'speaker', 'Google, Inc.'], ['Hall camera', 'camera', 'TP-Link Systems Inc.'],
+  ['Phone one', 'phone', undefined], ['Phone two', 'phone', undefined], ['Tablet', 'phone', undefined], ['Printer', 'printer', 'Samsung Electronics Co.,Ltd'], ['Games console', 'console', 'Nintendo Co.,Ltd'],
+  ['Heating', 'smart_home', 'Hive'], ['Presence sensor in the upstairs hallway', 'smart_home', 'Espressif Inc.'], ['Watch', 'wearable', undefined],
+]
+const HOME = Array.from({ length: 30 }, (_, i) => {
+  const [name, kind, vendor] = HOME_NAMES[i % HOME_NAMES.length]!
+  const unnamed = i >= 27
+  return device({
+    mac: `aa:bb:cc:00:01:${String(i).padStart(2, '0')}`, ip: `192.168.1.${20 + i}`, name: unnamed ? undefined : i < HOME_NAMES.length ? name : `${name} ${Math.floor(i / HOME_NAMES.length) + 1}`,
+    kind: unnamed ? undefined : kind, vendor, randomized: !vendor, dns_silent: i % 2 === 0, first_seen: daysAgo(90 - i),
+    last_seen: i % 15 === 14 ? daysAgo(45) : i % 4 === 3 ? daysAgo(3) : seen, open_ports: i % 3 ? [] : [22, 80], ports_scanned_at: i % 5 ? daysAgo(1) : undefined,
+  })
+})
 const STATES = {
+  home: { devices: { devices: HOME, gateway: { ip: '192.168.1.1', changed: false }, baselined: true, updated_at: seen }, presence },
   'new-device': {
     devices: { devices: [device({ mac: 'aa:bb:cc:00:00:09', ip: '192.168.1.77', approved: false, new: true }), device({ name: 'Printer' }), device({ mac: 'da:a1:19:2c:00:09', ip: '192.168.1.30', randomized: true })], gateway: { ip: '192.168.1.1', mac: 'aa:bb:cc:00:00:02', changed: false }, baselined: true, updated_at: seen },
     presence,
@@ -53,17 +71,20 @@ for (const view of ['simple', 'advanced'] as const) {
       const card = page.locator('[data-test="devices"]')
       if (testInfo.project.name === 'mobile') {
         // Every control on this screen is a touch target: the Simple/Advanced switch, the filter chips, the search box and a row.
-        // The switch is drawn small in the header and answers for a 44 px area; the filter chips are 44 px themselves.
+        // The switch and the chips are drawn smaller and answer for a 44 px area.
         await expectTapArea(page.getByRole('radiogroup', { name: 'How much detail' }).first().getByRole('radio').first())
         const chips = card.getByRole('radiogroup', { name: 'Show devices' })
-        if (await chips.count()) expect((await chips.getByRole('radio').first().boundingBox())?.height).toBeGreaterThanOrEqual(44)
+        if (await chips.count()) {
+          await chips.evaluate((el) => el.scrollIntoView({ block: 'center' })) // clear of the bar at the bottom
+          await expectTapArea(chips.getByRole('radio').first())
+        }
         const search = card.getByRole('searchbox', { name: 'Search devices' })
         if (await search.count()) expect((await search.boundingBox())?.height).toBeGreaterThanOrEqual(44)
         const toggle = card.locator('[data-test="device-toggle"]').first()
         if (await toggle.count()) expect((await toggle.boundingBox())?.height).toBeGreaterThanOrEqual(44)
       }
       if (name === 'new-device') {
-        await expect(card.getByText('New', { exact: true })).toBeVisible()
+        await expect(card.locator('[data-test="device-toggle"]').getByText('New', { exact: true })).toBeVisible()
         const claim = card.getByRole('button', { name: "It's mine" })
         await expect(claim).toBeVisible()
         if (testInfo.project.name === 'mobile') expect((await claim.boundingBox())?.height).toBeGreaterThanOrEqual(44)
@@ -84,7 +105,7 @@ for (const view of ['simple', 'advanced'] as const) {
       if (name === 'unnamed') {
         // The Unnamed chip narrows the list to the two devices with no name; their rows open to show what a scan found open.
         const chip = card.getByRole('radio', { name: /^Unnamed \(2\)/ })
-        if (testInfo.project.name === 'mobile') expect((await chip.boundingBox())?.height).toBeGreaterThanOrEqual(44)
+        if (testInfo.project.name === 'mobile') await expectTapArea(chip)
         await chip.click()
         const folded = card.locator('[data-test="device-toggle"][aria-expanded="false"]')
         while (await folded.count()) await folded.first().click()
@@ -104,6 +125,17 @@ for (const view of ['simple', 'advanced'] as const) {
         if (view === 'advanced') await expect(phone).toContainText('Radio thinks: TV or streamer')
         else await expect(phone).not.toContainText('GHz')
         await expectNoSidewaysScroll(page)
+      }
+      if (name === 'home') {
+        await expect(card.locator('[data-test="devices-summary"]')).toContainText('30 devices')
+        // The devices not seen for a month wait in a folded group; the rare actions open from the row's More button.
+        await expect(card.locator('[data-test="group-away"]')).toContainText('Not seen for a month')
+        await card.locator('[data-test="device-toggle"]').first().click()
+        await card.getByRole('button', { name: /^More for/ }).click()
+        await expect(card.getByRole('button', { name: 'Remove from the list' })).toBeVisible()
+        await expectNoSidewaysScroll(page)
+        await lookAt(page.getByRole('region', { name: 'Devices on your network' }), testInfo, `devices-home-menu-${view}`)
+        await page.keyboard.press('Escape')
       }
       if (name === 'router-changed') {
         const confirm = card.getByRole('button', { name: /confirm/i })

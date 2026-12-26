@@ -3,10 +3,13 @@ package netaudit
 import (
 	"context"
 	"fmt"
+	"maps"
 	"slices"
 	"strings"
 	"sync"
 	"time"
+
+	"llm-proxy/models"
 )
 
 // CheckMonitorStalled is a part of the Network module that is switched on and has not worked for longer than it should: the
@@ -72,11 +75,28 @@ type MonitorWatchDeps struct {
 	Now    func() time.Time
 	// Every is how often Run ticks (monitorEvery when zero).
 	Every time.Duration
+	// Store keeps what the watch knows between two starts of the service. Without it every start begins afresh.
+	Store   MonitorStore
+	OnError func(error)
 }
 
+// MonitorStore keeps the watch's memory. A missing file is an empty memory. *persistence.NetworkMonitorStore satisfies it.
+type MonitorStore interface {
+	Read() (models.MonitorMemory, error)
+	Write(models.MonitorMemory) error
+}
+
+const (
+	// restartGrace is how long after a start a part that was working before it has to do its first work, because the service being off
+	// is not the part having failed.
+	restartGrace = 30 * time.Minute
+	// monitorSaveEvery is how stale the kept "last worked" time may get, so a working part does not write the file at every look.
+	monitorSaveEvery = time.Hour
+)
+
 // MonitorWatch watches the module's own parts and alerts once when a switched-on part stops working, and again only after it
-// worked in between. It keeps everything in memory: after a restart each part gets its full limit again, so a part that was
-// already stalled is told once more at most.
+// worked in between. What it knows is kept between restarts (Restore), because the service may restart more often than a part's
+// limit: kept only in memory, a sensor that heard nothing for weeks was "working" for ever.
 type MonitorWatch struct {
 	deps MonitorWatchDeps
 
@@ -84,6 +104,8 @@ type MonitorWatch struct {
 	good    map[string]time.Time // the latest moment each part was known to work, or first seen on
 	stalled map[string]MonitorStall
 	told    map[string]bool
+	started time.Time            // when Restore ran; zero without a store
+	saved   models.MonitorMemory // what the store holds
 }
 
 func NewMonitorWatch(deps MonitorWatchDeps) *MonitorWatch {
@@ -96,9 +118,87 @@ func NewMonitorWatch(deps MonitorWatchDeps) *MonitorWatch {
 	return &MonitorWatch{deps: deps, good: map[string]time.Time{}, stalled: map[string]MonitorStall{}, told: map[string]bool{}}
 }
 
+// Restore reads what an earlier run of the service kept, once, before the first Tick, so a part that was stopped is still stopped. A
+// memory that cannot be read is reported and the watch begins afresh.
+func (w *MonitorWatch) Restore() {
+	if w.deps.Store == nil {
+		return
+	}
+	mem, err := w.deps.Store.Read()
+	if err != nil {
+		w.trouble(fmt.Errorf("failed to read what the monitor watch kept: %w", err))
+		return
+	}
+	w.mu.Lock()
+	defer w.mu.Unlock()
+	w.started, w.saved = w.deps.Now(), mem
+	off := timeOff(mem.At, w.started)
+	for _, p := range w.deps.Parts {
+		m, ok := mem.Parts[p.ID]
+		if !ok {
+			continue
+		}
+		w.good[p.ID] = m.Good
+		if m.Told {
+			w.told[p.ID] = true
+		}
+		if m.Stopped {
+			w.stalled[p.ID] = MonitorStall{ID: p.ID, Words: p.Words, Since: m.Good}
+			continue
+		}
+		w.good[p.ID] = m.Good.Add(off)
+	}
+}
+
+// timeOff is how long the service was off, or zero when the gap is no more than the memory's own staleness explains: a service that
+// restarts often must not win back an hour each time.
+func timeOff(last, now time.Time) time.Duration {
+	if gap := now.Sub(last); !last.IsZero() && gap > 2*monitorSaveEvery {
+		return gap
+	}
+	return 0
+}
+
+func (w *MonitorWatch) trouble(err error) {
+	if w.deps.OnError != nil {
+		w.deps.OnError(err)
+	}
+}
+
+// save keeps what changed since the last save (a part that stopped, recovered, was told, appeared or was switched off), and at least
+// once an hour, so the memory says about when the service last ran.
+func (w *MonitorWatch) save() {
+	if w.deps.Store == nil {
+		return
+	}
+	w.mu.Lock()
+	mem := models.MonitorMemory{At: w.deps.Now(), Parts: make(map[string]models.MonitorPartMemory, len(w.good))}
+	for id, good := range w.good {
+		_, stopped := w.stalled[id]
+		mem.Parts[id] = models.MonitorPartMemory{Good: good, Stopped: stopped, Told: w.told[id]}
+	}
+	changed := mem.At.Sub(w.saved.At) >= monitorSaveEvery || !maps.EqualFunc(mem.Parts, w.saved.Parts, sameMonitorMemory)
+	w.mu.Unlock()
+	if !changed {
+		return
+	}
+	if err := w.deps.Store.Write(mem); err != nil {
+		w.trouble(err)
+		return
+	}
+	w.mu.Lock()
+	w.saved = mem
+	w.mu.Unlock()
+}
+
+func sameMonitorMemory(a, b models.MonitorPartMemory) bool {
+	return a.Stopped == b.Stopped && a.Told == b.Told && a.Good.Sub(b.Good).Abs() < monitorSaveEvery
+}
+
 // Run ticks until ctx ends. It is started with the application, from the one place the Network loops start (Constitution II.2,
 // II.14).
 func (w *MonitorWatch) Run(ctx context.Context) {
+	w.Restore()
 	ticker := time.NewTicker(w.deps.Every)
 	defer ticker.Stop()
 	for {
@@ -114,6 +214,7 @@ func (w *MonitorWatch) Run(ctx context.Context) {
 // Tick reads every part once and sends one alert naming the parts that stalled since the last alert. A send that fails is
 // tried again on the next tick.
 func (w *MonitorWatch) Tick(ctx context.Context) {
+	defer w.save()
 	fresh := w.update()
 	if len(fresh) == 0 || w.deps.Notify == nil || ctx.Err() != nil {
 		return
@@ -153,6 +254,9 @@ func (w *MonitorWatch) update() []MonitorStall {
 		if !r.Failed && now.Sub(good) <= r.Limit {
 			delete(w.stalled, p.ID)
 			delete(w.told, p.ID)
+			continue
+		}
+		if _, already := w.stalled[p.ID]; !already && !r.Failed && now.Sub(w.started) < min(r.Limit, restartGrace) {
 			continue
 		}
 		stall := MonitorStall{ID: p.ID, Words: p.Words, Since: good}

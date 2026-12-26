@@ -223,6 +223,37 @@ func TestDevicesHandlers_ListShowsTheOpenPortsFromTheLastScanBesideEachDevice(t 
 	}
 }
 
+func TestDevicesHandlers_ListSaysWhatEachDeviceProbablyIs(t *testing.T) {
+	now := time.Now()
+	devices := &fakeDevices{inv: models.DeviceInventory{Baselined: true, GatewaySeen: "aa:bb:cc:00:00:01", Devices: []models.NetworkDevice{
+		{MAC: "aa:bb:cc:00:00:01", IP: "192.168.1.1", FirstSeen: now, LastSeen: now},
+		{MAC: "aa:bb:cc:00:00:02", IP: "192.168.1.6", FirstSeen: now, LastSeen: now},
+		{MAC: "aa:bb:cc:00:00:03", IP: "192.168.1.7", FirstSeen: now, LastSeen: now},
+	}}}
+	want := map[string]netaudit.DeviceKind{"aa:bb:cc:00:00:01": netaudit.KindRouter, "aa:bb:cc:00:00:02": netaudit.KindPrinter, "aa:bb:cc:00:00:03": ""}
+	heard := models.NearbyState{Devices: []models.NearbyDevice{{IP: "192.168.1.6", Services: []string{"_ipp._tcp"}}}}
+	for name, c := range map[string]struct {
+		err  error
+		want map[string]netaudit.DeviceKind
+	}{
+		"with what they announced":            {nil, want},
+		"Nearby unreadable leaves the others": {errors.New("disk"), map[string]netaudit.DeviceKind{"aa:bb:cc:00:00:01": netaudit.KindRouter}},
+	} {
+		t.Run(name, func(t *testing.T) {
+			h := NewNetauditDevicesHandlers(devices, &fakePresence{}).WithNearby(func() (models.NearbyState, error) { return heard, c.err })
+			var got netaudit.InventoryView
+			if err := json.Unmarshal(do(h.List, http.MethodGet, "/admin/api/netaudit/devices", "").Body.Bytes(), &got); err != nil {
+				t.Fatal(err)
+			}
+			for _, d := range got.Devices {
+				if d.Kind != c.want[d.MAC] {
+					t.Errorf("%s: kind = %q, want %q", d.MAC, d.Kind, c.want[d.MAC])
+				}
+			}
+		})
+	}
+}
+
 type fakeSilence map[string]bool
 
 func (f fakeSilence) SilentDevices(models.DeviceInventory) map[string]bool { return f }

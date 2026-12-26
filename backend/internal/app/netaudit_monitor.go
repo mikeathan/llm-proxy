@@ -10,6 +10,7 @@ import (
 	"llm-proxy/internal/core/netaudit"
 	"llm-proxy/internal/core/netaudit/decoy"
 	"llm-proxy/internal/core/netaudit/routerlog"
+	"llm-proxy/internal/platform/logging"
 	"llm-proxy/models"
 )
 
@@ -34,7 +35,7 @@ const (
 
 // newMonitorWatch builds the watch over the parts that exist. It reads statuses already held in memory and the daily history;
 // it probes nothing.
-func newMonitorWatch(n *netauditServices, notify notifyFunc) *netaudit.MonitorWatch {
+func newMonitorWatch(n *netauditServices, notify notifyFunc, store netaudit.MonitorStore) *netaudit.MonitorWatch {
 	var parts []netaudit.MonitorPart
 	add := func(wired bool, id, words string, read func() netaudit.MonitorReading) {
 		if wired {
@@ -83,7 +84,8 @@ func newMonitorWatch(n *netauditServices, notify notifyFunc) *netaudit.MonitorWa
 		}
 		return alertDeliveryReading(items, time.Now())
 	})
-	return netaudit.NewMonitorWatch(netaudit.MonitorWatchDeps{Parts: parts, Notify: notify})
+	return netaudit.NewMonitorWatch(netaudit.MonitorWatchDeps{Parts: parts, Notify: notify, Store: store,
+		OnError: func(err error) { logging.Warn("network monitor watch", "error", err.Error()) }})
 }
 
 // alertDeliveryWindow is how many of the newest alerts the delivery reading looks at; alertDeliveryLimit how long sends may

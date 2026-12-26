@@ -414,6 +414,9 @@ func (r *RunReporter) Augment(ctx context.Context, workspaceID, automation, repo
 
 	scanned := scannedDevices(result.Hosts)
 	result.Findings = append(result.Findings, restrictTo(r.carriedByChecks(prev.Findings, services, udp), scanned)...)
+	away := keepAway(prev, result.Hosts, result.Findings, at)
+	result.Findings = append(result.Findings, away.kept...)
+	expectNote += away.note()
 	// A decoy touch joined by another sign of trouble on the same device is told as one incident.
 	result.Findings = append(result.Findings, IncidentFindings(result.Findings, restrictTo(prev.Findings, scanned))...)
 	result.Findings = r.own.Relabel(result.Findings)
@@ -440,14 +443,14 @@ func (r *RunReporter) Augment(ctx context.Context, workspaceID, automation, repo
 		FirstScan: readErr == nil && prev.ScannedAt.IsZero(),
 	}
 	next.Unscanned, next.UpAddrs = carryOver(prev, result.Hosts)
-	next.DevicesUp = len(next.UpAddrs)
-	fixedAt, fixNote := r.confirmFixes(workspaceID, delta.Resolved)
+	next.DevicesUp, next.Away = len(next.UpAddrs), away.since
+	fixedAt, fixNote := r.confirmFixes(workspaceID, answeredOrGone(delta.Resolved, result.Hosts))
 	next.FixedAt = fixedAt
 	observed += fixNote
 	if err := r.store.WriteBaseline(workspaceID, automation, next); err != nil {
 		observed += fmt.Sprintf("\n\n> Note: this scan could not be saved for next time (%v).", err)
 	} else {
-		r.noteSaved(next.Findings, result.Hosts, devices, at)
+		r.noteSaved(r.notAccepted(workspaceID, next.Findings, at), result.Hosts, devices, at)
 		observed += r.advanceLife(workspaceID, next.Findings, delta.Resolved, at)
 		observed += r.noteScan(ctx, workspaceID, automation, next)
 	}
@@ -561,6 +564,19 @@ func (r *RunReporter) applyAcks(workspaceID string, result Result, delta Delta, 
 		}
 	}
 	return shown, len(applied.Accepted), note
+}
+
+// notAccepted is the findings without the ones the operator accepted, so the daily count is the number the overview shows. Acceptances
+// that cannot be read leave nothing out.
+func (r *RunReporter) notAccepted(workspaceID string, findings []Finding, at time.Time) []Finding {
+	if r.acks == nil {
+		return findings
+	}
+	acks, err := r.acks.ReadAcks(workspaceID)
+	if err != nil {
+		return findings
+	}
+	return ApplyAcks(findings, acks, at).Visible
 }
 
 // confirmFixes retires the fix records of the findings this scan no longer shows and returns when each was marked. A

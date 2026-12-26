@@ -70,6 +70,20 @@ func TestOverviewHandler_WithoutAnAuditItStillShowsTheNetwork(t *testing.T) {
 	}
 }
 
+func TestOverviewHandler_NamesTheMonitorsThatHaveStopped(t *testing.T) {
+	since := time.Date(2026, 12, 1, 10, 0, 0, 0, time.UTC)
+	h := overviewHandlers(&fakeDevices{}, &fakeSeries{}, &fakeBaselines{}).WithMonitors(func() []netaudit.MonitorStall {
+		return []netaudit.MonitorStall{{ID: netaudit.MonitorDNS, Words: "the DNS comparison", Since: since}}
+	})
+	var got netaudit.Overview
+	if err := json.Unmarshal(getOverview(h, "").Body.Bytes(), &got); err != nil {
+		t.Fatal(err)
+	}
+	if len(got.Stopped) != 1 || got.Stopped[0].Words != "the DNS comparison" || !got.Stopped[0].Since.Equal(since) {
+		t.Errorf("stopped = %+v", got.Stopped)
+	}
+}
+
 func TestOverviewHandler_TheDaysAreBoundedAndMustBeANumber(t *testing.T) {
 	series := &fakeSeries{}
 	h := overviewHandlers(&fakeDevices{}, series, &fakeBaselines{})

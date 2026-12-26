@@ -61,6 +61,7 @@ type NetauditDevicesHandlers struct {
 	ports       PortRecords
 	silence     DNSSilence
 	vendors     netaudit.VendorLookup
+	nearby      func() (models.NearbyState, error)
 	now         func() time.Time
 }
 
@@ -85,6 +86,12 @@ func (h *NetauditDevicesHandlers) WithAir(a AirJoin) *NetauditDevicesHandlers {
 // WithVendors has the list name the maker of each card; without it no maker is shown.
 func (h *NetauditDevicesHandlers) WithVendors(v netaudit.VendorLookup) *NetauditDevicesHandlers {
 	h.vendors = v
+	return h
+}
+
+// WithNearby has the list read a device's kind from what it announced as well; without it the name, the maker and the ports decide.
+func (h *NetauditDevicesHandlers) WithNearby(state func() (models.NearbyState, error)) *NetauditDevicesHandlers {
+	h.nearby = state
 	return h
 }
 
@@ -115,6 +122,7 @@ func (h *NetauditDevicesHandlers) List(w http.ResponseWriter, r *http.Request) {
 		}
 	}
 	h.addPorts(&view)
+	h.addKinds(&view)
 	h.addSilence(&view, inv)
 	h.addAir(r.Context(), &view)
 	respondJSON(w, view)
@@ -143,6 +151,24 @@ func (h *NetauditDevicesHandlers) addSilence(view *netaudit.InventoryView, inv m
 	silent := h.silence.SilentDevices(inv)
 	for i, d := range view.Devices {
 		view.Devices[i].DNSSilent = silent[d.MAC]
+	}
+}
+
+// addKinds puts what each device probably is on its entry. Nearby that cannot be read only leaves its evidence out.
+func (h *NetauditDevicesHandlers) addKinds(view *netaudit.InventoryView) {
+	services := map[string][]string{}
+	if h.nearby != nil {
+		if state, err := h.nearby(); err == nil {
+			for _, d := range state.Devices {
+				services[d.IP] = d.Services
+			}
+		}
+	}
+	for i, d := range view.Devices {
+		view.Devices[i].Kind = netaudit.DeviceKindOf(netaudit.KindEvidence{
+			Gateway: d.MAC == view.Gateway.MAC && d.MAC != "", Name: d.Name,
+			Class: netaudit.ClassEvidence{Vendor: d.Vendor, Services: services[d.IP], Ports: d.OpenPorts},
+		})
 	}
 }
 

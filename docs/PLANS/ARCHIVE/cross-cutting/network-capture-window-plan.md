@@ -1,5 +1,5 @@
 ---
-status: partial
+status: superseded
 date: 2026-11-08
 last_reviewed: 2026-11-08
 related_specs: [SPEC-003, SPEC-006]
@@ -8,6 +8,8 @@ evidence: CONSTITUTION.md I.11 ("A capture is time-boxed and headers only"); doc
 ---
 
 # `capture_window`: design and plan
+
+> **Removed on 2026-12-25** ([ADR-0190](../../../decisions/ADR-0190-one-message-per-new-device-the-capture-window-goes-and-no-outside-detection-engine.md)). Kept as the record of what was built; nothing below is current.
 
 Item A of the privileged additions: a short, headers-only look at the broadcast and multicast frames vertex already receives (ARP, DHCP, mDNS, neighbour discovery), through the helper. I.11 already carries the capture wording, so **no new Constitution item is needed**. This plan faces two problems the original text did not.
 

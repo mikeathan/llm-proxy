@@ -47,6 +47,13 @@ describe('ProblemGroups', () => {
     expect(places).toEqual(['Pixel 8 · 192.0.2.1', '192.0.2.2'])
   })
 
+  it('says which places were not checked because the device does not answer', () => {
+    const w = mount(ProblemGroups, { props: { groups: groupProblems([dns('192.0.2.1', { away_since: '2026-12-01T03:00:00Z' }), dns('192.0.2.2')]), advanced: false } })
+    const rows = w.findAll('[data-test="problem"]')
+    expect(rows[0]!.get('[data-test="problem-away"]').text()).toContain('device offline')
+    expect(rows[1]!.find('[data-test="problem-away"]').exists()).toBe(false)
+  })
+
   it('offers one button to accept every place of a kind, only when there are several', async () => {
     const many = mount(ProblemGroups, { props: { groups: groupProblems([dns('192.0.2.1'), dns('192.0.2.2')]), advanced: false } })
     await many.get('[data-test="accept-all"]').trigger('click')

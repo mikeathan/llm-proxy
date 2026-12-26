@@ -44,9 +44,6 @@ type NetauditConfig struct {
 	// FollowUpScan scans a device that just appeared on the network once, at once, with an ordinary service scan of its own
 	// address (no deep check, no model). Off until the operator turns it on: it adds scan traffic during the day.
 	FollowUpScan bool `yaml:"follow_up_scan,omitempty" json:"follow_up_scan"`
-	// DailyCheckIn sends one short note a day to every connector saying the program is running and which of its monitors have
-	// stopped, so a computer that went down is noticed by the note that did not come. Off by default.
-	DailyCheckIn bool `yaml:"daily_check_in,omitempty" json:"daily_check_in"`
 	// Footprint is what the operator watches outside the local network (domains and email addresses) and which outside services
 	// may be asked about them. Personal data: removed by a factory reset and never put in a model prompt.
 	Footprint FootprintConfig `yaml:"footprint,omitempty" json:"footprint"`

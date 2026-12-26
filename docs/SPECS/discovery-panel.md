@@ -1,7 +1,7 @@
 ---
 id: SPEC-003
 title: Admin UI (formerly Discovery Panel)
-version: "2.161"
+version: "2.162"
 status: stable
 last_updated: 2026-12-25
 constitution_references: []
@@ -13,6 +13,16 @@ supersedes:
 
 ## Changelog
 
+- **2.162 (2026-12-25)** — **The Network overview says what to do first, and never calls an unwatched network quiet (ADR-0189).**
+  (a) *Verdict.* While a switched-on monitor has stopped the tag is **Partly blind** and each stopped part is named. (b) *Do this first*
+  (`OverviewNextSteps.vue`): up to four kinds of problem with their fix, from `next`, `next_more` and `stopped` of `GET /admin/api/netaudit/overview`.
+  (c) *Removed:* the "Are we getting better?" panel (one line now) and the New-device check tile (now under Last audit). (d) A problem on a device
+  that does not answer stays listed: "Not checked since … : device offline" (`away_since`). (e) **Daily check-in** is removed, with
+  `/admin/api/netaudit/daily-check-in`. (f) *Devices.* A row shows the device's probable kind (`kind` in `GET /admin/api/netaudit/devices`), maker,
+  address and whether it is online; *Mark as important* and *Remove from the list* are behind More; filter *With problems*; a device not seen for a
+  month is in a folded group, unless it is new, important or has a problem. (g) *One message per new device* (ADR-0190): the scan on arrival
+  records the ports on the device and sends a message only when something is worth a look. (h) *Removed:* the capture window
+  (`GET /admin/api/netaudit/capture-window`, helper action `capture_window`). The traffic look stays.
 - **2.161 (2026-12-25)** — **The Lab: a player with a timeline and speeds, a first picture that stands still, and a build that shows it is working (ADR-0188 amended).** (a) *First picture.* An opened experiment draws its first picture and stands still; there is no cover to press first.
   (b) *Player* (`components/lab/LabPlayer.vue`), only for one that moves by itself: Play and Pause, Start again, a timeline that can be dragged and grows with what was played, and 0.25 to 4 times the speed. It is there on the full screen too and stays at the foot of the window.
   An earlier place is reached by starting again and hurrying there. A page's own *Pause* and *Start again* are hidden, and the player presses the latter. One that does not move, or a code pad, has only *Start again*. (c) *A running build* (`LabBuildProgress.vue`) shows its step and

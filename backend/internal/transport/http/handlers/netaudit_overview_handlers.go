@@ -29,6 +29,7 @@ type NetauditOverviewHandlers struct {
 	baselines NetauditBaselines
 	paths     func() bool
 	touches   DecoyTouches
+	stalled   func() []netaudit.MonitorStall
 	now       func() time.Time
 }
 
@@ -39,6 +40,12 @@ func NewNetauditOverviewHandlers(devices DeviceInventory, presence PresenceContr
 // WithAttackPaths has the overview list the attack paths while enabled returns true, reading the decoys' touches for the entry.
 func (h *NetauditOverviewHandlers) WithAttackPaths(enabled func() bool, touches DecoyTouches) *NetauditOverviewHandlers {
 	h.paths, h.touches = enabled, touches
+	return h
+}
+
+// WithMonitors has the overview name the switched-on parts that have stopped working.
+func (h *NetauditOverviewHandlers) WithMonitors(stalled func() []netaudit.MonitorStall) *NetauditOverviewHandlers {
+	h.stalled = stalled
 	return h
 }
 
@@ -75,13 +82,21 @@ func (h *NetauditOverviewHandlers) Get(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	in := netaudit.OverviewInput{Now: h.now(), Inventory: inv, Baseline: base, Acks: acks, Presence: h.presence.Status(), Series: series, Life: h.lifeOf(q.Get("workspace_id"))}
+	h.addOptional(&in)
+	respondJSON(w, netaudit.OverviewOf(in))
+}
+
+// addOptional fills in what only some set-ups have: the attack paths while their module is on, and the monitors that have stopped.
+func (h *NetauditOverviewHandlers) addOptional(in *netaudit.OverviewInput) {
 	if h.paths != nil && h.paths() {
 		in.AttackPaths = true
 		if h.touches != nil {
 			in.Touches, _ = h.touches.Read() // unreadable touches only mean the entry is not called "already probing"
 		}
 	}
-	respondJSON(w, netaudit.OverviewOf(in))
+	if h.stalled != nil {
+		in.Stopped = h.stalled()
+	}
 }
 
 // lifeOf is the workspace's finding history, when the store keeps it; unreadable history only means no standing is shown.

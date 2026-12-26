@@ -163,8 +163,16 @@ func checkTarget(target *string) error {
 
 // All returns every action, in a fixed order.
 func All() []Action {
-	return []Action{scanUDP(), osDetect(), captureWindow(), captureHost(), radioProbe(), radioListen()}
+	return []Action{scanUDP(), osDetect(), captureHost(), radioProbe(), radioListen()}
 }
+
+// retired are the actions a former version had. An install's root-owned list and the operator's switches may still name one after an upgrade:
+// both read it as "nothing to do", so an old list neither stops the helper from starting nor blocks a settings save. It is in no catalogue, so
+// no request for it is ever served.
+var retired = []string{"capture_window"} // ADR-0190
+
+// Retired reports whether id is an action a former version had.
+func Retired(id string) bool { return slices.Contains(retired, id) }
 
 // Lookup returns the action with the given ID.
 func Lookup(id string) (Action, error) {

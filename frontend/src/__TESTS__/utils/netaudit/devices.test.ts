@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { deviceAddress, deviceLabel, deviceSeen, deviceStatus, deviceSummary, filterCounts, groupDevices, intervalOptions, matchesQuery, nameableDevices, namesByAddress, portsLine, portsSummary, presenceLine, udpCoverageLine } from '../../../utils/netaudit/devices'
+import { deviceAddress, deviceLabel, deviceLine, deviceSeen, deviceStatus, deviceSummary, filterCounts, groupDevices, intervalOptions, makerName, matchesQuery, nameableDevices, namesByAddress, portsLine, portsSummary, presenceLine, udpCoverageLine } from '../../../utils/netaudit/devices'
 import type { NetworkDevice, PresenceState } from '../../../types/netaudit'
 
 const NOW = Date.parse('2026-10-30T12:00:00Z')
@@ -13,9 +13,21 @@ describe('deviceLabel', () => {
   it('prefers the name the person gave', () => expect(deviceLabel(device({ name: 'Printer', randomized: true }))).toBe('Printer'))
   it('explains a private address instead of calling it unknown', () => expect(deviceLabel(device({ randomized: true }))).toContain('private address'))
   it('says unknown for a device nobody named', () => expect(deviceLabel(device())).toBe('Unknown device'))
-  it('names the maker of an unnamed device when the registry knows it', () => expect(deviceLabel(device({ vendor: 'Espressif Inc.' }))).toBe('Espressif Inc. device'))
+  it('names the maker of an unnamed device when the registry knows it', () => expect(deviceLabel(device({ vendor: 'Espressif Inc.' }))).toBe('Espressif device'))
   it('still prefers the name the person gave over the maker', () => expect(deviceLabel(device({ name: 'Plug', vendor: 'Espressif Inc.' }))).toBe('Plug'))
   it('does not use the maker for a private address, which says nothing about the card', () => expect(deviceLabel(device({ randomized: true, vendor: 'Espressif Inc.' }))).toContain('private address'))
+})
+
+describe('makerName and deviceLine', () => {
+  it('drops the legal endings of a registered name', () => {
+    const cases = { 'Samsung Electronics Co.,Ltd': 'Samsung', 'HUAWEI TECHNOLOGIES CO.,LTD': 'HUAWEI', 'Google, Inc.': 'Google', 'TP-Link Systems Inc.': 'TP-Link', 'ASUSTek COMPUTER INC.': 'ASUSTek', 'Intel Corporate': 'Intel', Hive: 'Hive', 'Incipio Labs': 'Incipio Labs', 'Coltd Inc': 'Coltd' }
+    for (const [vendor, short] of Object.entries(cases)) expect(makerName(device({ vendor }))).toBe(short)
+  })
+  it('puts the maker before the address, unless the name on the row already says it', () => {
+    expect(deviceLine(device({ name: 'Hall speaker', vendor: 'Google, Inc.' }))).toBe('Google · 192.168.1.5')
+    expect(deviceLine(device({ vendor: 'Google, Inc.' }))).toBe('192.168.1.5')
+    expect(deviceLine(device({ name: 'Phone', randomized: true, vendor: 'Google, Inc.' }))).toBe('192.168.1.5')
+  })
 })
 
 describe('presenceLine', () => {
@@ -44,10 +56,10 @@ describe('intervalOptions', () => {
 
 describe('deviceSummary', () => {
   it('counts devices and the ones that need a decision', () => {
-    expect(deviceSummary([device(), device({ mac: 'x', new: true })])).toBe('2 devices · 1 new')
+    expect(deviceSummary([device(), device({ mac: 'x', new: true })], NOW)).toBe('2 devices · 2 online · 1 new')
   })
-  it('says nothing is new when nothing is', () => expect(deviceSummary([device(), device({ mac: 'x' })])).toBe('2 devices'))
-  it('uses the singular for one device', () => expect(deviceSummary([device()])).toBe('1 device'))
+  it('says nothing is new when nothing is', () => expect(deviceSummary([device(), device({ mac: 'x', last_seen: '2026-10-01T00:00:00Z' })], NOW)).toBe('2 devices · 1 online'))
+  it('uses the singular for one device', () => expect(deviceSummary([device()], NOW)).toBe('1 device · 1 online'))
   it('is plain about an empty list', () => expect(deviceSummary([])).toBe('none yet'))
 })
 
@@ -130,6 +142,31 @@ describe('matchesQuery', () => {
   it('does not match what is not there', () => expect(matchesQuery(d, 'printer')).toBe(false))
 })
 
+describe('a device not seen for a month', () => {
+  const gone = (over: Partial<NetworkDevice> = {}) => device({ name: 'Old laptop', last_seen: '2026-09-20T00:00:00Z', ...over })
+  it('is put away, but never a new, an important or a problem one', () => {
+    expect(deviceStatus(gone(), NOW)).toBe('away')
+    expect(deviceStatus(gone({ last_seen: '2026-10-05T00:00:00Z' }), NOW)).toBe('offline')
+    expect(deviceStatus(gone({ important: true }), NOW)).toBe('offline')
+    expect(deviceStatus(gone({ new: true }), NOW)).toBe('attention')
+    expect(deviceStatus(gone(), NOW, true)).toBe('offline')
+  })
+  it('still counts as offline for the chip, and the chip lists it', () => {
+    expect(filterCounts([gone()], NOW).offline).toBe(1)
+    expect(groupDevices([gone()], 'offline', '', NOW).map((g) => g.status)).toEqual(['away'])
+  })
+})
+
+describe('the With problems filter', () => {
+  it('lists the devices the audit found a problem on', () => {
+    const all = [device({ mac: 'a', name: 'TV' }), device({ mac: 'b', name: 'Camera' })]
+    const hasProblem = (d: NetworkDevice) => d.mac === 'b'
+    expect(filterCounts(all, NOW, hasProblem).problems).toBe(1)
+    expect(filterCounts(all, NOW).problems).toBe(0)
+    expect(groupDevices(all, 'problems', '', NOW, hasProblem).flatMap((g) => g.devices.map((d) => d.mac))).toEqual(['b'])
+  })
+})
+
 describe('groupDevices', () => {
   const fresh = device({ mac: 'n', ip: '192.168.1.77', approved: false, new: true })
   const tv = device({ mac: 't', ip: '192.168.1.20', name: 'TV' })
@@ -170,7 +207,7 @@ describe('groupDevices', () => {
 describe('filterCounts', () => {
   it('counts what each chip would show', () => {
     const list = [device({ mac: 'n', new: true, approved: false }), device({ mac: 't', name: 'TV' }), device({ mac: 'g', last_seen: '2026-10-01T00:00:00Z' })]
-    expect(filterCounts(list, NOW)).toEqual({ all: 3, attention: 1, online: 1, offline: 1, unnamed: 2 })
+    expect(filterCounts(list, NOW)).toEqual({ all: 3, attention: 1, problems: 0, online: 1, offline: 1, unnamed: 2 })
   })
 })
 

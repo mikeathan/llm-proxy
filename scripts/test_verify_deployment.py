@@ -43,7 +43,6 @@ def healthy():
         "/admin/api/netaudit/nearby": {"enabled": False},
         "/admin/api/netaudit/known-bad": {"enabled": False},
         "/admin/api/netaudit/outside-lookup": {"enabled": False},
-        "/admin/api/netaudit/capture-window": {"enabled": False},
         "/admin/api/netaudit/readiness": {"ready": True, "requirements": [], "notices": []},
         "/admin/api/netaudit/findings": {"scanned": True, "findings": [{"key": "a"}, {"key": "b"}], "resolved": [], "devices_up": 3},
     }

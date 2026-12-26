@@ -367,7 +367,7 @@ Harvested from [`PLANS/cross-cutting/network-detection.md`](../PLANS/cross-cutti
 - **Findings.** `InventoryFindings(inv, now)` and `HiddenDeviceFindings(current, hosts)`; checks `new_device`, `mac_changed`, `gateway_mac_changed`, `duplicate_mac`, `device_missing`, `hidden_device`, each with title, fix and guide (completeness tests). `RunReporter.WithInventory` calls `Refresh` after the scan and keeps only findings of devices that scan looked at, so a rescan of one device does not report the rest as new.
 - **Presence check.** `core/netaudit/presence.go`; settings in `NetauditConfig` (`presence_check`, `presence_interval_minutes`) through `PresenceConfig`; started by `AppServices.StartNetauditPresence` from `app.New`, the one start point of the module's loops (presence, router log, the refused-attempt counter `Blocks.Run`, DNS check, decoys, Nearby). Pending alerts are derived from the inventory (`Inventory.Pending`) and marked after a successful send (`MarkNotified`). The message is `PresenceMessage`: counts, no names.
 - **API.** `GET/PUT /admin/api/netaudit/presence`, `GET /admin/api/netaudit/devices`, `PUT`/`DELETE /admin/api/netaudit/devices/{mac}` (`PUT` takes a name, `approved`, `important` or `clear_probe`: `"udp"`/`"os"` drops one kept helper result), `POST /admin/api/netaudit/devices/gateway/confirm` (step-up).
-- **UI.** `components/netaudit/DevicesCard.vue`, `composables/netaudit/useDevices.ts`, `utils/netaudit/devices.ts`.
+- **UI.** `components/netaudit/DevicesCard.vue`, `DeviceRow.vue`, `composables/netaudit/useDevices.ts`, `utils/netaudit/devices.ts` (groups, filters, the row's line). The row's picture is `DeviceView.Kind`, set on read by `DeviceKindOf` (`devicekind.go`); no check reads it.
 - **Identity drift.** `core/netaudit/identity.go` (`ObservedIdentities`, the pure `TrackIdentities`, `IdentityFindings`, the `Identities` service) reads fingerprints from the `ssh-hostkey` and `ssl-cert` output, stores them in `identities.json` (`persistence.DeviceIdentityStore`, deleted by a factory reset), and `RunReporter.WithIdentities` adds `hostkey_changed` and `cert_changed` for the devices that scan looked at.
 - **Router UPnP.** `stacks/network/upnp` (`Client.Look`, `Probe`, `Mappings`, `ExternalIP`) is the Network stack's router sensor (`Stack.LookRouter`, module id `router_probe`, no switch), asked by `netaudit.RouterCheck` through `stackRouterProber` (`app/stackhost.go`) and wired in `app/netaudit.go` (`newRouterCheck`); every connection goes through the scoped dial. The core owns the types (`RouterReport`, `RouterMapping`), the words (`RouterProblemWords`) and the checks on what crosses the port; `RunReporter.WithRouter` adds `upnp_enabled` and one `upnp_forward` per enabled port mapping. `core/netaudit/upnp` keeps only `ParseSSDP` and `Identify` for Nearby (a short duplicate of the stack's `ParseSSDP` until Nearby moves). Nightly audit only. A router whose list could not be read returns its other findings with an error, stated in the report.
 - **IPv6.** `neighbors6*.go` (netlink on Linux, `ErrUnavailable` elsewhere); `Observe` attaches addresses to a device by MAC (`attachIPv6`, `scoped6`); no finding is keyed by an IPv6 address. **Active discovery** (Constitution I.7, ADR-0016): `neighbors.Discover6` (`discover6*.go`; Linux sends one ICMPv6 echo to `ff02::1` per interface through the unprivileged ICMP socket, `ErrNotPermitted` when `net.ipv4.ping_group_range` forbids it) is called by `Inventory.discover` (`netaudit/discovery6.go`) inside `Refresh`, on the links of in-scope IPv4 devices, then the table is read again (`NeighborTable.Discovered6`); the first such look sets `DeviceInventory.Baselined6` and approves the IPv6-only devices it finds. Switch and problem code: `Discovery6Config`, `GET/PUT /admin/api/netaudit/ipv6-discovery`; the app adapter is `echoDiscoverer`.
@@ -491,7 +491,7 @@ The address is in the secrets store (`netaudit` / `urlhaus_list`): `PUT`/`DELETE
   (open and no problem, 15 min), router log quiet (`LastHeard`, 24 h), DNS comparison (`LastRun` of a cycle without a problem, 3× interval),
   decoys (listening and no problem, 15 min), nightly audit (end of the latest `Audited` day, 48 h; "on" means an audited day in the last 30).
   Presence reads `LastLook` (the sweep worked), not `LastCheck` (held back by an undelivered alert). A part is watched only while its switch is on; its limit starts when it is first seen on, so a restart or a switch-on never alerts at once.
-  One `monitor` alert per stall, cleared by the next success; state is in memory, so a restart can tell one stall again. `MonitorFindings`
+  One `monitor` alert per stall, cleared by the next success; state is saved in `network-monitors.json`, a restart gives a working part 30 minutes, and time with the service off is not counted (ADR-0189). `MonitorFindings`
   gives one `monitor_stalled` finding (one, because a finding's key has no room for the part), added by the reporter only when this
   computer was looked at.
 - **Privilege marks** (`platform/hostwatch/privilege.go`, `core/netaudit/hostprivilege.go`). Linux only (`app.privilegeReader`): macOS has an
@@ -515,7 +515,8 @@ The address is in the secrets store (`netaudit` / `urlhaus_list`): `PUT`/`DELETE
 - **Scan on arrival** (`core/netaudit/followup.go`). Off by default (`NetauditConfig.FollowUpScan`, step-up). `lookHooks` offers each presence
   snapshot; a device unapproved, unnamed, not randomized and first seen within the hour is queued (16 at most); `FollowUp.Run` scans one at a
   time through `Service.Scan` (`ModeServices`, unattended), at most once a day per hardware address and three an hour, and defers on
-  `ErrScanBusy`. The result is told as counts in a `follow_up` alert (its own kind, so the Timeline keeps it beside the new-device row) and not stored.
+  `ErrScanBusy`. The open ports go to the device's port record (`FollowUpDeps.Ports`); a record newer than the device's first sighting means done, so a
+  restart repeats nothing. A `follow_up` alert is sent only when `FollowUpMessage` finds something worth a look (ADR-0190).
 - **This program's own model server** (`core/netaudit/ownmodel.go`, v0.47.0). `RunReporter.WithOwnModelServer` turns the AI-server finding
   on one of this computer's addresses (`cachedOwnAddress`) and a catalogue local model's port into `own_model_server_open`, whose guide is
   the `model_host` setting. `models.DefaultAppConfig` starts the model server on 127.0.0.1 for a new install; an existing settings file keeps
@@ -530,10 +531,11 @@ The address is in the secrets store (`netaudit` / `urlhaus_list`): `PUT`/`DELETE
   `agentwatch.Alerts` sends it as an `agent` alert. The nightly secrets pass is the stack's schedule over the core's `SecretScan` port:
   `agentwatch.Scanner` walks the workspace folders (not dot-folders, not `node_modules`, not links, files up to 1 MiB, 5,000 files a pass) with
   `tools.SecretKindIn` and returns places and kinds only, so no file's bytes cross; the stack records each place once (`SecretsSeen`), never the value.
-- **Daily check-in and alert delivery** (`core/netaudit/checkin.go`, v0.47.0). `CheckIn.Run` (15-minute tick) sends one note a day while
-  `NetauditConfig.DailyCheckIn` is on, naming the stopped monitors (`MonitorWatch.Stalled`); the last send time is
-  `NetworkHistory.CheckInAt`. The monitor part `alerts` reads the alert log: healthy while the newest alert went out or had no connector,
-  stalled when sends kept failing for an hour.
+- **Alert delivery.** The monitor part `alerts` reads the alert log: healthy while the newest alert went out or had no connector, stalled when
+  sends kept failing for an hour. (The daily check-in of v0.47.0 was removed on 2026-12-25, ADR-0189.)
+- **Away devices and next steps** (`away.go`, `nextsteps.go`, ADR-0189). The reporter keeps the findings of a device that does not answer for
+  14 days (`ScanBaseline.Away`). `NextStepsOf` groups the open medium-and-worse findings by fix for the Overview, four at most. Each has one
+  short action (`stepactions.go`); a check with a remediation needs one, and a test says so.
 - **Lock down** (`core/lockdown`, `lockdown.json`, v0.47.0). One flag on `AppContext`, read by the guardrail hard gate (terminal,
   network-gated tools and MCP tools), the automation pre-flight (`AppServices.RunPreflight`, code `locked_down`) and the webhook handler. Switching it on
   (step-up) also ends every other session (`auth.RevokeOtherSessions`) and, if asked, every token (`auth.RevokeAllTokens`). No setting is

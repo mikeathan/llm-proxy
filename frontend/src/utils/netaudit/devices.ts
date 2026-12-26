@@ -1,13 +1,29 @@
-import { DEVICES_NONE_YET, DEVICE_ONLINE_WINDOW_MS, DEVICE_PRIVATE, DEVICE_UNNAMED, UDP_COVERAGE } from '../../constants/netaudit'
+import { DEVICES_NONE_YET, DEVICE_AWAY_AFTER_MS, DEVICE_ONLINE_WINDOW_MS, DEVICE_PRIVATE, DEVICE_UNNAMED, UDP_COVERAGE } from '../../constants/netaudit'
 export { ownerNamesByAddress } from './ownerNames'
 import { formatRelativeTime, isRecorded } from '../format/time'
 import type { DeviceFilter, DeviceListGroup, DeviceStatus, NetworkDevice, PresenceState } from '../../types/netaudit'
 import type { ChoiceOption } from '../../types/ui'
 
+/** The legal endings of a company's registered name, which say nothing on a screen. */
+const COMPANY_ENDINGS = /[\s,.]+(co\.?|ltd\.?|inc\.?|corp(orate|oration)?\.?|llc|gmbh|limited|technologies|electronics|systems|computer)(?=[\s,.]|$)/gi
+
+/** The maker of a device's card in a short form ("Samsung", not "Samsung Electronics Co.,Ltd"), or '' for a private address or an unlisted one. */
+export function makerName(device: NetworkDevice): string {
+  if (!device.vendor || device.randomized) return ''
+  return device.vendor.replace(COMPANY_ENDINGS, '').replace(/[\s,.]+$/, '') || device.vendor
+}
+
+/** The line under a device's name: its maker when the name does not already say it, and its address. */
+export function deviceLine(device: NetworkDevice): string {
+  const maker = device.name ? makerName(device) : ''
+  return [maker, deviceAddress(device, false)].filter(Boolean).join(' · ')
+}
+
 /** What a device is called on screen: the person's name, else the maker of its card, else what its address suggests. */
 export function deviceLabel(device: NetworkDevice): string {
   if (device.name) return device.name
-  if (device.vendor && !device.randomized) return `${device.vendor} device`
+  const maker = makerName(device)
+  if (maker) return `${maker} device`
   return device.randomized ? DEVICE_PRIVATE : DEVICE_UNNAMED
 }
 
@@ -58,12 +74,13 @@ export function portsLine(device: NetworkDevice, nowMs: number = Date.now()): st
   return ports.length ? `Open ports: ${ports.join(', ')} · ${when}` : `No open ports · ${when}`
 }
 
-/** The one line a folded list shows: how many devices, and how many need a decision. */
-export function deviceSummary(devices: NetworkDevice[]): string {
+/** The list in one line: how many devices, how many are online, and how many need a decision. */
+export function deviceSummary(devices: NetworkDevice[], nowMs: number = Date.now()): string {
   if (!devices.length) return DEVICES_NONE_YET
   const count = `${devices.length} ${devices.length === 1 ? 'device' : 'devices'}`
   const fresh = devices.filter((d) => d.new).length
-  return fresh ? `${count} · ${fresh} new` : count
+  const online = devices.filter((d) => isOnline(d, nowMs)).length
+  return [count, `${online} online`, fresh ? `${fresh} new` : ''].filter(Boolean).join(' · ')
 }
 
 /** What a scan found open on a device, as a count (Simple), or '' for a device no scan has finished looking at. */
@@ -85,28 +102,39 @@ export function udpCoverageLine(devices: NetworkDevice[], nowMs: number = Date.n
   return UDP_COVERAGE(scanned.length, addressed.length, formatRelativeTime(new Date(oldest).toISOString(), nowMs))
 }
 
+/** Whether the network, or the router's list of joined devices, saw the device lately. */
+export const isOnline = (device: NetworkDevice, nowMs: number = Date.now()): boolean => nowMs - Date.parse(lastJoined(device)) <= DEVICE_ONLINE_WINDOW_MS
+
 /**
  * Where a device belongs in the list. One that nobody approved and that is still in the news (the server's `new`) needs a
  * look; the rest are told apart by whether they were on the network, or on the router's list of joined devices, lately. "Lately" is a
- * fixed window, because the server stores when a device was last seen but not whether it is there now.
+ * fixed window, because the server stores when a device was last seen but not whether it is there now. One not seen for a month is put
+ * away, except an important one or one with a problem (`flagged`): those stay where they are looked for.
  */
-export function deviceStatus(device: NetworkDevice, nowMs: number = Date.now()): DeviceStatus {
+export function deviceStatus(device: NetworkDevice, nowMs: number = Date.now(), flagged = false): DeviceStatus {
   if (device.new) return 'attention'
-  return nowMs - Date.parse(lastJoined(device)) <= DEVICE_ONLINE_WINDOW_MS ? 'online' : 'offline'
+  if (isOnline(device, nowMs)) return 'online'
+  const kept = flagged || device.important
+  return !kept && nowMs - Date.parse(lastJoined(device)) > DEVICE_AWAY_AFTER_MS ? 'away' : 'offline'
 }
 
-const FILTER_TEST: Record<DeviceFilter, (device: NetworkDevice, nowMs: number) => boolean> = {
+/** Whether the latest audit found a problem on a device; without an audit to ask, none has one. */
+type HasProblem = (device: NetworkDevice) => boolean
+const NO_PROBLEMS: HasProblem = () => false
+
+const FILTER_TEST: Record<DeviceFilter, (device: NetworkDevice, nowMs: number, hasProblem: HasProblem) => boolean> = {
   all: () => true,
-  attention: (d, now) => deviceStatus(d, now) === 'attention',
-  online: (d, now) => deviceStatus(d, now) === 'online',
-  offline: (d, now) => deviceStatus(d, now) === 'offline',
+  attention: (d) => d.new,
+  problems: (d, _now, hasProblem) => hasProblem(d),
+  online: (d, now) => !d.new && isOnline(d, now),
+  offline: (d, now) => !d.new && !isOnline(d, now),
   unnamed: (d) => !d.name,
 }
 
 /** How many devices each filter chip would show, so a chip can say what is behind it. */
-export function filterCounts(devices: NetworkDevice[], nowMs: number = Date.now()): Record<DeviceFilter, number> {
-  const count = (filter: DeviceFilter) => devices.filter((d) => FILTER_TEST[filter](d, nowMs)).length
-  return { all: count('all'), attention: count('attention'), online: count('online'), offline: count('offline'), unnamed: count('unnamed') }
+export function filterCounts(devices: NetworkDevice[], nowMs: number = Date.now(), hasProblem: HasProblem = NO_PROBLEMS): Record<DeviceFilter, number> {
+  const count = (filter: DeviceFilter) => devices.filter((d) => FILTER_TEST[filter](d, nowMs, hasProblem)).length
+  return { all: count('all'), attention: count('attention'), problems: count('problems'), online: count('online'), offline: count('offline'), unnamed: count('unnamed') }
 }
 
 /** True when the text is in the device's name, suggested name, hardware address or any address (case ignored). */
@@ -122,16 +150,16 @@ const byName = (a: NetworkDevice, b: NetworkDevice) => {
   return (a.name ?? '').localeCompare(b.name ?? '') || ipKey(a).localeCompare(ipKey(b)) || a.mac.localeCompare(b.mac)
 }
 
-const GROUP_ORDER: DeviceStatus[] = ['attention', 'online', 'offline']
+const GROUP_ORDER: DeviceStatus[] = ['attention', 'online', 'offline', 'away']
 
 /**
- * The devices that pass the filter and the search, split into groups in the order Needs a look, Online, Offline. A group
+ * The devices that pass the filter and the search, split into groups in the order Needs a look, Online, Offline, Not seen for a month. A group
  * with nothing in it is left out. Named devices come first inside a group, by name; the rest by address.
  */
-export function groupDevices(devices: NetworkDevice[], filter: DeviceFilter, query: string, nowMs: number = Date.now()): DeviceListGroup[] {
-  const shown = devices.filter((d) => FILTER_TEST[filter](d, nowMs) && matchesQuery(d, query))
+export function groupDevices(devices: NetworkDevice[], filter: DeviceFilter, query: string, nowMs: number = Date.now(), hasProblem: HasProblem = NO_PROBLEMS): DeviceListGroup[] {
+  const shown = devices.filter((d) => FILTER_TEST[filter](d, nowMs, hasProblem) && matchesQuery(d, query))
   return GROUP_ORDER
-    .map((status) => ({ status, devices: shown.filter((d) => deviceStatus(d, nowMs) === status).sort(byName) }))
+    .map((status) => ({ status, devices: shown.filter((d) => deviceStatus(d, nowMs, hasProblem(d)) === status).sort(byName) }))
     .filter((group) => group.devices.length > 0)
 }
 

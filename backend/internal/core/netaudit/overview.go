@@ -40,6 +40,8 @@ type OverviewInput struct {
 	Touches     []models.DecoyTouch
 	// Life is the history of each finding; it gives the standing. Optional.
 	Life []models.FindingLife
+	// Stopped are the switched-on parts of the module that are not working.
+	Stopped []MonitorStall
 }
 
 // DeviceCounts are the device numbers of the overview.
@@ -91,6 +93,11 @@ type Overview struct {
 	AttackPathsOn bool `json:"attack_paths_on"`
 	// Standing is how long the open problems have lasted and how the last week compared with the one before, from the finding history.
 	Standing Standing `json:"standing"`
+	// Next are the few problems to deal with first, grouped by fix, and NextMore how many more kinds there are.
+	Next     []NextStep `json:"next"`
+	NextMore int        `json:"next_more"`
+	// Stopped are the parts that are switched on and not working: while there are any, a quiet network may only be an unwatched one.
+	Stopped []MonitorStall `json:"stopped"`
 }
 
 // OverviewOf builds the overview.
@@ -103,6 +110,8 @@ func OverviewOf(in OverviewInput) Overview {
 	if o.Series == nil {
 		o.Series = []models.NetworkDay{}
 	}
+	o.Stopped = append([]MonitorStall{}, in.Stopped...)
+	o.Next, o.NextMore = NextStepsOf(ApplyAcks(in.Baseline.Findings, in.Acks, in.Now).Visible)
 	o.AttackPaths, o.AttackPathsOn = overviewPaths(in), in.AttackPaths
 	o.Standing = StandingOf(StandingInput{Now: in.Now, Baseline: in.Baseline, Acks: in.Acks, Life: in.Life})
 	o.Posture = postureOf(o, in.Inventory.Baselined)

@@ -114,3 +114,13 @@ func TestOf_NamesTheDevicesThatAnsweredAndKeepsAFindingsDetails(t *testing.T) {
 		t.Error("a scan saved before the list was kept has an empty list, never null")
 	}
 }
+
+// A finding kept for a device that does not answer says since when it has not been checked; one about the whole device does not.
+func TestOf_SaysSinceWhenAnAwayDevicesFindingWasNotChecked(t *testing.T) {
+	away := time.Date(2026, 12, 19, 2, 5, 0, 0, time.UTC)
+	rep := Of(Input{Baseline: models.ScanBaseline{ScannedAt: away.Add(48 * time.Hour), Away: map[string]time.Time{"10.0.0.2": away},
+		Findings: []models.ScanFinding{{Device: "10.0.0.2", Port: 445, Check: "open_port"}, {Device: "10.0.0.2", Check: "device_missing"}, {Device: "10.0.0.3", Port: 22, Check: "open_port"}}}})
+	if got := []string{rep.Findings[0].AwaySince, rep.Findings[1].AwaySince, rep.Findings[2].AwaySince}; got[0] != "2026-12-19T02:05:00Z" || got[1] != "" || got[2] != "" {
+		t.Fatalf("away since = %q", got)
+	}
+}

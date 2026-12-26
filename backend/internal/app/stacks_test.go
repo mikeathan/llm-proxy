@@ -127,7 +127,6 @@ func testNetworkServices(store netaudit.PolicyStore) *netauditServices {
 		OutsideLookupConfig: netaudit.NewOutsideLookupConfig(store),
 		DNSCheckSwitch:      dnsCheckSwitch{store},
 		Summary:             netaudit.NewSummaryConfig(store),
-		CheckInConfig:       netaudit.NewCheckInConfig(store),
 		AttackPathsConfig:   netaudit.NewAttackPathsConfig(store),
 		PhoneHomeConfig:     netaudit.NewPhoneHomeConfig(store),
 		RouterConnConfig:    netaudit.NewRouterConnConfig(store),
@@ -178,7 +177,7 @@ func TestStackRegistry_NetworkModulesAndTheirLayers(t *testing.T) {
 		"router_clients": "discover", "router_log": "listen", "router_connections": "listen", "phone_home": "listen", "known_bad": "listen", "decoys": "listen", "login_watch": "listen", "wifi_lookalikes": "discover",
 		"scan_on_arrival": "test", "web_checks": "test", "udp_probes": "test",
 		"outside_lookup": "outside", "dns_check": "outside",
-		"attack_paths": "understand", "weekly_summary": "tell", "daily_check_in": "tell",
+		"attack_paths": "understand", "weekly_summary": "tell",
 	}
 	got := map[string]string{}
 	for _, m := range allModules(t, newTestStacks(t).reg) {
@@ -227,7 +226,6 @@ var legacyPaths = map[string]string{
 	"router_log": "/admin/api/netaudit/router-log", "decoys": "/admin/api/netaudit/decoys",
 	"scan_on_arrival": "/admin/api/netaudit/follow-up-scan", "outside_lookup": "/admin/api/netaudit/outside-lookup",
 	"dns_check": "/admin/api/netaudit/dns-check", "weekly_summary": "/admin/api/netaudit/weekly-summary",
-	"daily_check_in": "/admin/api/netaudit/daily-check-in",
 }
 
 // modulesWithNoOldRoute are the modules that never had a switch route of their own, and whether each needs the passphrase. Only a
@@ -269,7 +267,6 @@ func TestStackRegistry_AModuleSitsOnTheSwitchItAlwaysHad(t *testing.T) {
 		"outside_lookup":  func() bool { return d.store.cfg.OutsideLookupEnabled },
 		"dns_check":       func() bool { return d.store.cfg.DNSCheckEnabled },
 		"weekly_summary":  func() bool { return d.store.cfg.WeeklySummary },
-		"daily_check_in":  func() bool { return d.store.cfg.DailyCheckIn },
 		"attack_paths":    func() bool { return !d.store.cfg.AttackPathsOff },
 		"phone_home":      func() bool { return d.store.cfg.PhoneHomeEnabled },
 		"known_bad":       func() bool { return d.store.cfg.KnownBadEnabled },

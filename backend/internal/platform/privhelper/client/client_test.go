@@ -235,7 +235,7 @@ func TestAnActionGoesToTheSocketOfItsClass(t *testing.T) {
 	}
 	net, radio := helpertest.New(t, note("net")), helpertest.New(t, note("radio"))
 	c := New(net.Path, enforcing()).WithClass(catalog.ClassRadio, radio.Path)
-	for _, call := range []struct{ action, params string }{{"radio_probe", `{}`}, {"capture_window", `{"iface":"eth0","seconds":5}`}} {
+	for _, call := range []struct{ action, params string }{{"radio_probe", `{}`}, {"capture_host", `{"iface":"eth0","seconds":5}`}} {
 		if _, err := c.Call(t.Context(), call.action, json.RawMessage(call.params)); err != nil {
 			t.Fatalf("%s: %v", call.action, err)
 		}

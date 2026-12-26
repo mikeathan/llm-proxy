@@ -19,6 +19,7 @@ import (
 	"net"
 	"os"
 	"os/signal"
+	"slices"
 	"strconv"
 	"strings"
 	"syscall"
@@ -31,12 +32,11 @@ import (
 )
 
 const (
-	captureProgName = "capture"
-	hostProgName    = "capture-host"
-	defaultUnit     = "llm-proxy.service"
-	listenFD        = 3 // SD_LISTEN_FDS_START
-	nmapProgName    = "nmap"
-	radioProgName   = "radio-listen"
+	hostProgName  = "capture-host"
+	defaultUnit   = "llm-proxy.service"
+	listenFD      = 3 // SD_LISTEN_FDS_START
+	nmapProgName  = "nmap"
+	radioProgName = "radio-listen"
 )
 
 // nmapData are where nmap keeps its data files on the supported hosts.
@@ -68,12 +68,8 @@ func main() {
 	if isolation.RunChildIfRequested() {
 		return
 	}
-	// The capture_window action runs this same binary as its program, under the file jail and with the one capability the net class holds
-	// (Constitution I.11): it is the packet reader, and it serves no connection.
-	if len(os.Args) > 1 && os.Args[1] == wire.CaptureCommand {
-		os.Exit(capture.Main(os.Args[2:], os.Stdout, os.Stderr))
-	}
-	// The capture_host action runs this same binary the same way, for the look at this computer's own traffic (Constitution I.13).
+	// The capture_host action runs this same binary as its program, under the file jail and with the one capability the net class holds, for the
+	// look at this computer's own traffic (Constitution I.13): it is the packet reader, and it serves no connection.
 	if len(os.Args) > 1 && os.Args[1] == wire.HostCommand {
 		os.Exit(capture.HostMain(os.Args[2:], os.Stdout, os.Stderr))
 	}
@@ -117,7 +113,7 @@ func build(class, actions, unit string, log *slog.Logger) (*helper.Helper, error
 	if class != string(catalog.ClassNet) && class != string(catalog.ClassRadio) {
 		return nil, fmt.Errorf("--class must be %q or %q (the log class is deferred)", catalog.ClassNet, catalog.ClassRadio)
 	}
-	list := splitList(actions)
+	list := installedActions(actions)
 	for _, id := range list {
 		if a, err := catalog.Lookup(id); err != nil || string(a.Class) != class {
 			return nil, fmt.Errorf("--actions names %q, which is not an action of the %s class", id, class)
@@ -130,7 +126,7 @@ func build(class, actions, unit string, log *slog.Logger) (*helper.Helper, error
 	runner := isolation.NewRunner(isolation.New(isolation.Config{Filesystem: true}), nil)
 	cfg := helper.Config{
 		Class: catalog.ClassNet, Actions: list, Capabilities: []int{helper.CapNetRaw},
-		Programs: map[string]isolation.Program{nmapProgName: nmap, captureProgName: {Name: captureProgName, Binary: self}, hostProgName: {Name: hostProgName, Binary: self}}, DataDirs: nmapData,
+		Programs: map[string]isolation.Program{nmapProgName: nmap, hostProgName: {Name: hostProgName, Binary: self}}, DataDirs: nmapData,
 		Runner: runner, Ambient: helper.ThreadAmbient{},
 		Identify: helper.IdentifyPeer, MainPID: helper.SystemdMainPID(runner, unit), PtraceScope: helper.YamaPtraceScope,
 		Log: func(msg string, kv ...any) { log.Warn(msg, kv...) },
@@ -141,6 +137,12 @@ func build(class, actions, unit string, log *slog.Logger) (*helper.Helper, error
 		cfg.Interface = helper.SystemRadioHost().Check
 	}
 	return helper.New(cfg)
+}
+
+// installedActions is the installed list without the actions this version no longer has: one is dropped, not a reason to refuse every other
+// action. A list left empty allows nothing.
+func installedActions(actions string) []string {
+	return slices.DeleteFunc(splitList(actions), catalog.Retired)
 }
 
 func splitList(s string) []string {
