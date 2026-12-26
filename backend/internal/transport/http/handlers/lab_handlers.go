@@ -26,7 +26,7 @@ type Experiments interface {
 	Get(id string) (lab.Experiment, *scriptbuild.View, error)
 	Code(id string, version int) (string, error)
 	Written(id string, reply, from int) (scriptbuild.Written, error)
-	Create(request, model string) (lab.Experiment, error)
+	Create(request, model string, purpose lab.Purpose) (lab.Experiment, error)
 	Change(id string, from int, request string) (lab.Experiment, error)
 	Fix(id string, from int, fault lab.Fault) (lab.Experiment, error)
 	Retry(id string) (lab.Experiment, error)
@@ -45,11 +45,12 @@ func NewLabHandlers(experiments Experiments) *LabHandlers {
 
 // labBrief is an experiment in the list.
 type labBrief struct {
-	ID        string    `json:"id"`
-	Title     string    `json:"title"`
-	Pinned    bool      `json:"pinned"`
-	State     lab.State `json:"state"`
-	UpdatedAt time.Time `json:"updated_at"`
+	ID        string      `json:"id"`
+	Title     string      `json:"title"`
+	Pinned    bool        `json:"pinned"`
+	Purpose   lab.Purpose `json:"purpose,omitempty"`
+	State     lab.State   `json:"state"`
+	UpdatedAt time.Time   `json:"updated_at"`
 }
 
 // labView is an experiment that is open, with how far its build has got while one runs.
@@ -69,6 +70,7 @@ var labStatus = []struct {
 	{lab.ErrKept, http.StatusConflict},
 	{lab.ErrInvalid, http.StatusBadRequest},
 	{lab.ErrTitle, http.StatusBadRequest},
+	{lab.ErrPurpose, http.StatusBadRequest},
 }
 
 func labFailed(w http.ResponseWriter, err error) {
@@ -101,7 +103,7 @@ func readLabBody(w http.ResponseWriter, r *http.Request, into any) bool {
 func (h *LabHandlers) List(w http.ResponseWriter, _ *http.Request) {
 	briefs := []labBrief{}
 	for _, e := range h.experiments.List() {
-		briefs = append(briefs, labBrief{ID: e.ID, Title: e.Title, Pinned: e.Pinned, State: e.State(), UpdatedAt: e.UpdatedAt})
+		briefs = append(briefs, labBrief{ID: e.ID, Title: e.Title, Pinned: e.Pinned, Purpose: e.Purpose, State: e.State(), UpdatedAt: e.UpdatedAt})
 	}
 	respondJSON(w, map[string]any{"experiments": briefs})
 }
@@ -133,16 +135,18 @@ func (h *LabHandlers) Written(w http.ResponseWriter, r *http.Request) {
 	labAnswer(w, written, err)
 }
 
-// Create starts an experiment: {"request", "model"}. Without a model it is the one chosen for the assistant.
+// Create starts an experiment: {"request", "model", "purpose"}. Without a model it is the one chosen for the assistant, and without a purpose the model
+// that writes it finds one in the request.
 func (h *LabHandlers) Create(w http.ResponseWriter, r *http.Request) {
 	var body struct {
-		Request string `json:"request"`
-		Model   string `json:"model"`
+		Request string      `json:"request"`
+		Model   string      `json:"model"`
+		Purpose lab.Purpose `json:"purpose"`
 	}
 	if !readLabBody(w, r, &body) {
 		return
 	}
-	e, err := h.experiments.Create(body.Request, body.Model)
+	e, err := h.experiments.Create(body.Request, body.Model, body.Purpose)
 	labAnswer(w, labView{Experiment: e}, err)
 }
 
@@ -178,7 +182,7 @@ func (h *LabHandlers) Stop(w http.ResponseWriter, r *http.Request) {
 	labAnswer(w, map[string]bool{"stopped": true}, h.experiments.Stop(r.PathValue(LabIDParam)))
 }
 
-// Update renames or pins: {"title", "pinned"}, either may be left out.
+// Update renames, pins or sets what it is for: {"title", "pinned", "purpose"}, each may be left out.
 func (h *LabHandlers) Update(w http.ResponseWriter, r *http.Request) {
 	var edit lab.Edit
 	if !readLabBody(w, r, &edit) {

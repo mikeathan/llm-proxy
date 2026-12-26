@@ -1,7 +1,7 @@
 ---
 id: SPEC-003
 title: Admin UI (formerly Discovery Panel)
-version: "2.163"
+version: "2.165"
 status: stable
 last_updated: 2026-12-26
 constitution_references: []
@@ -13,6 +13,14 @@ supersedes:
 
 ## Changelog
 
+- **2.165 (2026-12-26)** — **Cities in the Lab, and low poly for any scene (ADR-0192; ADR-0188, 25 to 27).** (a) *City.* An experiment whose code names a place in `fx.city` is handed its map: the page finds the place by its name alone and reads the tiles of Around me
+  (`services/lab/cityMap.ts`, `utils/lab/cityTiles.ts`) before the frame starts. Under the picture stands which place it is, with the credit of the map, or why the city is an invented one (switched off, not found, not read, hardly any buildings); the experiment runs either way.
+  (b) *Low poly.* Tools on the picture has *Normal* and *Low poly* for every 3D scene, unless the request itself fixed the look (`poly` of `stage3d`).
+- **2.164 (2026-12-26)** — **The Lab has categories, and inputs that keep their values (ADR-0188, 21 to 24).** (a) *Category.* Auto, Scene, Explain or Code
+  above the request (`LabStart.vue`); it decides the rules the page is written by and stays with the experiment (`purpose` in `POST` and `PATCH /admin/api/lab/experiments`). An open experiment
+  can be given another beside *Change it*, for its next build. (b) *Examples* are those of the chosen category, two of each on Auto; one that is picked brings its category.
+  (c) *Filter.* All, Scene, Explain or Code above the list, once an experiment has a category; one made on Auto has none. (d) *Inputs.* Start again and an earlier place on the timeline keep what was set on
+  a page that says how it starts again (`onRestart`, `src/lab/player.ts`); an input moved while the picture stands still is drawn at once. (e) *Height.* An experiment may be 1600 px tall (`LAB_MAX_HEIGHT`), a widget 800 as before.
 - **2.163 (2026-12-26)** — **The Network pages are joined by the device, and every link lands on its row (ADR-0191).**
   (a) *Links.* `toDevice(host)` and `toDeviceTraffic(host)` (`?host=`) open a device's row or its traffic; `toFinding` unfolds the card that holds the
   finding; `toDeviceFindings` shows that device only, with *Show all devices*. A target that is gone is said so. (b) *Findings* open by device, then By

@@ -85,10 +85,12 @@ interface Doing {
   /** Looks at the whole scene from a direction. */
   look: (from: Vector3) => void
   wake: () => void
+  /** Draws with few, flat faces or as it was made; not there where the page fixed its look. */
+  lower?: (on: boolean) => void
 }
 
 /** Puts the tools over the canvas, and gives back what is to be done before each picture is drawn. */
-export function addViewTools(host: HTMLElement, stage: LabStage, { size, reset, look, wake }: Doing): () => void {
+export function addViewTools(host: HTMLElement, stage: LabStage, { size, reset, look, wake, lower }: Doing): () => void {
   const { scene, camera, controls, renderer } = stage
   const said = box('position:absolute;left:8px;bottom:8px;max-width:calc(100% - 16px);box-sizing:border-box;display:none;padding:4px 8px;font-size:12px;pointer-events:none', 'card')
   said.setAttribute('role', 'status')
@@ -269,6 +271,18 @@ export function addViewTools(host: HTMLElement, stage: LabStage, { size, reset, 
     }
   }))
   tools.append(cut)
+  if (lower) {
+    const detail = row('Detail')
+    show(detail, true)
+    const both = ([['Normal', 'As it was made', false], ['Low poly', 'Few, flat faces and plain colours', true]] as const).map(([name, title, on]) => {
+      const b = button(name, title)
+      press(detail, b, () => { lower(on); mark(on) })
+      return { b, on }
+    })
+    const mark = (now: boolean) => { for (const { b, on } of both) { colour(b, on === now); b.setAttribute('aria-pressed', String(on === now)) } }
+    mark(false)
+    tools.append(detail)
+  }
   host.append(said, all)
   return () => { if (flat) flatten(camera, camera.position.distanceTo(controls.target)) }
 }

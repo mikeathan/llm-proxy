@@ -6,11 +6,11 @@ import { build, type Plugin } from 'vite'
 
 const NAME = 'virtual:frame-library/'
 const RESOLVED = '\0' + NAME
-const ENTRIES = { clock: 'player.ts', scene: 'library.ts', effects: 'effects.ts', code: 'codepad.ts' } as const
+const ENTRIES = { clock: 'player.ts', scene: 'library.ts', effects: 'effects.ts', city: 'city.ts', code: 'codepad.ts' } as const
 type Part = keyof typeof ENTRIES
 const FOLDER = fileURLToPath(new URL('../src/lab/', import.meta.url))
-/** The effects use the three.js of the scene's part, which the frame runs first: a second copy would not know the first one's shapes. */
-const OUTSIDE: Partial<Record<Part, string[]>> = { effects: ['three'] }
+/** The effects and the city use the three.js of the scene's part, which the frame runs first: a second copy would not know the first one's shapes. */
+const OUTSIDE: Partial<Record<Part, string[]>> = { effects: ['three'], city: ['three'] }
 
 export async function buildFrameLibrary(part: Part = 'scene'): Promise<string> {
   const built = await build({

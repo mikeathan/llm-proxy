@@ -23,12 +23,12 @@ function isJson(text: string): boolean {
 }
 
 /** Reads a message from the widget frame. It comes from code the owner did not write, so only five shapes pass, each held to its bounds. */
-export function parseFrameMessage(data: unknown): WidgetFrameMessage | null {
+export function parseFrameMessage(data: unknown, tallest = WIDGET_MAX_HEIGHT): WidgetFrameMessage | null {
   if (typeof data !== 'object' || data === null) return null
   const { type, height, text, name, line, faults } = data as Record<string, unknown>
   if (type === 'widget-ready') return { type: 'ready' }
   if (type === 'widget-height' && typeof height === 'number' && Number.isFinite(height)) {
-    return { type: 'height', height: Math.min(Math.max(Math.ceil(height), WIDGET_MIN_HEIGHT), WIDGET_MAX_HEIGHT) }
+    return { type: 'height', height: Math.min(Math.max(Math.ceil(height), WIDGET_MIN_HEIGHT), tallest) }
   }
   if (type === 'widget-memory' && typeof text === 'string' && text.length <= WIDGET_MEMORY_MAX && isJson(text)) return { type: 'memory', text }
   if (type === 'widget-error' && typeof text === 'string') return { type: 'error', text: text.replace(/\s+/g, ' ').trim().slice(0, WIDGET_ERROR_MAX), at: faultOf(name, line) }

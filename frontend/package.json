@@ -14,11 +14,13 @@
     "preview": "vite preview"
   },
   "dependencies": {
+    "@mapbox/vector-tile": "^3.0.0",
     "@tailwindcss/typography": "^0.5.19",
     "cronstrue": "^3.71.0",
     "maplibre-gl": "^6.23.1",
     "marked": "^18.4.2",
     "mermaid": "^11.17.2",
+    "pbf": "^5.2.1",
     "three": "^0.187.0",
     "vue": "^3.5.48",
     "vue-router": "^4.6.4"

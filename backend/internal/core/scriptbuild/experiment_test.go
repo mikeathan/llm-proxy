@@ -9,6 +9,7 @@ import (
 
 	"llm-proxy/internal/core/widgetsource"
 	"llm-proxy/internal/platform/scriptrun"
+	"llm-proxy/models"
 )
 
 func startExperiment(t *testing.T, ask Ask, r Request) (*Service, string) {
@@ -30,7 +31,7 @@ func TestExperiment_IsWrittenWithItsOwnPromptAndRoom(t *testing.T) {
 	s, id := startExperiment(t, func(ctx context.Context, sys, _ string) (string, error) {
 		call, system = CallFrom(ctx), sys
 		return fenced(goodWidget), nil
-	}, Request{Text: "a globe"})
+	}, Request{Text: "a globe", Purpose: models.LabExplain})
 	v, ok := s.Wait(context.Background(), id)
 	if !ok || v.State != StateReady || v.Kind != KindExperiment || v.Code != goodWidget+"\n" {
 		t.Fatalf("view = %+v, %v", v, ok)
@@ -38,8 +39,8 @@ func TestExperiment_IsWrittenWithItsOwnPromptAndRoom(t *testing.T) {
 	if call.Limit() != experimentTimeout || (Call{}).Limit() != BuildTimeout {
 		t.Errorf("time for a call = %v", call.Limit())
 	}
-	if system != widgetsource.ExperimentPrompt || call.Output != experimentOutput {
-		t.Errorf("output = %d, own prompt = %v", call.Output, system == widgetsource.ExperimentPrompt)
+	if system != widgetsource.ExperimentPrompt(models.LabExplain) || call.Output != experimentOutput {
+		t.Errorf("output = %d, own prompt = %v", call.Output, system == widgetsource.ExperimentPrompt(models.LabExplain))
 	}
 }
 
@@ -58,11 +59,15 @@ func TestExperiment_Bounds(t *testing.T) {
 		"too long":      {Text: strings.Repeat("a", MaxExperimentRunes+1)},
 		"too much code": {Text: "x", Previous: strings.Repeat("a", widgetsource.MaxExperimentBytes+1)},
 		"readings":      {Text: "x", Readings: make([]widgetsource.Reading, 1)},
+		"no purpose":    {Text: "x", Purpose: "poem"},
 	} {
 		r.Kind = KindExperiment
 		if _, err := s.StartWith(r); !errors.Is(err, ErrInvalid) {
 			t.Errorf("%s: %v", name, err)
 		}
+	}
+	if _, err := s.StartWith(Request{Kind: KindWidget, Text: "x", Purpose: models.LabScene}); !errors.Is(err, ErrInvalid) {
+		t.Errorf("a widget with a purpose: %v", err)
 	}
 }
 

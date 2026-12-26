@@ -1,10 +1,12 @@
-import type { LabExample } from '../types/lab'
+import type { LabExample, LabPurpose } from '../types/lab'
 import type { ScriptBuildStage } from '../types/agentHousekeeping'
 import type { ChatListWords } from '../types/assistant'
 
 export const LAB_BOARD = 'lab-view'
 export const LAB_BOARD_NAME = 'Lab'
 
+/** How tall the frame of an experiment may be: an explanation shows several stages under each other. The builder is told the same (core/widgetsource, purpose.go). */
+export const LAB_MAX_HEIGHT = 1600
 export const LAB_POLL_MS = 2000
 /** The most of a request; the server holds the same number (core/scriptbuild, MaxExperimentRunes). */
 export const LAB_REQUEST_MAX = 2000
@@ -12,11 +14,28 @@ export const LAB_REQUEST_MAX = 2000
 export const LAB_VERSIONS_KEPT = 30
 
 export const LAB_TITLE = 'What do you want to try?'
-export const LAB_CAN = 'Describe something to see, simulate or play with. The model writes one page that runs here, in 3D or flat, or code with a small editor and terminal. Say how it should look (low poly, realistic, textures, shadows, real physics) and it is followed; say nothing and it aims for high quality. Then say what to change, as often as you like.'
+export const LAB_CAN = 'Describe something to see, simulate or play with. The model writes one page that runs here, in 3D or flat, with inputs to try things, or code with a small editor and terminal. Then say what to change, as often as you like.'
 export const LAB_CANNOT = 'It runs in your browser with no internet and none of your data. Code runs as JavaScript: it cannot run Python or use your files.'
 export const LAB_REQUEST_LABEL = 'Your experiment'
 export const LAB_REQUEST_HINT = 'Name what moves, the rules it follows and the controls you want.'
 export const LAB_MODEL = 'Model'
+export const LAB_PURPOSE = 'Category'
+/** The category of the list's filter that leaves nothing out. */
+export const LAB_ANY = 'all'
+export const LAB_FILTER = 'Show a category'
+export const LAB_NONE_IN = 'None in this category.'
+export const LAB_PURPOSE_NOTE = 'Used by the next change.'
+const LAB_PURPOSE_LABELS: Record<Exclude<LabPurpose, ''>, string> = { scene: 'Scene', explain: 'Explain', code: 'Code' }
+const LAB_PURPOSE_CHOICES = Object.entries(LAB_PURPOSE_LABELS).map(([value, label]) => ({ value, label }))
+export const LAB_PURPOSES = [{ value: '', label: 'Auto' }, ...LAB_PURPOSE_CHOICES]
+export const LAB_FILTERS = [{ value: LAB_ANY, label: 'All' }, ...LAB_PURPOSE_CHOICES]
+export const labPurposeName = (purpose: Exclude<LabPurpose, ''>) => LAB_PURPOSE_LABELS[purpose]
+export const LAB_PURPOSE_HELP: Record<LabPurpose, string> = {
+  '': 'The model reads your request and picks a scene, an explanation or code.',
+  scene: 'Something to look at, in rich 3D. Say how it should look, or it aims for high quality.',
+  explain: 'Something to understand: a clear picture, mostly flat, with inputs that change it at once.',
+  code: 'A program to read, change and run, in an editor with a terminal.',
+}
 export const LAB_MAKE = 'Make it'
 export const LAB_STARTING = 'Starting…'
 export const LAB_EXAMPLES = 'Or start from an example'
@@ -93,15 +112,39 @@ export const labDeleteAllQuestion = (n: number) => ({
   title: 'Delete every experiment?', message: `All ${n} experiments go with their requests and versions, and a build that is running is stopped. This cannot be undone.`, type: 'warning' as const, confirmText: 'Delete all',
 })
 
+/** How many examples of each category are shown while none is chosen. */
+export const LAB_EXAMPLES_EACH = 2
 export const LAB_EXAMPLE_LIST: readonly LabExample[] = [
-  { kind: '3D', title: 'Solar system', request: 'A 3D solar system: the sun and the eight planets on flat orbits, each in its own colour and moving at its real speed compared with the others. Distances and sizes are made smaller so that all fit; say so. A checkbox that shows the orbits.' },
-  { kind: '3D', title: 'Molecules', request: 'A 3D ball-and-stick model of a molecule. A dropdown chooses water, methane, ammonia or benzene, with the right angles between the bonds. Colour the atoms by element and show which colour is which.' },
-  { kind: '3D', title: 'Surface of a formula', request: 'A 3D surface of z = sin(a·x)·cos(b·y) over x and y from -5 to 5, coloured by height. Sliders for a and b change it at once.' },
-  { kind: 'Simulation', title: 'Bouncing balls', request: '30 balls of different sizes fall into a 3D glass box, bounce off the walls, the floor and each other, and lose a little energy each time. Sliders for gravity and bounciness, and a button for Drop again.' },
-  { kind: 'Simulation', title: 'Double pendulum', request: 'A double pendulum on a 2D canvas, simulated with its real equations. The end draws a trail that fades. Sliders for the two lengths and the two masses. A second pendulum in another colour starts a hundredth of a degree away, to show chaos.' },
-  { kind: 'Simulation', title: 'Spread of an illness', request: '200 dots move about on a 2D canvas. One is ill at the start; an ill dot can infect one it touches and recovers after a while. Below, a chart draws how many are healthy, ill and recovered as time goes on. Sliders for the chance to infect and the time to recover.' },
-  { kind: 'Explore', title: 'Waves that meet', request: 'Two sources in water seen from above on a 2D canvas, sending round waves that add up and cancel out. Sliders for the distance between the sources and the wavelength. The sources can be dragged.' },
-  { kind: 'Simulation', title: 'Tsunami', request: 'A tsunami that hits an island, with real water physics: it slows and grows as it nears the shore, breaks, floods the land and drains back. Trees and houses on the island, spray and foam, a stormy sky. A slider for the height of the wave and a button that sends one.' },
-  { kind: 'Code', title: 'Prime numbers', request: 'Code that finds the prime numbers up to a limit with a sieve, and prints how many there are, the last ten and the time it took. In an editor, so that I can change it and run it again.' },
-  { kind: 'Explore', title: 'Sorting, side by side', request: 'Bubble sort, insertion sort, merge sort and quicksort run side by side on the same shuffled bars, one step at a time, with the number of comparisons under each. A Shuffle again button.' },
+  { purpose: 'scene', title: 'Solar system', request: 'A 3D solar system: the sun and the eight planets on flat orbits, each in its own colour and moving at its real speed compared with the others. Distances and sizes are made smaller so that all fit; say so. A checkbox that shows the orbits.' },
+  { purpose: 'scene', title: 'Tsunami', request: 'A tsunami that hits an island, with real water physics: it slows and grows as it nears the shore, breaks, floods the land and drains back. Trees and houses on the island, spray and foam, a stormy sky. A slider for the height of the wave and a button that sends one.' },
+  { purpose: 'scene', title: 'Volcano', request: 'A volcano on an island that erupts: glowing lava runs down the slopes and cools to dark rock, ash rises in a tall cloud, and stones are thrown out in arcs. The sea is around it. Sliders for the strength of the eruption and the wind.' },
+  { purpose: 'scene', title: 'Bouncing balls', request: '30 balls of different sizes fall into a 3D glass box, bounce off the walls, the floor and each other, and lose a little energy each time. Sliders for gravity and bounciness, and a button for Drop again.' },
+  { purpose: 'scene', title: 'Lighthouse in a storm', request: 'A lighthouse on a rock at night in a storm: waves break against the rock with spray, its beam sweeps through the rain, and lightning lights up the clouds now and then. Sliders for the height of the waves and how fast the lamp turns.' },
+  { purpose: 'scene', title: 'A day over Manhattan', request: 'Manhattan, New York, seen from a slowly circling helicopter while a whole day passes: the sun rises, moves and sets, the shadows turn, and at night the windows light up. A slider for the time of day.' },
+  { purpose: 'scene', title: 'Earthquake in an old town', request: 'An earthquake in an old European town by a river: the ground shakes, the houses sway, some of them come down in dust, and it calms down again. A slider for the strength and a button that starts it.' },
+  { purpose: 'scene', title: 'Steam engine', request: 'A detailed old steam locomotive on a short track, seen from the side. The wheels, rods and pistons move together as the real ones do, and steam comes from the chimney in time with them. A slider for the speed.' },
+  { purpose: 'explain', title: 'Waves in a house', request: 'How Wi-Fi waves spread and bounce inside a house, on a floor plan seen from above. The router can be dragged to any room. Show the waves passing through doors, bouncing off walls and getting weaker, and how strong the signal is in each room. Inputs for the frequency (2.4 or 5 GHz) and what the walls are made of.' },
+  { purpose: 'explain', title: 'How a language model reads', request: 'How a language model turns a sentence into its next word, step by step: tokens, embeddings, attention, layers and the chances of the next word. I type the sentence. A token can be chosen to see which others it looks at. A slider for the temperature changes the chances. It is a tiny made-up model; say so.' },
+  { purpose: 'explain', title: 'Waves that meet', request: 'Two sources in water seen from above, sending round waves that add up and cancel out. Sliders for the distance between the sources and the wavelength. The sources can be dragged.' },
+  { purpose: 'explain', title: 'A neural network learns', request: 'A small neural network that learns to separate two groups of points in a plane. Show the network with its weights as lines, the points, and the border it has found so far, as it trains. Inputs for the learning rate, the number of hidden neurons and the pattern of the points.' },
+  { purpose: 'explain', title: 'Spread of an illness', request: '200 dots move about. One is ill at the start; an ill dot can infect one it touches and recovers after a while. Below, a chart draws how many are healthy, ill and recovered as time goes on. Sliders for the chance to infect and the time to recover.' },
+  { purpose: 'explain', title: 'Phone signal in a city', request: 'How a phone mast covers a city in 3D: the mast can be moved, each building is coloured by how strong the signal is there, and tall buildings throw a shadow behind them. Inputs for the height of the mast, its power and the frequency, and how many buildings have good signal.' },
+  { purpose: 'explain', title: 'Double pendulum', request: 'A double pendulum, simulated with its real equations. The end draws a trail that fades. Sliders for the two lengths and the two masses. A second pendulum in another colour starts a hundredth of a degree away, to show chaos.' },
+  { purpose: 'explain', title: 'Sorting, side by side', request: 'Bubble sort, insertion sort, merge sort and quicksort run side by side on the same shuffled bars, one step at a time, with the number of comparisons under each. A Shuffle again button.' },
+  { purpose: 'explain', title: 'Surface of a formula', request: 'A 3D surface of z = sin(a·x)·cos(b·y) over x and y from -5 to 5, coloured by height. Sliders for a and b change it at once.' },
+  { purpose: 'explain', title: 'Molecules', request: 'A 3D ball-and-stick model of a molecule. A dropdown chooses water, methane, ammonia or benzene, with the right angles between the bonds. Colour the atoms by element and show which colour is which.' },
+  { purpose: 'code', title: 'Prime numbers', request: 'Code that finds the prime numbers up to a limit with a sieve, and prints how many there are, the last ten and the time it took. In an editor, so that I can change it and run it again.' },
+  { purpose: 'code', title: 'Guess the number', request: 'A small game in the terminal: the program thinks of a number from 1 to 100, asks me for a guess, says higher or lower, and counts my tries. It asks at the end whether to play again.' },
+  { purpose: 'code', title: 'Game of life', request: 'Conway\'s Game of Life printed in the terminal, one generation after another with a short wait between them, on a small board that starts with a glider. The size, the wait and the start are easy to change at the top of the code.' },
+  { purpose: 'code', title: 'Secret messages', request: 'A Caesar cipher: it asks for a message and a shift, prints the secret message, then breaks it again without the shift by counting letters, and shows how sure it is.' },
+  { purpose: 'code', title: 'Eight queens', request: 'Code that places eight queens on a chessboard so that none attacks another, with backtracking. Print the first solution as a board, how many solutions there are and how many positions were tried. The size of the board is easy to change.' },
+  { purpose: 'code', title: 'Loan calculator', request: 'Code that works out a loan: the monthly payment, the total interest and a table with one line for each year. The amount, the rate and the years are at the top, and it then compares paying a little more each month.' },
 ]
+
+/** The longest name of a place that is looked up for a city, and what the page says under a city, whose words are the page's own and not the experiment's. */
+export const CITY_PLACE_MAX = 80
+export const CITY_OF = (label: string) => `The city is ${label}, from the map. Heights the map does not know, windows and most colours are made up.`
+const CITY_INVENTED = 'so the city here is an invented one.'
+export const CITY_NOT_FOUND = (place: string) => `The map knows no place called ${place}, ${CITY_INVENTED}`
+export const CITY_FEW = (label: string) => `The map has hardly any buildings for ${label}, ${CITY_INVENTED}`
+export const CITY_NOT_READ = (place: string, why: string) => `The map of ${place} could not be read (${why}), ${CITY_INVENTED}`

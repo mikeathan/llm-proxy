@@ -19,6 +19,8 @@ const MIN_EVERY_MS = 4
 const HURRY_MS = 24
 /** How deep a chain of promises is followed between two steps when hurrying, for a page that awaits its timers. */
 const SETTLE = 4
+/** The step for an input that was moved while time stands still: enough to draw by, too small to see, and not 0, which a page may divide by. */
+const GLANCE_S = 1e-6
 /** Shares of a picture add up with a rounding error. */
 const NEARLY_ONE = 1 - 1e-6
 
@@ -35,9 +37,12 @@ export function clockOf(host: Host, also: () => boolean = () => false): LabFrame
   const timers = new Map<number, Timer>()
   const steps: ((dt: number) => void)[] = []
   const watchers: Loop[] = []
+  const restarts: (() => void)[] = []
+  const followers: (() => void)[] = []
   let opened = false
   let moves = false
   let looking = false
+  let glancing = false
   let target: number | null = null
   let share = 0
   let last: number | null = null
@@ -116,9 +121,10 @@ export function clockOf(host: Host, also: () => boolean = () => false): LabFrame
     else if (clock.playing) play(gap)
     else {
       runTimers()
+      if (glancing) for (const step of steps) safely(() => step(GLANCE_S))
       if (looking) runLoops()
     }
-    looking = false
+    looking = glancing = false
     busy = false
     for (const run of watchers) run(real)
   }
@@ -133,7 +139,11 @@ export function clockOf(host: Host, also: () => boolean = () => false): LabFrame
     get moves() { return opened ? moves : steps.length > 0 || loops.size > 0 || timers.size > 0 || also() },
     goTo: (seconds) => { target = seconds === null ? null : from + seconds * 1000 },
     zero: () => { from = at; target = null },
-    look: () => { looking = true },
+    look: (stepping = false) => { looking = true; glancing ||= stepping },
+    get restarts() { return restarts.length > 0 },
+    onRestart: (run) => { restarts.push(run) },
+    afterRestart: (run) => { followers.push(run) },
+    restart: () => { for (const run of [...restarts, ...followers]) safely(run) },
     onStep: (step) => { steps.push(step) },
     onPicture: (run) => { watchers.push(run) },
     nextFrame, now,

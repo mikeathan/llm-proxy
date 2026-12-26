@@ -4,7 +4,7 @@ import { defineComponent, h } from 'vue'
 import LabBoard from '../../../components/lab/LabBoard.vue'
 import { LabService } from '../../../services/lab/labService'
 import { HttpError } from '../../../services/httpClient'
-import { LAB_EXAMPLE_LIST, LAB_POLL_MS, LAB_REQUEST_MAX } from '../../../constants/lab'
+import { LAB_EXAMPLES_EACH, LAB_EXAMPLE_LIST, LAB_POLL_MS, LAB_REQUEST_MAX } from '../../../constants/lab'
 import type { LabClock, LabExperiment, LabVersion } from '../../../types/lab'
 
 const confirm = vi.hoisted(() => vi.fn())
@@ -55,7 +55,7 @@ describe('the Lab', () => {
     vi.resetAllMocks()
     localStorage.clear()
     library.mockResolvedValue('the library')
-    service.list.mockImplementation(async () => kept.map((e) => ({ id: e.id, title: e.title, pinned: !!e.pinned, state: e.versions[e.versions.length - 1]!.state, updated_at: e.updated_at })))
+    service.list.mockImplementation(async () => kept.map((e) => ({ id: e.id, title: e.title, pinned: !!e.pinned, purpose: e.purpose, state: e.versions[e.versions.length - 1]!.state, updated_at: e.updated_at })))
     service.open.mockImplementation(async (id) => {
       const e = kept.find((k) => k.id === id)
       if (!e) throw new HttpError('gone', '', 404)
@@ -74,13 +74,53 @@ describe('the Lab', () => {
     for (const e of LAB_EXAMPLE_LIST) expect(e.request.length).toBeLessThanOrEqual(LAB_REQUEST_MAX)
   })
 
+  it('shows a few examples of every category, or all of the chosen one, and builds for that one', async () => {
+    await show()
+    const cards = () => w.findAll('[data-test="lab-example"]').map((c) => c.text())
+    for (const name of ['Scene', 'Explain', 'Code']) {
+      expect(cards().filter((t) => t.includes(name)), name).toHaveLength(LAB_EXAMPLES_EACH)
+      expect(LAB_EXAMPLE_LIST.filter((e) => e.purpose === name.toLowerCase()).length, name).toBeGreaterThanOrEqual(6)
+    }
+    await has('lab-purpose').findAll('[role="radio"]')[2]!.trigger('click')
+    expect(has('lab-purpose-help').text()).toContain('understand')
+    expect(cards().length).toBe(LAB_EXAMPLE_LIST.filter((e) => e.purpose === 'explain').length)
+    await has('lab-request').setValue('waves')
+    service.create.mockImplementation(async () => { kept = [experiment([version(1, 'building')], { purpose: 'explain' })]; return kept[0]! })
+    has('lab-request').element.closest('form')!.dispatchEvent(new Event('submit'))
+    await flushPromises()
+    expect(service.create).toHaveBeenCalledWith('waves', 'm1', 'explain')
+  })
+
+  it('takes the category of an example with its words', async () => {
+    await show()
+    await w.findAll('[data-test="lab-example"]').find((c) => c.text().includes('Prime'))!.trigger('click')
+    expect(has('lab-purpose').get('[aria-checked="true"]').text()).toBe('Code')
+  })
+
+  it('filters the list by category once one has any, and sets the category of an open one', async () => {
+    await show(experiment([version(1, 'ready')]), experiment([version(1, 'ready')], { id: 'e2', title: 'Old one' }))
+    expect(has('lab-filter').exists()).toBe(false)
+    await openFirst()
+    service.update.mockImplementation(async (_id, edit) => { kept = [{ ...kept[0]!, ...edit }, kept[1]!]; return kept[0]! })
+    await has('lab-purpose-set').setValue('explain')
+    await flushPromises()
+    expect(service.update).toHaveBeenCalledWith('e1', { purpose: 'explain' })
+    const pick = (i: number) => has('lab-filter').findAll('[role="radio"]')[i]!.trigger('click')
+    expect(w.findAll('.session-row')).toHaveLength(2)
+    await pick(2)
+    expect(w.findAll('.session-row').map((r) => r.text())).toEqual([expect.stringContaining('A globe')])
+    await pick(3)
+    expect(w.findAll('.session-row')).toHaveLength(0)
+    expect(w.text()).toContain('None in this category.')
+  })
+
   it('creates one, follows its build and runs it when it is done', async () => {
     await show()
     await has('lab-request').setValue(' a globe ')
     service.create.mockImplementation(async () => { kept = [experiment([version(1, 'building')])]; return kept[0]! })
     await has('lab-request').element.closest('form')!.dispatchEvent(new Event('submit'))
     await flushPromises()
-    expect(service.create).toHaveBeenCalledWith('a globe', 'm1')
+    expect(service.create).toHaveBeenCalledWith('a globe', 'm1', '')
     expect(has('lab-building').exists()).toBe(true)
     kept = [experiment([version(1, 'ready')])]
     await vi.advanceTimersByTimeAsync(LAB_POLL_MS)

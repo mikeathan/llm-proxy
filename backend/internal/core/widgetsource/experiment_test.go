@@ -3,16 +3,18 @@ package widgetsource
 import (
 	"strings"
 	"testing"
+
+	"llm-proxy/models"
 )
 
 func TestExperiment_IsToldOfTheLibraryAndNotToProjectByHand(t *testing.T) {
 	system, user := Ask{Request: "a turning 3D globe", Experiment: true}.Prompt()
-	for _, want := range []string{"stage3d(", "THREE", "EdgesGeometry", "no network at all", "addEventListener", "var(--accent)", "fx.water(", "fx.particles(", "codepad(", "low poly or high poly", "make it high quality", "a player that is not yours", "standing still on its first picture", "fx.surface(", "fx.box(", "When the request asks for detail"} {
+	for _, want := range []string{"stage3d(", "THREE", "EdgesGeometry", "no network at all", "addEventListener", "var(--accent)", "fx.water(", "sea.block(", "fx.city(", "no reason to answer CANNOT", "poly: 'low'", "never starting over by itself", "fx.particles(", "codepad(", "low poly or high poly", "make it high quality", "a player that is not yours", "standing still on its first picture", "fx.surface(", "fx.box(", "When the request asks for detail", "onRestart("} {
 		if !strings.Contains(system, want) {
 			t.Errorf("the system prompt lacks %q", want)
 		}
 	}
-	for _, never := range []string{"write WebGL yourself", "dashboard card", "most widgets", "Keep it short", "and no more", "has a Pause button", "stage.paused"} {
+	for _, never := range []string{"write WebGL yourself", "dashboard card", "most widgets", "Keep it short", "and no more", "has a Pause button", "stage.paused", "map tile"} {
 		if strings.Contains(system, never) {
 			t.Errorf("the system prompt holds %q", never)
 		}
@@ -31,7 +33,7 @@ func TestExperiment_AChangeAndARepairKeepTheLibrary(t *testing.T) {
 	ask := Ask{Request: "make it red", Previous: "<div></div>", Experiment: true}
 	system, user := ask.Prompt()
 	again, repair := ask.Repair("<p></p>", "it is broken")
-	if system != ExperimentPrompt || again != ExperimentPrompt {
+	if system != ExperimentPrompt(models.LabAuto) || again != system {
 		t.Error("a change or a repair is not told of the library")
 	}
 	if !strings.Contains(user, "This is the experiment now") || !strings.Contains(user, "<div></div>") || !strings.Contains(repair, "You were asked to change an experiment: make it red") {
@@ -65,5 +67,37 @@ func TestFixRequest(t *testing.T) {
 	}
 	if got, _ := FixRequest(code, "TypeError", 99); strings.Contains(got, "at this line") {
 		t.Errorf("a line that is not there was quoted: %q", got)
+	}
+}
+
+// What a page is for decides how it is drawn: the rules that make a scene rich hide what an explanation is about (a house with waves in it, 2026-12-26).
+func TestExperiment_EachPurposeIsHeldToItsOwnRules(t *testing.T) {
+	const rich, clear, noControl, choose = "Never a bare slab in an empty space", "is the strongest thing in the picture", "Add no control the request does not call for", "First decide what the page is for"
+	for _, c := range []struct {
+		purpose     models.LabPurpose
+		holds, none []string
+	}{
+		{models.LabAuto, []string{choose, rich, clear, noControl}, nil},
+		{models.LabScene, []string{rich, noControl, "Use the stage for anything with depth"}, []string{choose, clear}},
+		{models.LabExplain, []string{clear, "2 to 5 inputs", "names its units", "never guess how strong"}, []string{choose, rich, noControl, "Use the stage for anything with depth", "15 to 60 of them"}},
+		{models.LabCode, []string{"codepad(", noControl}, []string{choose, rich, clear}},
+	} {
+		first, _ := Ask{Request: "a house", Experiment: true, Purpose: c.purpose}.Prompt()
+		change := Ask{Request: "red", Previous: "<p>x</p>", Experiment: true, Purpose: c.purpose}
+		changed, _ := change.Prompt()
+		repaired, _ := change.Repair("<p></p>", "it is broken")
+		if changed != first || repaired != first {
+			t.Errorf("%q: a change or a repair is held to other rules", c.purpose)
+		}
+		for _, want := range c.holds {
+			if !strings.Contains(first, want) {
+				t.Errorf("%q lacks %q", c.purpose, want)
+			}
+		}
+		for _, never := range c.none {
+			if strings.Contains(first, never) {
+				t.Errorf("%q holds %q", c.purpose, never)
+			}
+		}
 	}
 }

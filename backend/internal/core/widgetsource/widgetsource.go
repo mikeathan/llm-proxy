@@ -7,6 +7,8 @@ import (
 	"encoding/json"
 	"fmt"
 	"strings"
+
+	"llm-proxy/models"
 )
 
 // MaxCodeBytes is the longest widget kept: its markup, styles and script together. The SDK's stacksdk.MaxWidgetCodeBytes holds the same number.
@@ -81,6 +83,8 @@ type Ask struct {
 	Readings []Reading
 	// Experiment is a page of the Lab (ADR-0188): it has the library of the frame, and neither readings nor a memory.
 	Experiment bool
+	// Purpose is what the experiment is for.
+	Purpose models.LabPurpose
 }
 
 // shapes is what the page hands a widget for each kind of reading; the page builds them in frontend/src/domain/widgets.ts, and a test there and one here

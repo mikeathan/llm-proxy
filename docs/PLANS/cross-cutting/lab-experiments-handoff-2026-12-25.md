@@ -5,32 +5,36 @@ last_reviewed: 2026-12-26
 related_specs: [SPEC-003, SPEC-008]
 constitution_references: [II.3, III.3]
 related_plans: [lab-experiments]
-evidence: Session of 2026-12-25 (third); the checks named below were run on the working tree.
+evidence: Session of 2026-12-26 on the branch lab-categories; the checks named below were run on its working tree.
 ---
 
 # Handoff: the Lab (2026-12-25)
 
-**Status:** partial. L1 (#545), L1b (#546) and L1c (#547) of [`lab-experiments.md`](lab-experiments.md) are merged. L1d (2026-12-26, lean on a phone; ADR-0188, 18 to 20) is built. That plan holds the design and what comes next.
+**Status:** partial. L1 to L1d of [`lab-experiments.md`](lab-experiments.md) are merged (#545, #546, #547, #549). L1e (2026-12-26: categories, more examples, a filter, inputs that keep their values; ADR-0188, 21 to 24; better water, 25; cities real and invented by ADR-0192; low poly for any scene, 27) is built.
 
 ## State
-- L1d is on the branch `lab-lean-phone` with a pull request, not merged. The running service does not have it.
+- L1e is in the worktree `../llm-proxy-lab-categories`, branch `lab-categories`, pushed with a pull request. The running service does not have it.
 - A frontend commit includes the rebuilt `backend/internal/transport/http/frontend_dist/index.html`.
 
 ## Checks
-- Run: all Go tests, complexity, all frontend unit tests, the build, the harness check and the browser specs. The owner's own page (a bomb over a town) was played on the real graphics card at 60 pictures a second, taken to 0:14 and back to 0:04, and Edges, Wireframe, X-ray, Section and Size each left its picture exactly as it was.
-- The whole browser suite passed in one run (1060 passed, 108 skipped, none failed). Beside another worktree's run two phone specs had failed, and passed alone.
-- **Not run:** a build by a model with the new prompt, Firefox, Safari, a real phone.
+- Run: all Go tests, complexity, frontend unit tests, the build, the harness check, and all browser specs at desktop and phone width.
+- Six pages written by the owner's cloud model through the Lab's own prompt and played on the real graphics card: waves in a house and tokens to transformer (twice each, the second with better rules), a volcano, a tsunami.
+- Cities drawn on the real graphics card from the real map, found by name: City of London, Manhattan, Paris, Prague; three invented styles, a blast, night, street level, a flood, low poly.
+- **Not run:** a page with `fx.city` written by a model, real cities through the running service (Places' own routes were mocked in the browser tests), the last wording of the rules for an explanation (`docs/learnings/mcp.md`, 2026-12-26), the category Code with a model, a build through the whole service, Firefox, Safari, a real phone.
 
 ## Left, in order
-1. Merge L1d, replace the service, and the owner tries it. A build that runs when the service is replaced is lost (it can be tried again).
-2. The owner says whether the terminal (the build log) may show the thinking too, which is most of a long build. It shows the steps and the code.
-3. The owner makes ADR-0188 `accepted`. Then L2 to L4 of the plan, each with a design and the owner's word first.
+1. The owner looks at L1e, then merge and replace the service. A build that runs when the service is replaced is lost (it can be tried again).
+2. A build with a city by the owner's model, for example "a nuclear bomb hits London" and "a storm over an old town": look whether it uses `fx.city` well, and tighten its lines in `widgetsource/experiment.go` if not.
+3. The tsunami the owner saw keeps its own mistakes (houses that let water through, spray on the hill, a restart at 46 s) until it is built again; the water under it is the new one.
+4. The owner says whether the terminal (the build log) may show the thinking too, which is most of a long build. It shows the steps and the code.
+5. The owner makes ADR-0188 `accepted`. Then L2 to L4 of the plan, each with a design and the owner's word first.
 
 ## Traps
 - A dev server on port 5199 is reused by the browser tests, also one of another session, and it keeps the frame's library it built first: a change in `frontend/src/lab/` is then not what is tested. Run the tests on a port of your own.
+- A model cannot see what it draws: read its thinking and look at the picture before a rule is called good.
 - Nothing watches the thinking for a loop: `chat.Completer.Watch` sees the answer only. A model that thinks in circles ends at the time or token limit.
 - A new way for a page to move by itself must follow `frontend/src/lab/clock.ts`, or the player will not hold it.
 - A name in the builder's prompt must exist in `frontend/src/lab/`; `library.test.ts` holds some of them.
 - One build at a time holds for the Lab, widgets and scripts together.
 
-First file to open: `frontend/src/lab/player.ts`, then `frontend/src/composables/lab/usePlayer.ts`.
+First file to open: `backend/internal/core/widgetsource/purpose.go`, then `frontend/src/lab/city.ts`.

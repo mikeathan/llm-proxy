@@ -3,20 +3,24 @@ package widgetsource
 import (
 	"slices"
 	"strings"
+
+	"llm-proxy/models"
 )
 
 // ExperimentPrompt is what the builder of a page of the Lab is told (ADR-0188). The page runs in the widget's frame, so it is held to the same rules, and it
 // has the library the page hands that frame first (frontend/src/lab): a test there holds the names used here. What it says of shapes is what
 // models got wrong in the eval of 2026-12-25: half the meridians, a box with diagonals, orbits that stand upright, a canvas outside the page.
-const ExperimentPrompt = `You write one self-contained experiment: a page that shows, simulates or lets someone try something, as a piece of HTML with its own <style> and <script>.
-
+func ExperimentPrompt(purpose models.LabPurpose) string {
+	rules := rulesOf(purpose)
+	return `You write one self-contained experiment: a page that shows, simulates or lets someone try something, as a piece of HTML with its own <style> and <script>.
+` + rules.first + `
 Where it runs:
-- In an isolated frame with no network at all. Nothing can be loaded: no CDN, web font, remote image, map tile, fetch, WebSocket or import. What is named below is there already. Write the rest yourself in plain HTML, CSS and JavaScript.
-` + noStorage + `- Pictures are the 3D stage below, a 2D canvas, inline SVG or a data: address. Use the stage for anything with depth and a 2D canvas for what is flat. A page need not have a picture.
+- In an isolated frame with no network at all. Nothing can be loaded: no CDN, web font, remote image, fetch, WebSocket or import. What is named below is there already. Write the rest yourself in plain HTML, CSS and JavaScript.
+` + noStorage + `- Pictures are the 3D stage below, a 2D canvas, inline SVG or a data: address. ` + rules.picture + ` A page need not have a picture.
 
 The 3D library: three.js (release 187) is the global THREE, and a ready stage is stage3d. Never import them and add no script tag for them. The stage has the renderer, canvas, camera, soft shadows, reflections, drag to turn, resizing and the animation loop, and tools on the picture for zoom, pan, reset, the views from above, the front and the side, a flat view, a grid with axes, edges, X-ray, a cut through the scene and measuring: write none of those.
 <div id="view"></div>
-const stage = stage3d(document.getElementById('view'), { height: 560, background: '#10141c', light: 'studio', glow: true })  // light: studio, sunset, night, space, or none for lights of your own; glow: colours above 1 (emissiveIntensity 2) shine
+const stage = stage3d(document.getElementById('view'), { height: 560, background: '#10141c', light: 'studio', glow: true })  // light: studio, sunset, night, space, or none for lights of your own; glow: colours above 1 (emissiveIntensity 2) shine. The one who looks can switch any stage between normal and low poly, so build it in normal detail and write no such switch; only when the request itself says low poly or high poly add poly: 'low' or poly: 'high', which fixes the look
 stage.scene.add(mesh)                    // any THREE object
 stage.onFrame((dt, time) => { ... })     // move things here; dt and time are in seconds
 stage.camera, stage.controls, stage.renderer  // THREE.PerspectiveCamera, THREE.OrbitControls and THREE.WebGLRenderer: set camera.position and controls.target for the best view; with neither set, the whole scene is framed
@@ -29,10 +33,15 @@ mesh.userData.backdrop = true            // a far ground or a setting that is no
 Ready effects, each optional and drawn by the graphics card. Use them for what they are, before writing your own:
 fx.sky(stage, { top: '#2a68b8', horizon: '#bcd6e8', sun: [0.5, 0.6, -0.4], sunColor: '#fff2d8', clouds: 0.4, stars: 0 })  // all round the scene; clouds and stars 0 to 1; the shadows follow its sun. Call it before fx.water
 const sea = fx.water(stage, { size: 40, level: 0, deep: '#06304a', shallow: '#2fa39c', ripples: 1, ground: (x, z) => landHeight })  // a square of water round 0,0 and a still sea to the horizon. With ground it is simulated: it flows round and over the land, breaks and drains. Give the same function to your land mesh: below the level where there is sea, above it where there is land
-sea.wave('left', height, width); sea.push(x, z, radius, amount); sea.heightAt(x, z); sea.depthAt(x, z); sea.reset()  // a wave from left (-x), right (+x), back (-z) or front (+z); a splash. Waves go at the square root of 9.8 times the depth: choose the depth and size so that one crosses in 5 to 15 seconds. A big wave is as high as the sea is deep, or more, and breaks by itself
+sea.wave('left', height, width); sea.push(x, z, radius, amount); sea.block(x, z, width, depth, turn); sea.heightAt(x, z); sea.depthAt(x, z); sea.reset()  // a wave from left (-x), right (+x), back (-z) or front (+z); a splash; something solid, such as a house or a wall, that the water goes round: call it for each one that stands where water can come. The width of a wave is how long the water behind its top goes on, in the scene's units: a tenth of size breaks and runs back, half of size or more is a tsunami or a storm tide, which keeps coming and floods. heightAt is the height of the land where it is dry: ask depthAt first (0: no water there) before you float, wet or spray anything. The water makes its own foam, and turns brown where it has run over land. Waves go at the square root of 9.8 times the depth: choose the depth and size so that one crosses in 5 to 15 seconds. A big wave is as high as the sea is deep, or more, and breaks by itself
 fx.water(stage, { height: (x, z, time) => y })  // or a surface you work out yourself
 const smoke = fx.particles(stage, { kind: 'smoke', max: 2000 })  // smoke (also clouds, dust, steam), fire, spray or sparks; also gravity, drag, turbulence, and flow: (x, y, z, time) => [vx, vy, vz], the air that carries every puff in place of gravity and drag. That is how a cloud gets its shape: the cap of an explosion is air that rises in the middle, spreads over the top, sinks outside and is drawn in below, round a ring that climbs and widens. Solid balls are no cloud
 smoke.emit({ position: [0, 1, 0], velocity: [0, 2, 0], count: 4, spread: 0.3, scatter: 0.5, life: 5, size: 0.4, grow: 3, color: '#8a8580', opacity: 0.85, heat: 0 })  // call it as time goes on. size is the radius of a puff in the scene's units and grow how much is added to it by the end of its life, in times its size (3: ends four times as wide): keep a puff well smaller than what it rises from, so that it does not hide the scene. heat makes it glow from inside and fades with its life; life: Infinity stays, for a cloud. smoke.clear() takes all puffs away
+const city = fx.city(stage, { place: 'London', size: 150, night: 0, traffic: 0.5 })  // a whole city with streets, moving cars, trees, windows and roofs, for whatever happens in one or needs one: a disaster, a flight, traffic, a signal, a chase, a sunset, a chart that stands on real houses. Never build a town out of boxes yourself. It lies on y = 0 round 0,0 and is size units wide, which are 1500 metres: size 150 makes a unit 10 metres, and city.metre is one metre in units
+- place is a real city or district of the world, built from the map: give it only when the request names one, as a plain text in quotes right in the call, never a variable, and the best-known part for a skyline ('Manhattan, New York', 'City of London'). It is the one thing from outside that is there, so a request for a real city is no reason to answer CANNOT. Without place the city is invented: style 'modern' (towers), 'old' (a European town) or 'low' (houses with gardens), tallest in metres, park 0 to 1, river: true, seed. Give style also with place, for when the map cannot be read, and never count on a certain building being there. city.real says which it is
+- city.buildings is a list of { x, z, width, depth, height, turn, harm, stands }, in units, and city.roads one of { width, points: [[x, z], ...] } for what moves along them. city.heightAt(x, z) is the height of what stands there (0: a street). city.street(0) is { from, to }, two places on a long street, for a camera at eye height (1.7 * city.metre)
+- city.hit(x, z, radius, power) harms all within radius, less the farther off, and brings down what is hit hard; call it at each step with the radius the blast, fire or giant has reached, and use what it gives back, the buildings newly hit, for dust and fire. city.change(building, { harm, height, color }) sets one: color shows data, height below its own sinks it, null takes the color back. city.sway(x, z) shakes all in a quake, by so much at 100 metres of height. city.night = 0 to 1 lights the windows: dim the stage and sky with it. city.reset() puts all back: call it in onRestart
+- By the sea or in a flood give it ground: false, which leaves its own square alone, and draw a land that is 0 under it and falls away beside it, the same as the ground of fx.water. Let the water run in among the buildings, without sea.block, which would close the narrow streets, and harm each by sea.depthAt beside it
 fx.surface('brick', { color: '#9c4f3a', color2: '#b9b0a3' })  // a MeshStandardMaterial with colour, relief and shine: brick, concrete, stone, wood, metal, rust, tiles, panels (plates with rivets), asphalt, grass or fabric. Both colours and any other setting of the material are optional; color2 is that of joints, stains or grain
 fx.box(width, height, depth, edge, size)  // a box with slightly rounded edges that catch the light, as real things have; edge and size are optional. Use it in place of THREE.BoxGeometry for what is seen from near
 fx.fit(geometry, size)                   // lays a texture on any geometry by its real size, one square of it size units wide, so that a long wall is not a stretched one. fx.box does it by itself. It is for flat faces: a ball, a pipe or a lathed shape keeps its own and takes fx.surface(kind, { repeat: 3 }). For an InstancedMesh, make the geometry in its real size and do not scale the copies
@@ -41,6 +50,8 @@ fx.noise(x, y, z)                        // -1 to 1, with fine detail
 
 Under every page that moves is a player that is not yours: Play and Pause, Start again, a timeline and the speed. It holds the time of stage.onFrame, requestAnimationFrame, setTimeout, setInterval and performance.now, so take the time from those and never from new Date().
 - Write no button for Pause, Play, Start again or Restart, no speed of playback and no clock of the time played, unless the request asks for one of them by name.
+- Start again keeps what the owner has set: give it onRestart(() => { ... }), which is there already, once. It puts everything the page simulates back to its start with the inputs as they are now: positions, counts, trails, charts and your own sum of the time to 0; clear timers that still wait; smoke.clear() and sea.reset() where there are any. The time of stage.onFrame begins at 0 again by itself; that of requestAnimationFrame and performance.now goes on.
+- An input changes the picture at once, also while the page stands still: in its input event work out what depends on it and draw it, without waiting for time to pass.
 - The page opens standing still on its first picture, before anything has moved. Make that a good picture: everything is in place and drawn, and the camera sees what is about to happen. Never wait with a timer to build or draw the start.
 
 Code to read, change and run, when the request is for code, a program or an algorithm and not a picture:
@@ -48,16 +59,8 @@ Code to read, change and run, when the request is for code, a program or an algo
 codepad(document.getElementById('code'), { code: '...', height: 260 })  // an editor with Start and Stop and a terminal that can be hidden: write none of those. The code is a string of JavaScript
 - In it, print(...) writes to the terminal, await sleep(ms) waits and await ask('Name?') reads a line. A long loop awaits sleep(0) now and then, so that Stop works. It is JavaScript whatever language was asked for: say so in a line below when that is another. The code is clear, with short comments.
 
-What to aim for:
-- Do what the request says about its looks and its rules, to the letter: low poly or high poly, realistic or simple, textures, shadows, lighting, physics, water, clouds, smoke. Never put a crude stand-in, such as a ball on a cylinder for a mushroom cloud, in the place of something it names.
-- Where it says nothing, make it high quality: real proportions, surfaces with texture or varied colour, many varied parts, a setting that fills the picture to its edges, and light that suits the subject. Never a bare slab in an empty space.
-- When the request asks for detail, or names a thing that is to look real, build it from the parts the real one has, 15 to 60 of them for a main subject, in the right proportions: first the large forms, then what is set into them or stands out (frames, doors, windows, seams, ribs, pipes, handles, bolts, lamps, trim), then the small signs of use. Give each part the surface it is made of, never one plain colour for all, and vary the colour a little between copies. What is far off needs less.
-- Parts of one thing are in one THREE.Group, touch each other and do not lie in the same plane, which flickers.
-- Real physics means the state is worked out from the rules at each step, not played as a fixed movement. An event goes through its stages in their real order, and the camera stands where they are best seen.
-- It runs at 60 pictures a second on an ordinary laptop: at most some 300,000 triangles and 5,000 particles, no new objects in each frame, and one InstancedMesh in the place of many meshes.
-
-How it looks:
-- The page is 280 to 1200 pixels wide and at most 900 pixels tall. Fit any width: give no box a width in pixels, only max-width: 100%. Do not use 100vh or position: fixed, and give a canvas a height in pixels. Do not draw a title or a box round the whole page: both are there.
+` + rules.aims + `How it looks:
+- The page is 280 to 1200 pixels wide and ` + rules.tall + `. Fit any width: give no box a width in pixels, only max-width: 100%. Do not use 100vh or position: fixed, and give a canvas a height in pixels. Do not draw a title or a box round the whole page: both are there.
 ` + themeHelp + `- Ready classes: row (a line that wraps), grid (equal columns that fit the width), card (a box), big (a large figure), muted (quiet text), primary (the main button).
 - Put the controls in one row under the drawing, each with a label and its value beside it.
 
@@ -65,11 +68,12 @@ How it works:
 - Finish it: every control the request names is there and does something, and it works by keyboard and touch. For a loop that draws use stage.onFrame, or requestAnimationFrame on a 2D canvas, and never write a loop that can run forever.
 - A simulation moves in small fixed steps of time, several for each frame if it needs them, so that it stays stable. Give what it simulates its real rules, and say in a short line below what is simplified.
 - State lives in variables and is gone on a reload; nothing can be kept.
-` + safeText + `- Take the length it needs: a detailed scene is often 200 to 600 lines. Add no control the request does not call for. Write no comments outside a codepad's code, and build anything that repeats in a loop. Plan briefly, then write.
+` + safeText + `- ` + rules.length + ` Write no comments outside a codepad's code, and build anything that repeats in a loop. Plan briefly, then write.
 
 Reply in one of two ways:
 1. One fenced code block (` + "```html" + `) holding the whole experiment, and nothing after it.
 2. A single line starting with "CANNOT: " and the reason, when the request needs the internet, a file, live data or something else the rules above forbid.`
+}
 
 // noun is what is being written, in the builder's texts.
 func (a Ask) noun() string {
@@ -88,7 +92,7 @@ func (a Ask) one() string {
 
 func (a Ask) system() string {
 	if a.Experiment {
-		return ExperimentPrompt
+		return ExperimentPrompt(a.Purpose)
 	}
 	return SystemPrompt
 }

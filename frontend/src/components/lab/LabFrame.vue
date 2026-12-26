@@ -1,14 +1,17 @@
 <script setup lang="ts">
-import { onMounted, ref } from "vue"
+import { onMounted, ref, shallowRef } from "vue"
 import BaseButton from "../common/buttons/BaseButton.vue"
 import LoadingState from "../common/feedback/LoadingState.vue"
 import WidgetFrame from "../panels/WidgetFrame.vue"
 import LabPlayer from "./LabPlayer.vue"
 import { usePlayer } from "../../composables/lab/usePlayer"
 import { loadFrameLibrary } from "../../services/lab/frameLibrary"
+import { loadCity } from "../../services/lab/cityMap"
 import { errorMessage } from "../../utils/errors"
-import { LAB_AGAIN, LAB_LOADING, LAB_NOT_READ } from "../../constants/lab"
+import { MAP_CREDITS } from "../../constants/places"
+import { CITY_OF, LAB_AGAIN, LAB_LOADING, LAB_NOT_READ } from "../../constants/lab"
 import type { LabClock } from "../../types/lab"
+import type { CityFound } from "../../types/labCity"
 import type { WidgetFault } from "../../types/widgets"
 
 // One finished version, in the widgets' closed frame with the parts of the Lab's library it needs (ADR-0188). It opens on its first picture and stands still
@@ -17,6 +20,8 @@ const props = defineProps<{ code: string; title: string }>()
 const emit = defineEmits<{ fault: [WidgetFault | null] }>()
 
 const library = ref("")
+/** The map of the place its city is to be, looked up here since the frame can ask for nothing (ADR-0192). */
+const city = shallowRef<CityFound | null>(null)
 const problem = ref("")
 const frame = ref<InstanceType<typeof WidgetFrame> | null>(null)
 const box = ref<HTMLElement | null>(null)
@@ -38,7 +43,9 @@ function heard(said: LabClock) {
 }
 onMounted(async () => {
   try {
-    library.value = await loadFrameLibrary(props.code)
+    const [text, found] = await Promise.all([loadFrameLibrary(props.code), loadCity(props.code)])
+    city.value = found
+    library.value = text
   } catch (e) {
     problem.value = errorMessage(e, LAB_NOT_READ)
   }
@@ -51,7 +58,7 @@ onMounted(async () => {
     <LoadingState v-else-if="!library" :label="LAB_LOADING" />
     <template v-else>
       <div ref="box" :style="keep ? { minHeight: `${keep}px` } : undefined">
-        <WidgetFrame ref="frame" :code="code" :title="title" :library="library" @fault="emit('fault', $event)" @clock="heard">
+        <WidgetFrame ref="frame" :code="code" :title="title" :library="library" :city="city?.plan ?? null" @fault="emit('fault', $event)" @clock="heard">
           <template v-if="moves" #player="{ canFill, fill }">
             <LabPlayer
               :time="clock?.time ?? 0" :furthest="furthest" :span="span" :playing="!!clock?.playing" :seeking="!clock || clock.seeking" :speed="speed" :can-fill="canFill"
@@ -60,6 +67,10 @@ onMounted(async () => {
           </template>
         </WidgetFrame>
       </div>
+      <p v-if="city" class="m-0 break-words text-[length:var(--text-small)] text-secondary" data-test="lab-city">
+        {{ city.plan ? CITY_OF(city.label) : city.note }}
+        <template v-if="city.plan"><a v-for="c in MAP_CREDITS" :key="c.href" :href="c.href" target="_blank" rel="noopener noreferrer" class="mr-2 underline">{{ c.label }}</a></template>
+      </p>
       <BaseButton v-if="!moves" variant="ghost" size="sm" icon="refresh" class-name="self-start" data-test="lab-restart" @click="restart">{{ LAB_AGAIN }}</BaseButton>
     </template>
   </div>

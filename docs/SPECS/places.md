@@ -1,9 +1,9 @@
 ---
 id: SPEC-017
 title: Places
-version: "1.7"
+version: "1.8"
 status: stable
-last_updated: 2026-12-24
+last_updated: 2026-12-26
 constitution_references: [I.1, II.15, IV.6]
 related_specs: [SPEC-003, SPEC-016]
 supersedes:
@@ -13,6 +13,7 @@ supersedes:
 
 ## Changelog
 
+- **1.8 (2026-12-26)** — ADR-0192: the Lab reads the name search and the streets tiles for an experiment that names a city (2.6).
 - **1.7 (2026-12-24)** — On a phone the map has the whole screen under the top strip: the bottom tabs become a *Menu* button, the field and the categories float over the map, the tools and what was found are one line, and a place or a route opens low (2.4).
 - **1.6 (2026-12-24)** — On a phone the map takes the space: what was found is one line that opens the list, and a press on the empty map clears an open place or list (2.4).
 - **1.5 (2026-12-24)** — A phone shows the map after one field and one row of categories. Streets are quieter, found places are dots in the accent colour, and the middle of the search is a blue dot.
@@ -86,8 +87,8 @@ and not around the owner, and is told what is not known: prices and ratings alwa
 ### 2.6 What leaves the computer
 | Service | Sees |
 |---|---|
-| OpenFreeMap (`tiles.openfreemap.org`) | which squares of the map are shown or searched |
-| Photon (`photon.komoot.io`) | the name that is searched, and a position rounded to three decimals (about 100 m); for the kinds the tiles leave out, which kind |
+| OpenFreeMap (`tiles.openfreemap.org`) | which squares of the map are shown or searched, or make a city in the Lab |
+| Photon (`photon.komoot.io`) | the name that is searched, and a position rounded to three decimals (about 100 m); for the kinds the tiles leave out, which kind; the name of the city an opened experiment of the Lab is set in, without a position |
 | Mapterhorn (`tiles.mapterhorn.com`) | which squares are shown in Terrain, Satellite and 3D |
 | Nominatim (`nominatim.openstreetmap.org`, or `places.place_lookup_url`) | which places are opened or checked for a filter, by their number; at most one request a second |
 | FOSSGIS's OSRM (`routing.openstreetmap.de`) | only after *Directions* is pressed: both ends of the route, rounded to four decimals (about 10 m), and how the owner travels; at most one request a second. It keeps requests in its log |

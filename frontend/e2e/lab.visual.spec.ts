@@ -3,6 +3,7 @@ import type { AddressInfo } from 'node:net'
 import { expect, test, type Page } from '@playwright/test'
 import { expectNoSidewaysScroll, expectTapArea, lookAt, mockAdminApi } from './support/adminApi'
 import { inFrame, serveFrame } from './support/widgetFrame'
+import { tileOf } from '../src/__TESTS__/support/mapTile'
 
 // The Lab (ADR-0188): an experiment runs in the widgets' closed frame, with the library this page hands it. The frame and its headers are the server's own, and
 // the library is the one that is built from src/lab/library.ts, so the 3D drawn here and what is tried against the frame are what ships.
@@ -21,7 +22,7 @@ stage.onFrame(() => { document.getElementById('n').textContent = String(++n) })
 async function openLab(page: Page, code: string, open = false) {
   await mockAdminApi(page, { answers: {
     '/dashboard': { boards: [] },
-    '/lab/experiments': { experiments: [brief('e1', 'A red cube'), brief('e2', 'Kept on top', { pinned: true }), brief('e3', 'Not finished', { state: 'failed' })] },
+    '/lab/experiments': { experiments: [brief('e1', 'A red cube'), brief('e2', 'Kept on top', { pinned: true, purpose: 'explain' }), brief('e3', 'Not finished', { state: 'failed' })] },
     '/lab/experiments/e1': { id: 'e1', title: 'A red cube', created_at: AT, updated_at: AT, versions: [{ n: 1, request: 'A red cube that turns', state: 'ready', at: AT }] },
     '/lab/experiments/e1/versions/1': { code },
   } })
@@ -101,6 +102,14 @@ test('the Lab starts with a box, examples and the list of experiments', async ({
   await page.locator('[data-test="lab-example"]').first().click()
   await expect(page.locator('[data-test="lab-request"]')).toHaveValue(/solar system/)
   await expect(page.locator('[data-test="lab-make"]')).toBeEnabled()
+  // The example brings its category, whose other examples are then listed.
+  await expect(page.getByRole('radiogroup', { name: 'Category', exact: true }).getByRole('radio', { name: 'Scene' })).toBeChecked()
+  await expect(page.locator('[data-test="lab-example"]').filter({ hasText: 'Explain' })).toHaveCount(0)
+  const filter = page.getByRole('radiogroup', { name: 'Show a category' })
+  await filter.evaluate((e) => e.scrollIntoView({ block: 'center' }))
+  for (const choice of await filter.getByRole('radio').all()) await expectTapArea(choice, info.project.name === 'mobile' ? 44 : 26)
+  await filter.getByRole('radio', { name: 'Explain' }).click()
+  await expect(page.locator('.session-row')).toHaveCount(1)
   await expectNoSidewaysScroll(page)
   await lookAt(page, info, 'lab-start', true)
 })
@@ -187,6 +196,44 @@ test('it opens on its first picture; the player plays, waits, hurries and goes t
   await expect(inFrame(page).locator('#s')).toHaveValue('80')
   await expectNoSidewaysScroll(page)
   await lookAt(page, info, 'lab-player', true)
+})
+
+// As the builder is told to write one: it reads its slider as it steps, and says how it starts again.
+const INPUTS = `<div id="box"></div><label>Size <input id="s" type="range" min="1" max="5" value="1"></label><p id="n"></p><script>
+const stage = stage3d(document.getElementById('box'), { height: 300 }), cube = new THREE.Mesh(new THREE.BoxGeometry(1, 1, 1), new THREE.MeshStandardMaterial({ color: '#ff0000' }))
+stage.scene.add(cube)
+let way = 0
+onRestart(() => { way = 0 })
+stage.onFrame((dt, time) => { way += dt; cube.scale.setScalar(Number(document.getElementById('s').value)); document.getElementById('n').textContent = [cube.scale.x, way.toFixed(2), time.toFixed(2)].join(' ') })
+</script>`
+
+test('a slider is seen while the picture stands still, and keeps its value when it starts again or goes back', async ({ page }) => {
+  await openLab(page, INPUTS)
+  await openStill(page)
+  const bar = (name: string) => page.locator(`[data-test="lab-${name}"]`)
+  const said = async () => (await inFrame(page).locator('#n').textContent())!.split(' ').map(Number)
+  await expect.poll(said).toEqual([1, 0.02, 0.02])
+  await inFrame(page).locator('#s').fill('3')
+  await expect.poll(said).toEqual([3, 0.02, 0.02])
+  const frame = frameOf(page)
+  await frame.evaluate(() => { Object.assign(globalThis, { stillHere: true }) })
+  await bar('timeline').fill('12')
+  await expect.poll(async () => (await said())[1], { timeout: 15_000 }).toBeGreaterThan(11.9)
+  await bar('timeline').fill('4')
+  await expect.poll(async () => (await said())[1], { timeout: 15_000 }).toBeCloseTo(4, 1)
+  await expect(bar('time')).toHaveText('0:04')
+  await bar('again').click()
+  // Its first picture, with the size that was set, and the time of the stage from the start.
+  await expect.poll(said).toEqual([3, 0.02, 0.02])
+  await expect(bar('time')).toHaveText('0:00')
+  await expect(inFrame(page).locator('#s')).toHaveValue('3')
+  expect(await frame.evaluate(() => (globalThis as unknown as { stillHere?: boolean }).stillHere)).toBe(true)
+})
+
+test('a page with several parts is shown whole, up to its own limit', async ({ page }) => {
+  await openLab(page, '<div style="height: 1400px">Parts</div>')
+  await openStill(page)
+  await expect.poll(async () => (await page.locator('[data-test="widget-frame"] iframe').boundingBox())!.height).toBeGreaterThan(1390)
 })
 
 test('a flat page with a loop of its own is played, slowed and started again too', async ({ page }) => {
@@ -386,6 +433,100 @@ stage.onFrame(() => { smoke.emit({ position: [0, 3, 0], velocity: [0, 2, 0] }); 
   await expect(inFrame(page).locator('#n')).toHaveText('moved', { timeout: 20_000 })
   await expect(page.locator('[data-test="widget-problem"]')).toHaveCount(0)
   await lookAt(page, info, 'lab-effects')
+})
+
+const CITY = `<div id="box"></div><p id="n"></p><button id="b">Hit</button><script>
+const stage = stage3d(document.getElementById('box'), { height: 360 })
+fx.sky(stage)
+const city = fx.city(stage, { place: 'Testville', size: 150 })
+const tell = () => { document.getElementById('n').textContent = [city.real, city.buildings.length, city.buildings.filter((b) => b.stands < b.height).length].join(' ') }
+tell()
+document.getElementById('b').onclick = () => { city.hit(0, 0, 200, 1, 10000); tell() }
+stage.onFrame(tell)
+onRestart(() => { city.reset(); tell() })
+</script>`
+type TileFeature = Parameters<typeof tileOf>[0][string][number]
+/** Answers for the map of Around me: one tile with a hundred houses round the place that is found. */
+async function serveMap(page: Page, off = false) {
+  const asked: string[] = []
+  const house = (i: number): TileFeature => { const [x, y] = [1650 + (i % 10) * 80, 1650 + Math.floor(i / 10) * 80]; return { type: 3, rings: [[[x, y], [x + 45, y], [x + 45, y + 45], [x, y + 45]]], tags: { render_height: 12 + (i % 7) * 6 } } }
+  const street: TileFeature = { type: 2, rings: [[[1500, 1638], [2600, 1638]]], tags: { class: 'primary' } }
+  const body = Buffer.from(tileOf({ building: Array.from({ length: 100 }, (_v, i) => house(i)), transportation: [street] }))
+  await page.route('**/admin/api/places/names', (route) => {
+    asked.push(route.request().postData() ?? '')
+    if (off) return route.fulfill({ status: 503, json: { error: 'Around me is switched off: switch it on under Stacks, Places' } })
+    return route.fulfill({ json: { places: [{ name: 'Testville', where: 'Nowhere', lat: -0.010986, lon: 0.010986 }] } })
+  })
+  await page.route('**/admin/api/places/tiles/streets/**', (route) => { asked.push(new URL(route.request().url()).pathname); return route.fulfill({ body, contentType: 'application/x-protobuf' }) })
+  return asked
+}
+
+test('a city that is named is built from the map, with its credit under it, and Start again keeps it', async ({ page }, info) => {
+  await openLab(page, CITY)
+  const asked = await serveMap(page)
+  await openStill(page)
+  const said = inFrame(page).locator('#n')
+  await expect(said).toHaveText(/^true \d+ 0$/)
+  const line = page.locator('[data-test="lab-city"]')
+  await expect(line).toContainText('The city is Testville, Nowhere, from the map.')
+  await expect(line.getByRole('link', { name: 'Data from OpenStreetMap' })).toBeVisible()
+  // Its name alone is looked up: no position goes with it.
+  expect(asked[0]).toBe('{"text":"Testville"}')
+  await inFrame(page).locator('#b').click()
+  await page.locator('[data-test="lab-play"]').click()
+  await expect(said).not.toHaveText(/ 0$/, { timeout: 15_000 })
+  await expect(page.locator('[data-test="widget-problem"]')).toHaveCount(0)
+  await expectNoSidewaysScroll(page)
+  await lookAt(page, info, 'lab-city')
+  const before = asked.length
+  await page.getByRole('button', { name: 'Start again' }).first().click()
+  await expect(said).toHaveText(/^true \d+ 0$/)
+  expect(asked).toHaveLength(before)
+})
+
+test('a city whose map cannot be read is an invented one, and the page says why', async ({ page }) => {
+  await openLab(page, CITY)
+  await serveMap(page, true)
+  await openStill(page)
+  await expect(inFrame(page).locator('#n')).toHaveText(/^false \d{3,} 0$/, { timeout: 20_000 })
+  await expect(page.locator('[data-test="lab-city"]')).toContainText('switch it on under Stacks, Places')
+  await expect(page.locator('[data-test="widget-problem"]')).toHaveCount(0)
+})
+
+const ball = (poly: string) => `<div id="box"></div><script>
+const stage = globalThis.stage = stage3d(document.getElementById('box'), { height: 360${poly} })
+stage.scene.add(new THREE.Mesh(new THREE.SphereGeometry(2, 64, 48), fx.surface('brick')))
+</script>`
+const drawnIn = (page: Page) => frameOf(page).evaluate(() => (globalThis as unknown as { stage: { renderer: { info: { render: { triangles: number } } } } }).stage.renderer.info.render.triangles)
+
+test('a scene is switched to low poly and back', async ({ page }, info) => {
+  const drawn = () => drawnIn(page)
+  await openLab(page, ball(''))
+  await openStill(page)
+  const press = (name: string) => inFrame(page).getByRole('button', { name, exact: true }).click()
+  await press('View tools')
+  await press('Tools')
+  const area = (await inFrame(page).getByRole('button', { name: 'Low poly', exact: true }).boundingBox())!
+  expect(Math.min(area.width, area.height)).toBeGreaterThanOrEqual(44)
+  const full = await drawn()
+  await press('Low poly')
+  await expect.poll(drawn).toBeLessThan(full / 3)
+  await expect(inFrame(page).getByRole('button', { name: 'Low poly', exact: true })).toHaveAttribute('aria-pressed', 'true')
+  await lookAt(page, info, 'lab-low-poly')
+  await press('Normal')
+  await expect.poll(drawn).toBe(full)
+})
+
+test('a page that was asked for in low poly is drawn so, and has no switch for it', async ({ page }) => {
+  const press = (name: string) => inFrame(page).getByRole('button', { name, exact: true }).click()
+  await openLab(page, ball(", poly: 'low'"))
+  await openStill(page)
+  await press('View tools')
+  await press('Tools')
+  await expect(inFrame(page).getByRole('button', { name: 'Edges', exact: true })).toBeVisible()
+  await expect(inFrame(page).getByRole('button', { name: 'Low poly', exact: true })).toHaveCount(0)
+  // A ball of 64 by 48 has some 6000.
+  expect(await drawnIn(page)).toBeLessThan(2000)
 })
 
 test('code runs in its editor when Start is pressed, and Start again ends a loop that never waits', async ({ page }, info) => {

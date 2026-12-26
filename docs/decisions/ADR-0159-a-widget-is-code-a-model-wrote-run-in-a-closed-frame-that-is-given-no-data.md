@@ -14,6 +14,7 @@ superseded_by:
 > Amended by ADR-0161 (2026-12-22): a widget with no readings may keep a little text in the owner's browser.
 > ADR-0163 (2026-12-22): a finished widget is kept as a draft until it is added or discarded.
 > Amended by ADR-0188 (2026-12-25): for an experiment of the Lab the page hands the frame a library of the UI's own first. A widget is handed none.
+> Amended by ADR-0192 (2026-12-26): an experiment of the Lab that names a city is handed the shapes of its map, as numbers. A widget is handed none.
 
 ## Context
 A panel draws fixed kinds of piece from tool answers, so "add a calculator" has no answer. The owner asked (2026-12-22) for panels whose content the assistant

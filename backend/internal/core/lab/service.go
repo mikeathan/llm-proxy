@@ -155,8 +155,11 @@ func (s *Service) codeLocked(e *Experiment, version int) (string, error) {
 	return s.cfg.Store.Code(e.ID, version)
 }
 
-// Create starts an experiment from a request. It is kept from the moment its build is accepted.
-func (s *Service) Create(request, model string) (Experiment, error) {
+// Create starts an experiment from a request, for a purpose or for the one the model finds in it (models.LabAuto). It is kept from the moment its build is accepted.
+func (s *Service) Create(request, model string, purpose Purpose) (Experiment, error) {
+	if !purpose.Valid() {
+		return Experiment{}, ErrPurpose
+	}
 	s.mu.Lock()
 	defer s.mu.Unlock()
 	id, err := newID()
@@ -164,7 +167,7 @@ func (s *Service) Create(request, model string) (Experiment, error) {
 		return Experiment{}, err
 	}
 	now := s.cfg.Now()
-	e := &Experiment{ID: id, Title: titleOf(request), Model: model, CreatedAt: now, UpdatedAt: now}
+	e := &Experiment{ID: id, Title: titleOf(request), Model: model, Purpose: purpose, CreatedAt: now, UpdatedAt: now}
 	return s.beginLocked(e, Version{Request: strings.TrimSpace(request)}, "")
 }
 
@@ -228,7 +231,7 @@ func (s *Service) beginLocked(e *Experiment, v Version, previous string) (Experi
 			return Experiment{}, ErrInvalid
 		}
 	}
-	build, err := s.cfg.Builds.StartWith(scriptbuild.Request{Kind: scriptbuild.KindExperiment, Text: text, Previous: previous, Model: e.Model})
+	build, err := s.cfg.Builds.StartWith(scriptbuild.Request{Kind: scriptbuild.KindExperiment, Text: text, Previous: previous, Model: e.Model, Purpose: e.Purpose})
 	switch {
 	case errors.Is(err, scriptbuild.ErrBusy):
 		return Experiment{}, ErrBusy
@@ -293,11 +296,12 @@ func (s *Service) Stop(id string) error {
 
 // Edit is what the owner may change of an experiment without a build; nil leaves a thing as it is.
 type Edit struct {
-	Title  *string `json:"title"`
-	Pinned *bool   `json:"pinned"`
+	Title   *string  `json:"title"`
+	Pinned  *bool    `json:"pinned"`
+	Purpose *Purpose `json:"purpose"`
 }
 
-// Update renames or pins an experiment. Neither moves it in the list.
+// Update renames or pins an experiment, or says what it is for, which the next build follows. None of them moves it in the list.
 func (s *Service) Update(id string, edit Edit) (Experiment, error) {
 	s.mu.Lock()
 	defer s.mu.Unlock()
@@ -314,6 +318,12 @@ func (s *Service) Update(id string, edit Edit) (Experiment, error) {
 	}
 	if edit.Pinned != nil {
 		next.Pinned = *edit.Pinned
+	}
+	if edit.Purpose != nil {
+		if !edit.Purpose.Valid() {
+			return Experiment{}, ErrPurpose
+		}
+		next.Purpose = *edit.Purpose
 	}
 	if err := s.cfg.Store.Save(next); err != nil {
 		return Experiment{}, err

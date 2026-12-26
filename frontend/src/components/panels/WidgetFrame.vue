@@ -1,11 +1,13 @@
 <script setup lang="ts">
-import { computed, onActivated, onBeforeUnmount, onDeactivated, onMounted, ref, watch } from "vue"
+import { computed, onActivated, onBeforeUnmount, onDeactivated, onMounted, ref, toRaw, watch } from "vue"
 import BaseButton from "../common/buttons/BaseButton.vue"
 import { API_ENDPOINTS } from "../../constants/api"
+import { LAB_MAX_HEIGHT } from "../../constants/lab"
 import { FRAME_WORDS, WIDGET_FULL, WIDGET_FULL_LEAVE, WIDGET_RELOAD_MS, WIDGET_START_HEIGHT, WIDGET_START_AGAIN, WIDGET_START_MS, WIDGET_UNCHECKED, WIDGET_WITHHELD } from "../../constants/widgets"
 import { parseFrameMessage, widgetReadings, widgetTheme } from "../../domain/widgets"
 import { frameVerdict } from "../../services/agents/widgetProbe"
 import type { LabClock, LabPlayerOrder } from "../../types/lab"
+import type { CityPlan } from "../../types/labCity"
 import type { PieceView } from "../../types/panels"
 import type { FrameVerdict, WidgetFault, WidgetLookFault } from "../../types/widgets"
 import { useFullScreen } from "../../composables/ui/useFullScreen"
@@ -22,9 +24,10 @@ import { useTheme } from "../../composables/ui/useTheme"
 // `memory` is what this widget asked to be kept the last time (ADR-0161), as it wrote it; what it asks now goes out as an event. A widget with readings has neither.
 // With `sample` the readings are ones this page made up (domain/widgetSamples): there is nothing to keep in, so any browser shows them.
 // `library` is a script of this page's own that the frame runs before the code (the Lab's, ADR-0188): never anything a server answered. A widget has none.
+// `city` is the map of the place an experiment names (ADR-0192): numbers that are handed over as they are, before the code and never as a part of it.
 // `clock` is how far the time of an experiment has got, which its player shows (components/lab/LabPlayer.vue).
 // With `look` the frame also measures what is drawn and says what is wrong with it: for a widget that can still be changed, so a saved one does no such work.
-const props = defineProps<{ code: string; title: string; readings?: PieceView[]; allowed?: boolean; sample?: boolean; look?: boolean; memory?: string; library?: string }>()
+const props = defineProps<{ code: string; title: string; readings?: PieceView[]; allowed?: boolean; sample?: boolean; look?: boolean; memory?: string; library?: string; city?: CityPlan | null }>()
 const emit = defineEmits<{ memory: [text: string]; fault: [WidgetFault | null]; looks: [WidgetLookFault[]]; clock: [LabClock] }>()
 
 const words = computed(() => (props.library ? FRAME_WORDS.experiment : FRAME_WORDS.widget))
@@ -67,10 +70,10 @@ const theme = () => widgetTheme(frame.value!, current.value.scheme)
 
 function onMessage(e: MessageEvent) {
   if (!frame.value || e.source !== frame.value.contentWindow) return
-  const said = parseFrameMessage(e.data)
+  const said = parseFrameMessage(e.data, props.library ? LAB_MAX_HEIGHT : undefined)
   if (said?.type === "ready" && !told) {
     told = true
-    send({ type: "widget-show", code: props.code, theme: theme(), ...(props.look ? { look: true } : {}), ...(props.library ? { library: props.library } : {}), ...(props.memory && !props.readings?.length ? { memory: props.memory } : {}) })
+    send({ type: "widget-show", code: props.code, theme: theme(), ...(props.look ? { look: true } : {}), ...(props.library ? { library: props.library } : {}), ...(props.library && props.city ? { city: toRaw(props.city) } : {}), ...(props.memory && !props.readings?.length ? { memory: props.memory } : {}) })
     give()
   } else if (said?.type === "height") {
     height.value = said.height

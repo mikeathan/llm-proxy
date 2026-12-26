@@ -1,0 +1,170 @@
+import { BufferAttribute, BufferGeometry } from 'three'
+import { DRY } from './water'
+import type { LabCarried, LabFlowingWater } from '../types/lab'
+
+// What the Lab's water carries (foam, and the mud of a flood) and the sea it stands in: the parts of its look that need the flow and not only its height.
+
+/** Foam is made where the front of a wave is steeper than this, and where a thin sheet runs faster than its own waves; so much is left after a second. */
+export const STEEP = 0.28
+export const FOAM_KEPT = 0.55
+/** Even a breaking wave shows water through its foam. */
+export const MOST_FOAM = 0.85
+/** Water that runs over dry land faster than this takes up soil, and lets it settle again slowly. */
+const SCOURS = 1
+const MUD_KEPT = 0.93
+/** It does so on the bed of a sea too, where that is shallower than this share of its deepest. */
+const SHOAL = 0.2
+
+/** Foam and mud are made by the flow and go along with it. `tops` is the surface of the water. */
+export function carriedBy(flow: LabFlowingWater, n: number, tops: Float32Array) {
+  const [foam, mud, was, runs] = [new Float32Array(n * n), new Float32Array(n * n), new Float32Array(n * n), new Float32Array(n * n * 2)]
+  const { cell, depth, rest, film } = flow
+  const shoal = SHOAL * rest.reduce((most, d) => Math.max(most, d), DRY)
+  /** Each cell takes what was where its water came from. */
+  function along(field: Float32Array, dt: number) {
+    was.set(field)
+    for (let i = 0; i < field.length; i++) {
+      if (depth[i]! <= DRY) { field[i] = 0; continue }
+      const x = Math.max(0, Math.min(n - 1.001, (i % n) - (runs[2 * i]! * dt) / cell))
+      const z = Math.max(0, Math.min(n - 1.001, Math.floor(i / n) - (runs[2 * i + 1]! * dt) / cell))
+      const [x0, z0] = [Math.floor(x), Math.floor(z)]
+      const [u, v, j] = [x - x0, z - z0, z0 * n + x0]
+      field[i] = (was[j]! * (1 - u) + was[j + 1]! * u) * (1 - v) + (was[j + n]! * (1 - u) + was[j + n + 1]! * u) * v
+    }
+  }
+  return {
+    foam, mud, runs,
+    update(dt: number) {
+      for (let i = 0; i < depth.length; i++) {
+        // Nothing is known of what flows over the edge itself: the outer cells go as the ones beside them.
+        const x = i % n
+        const inner = i + (x === 0 ? 1 : x === n - 1 ? -1 : 0) + (i < n ? n : i >= n * (n - 1) ? -n : 0)
+        runs[2 * i] = flow.runX(inner)
+        runs[2 * i + 1] = flow.runZ(inner)
+      }
+      along(foam, dt)
+      along(mud, dt)
+      const [foamKept, mudKept] = [FOAM_KEPT ** dt, MUD_KEPT ** dt]
+      for (let i = 0; i < depth.length; i++) {
+        const d = depth[i]!
+        if (d <= DRY) continue
+        const x = i % n
+        const [l, r, b, f] = [x > 0 ? i - 1 : i, x < n - 1 ? i + 1 : i, i >= n ? i - n : i, i < n * (n - 1) ? i + n : i]
+        const wet = (j: number) => (depth[j]! > DRY ? tops[j]! : tops[i]!)
+        const steep = Math.hypot(wet(r) - wet(l), wet(f) - wet(b)) / (2 * cell)
+        const speed = Math.hypot(runs[2 * i]!, runs[2 * i + 1]!)
+        // Water that runs together breaks; the back of a wave, which runs apart, is as steep at times and smooth.
+        const together = -(runs[2 * r]! - runs[2 * l]! + runs[2 * f + 1]! - runs[2 * b + 1]!) / (2 * cell)
+        // The outer cells are pushed from outside, which is no breaking.
+        const inside = Math.min(x, n - 1 - x, Math.floor(i / n), n - 1 - Math.floor(i / n)) > 3
+        const breaks = inside && together > 0 ? Math.min(1, together * 3) * Math.max(0, (steep - STEEP) / STEEP) : 0
+        const races = 0.5 * Math.max(0, speed / Math.sqrt(9.8 * d) - 1.1)
+        // A film that runs off a hill is as steep and as fast, and is no breaking wave.
+        const body = Math.min(1, d / (3 * film))
+        foam[i] = Math.min(MOST_FOAM, Math.max(foam[i]! * foamKept, Math.min(MOST_FOAM, breaks + races) * body))
+        const scour = Math.max(0, 1 - rest[i]! / shoal) * Math.min(1, Math.max(0, speed - SCOURS) / 3) * body
+        mud[i] = Math.min(1, mud[i]! * mudKept + scour * dt * 1.6)
+      }
+    },
+    reset() { for (const field of [foam, mud, runs]) field.fill(0) },
+  }
+}
+
+/** How far out the lines of the sea round the square lie, in its sizes: close together near it, for a wave to go on in them. */
+const LINES = [...Array.from({ length: 24 }, (_l, k) => ((k + 1) / 24) ** 1.3 * 0.9), 1.3, 2.5, 12]
+/** Beyond this, in sizes of the square, the sea is still. */
+const CALM = 0.9
+/** So far out, in sizes, what the water is like at the edge has gone over into the open sea. */
+const OPEN = 0.12
+const WIDE = { normal: 3, runs: 2, foam: 1, mud: 1, deepness: 1 } as const
+
+/** The sea round the square, joined to its edge: a wave goes on in it and dies away, and one that comes in is seen on its way. */
+export function seaRound(size: number, n: number, level: number, fathom: number, flow: LabFlowingWater | null) {
+  const e = size / 2
+  const out = LINES.length
+  const across = n + 2 * out
+  // The lines run on from those of the square, so a wave that runs along its edge keeps its shape beyond it.
+  const lines = [...LINES.map((far) => -e - far * size).reverse(), ...Array.from({ length: n }, (_l, k) => (k / (n - 1)) * size - e), ...LINES.map((far) => e + far * size)]
+  const within = (a: number) => a > out && a < out + n - 1
+  const inSquare = (a: number) => Math.max(0, Math.min(n - 1, a - out))
+  const names = Object.keys(WIDE) as (keyof typeof WIDE)[]
+  // One place for each crossing, those of the square too, whose height the ones beside it lean on; only the places round it are drawn.
+  const drawn: number[] = []
+  const place = new Int32Array(across * across).fill(-1)
+  for (let i = 0; i < place.length; i++) if (!within(i % across) || !within(Math.floor(i / across))) place[i] = drawn.push(i) - 1
+  const position = new BufferAttribute(new Float32Array(drawn.length * 3), 3)
+  const own = Object.fromEntries(names.map((name) => [name, new BufferAttribute(new Float32Array(drawn.length * WIDE[name]), WIDE[name])])) as Record<keyof typeof WIDE, BufferAttribute>
+  const beside = new Uint32Array(drawn.length)
+  const fade = new Float32Array(drawn.length)
+  const near = new Float32Array(drawn.length)
+  drawn.forEach((i, v) => {
+    const [a, b] = [i % across, Math.floor(i / across)]
+    const [x, z] = [lines[a]!, lines[b]!]
+    position.setXYZ(v, x, level, z)
+    own.normal.setXYZ(v, 0, 1, 0)
+    own.deepness.setX(v, fathom)
+    beside[v] = inSquare(b) * n + inSquare(a)
+    const far = Math.max(0, Math.abs(x) - e, Math.abs(z) - e) / size
+    const left = 1 - Math.min(1, far / CALM)
+    fade[v] = left * left * (3 - 2 * left)
+    near[v] = 1 - Math.min(1, far / OPEN)
+  })
+  const index: number[] = []
+  for (let b = 0; b < across - 1; b++) for (let a = 0; a < across - 1; a++) {
+    if (a >= out && a < out + n - 1 && b >= out && b < out + n - 1) continue
+    const i = b * across + a
+    const [p, q, s, t] = [place[i]!, place[i + 1]!, place[i + across]!, place[i + across + 1]!]
+    index.push(p, s, q, q, s, t)
+  }
+  const geometry = new BufferGeometry()
+  geometry.setAttribute('position', position)
+  for (const name of names) geometry.setAttribute(name, own[name])
+  geometry.setIndex(index)
+
+  let calm = true
+  const lifts = new Float32Array(across * across)
+  /** `tops` is the surface of the square; what it carries is given on. */
+  function update(tops: Float32Array, carried: LabCarried) {
+    if (!flow) return
+    const comes = { left: flow.offshore('left'), right: flow.offshore('right'), back: flow.offshore('back'), front: flow.offshore('front') }
+    const liftOf = (x: number, z: number, c: number) => {
+      if (comes.left && x < -e) return comes.left(-x - e)
+      if (comes.right && x > e) return comes.right(x - e)
+      if (comes.back && z < -e) return comes.back(-z - e)
+      if (comes.front && z > e) return comes.front(z - e)
+      return flow.depth[c]! > DRY ? tops[c]! - level : 0
+    }
+    let moved = false
+    drawn.forEach((i, v) => {
+      const c = beside[v]!
+      const lift = liftOf(position.getX(v), position.getZ(v), c) * fade[v]!
+      const mud = carried.mud[c]! * fade[v]! ** 2
+      if (Math.abs(lift) > 1e-4 || mud > 1e-3) moved = true
+      lifts[i] = lift
+      own.mud.setX(v, mud)
+    })
+    if (!moved && calm) return
+    calm = !moved
+    // The line of cells just inside the edge, for the slope at the edge.
+    for (let k = 0; k < n; k++) for (const [a, b] of [[1, k], [n - 2, k], [k, 1], [k, n - 2]] as const) {
+      const c = b * n + a
+      if (within(a + out) && within(b + out)) lifts[(b + out) * across + a + out] = flow.depth[c]! > DRY ? tops[c]! - level : 0
+    }
+    drawn.forEach((i, v) => {
+      const [a, b, c] = [i % across, Math.floor(i / across), beside[v]!]
+      const [l, r, k, f] = [Math.max(0, a - 1), Math.min(across - 1, a + 1), Math.max(0, b - 1), Math.min(across - 1, b + 1)]
+      const dx = (lifts[b * across + r]! - lifts[b * across + l]!) / (lines[r]! - lines[l]!)
+      const dz = (lifts[f * across + a]! - lifts[k * across + a]!) / (lines[f]! - lines[k]!)
+      const long = 1 / Math.hypot(dx, 1, dz)
+      own.normal.setXYZ(v, -dx * long, long, -dz * long)
+      position.setY(v, level + lifts[i]!)
+      own.foam.setX(v, carried.foam[c]! * near[v]!)
+      own.runs.setXY(v, carried.runs[2 * c]! * near[v]!, carried.runs[2 * c + 1]! * near[v]!)
+      // Dry land at the edge has the open sea beyond it.
+      own.deepness.setX(v, flow.depth[c]! > DRY ? fathom + (flow.depth[c]! - fathom) * near[v]! : fathom)
+    })
+    position.needsUpdate = true
+    for (const name of names) own[name].needsUpdate = true
+  }
+  return { geometry, update }
+}

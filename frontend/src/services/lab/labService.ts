@@ -1,5 +1,5 @@
 import { API_ENDPOINTS } from '../../constants/api'
-import type { LabBrief, LabChange, LabExperiment, LabWritten } from '../../types/lab'
+import type { LabBrief, LabChange, LabEdit, LabExperiment, LabPurpose, LabWritten } from '../../types/lab'
 import { del, get, patch, post } from '../httpClient'
 
 const at = (id: string) => `${API_ENDPOINTS.labExperiments}/${encodeURIComponent(id)}`
@@ -10,11 +10,11 @@ export const LabService = {
   open: (id: string): Promise<LabExperiment> => get(at(id)),
   code: async (id: string, version: number): Promise<string> => (await get<{ code: string }>(`${at(id)}/versions/${version}`)).code,
   written: (id: string, reply: number, from: number): Promise<LabWritten> => get(`${at(id)}/written?reply=${reply}&from=${from}`),
-  create: (request: string, model: string): Promise<LabExperiment> => post(API_ENDPOINTS.labExperiments, { request, model }),
+  create: (request: string, model: string, purpose: LabPurpose): Promise<LabExperiment> => post(API_ENDPOINTS.labExperiments, { request, model, purpose }),
   change: (id: string, from: number, change: LabChange): Promise<LabExperiment> => post(`${at(id)}/change`, { from, ...change }),
   retry: (id: string): Promise<LabExperiment> => post(`${at(id)}/retry`),
   stop: (id: string): Promise<unknown> => post(`${at(id)}/stop`),
-  update: (id: string, edit: { title?: string; pinned?: boolean }): Promise<LabExperiment> => patch(at(id), edit),
+  update: (id: string, edit: LabEdit): Promise<LabExperiment> => patch(at(id), edit),
   remove: (id: string): Promise<unknown> => del(at(id)),
   removeAll: (): Promise<unknown> => del(API_ENDPOINTS.labExperiments),
 }

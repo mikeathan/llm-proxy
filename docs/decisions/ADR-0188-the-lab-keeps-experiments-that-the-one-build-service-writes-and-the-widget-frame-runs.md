@@ -53,16 +53,32 @@ Scripts and widgets already share `core/scriptbuild`. The first plan made an exp
     Move, Wireframe and Shadows are gone; the builder's prompt names what is there, so a page may offer the others itself when asked.
 20. **The player is a timeline over the whole width with one row under it.** A simulation has no end, so the line has a scale of times and names no length.
 
+**Amended again 2026-12-26**, after a request for waves inside a house came out as a detailed 3D house in which the waves could hardly be seen:
+
+21. **An experiment has a purpose: scene, explain or code** (`models.LabPurpose`), the owner's choice or, on Auto, the model's. It is split by what the page is for and not by 2D or 3D. The engine, the frame and the library are the same for all;
+    only the rules in the builder's prompt differ (`widgetsource/purpose.go`), and a scene keeps the ones it had (9). An explanation is flat unless its depth is what is explained, its setting is thin lines, and it brings two to five inputs of its own.
+22. **The purpose belongs to the experiment, not to a version**: a change, a fix and a retry follow it, and the owner may set another for the next build. Auto shows no category, because what the model chose is not told.
+23. **A page says how it starts again** (`onRestart`), so Start again and an earlier place on the timeline keep what was set on its inputs (extends 13). Nothing the owner set leaves the frame. A page without it is made afresh, as before.
+24. **An input that is moved while the picture stands still is seen at once**: the stage's steps get one of a millionth of a second.
+25. **Water carries what makes it look like water** (extends 8): foam that goes along with the flow, mud taken up over dry land, and a long wave whose back may be longer than its front, seen on its way in from the open sea (`frontend/src/lab/surf.ts`).
+    Houses and walls are solid to it when the page says so (`sea.block`). It is still a height for each place, so a wave breaks into foam and does not curl over.
+26. **A city is a part of the library** (`city`, ADR-0192), handed to an experiment that calls `fx.city`.
+27. **Any scene can be seen in low poly** (owner, 2026-12-26): Normal and Low poly stand under Tools (extends 19). The library draws stand-ins with few, flat faces for the one picture (`frontend/src/lab/lowPoly.ts`), so the page's own shapes stay as they are. Water, smoke and other shaders do not change.
+    A request that says low or high poly fixes the look (`poly` of `stage3d`), and then there is no switch.
+
 ## Consequences
 - Opening an experiment now runs its code before any press. The frame is as closed as before; one whose code never returns is taken away by the frame's own start limit where the browser runs the frame apart from the page.
 - A page that uses chance does not come back exactly the same after going to an earlier place.
 - One build at a time holds across the Lab, widgets and scripts: while one runs, another is refused and says so.
 - A version is one page that works in the browser. Python, long runs and result files are not part of this.
-- three.js is in two bundles of the UI, one version from one package: the chat's canvas scenes (ADR-0127) load it in the page, and the frame gets it as text (about 780 KB for the scene, 69 KB for the effects, 4 KB for the code pad), only when an experiment that names it is played.
+- three.js is in two bundles of the UI, one version from one package: the chat's canvas scenes (ADR-0127) load it in the page, and the frame gets it as text (about 780 KB for the scene, some 80 KB for the effects, 4 KB for the code pad), only when an experiment that names it is played.
 - A stage draws only while something may have changed. A page may move its scene without telling the stage, so the library wraps the frame's timers, `requestAnimationFrame` and input events to notice, and draws a still stage once a second for what it cannot notice.
 - A canvas scene stays data that our own code draws (ADR-0125). It does not go through the build service.
 
 ## Alternatives considered
+- **An explanation as a dashboard widget** (21): it is the same frame, but with half the room for code, no versions, no player and no library.
+- **Softer rules for all** (21): the rules for quality were written because scenes came out crude.
+- **Telling the page the values of the inputs, to set them in a fresh frame** (23): the frame would say more than time and yes or no.
 - **A player that asks each page to pause** (12 to 14): only pages written for it would obey, and none of those that exist.
 - **Keeping pictures of the past to go back to**: exact, but a second of a scene is tens of megabytes, and it could not be turned or changed.
 - **A folder and a chat for each experiment**: the frame would run any file an agent wrote, and a list would span two stores.
