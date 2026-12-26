@@ -11,7 +11,7 @@ import { addViewTools } from './stageView'
 import { showHidden } from './warm'
 import { zoomToThings } from './zoom'
 import type { SceneRig } from '../types/canvas'
-import type { LabFrameClock, LabLight, LabStage, LabStageOptions, LabStep } from '../types/lab'
+import type { LabFrameClock, LabLight, LabSceneShares, LabStage, LabStageOptions, LabStep } from '../types/lab'
 
 // The stage of the Lab's frame (ADR-0188): renderer, camera, light, shadows, dragging, resizing and the loop, taken off the experiment's script. Its look is
 // that of the chat's scenes (ADR-0128). It keeps its speed by itself: a computer that cannot keep up is given fewer pixels, not fewer pictures.
@@ -32,6 +32,8 @@ const REACH_CHANGE = 1.2
 const AWAKE_MS = 500
 /** A still stage is drawn this often all the same, for a change nothing here could see. New shapes are given their shadow as often. */
 const STILL_MS = 1000
+/** The share of a land's side that is lit with shadows, from the middle. */
+const LAND_LIT = 0.55
 const VIEW_FROM = new three.Vector3(0.45, 0.4, 1).normalize()
 
 interface Light { sky: number; floor: number; fill: number; key: number; power: number; elevation: number; room: number }
@@ -98,9 +100,13 @@ export function stage3d(host: Element, options: LabStageOptions = {}): LabStage 
   const renderer = new three.WebGLRenderer({ canvas, antialias: true })
   configureRenderer(renderer)
   let ratio = Math.min(MAX_PIXEL_RATIO, window.devicePixelRatio || 1)
+  const sharpest = ratio
   renderer.setPixelRatio(ratio)
   const scene = new three.Scene()
   scene.background = new three.Color(options.background || BACKGROUND)
+  const shares = scene.userData as LabSceneShares
+  const plain = scene.background
+  shares.setting = { light: options.light ?? 'studio', get plain() { return !options.background && scene.background === plain } }
   const camera = new three.PerspectiveCamera(VIEW_ANGLE, 1, NEAR, FAR)
   const controls = new OrbitControls(camera, canvas)
   controls.enableDamping = true
@@ -204,6 +210,7 @@ export function stage3d(host: Element, options: LabStageOptions = {}): LabStage 
     const next = pace(ms)
     if (next === ratio) return
     ratio = next
+    shares.pace = Math.min(1, ratio / sharpest)
     size()
   }
   // Only while the page has not set its own.
@@ -218,6 +225,8 @@ export function stage3d(host: Element, options: LabStageOptions = {}): LabStage 
     camera.updateProjectionMatrix()
   }
 
+  /** What the light and its shadows reach: on a land, what grows round the scene as well. */
+  const lit = (around: ReturnType<typeof ball>) => around && { ...around, radius: Math.max(around.radius, (shares.land?.size ?? 0) * LAND_LIT) }
   let warmed = false
   const warmUp = () => {
     warmed = true
@@ -257,7 +266,7 @@ export function stage3d(host: Element, options: LabStageOptions = {}): LabStage 
     last = now
     if (!fitted) {
       fitted = true
-      const around = ball()
+      const around = lit(ball())
       if (look && sun && around) {
         // A sky with a sun in it (effects.ts) says where the light comes from.
         const from = sun.userData.from as three.Vector3 | undefined

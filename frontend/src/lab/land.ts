@@ -1,0 +1,169 @@
+import { Box3, BoxGeometry, Color, Group, type InstancedMesh, Matrix4, type Mesh, Object3D, type PerspectiveCamera, Vector3 } from 'three'
+import type { LabSceneSetting, LabSceneShares, LabStage } from '../types/lab'
+import type { LabLandOptions, LabLandPlan } from '../types/labLand'
+import { isBackdrop } from './framing'
+import { hazeOver } from './haze'
+import { CLIMATES, climateOf } from './land/climates'
+import { plantsOf } from './land/plants'
+import { reliefOf } from './land/relief'
+import { soilOf, woodsOf } from './land/soil'
+
+// The land round any scene of the Lab (ADR-0194): fx.land(stage, options). A model writes its subject; what lies round it to the horizon, which it wrote as a
+// bare sheet, is one call. A city stands on the same land (city.ts). The middle is the page's own: it says how high it is, and nothing grows on its things.
+
+const AROUND = ['plain', 'hills', 'mountains', 'sea'] as const
+const SIZE = 40
+/** The tallest of its own accord, in metres, and as a share of a small scene. */
+const TREE = 8
+const TREE_SHARE = 0.13
+/** The sky of a scene that gave only its light. */
+const LIT: Partial<Record<LabSceneSetting['light'], object>> = {
+  sunset: { top: '#3d5286', horizon: '#eda471', sunColor: '#ffb27a', clouds: 0.5, stars: 0 },
+  night: { top: '#060b1a', horizon: '#1c2940', sunColor: '#b4c4ff', clouds: 0.2, stars: 0.8 },
+  space: { top: '#000000', horizon: '#050506', sunColor: '#ffffff', clouds: 0, stars: 1 },
+}
+const AIR = { clear: 1.4, fades: 7 }
+/** Squares along each side in which it is marked where the page's things stand, over so many sizes; a thing wider than this share of the scene is a floor. */
+const MARKS = 96
+const MARKED = 1.4
+const FLOOR = 0.7
+const COPIES = 3000
+const PHONE = 700
+
+const share = (v: unknown, usual: number) => (typeof v === 'number' && Number.isFinite(v) ? Math.max(0, Math.min(1, v)) : usual)
+const amount = (v: unknown, usual: number) => (typeof v === 'number' && Number.isFinite(v) && v > 0 ? v : usual)
+/** A phone, by its finger or its width: what it is given is less, and it shows no less for its size. */
+export const isSmall = () => (globalThis.matchMedia?.('(pointer: coarse)').matches ?? false) || (globalThis.innerWidth ?? PHONE) < PHONE
+
+/** Marks where the page's own things stand, so that nothing grows through them. */
+function marksOf(scene: Object3D, root: Object3D, size: number) {
+  const marks = new Uint8Array(MARKS * MARKS)
+  const wide = size * MARKED
+  const to = (v: number) => Math.floor(((v + wide / 2) / wide) * MARKS)
+  const [box, place, back] = [new Box3(), new Matrix4(), new Matrix4().copy(root.matrixWorld).invert()]
+  const mark = (geometry: Mesh['geometry'], world: Matrix4) => {
+    if (!geometry.boundingBox) geometry.computeBoundingBox()
+    box.copy(geometry.boundingBox!).applyMatrix4(place.multiplyMatrices(back, world))
+    if (!(box.max.x - box.min.x < FLOOR * size) || !(box.max.z - box.min.z < FLOOR * size)) return
+    for (let k = Math.max(0, to(box.min.z)); k <= Math.min(MARKS - 1, to(box.max.z)); k++) for (let i = Math.max(0, to(box.min.x)); i <= Math.min(MARKS - 1, to(box.max.x)); i++) marks[k * MARKS + i] = 1
+  }
+  const world = new Matrix4()
+  const visit = (o: Object3D) => {
+    if (isBackdrop(o) || !o.visible) return
+    const mesh = o as InstancedMesh
+    if (mesh.isMesh && mesh.geometry?.attributes?.position) {
+      if (!mesh.isInstancedMesh) mark(mesh.geometry, mesh.matrixWorld)
+      else for (let i = 0; i < Math.min(COPIES, mesh.count); i++) { mesh.getMatrixAt(i, world); mark(mesh.geometry, world.premultiply(mesh.matrixWorld)) }
+    }
+    o.children.forEach(visit)
+  }
+  scene.updateMatrixWorld()
+  visit(scene)
+  return (x: number, z: number, room: number) => {
+    for (let k = Math.max(0, to(z - room)); k <= Math.min(MARKS - 1, to(z + room)); k++) for (let i = Math.max(0, to(x - room)); i <= Math.min(MARKS - 1, to(x + room)); i++) if (marks[k * MARKS + i]) return true
+    return false
+  }
+}
+
+/** The land itself, for fx.land and for the city: made at once, and planted with the first picture, when the page has set up what it stands. */
+export function landOf(stage: LabStage, plan: LabLandPlan) {
+  const { scene } = stage
+  const shares = scene.userData as LabSceneShares
+  const few = isSmall()
+  const woods = woodsOf(plan.size, plan.seed, plan.trees * CLIMATES[plan.climate].grows)
+  const wooded = (x: number, z: number) => (plan.allows(x, z) && Math.max(Math.abs(x), Math.abs(z)) > plan.size * 0.5 ? woods(x, z) : 0)
+  const soil = soilOf(plan, few, wooded)
+  const plants = plantsOf(plan, few, woods)
+  plan.parent.add(soil.mesh, plants.group)
+  let planted = false
+  const before = scene.onBeforeRender
+  scene.onBeforeRender = function (...drawn) {
+    before.apply(this, drawn)
+    if (drawn[2] !== (stage.camera as unknown)) return
+    if (!planted) {
+      planted = true
+      plants.plant(soil, marksOf(scene, plan.parent, plan.size))
+    }
+    plants.sort(drawn[2] as unknown as PerspectiveCamera, stage.controls.target, plan.parent, shares.pace ?? 1)
+  }
+  if (plants.group.children.length) stage.onFrame((_dt, time) => {
+    plants.wind.time.value = time
+    const { wind } = shares
+    // Metres a second into a share of the height, up to a storm.
+    const strong = wind ? Math.min(0.32, wind.length() * 0.011) / (wind.length() || 1) : 0
+    Object.assign(plants.wind.sway.value, { x: (wind?.x ?? 0) * strong, y: (wind?.z ?? 0) * strong })
+  })
+  return {
+    mesh: soil.mesh,
+    heightAt: soil.heightAt,
+    get dug() { return soil.dug },
+    get plants() { return plants.count },
+    burn(x: number, z: number, radius: number, power = 1) {
+      if (!(radius > 0) || !Number.isFinite(x + z + radius + power)) return
+      soil.burn(x, z, radius, power)
+      plants.burn(x, z, radius, power)
+    },
+    dig(x: number, z: number, radius: number, depth: number) {
+      if (!(radius > 0) || !Number.isFinite(x + z + radius + depth)) return
+      soil.dig(x, z, radius, depth)
+      plants.burn(x, z, radius * 2.4, 1.4)
+    },
+    reset() { soil.reset(); plants.reset() },
+  }
+}
+
+/** Called by a scene without a sky of its own, which is made to suit the land. */
+type Sky = (stage: LabStage, options: object) => unknown
+
+export function land(stage: LabStage, sky: Sky, given: LabLandOptions = {}) {
+  const options = given ?? {}
+  const { scene } = stage
+  const shares = scene.userData as LabSceneShares
+  const size = amount(options.size, SIZE)
+  const around = AROUND.find((a) => a === options.around) ?? 'hills'
+  const climate = climateOf(options.climate)
+  const level = typeof options.level === 'number' && Number.isFinite(options.level) ? options.level : around === 'sea' ? 0 : null
+  const seed = Math.floor(amount(options.seed, 5)) % 1000
+  const root = new Group()
+  scene.add(root)
+  const metre = shares.metre
+  const treeHeight = amount(options.treeHeight, metre ? TREE * metre : Math.min(TREE, TREE_SHARE * size))
+  const { clear } = options
+  const made = landOf(stage, {
+    size, level, climate, seed, treeHeight, town: 0, scale: 1, parent: root, paint: options.paint, colors: options.colors ?? {},
+    height: reliefOf({ size, height: typeof options.height === 'function' ? options.height : undefined, level, around, seed, pits: CLIMATES[climate].pits ?? 0 }),
+    trees: share(options.trees, 0.5), rocks: share(options.rocks, 0.4), grass: share(options.grass, 0.6),
+    allows: (x, z) => !(typeof clear === 'function' && clear(x, z)),
+  })
+  shares.land = { size, get dug() { return made.dug }, heightAt: made.heightAt }
+  // A scene of nothing but its land is framed by this; where the page has a thing of its own, that is. It is no mesh: nothing draws it, points at it or lies under it.
+  const frame = Object.assign(new Object3D(), { geometry: new BoxGeometry(size * 0.8, treeHeight, size * 0.8).translate(0, made.heightAt(0, 0) + treeHeight / 2, 0) })
+  frame.userData = { backdrop: true, frames: true }
+  root.add(frame)
+
+  const before = scene.onBeforeRender
+  let begun = false
+  scene.onBeforeRender = function (...drawn) {
+    if (!begun) {
+      begun = true
+      const own = shares.setting
+      if (!shares.air && own?.plain) {
+        const from = stage.sun ? new Vector3().copy(stage.sun.position).sub(stage.sun.target.position).normalize() : undefined
+        sky(stage, { ...(LIT[own.light] ?? CLIMATES[climate].sky), ...(from ? { sun: from } : {}) })
+      }
+      const far = shares.air?.horizon ?? (scene.background instanceof Color ? scene.background : null)
+      if (!scene.fog && far) hazeOver(scene, root, far, size * AIR.clear, size * AIR.fades)
+    }
+    before.apply(this, drawn)
+  }
+  return {
+    group: root, size, level, treeHeight,
+    /** The height of the ground, in the square and beyond it. */
+    heightAt: made.heightAt,
+    /** Burns the ground and what grows on it, within a distance of a place. */
+    burn: made.burn,
+    /** Digs a hole with a rim, and burns what is round it. */
+    crater: (x: number, z: number, radius: number, depth = radius * 0.32) => made.dig(x, z, radius, amount(depth, radius * 0.32)),
+    reset: made.reset,
+  }
+}

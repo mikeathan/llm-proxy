@@ -1,4 +1,4 @@
-import { type BufferGeometry, BoxGeometry, CircleGeometry, Color, DodecahedronGeometry, Euler, Fog, Group, InstancedMesh, Matrix4, Mesh, MeshStandardMaterial, PlaneGeometry, Quaternion, type Scene, Vector3 } from 'three'
+import { type BufferGeometry, BoxGeometry, CircleGeometry, Color, DodecahedronGeometry, Euler, Group, InstancedMesh, Matrix4, Mesh, MeshStandardMaterial, PlaneGeometry, Quaternion, Vector3 } from 'three'
 import type { LabSceneShares, LabStage, LabWaterFelt } from '../types/lab'
 import type { LabLoose, LabStanding } from '../types/labPhysics'
 import type { CityPlan, CityStyle, LabCityBuilding, LabCityOptions } from '../types/labCity'
@@ -9,6 +9,9 @@ import { invent, randomOf } from './city/invent'
 import { lookOf, tableOf } from './city/look'
 import { carsOf, treesOf } from './city/moving'
 import { flatOf, gridOf, insideRing, ribbonsOf, shapeOf, solidsOf } from './city/shapes'
+import { hazeOver } from './haze'
+import { noise } from './noise'
+import type { LabLandMaker } from '../types/labLand'
 
 // A city for any scene of the Lab (ADR-0192): fx.city(stage, options). It is a real one when the page found the place the experiment names and handed its map to
 // the frame (labCity), and an invented one otherwise; both are the same plain plan, drawn and changed in the same way. All that a scene may want of it is here:
@@ -17,6 +20,12 @@ import { flatOf, gridOf, insideRing, ribbonsOf, shapeOf, solidsOf } from './city
 
 const STYLES: readonly CityStyle[] = ['modern', 'old', 'low']
 const GROUND = '#6f6d68'
+/** The land beyond the last houses, in halves of the city: where the built ground ends, and where the land begins to rise, which is behind what a
+ * blast or a wave of a page sends out over level ground. How high it rises, in halves; a real
+ * place has less of it, as nothing is known of its hills. */
+const BUILT = 1.7
+const RISES_FROM = 4.5
+const HIGH = { real: 0.15, invented: 0.42 }
 /** Beyond this harm a building comes down. */
 const FALLS = 0.45
 const RUBBLE = 4
@@ -55,19 +64,11 @@ function squareOf(plan: CityPlan): CityPlan {
   return { ...plan, roads, parts: plan.parts.filter((p) => all(p.rings[0]!)), green: plan.green.filter((a) => all(a[0]!)), water: plan.water.filter((a) => all(a[0]!)) }
 }
 
-/** Haze that goes by where the camera stands: fixed to the size of the city, it hid the whole of it from a camera that stood far off. A page's own fog is left alone. */
-function hazeOver(scene: Scene, root: Group, color: Color, size: number, haze: number) {
-  const fog = new Fog(color, size, size * 2)
-  // The very colour of the sky, not a copy: when the sky changes, the haze does.
-  fog.color = color
-  scene.fog = fog
-  const [eye, middle] = [new Vector3(), new Vector3()]
-  const before = scene.onBeforeRender
-  scene.onBeforeRender = function (...drawn) {
-    before.apply(this, drawn)
-    const away = eye.setFromMatrixPosition(drawn[2].matrixWorld).distanceTo(middle.setFromMatrixPosition(root.matrixWorld))
-    fog.near = Math.max(0, away + size * (AIR.clear - AIR.thicker * haze))
-    fog.far = Math.max(fog.near, away) + size * (AIR.fades - AIR.thicker * haze)
+/** Level under the city, and low hills beyond its last house. */
+function riseOf(half: number, high: number, seed: number) {
+  return (x: number, z: number) => {
+    const t = Math.max(0, Math.min(1, (Math.hypot(x, z) / half - RISES_FROM) / 6))
+    return LEVEL.ground + (t ? high * half * t * t * (3 - 2 * t) * (0.5 + 0.5 * noise((x / half) * 0.42 + seed, 3.1, (z / half) * 0.42, 4)) * 2 : 0)
   }
 }
 
@@ -123,12 +124,19 @@ function city(stage: LabStage, options: LabCityOptions = {}) {
     mesh.userData = { shadowed: true, backdrop: true, low: () => {} }
     root.add(mesh)
   }
-  lay((open ? new CircleGeometry(plan.half * 40, 64) : new PlaneGeometry(plan.half * 2, plan.half * 2)).rotateX(-Math.PI / 2).translate(0, LEVEL.ground, 0), GROUND, NEARER.ground)
+  const landOf = (globalThis as unknown as { fx: { land?: { of?: LabLandMaker } } }).fx.land?.of
+  const around = open && landOf ? landOf(stage, {
+    size: plan.half * 2, level: null, climate: 'meadow', seed: seed % 97, town: plan.half * BUILT, scale: metre, parent: root, colors: {}, paint: undefined,
+    height: riseOf(plan.half, real ? HIGH.real : HIGH.invented, seed), trees: 0.55, rocks: 0.1, grass: 0, treeHeight: 14, fields: 0.75,
+    allows: (x, z) => Math.hypot(x, z) > plan.half * (BUILT + 0.2), dress: soil.dress,
+  }) : null
+  if (!around) lay((open ? new CircleGeometry(plan.half * 40, 64) : new PlaneGeometry(plan.half * 2, plan.half * 2)).rotateX(-Math.PI / 2).translate(0, LEVEL.ground, 0), GROUND, NEARER.ground)
   lay(flatOf(plan.green, LEVEL.green), '#55693a', NEARER.green)
   lay(ribbonsOf(plan.roads.filter((r) => r.width >= 8), 6, LEVEL.pavement), '#8f8c85', NEARER.pavement)
   lay(flatOf(plan.water, LEVEL.water), '#2b4c5c', NEARER.water, 0.12)
   lay(ribbonsOf(plan.roads, 0, LEVEL.street), '#3b3d40', NEARER.street)
-  if (open && options.haze !== 0 && !stage.scene.fog) hazeOver(stage.scene, root, air.horizon, size, share(options.haze, 0))
+  const thicker = AIR.thicker * share(options.haze, 0)
+  if (open && options.haze !== 0 && !stage.scene.fog) hazeOver(stage.scene, root, air.horizon, size * (AIR.clear - thicker), size * (AIR.fades - thicker))
 
   const grid = gridOf<number>(50)
   const buildings: LabCityBuilding[] = []
@@ -270,6 +278,7 @@ function city(stage: LabStage, options: LabCityOptions = {}) {
         soil.burn(x / metre, z / metre, radius / metre, (px, pz) => force(px * metre, pz * metre))
       }
       trees.strike((px, pz) => force(px * metre, pz * metre) > 0.4)
+      around?.burn(x / metre, z / metre, radius / metre, Math.min(1, power))
     }
     return now
   }
@@ -336,6 +345,7 @@ function city(stage: LabStage, options: LabCityOptions = {}) {
       debris.reset()
       cars.reset()
       trees.reset()
+      around?.reset()
       clean()
     },
   }

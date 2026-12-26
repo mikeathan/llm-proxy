@@ -1,6 +1,7 @@
 import type { Color, ColorRepresentation, DirectionalLight, MeshStandardMaterialParameters, Object3D, PerspectiveCamera, Scene, Vector3, WebGLRenderer } from 'three'
 import type { OrbitControls } from 'three/examples/jsm/controls/OrbitControls.js'
 import type { ScriptBuildStage, ScriptBuildView } from './agentHousekeeping'
+import type { LabLandShare } from './labLand'
 import type { LabCityShare, LabWorldShare } from './labPhysics'
 import type { WidgetFault } from './widgets'
 
@@ -143,7 +144,7 @@ export interface LabClock { time: number; playing: boolean; seeking: boolean; mo
 export interface LabPlayerOrder { playing?: boolean; speed?: number; seek?: number; again?: boolean }
 
 /** The parts of the frame's library: an experiment is handed only those its code names. */
-export type LabLibraryPart = 'clock' | 'scene' | 'effects' | 'code' | 'city' | 'physics'
+export type LabLibraryPart = 'clock' | 'scene' | 'effects' | 'land' | 'code' | 'city' | 'physics'
 
 export type LabParticleKind = 'smoke' | 'fire' | 'spray' | 'sparks'
 export interface LabParticleOptions { kind?: LabParticleKind; max?: number; gravity?: number; drag?: number; turbulence?: number; flow?: LabFlow }
@@ -177,6 +178,7 @@ export interface LabCarried { foam: Float32Array; mud: Float32Array; runs: Float
 /** The water at a place, for what stands or floats in it, in the scene's units: its surface, the land under it and how fast it runs. A depth of 0 is dry, and
  * `flood` says that it stands where land is dry at rest. */
 export interface LabWaterFelt { top: number; depth: number; land: number; runX: number; runZ: number; flood: boolean }
+export interface LabSceneSetting { light: LabLight; plain: boolean }
 /** What the parts of the frame's library, which are built apart, tell each other: it is kept on the scene (`userData`), and may come at any time. */
 export interface LabSceneShares {
   /** The flowing water of the scene; null beyond its square. */
@@ -195,6 +197,13 @@ export interface LabSceneShares {
   wind?: Vector3
   /** How hard it rains, 0 to 1. */
   rain?: number
+  /** The light the page chose for its stage, and whether it left the background as it was. */
+  setting?: LabSceneSetting
+  /** The colours of the sky, where there is one. */
+  air?: LabAir
+  land?: LabLandShare
+  /** The share of its pixels the stage draws with just now: under 1 this computer does not keep up (lab/pace.ts). */
+  pace?: number
   world?: LabWorldShare
   city?: LabCityShare
 }

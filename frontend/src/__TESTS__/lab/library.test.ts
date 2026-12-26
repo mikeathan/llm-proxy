@@ -28,7 +28,7 @@ describe('the library of the Lab frame', () => {
     frame = { document: { createElement: () => ({ getContext: pen }) }, console, TextDecoder, TextEncoder, WebAssembly, atob }
     frame.globalThis = frame
     runInNewContext(text, frame)
-    for (const part of ['effects', 'city', 'physics', 'code'] as const) runInNewContext(await buildFrameLibrary(part), frame)
+    for (const part of ['effects', 'land', 'city', 'physics', 'code'] as const) runInNewContext(await buildFrameLibrary(part), frame)
   }, 60_000)
 
   it('gives the frame every name the builder is told of', () => {
