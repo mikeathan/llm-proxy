@@ -50,6 +50,8 @@ function sky(stage: LabStage, options: LabSkyOptions = {}) {
     sun: new Vector3(...(options.sun ?? [0.5, 0.6, -0.4])).normalize(), sunColor: new Color(options.sunColor ?? '#fff2d8'),
   }
   airs.set(stage.scene, air)
+  // For the parts of the library that are built apart from this one (city.ts).
+  stage.scene.userData.air = air
   if (stage.sun) {
     stage.sun.userData.from = air.sun
     stage.sun.color.copy(air.sunColor)

@@ -1,0 +1,52 @@
+import type { Color, DataTexture, Material, MeshStandardMaterial, Vector2 } from 'three'
+
+// The Lab's cities (ADR-0192): what the page and the frame hand each other, and what the frame draws them from.
+
+/** One solid of a city, in metres from its middle, x to the east and z to the south: its outline first and then its holes, each as x, z, x, z and not closed. */
+export interface CityPart {
+  rings: number[][]
+  /** Where it begins above the street, and its top. */
+  base: number
+  height: number
+  /** 0xrrggbb, or -1 where nothing is known. */
+  color: number
+  pitched?: boolean
+}
+export interface CityRoad { width: number; line: number[] }
+/**
+ * A city as plain numbers: what the page reads from the map for a real place, and what the frame makes up for an invented one (ADR-0192). It holds no name and
+ * no position. `half` is half the side of the square whose buildings can be asked for and changed; what lies beyond is a setting.
+ */
+export interface CityPlan { half: number; parts: CityPart[]; roads: CityRoad[]; water: number[][][]; green: number[][][] }
+
+export type CityStyle = 'modern' | 'old' | 'low'
+export interface LabCityOptions {
+  /** Read by the page and not by the frame (services/lab/cityMap.ts). */
+  place?: string
+  size?: number
+  style?: CityStyle
+  tallest?: number
+  park?: number
+  river?: boolean
+  seed?: number
+  night?: number
+  traffic?: number
+  haze?: number
+  ground?: boolean
+}
+export interface LabCityBuilding { x: number; z: number; width: number; depth: number; height: number; turn: number; harm: number; stands: number; index: number }
+/** What the page found for the place an experiment names: its map with the place's full name, or why the city is an invented one. */
+export interface CityFound { plan: CityPlan | null; label: string; note: string }
+
+/** What an invented city is made up from (lab/city/invent.ts). */
+export interface InventOptions { style: CityStyle; tallest?: number | undefined; park: number; river: boolean; seed: number }
+/** One building: what stands on one foot falls together. */
+export interface CitySolid { x: number; z: number; width: number; depth: number; turn: number; height: number; parts: CityPart[] }
+/** What was done to each building, for the picture and the shadows to read. */
+export interface CityTable {
+  texture: DataTexture
+  set(who: number, harm: number, stands: number, leanX: number, leanZ: number): void
+  tint(who: number, color: Color | null): void
+  clear(): void
+}
+export interface CityLook { walls: MeshStandardMaterial; shadow: Material; night: { value: number }; low: { value: number }; sway: { value: Vector2 } }

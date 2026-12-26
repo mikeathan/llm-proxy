@@ -27,7 +27,7 @@ describe('the library of the Lab frame', () => {
     frame = { document: { createElement: () => ({ getContext: pen }) }, console }
     frame.globalThis = frame
     runInNewContext(text, frame)
-    for (const part of ['effects', 'code'] as const) runInNewContext(await buildFrameLibrary(part), frame)
+    for (const part of ['effects', 'city', 'code'] as const) runInNewContext(await buildFrameLibrary(part), frame)
   }, 60_000)
 
   it('gives the frame every name the builder is told of', () => {
@@ -40,7 +40,7 @@ describe('the library of the Lab frame', () => {
     expect(prompt).toContain('onRestart(')
     expect(frame.onRestart).toBeTypeOf('function')
     const effects = [...prompt.matchAll(/\bfx\.([a-z]\w+)\(/g)].map((m) => m[1]!)
-    expect(new Set(effects)).toEqual(new Set(['sky', 'water', 'particles', 'texture', 'noise', 'surface', 'box', 'fit']))
+    expect(new Set(effects)).toEqual(new Set(['sky', 'water', 'particles', 'texture', 'noise', 'surface', 'box', 'fit', 'city']))
     for (const name of effects) expect(frame.fx[name], name).toBeTypeOf('function')
   })
 

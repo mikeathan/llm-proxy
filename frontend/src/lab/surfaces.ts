@@ -145,7 +145,10 @@ export function surface(name: LabSurface, options: LabSurfaceOptions = {}): Mesh
     const own = (t: Texture | null) => { const c = t!.clone(); c.repeat.set(repeat, repeat); return c }
     maps = { map: own(maps.map), normalMap: own(maps.normalMap), roughnessMap: own(maps.roughnessMap) }
   }
-  return new MeshStandardMaterial({ ...maps, metalness: kind.metal ?? 0, roughness: 1, ...more })
+  const material = new MeshStandardMaterial({ ...maps, metalness: kind.metal ?? 0, roughness: 1, ...more })
+  // Its colour without the picture (lowPoly.ts).
+  material.userData.plain = new Color(color)
+  return material
 }
 
 /** Lays a texture on a shape by its real size: one square of it is `size` units wide on every face, however long the face is. */

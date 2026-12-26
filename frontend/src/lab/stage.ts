@@ -2,6 +2,7 @@ import * as three from 'three'
 import { OrbitControls } from 'three/examples/jsm/controls/OrbitControls.js'
 import { aimKeyLight, configureRenderer, environmentFor, KEY_TURN } from '../utils/canvas/sceneLook'
 import { ballOf, frameCamera, isBackdrop, pointsOf } from './framing'
+import { lowPoly } from './lowPoly'
 import { paceOf } from './pace'
 import { addViewTools } from './stageView'
 import type { SceneRig } from '../types/canvas'
@@ -141,15 +142,18 @@ export function stage3d(host: Element, options: LabStageOptions = {}): LabStage 
     controls.target.copy(opening.target)
     controls.update()
   }
-  const beforeDrawing = addViewTools(box, stage, { size: () => ball()?.radius ?? 1, reset, look: (from) => lookFrom(from), wake })
+  let low = options.poly === 'low'
+  const drawLow = lowPoly()
+  const beforeDrawing = addViewTools(box, stage, { size: () => ball()?.radius ?? 1, reset, look: (from) => lookFrom(from), wake, ...(options.poly ? {} : { lower: (on) => { low = on } }) })
   const home = { camera: camera.position.clone(), target: controls.target.clone() }
   const moved = () => !camera.position.equals(home.camera) || !controls.target.equals(home.target)
 
   let rig: SceneRig | null = null
   const draw = () => {
     beforeDrawing()
-    if (rig) rig.render()
-    else renderer.render(scene, camera)
+    const picture = () => { if (rig) rig.render(); else renderer.render(scene, camera) }
+    if (low) drawLow(scene, picture)
+    else picture()
   }
   let fitted = false
   let sized = ''

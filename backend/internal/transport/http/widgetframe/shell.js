@@ -334,7 +334,7 @@
     Object.defineProperty(window, 'widgetMemory', { value: Object.freeze({ value, save }), writable: true, configurable: true })
   }
 
-  function show(html, library) {
+  function show(html, library, city) {
     document.body.innerHTML = html
     const code = []
     for (const s of document.body.querySelectorAll('script')) {
@@ -347,6 +347,8 @@
     // lines below still run.
     const runner = new EventTarget()
     // An experiment of the Lab has the page's own library first (ADR-0188), under another name so that no line of it is taken for the experiment's.
+    // The map of the place it names is numbers, there for that library to read and never run (ADR-0192).
+    if (typeof library === 'string' && city && typeof city === 'object') Object.defineProperty(window, 'labCity', { value: city })
     if (typeof library === 'string') runner.addEventListener('run', () => { (0, eval)(library + '\n//# sourceURL=frame-library') })
     runner.addEventListener('run', () => { (0, eval)(code.join('\n;\n') + '\n//# sourceURL=' + SOURCE) })
     runner.dispatchEvent(new Event('run'))
@@ -366,7 +368,7 @@
     shown = true
     paint(e.data.theme)
     remember(e.data.memory)
-    show(e.data.code, e.data.library)
+    show(e.data.code, e.data.library, e.data.city)
     if (e.data.look === true) keepLooking()
   })
   // The frame's own process hears how large it is a moment after it has loaded, and a drawing is often measured once, as it starts: the code is asked for only

@@ -9,12 +9,12 @@ import (
 
 func TestExperiment_IsToldOfTheLibraryAndNotToProjectByHand(t *testing.T) {
 	system, user := Ask{Request: "a turning 3D globe", Experiment: true}.Prompt()
-	for _, want := range []string{"stage3d(", "THREE", "EdgesGeometry", "no network at all", "addEventListener", "var(--accent)", "fx.water(", "sea.block(", "never starting over by itself", "fx.particles(", "codepad(", "low poly or high poly", "make it high quality", "a player that is not yours", "standing still on its first picture", "fx.surface(", "fx.box(", "When the request asks for detail", "onRestart("} {
+	for _, want := range []string{"stage3d(", "THREE", "EdgesGeometry", "no network at all", "addEventListener", "var(--accent)", "fx.water(", "sea.block(", "fx.city(", "no reason to answer CANNOT", "poly: 'low'", "never starting over by itself", "fx.particles(", "codepad(", "low poly or high poly", "make it high quality", "a player that is not yours", "standing still on its first picture", "fx.surface(", "fx.box(", "When the request asks for detail", "onRestart("} {
 		if !strings.Contains(system, want) {
 			t.Errorf("the system prompt lacks %q", want)
 		}
 	}
-	for _, never := range []string{"write WebGL yourself", "dashboard card", "most widgets", "Keep it short", "and no more", "has a Pause button", "stage.paused"} {
+	for _, never := range []string{"write WebGL yourself", "dashboard card", "most widgets", "Keep it short", "and no more", "has a Pause button", "stage.paused", "map tile"} {
 		if strings.Contains(system, never) {
 			t.Errorf("the system prompt holds %q", never)
 		}

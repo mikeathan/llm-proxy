@@ -76,6 +76,8 @@ export interface LabStageOptions {
   light?: LabLight
   /** What is brighter than white shines past its edge. */
   glow?: boolean
+  /** Only where the request itself says low or high poly: the look is then the page's, and there is no switch for it. */
+  poly?: 'low' | 'high'
 }
 
 /** The ready stage a script in the Lab's frame gets from stage3d (src/lab/stage.ts). */
@@ -128,7 +130,7 @@ export interface LabClock { time: number; playing: boolean; seeking: boolean; mo
 export interface LabPlayerOrder { playing?: boolean; speed?: number; seek?: number; again?: boolean }
 
 /** The parts of the frame's library: an experiment is handed only those its code names. */
-export type LabLibraryPart = 'clock' | 'scene' | 'effects' | 'code'
+export type LabLibraryPart = 'clock' | 'scene' | 'effects' | 'code' | 'city'
 
 export type LabParticleKind = 'smoke' | 'fire' | 'spray' | 'sparks'
 export interface LabParticleOptions { kind?: LabParticleKind; max?: number; gravity?: number; drag?: number; turbulence?: number; flow?: LabFlow }

@@ -10,22 +10,21 @@ evidence: Session of 2026-12-26 on the branch lab-categories; the checks named b
 
 # Handoff: the Lab (2026-12-25)
 
-**Status:** partial. L1 to L1d of [`lab-experiments.md`](lab-experiments.md) are merged (#545, #546, #547, #549). L1e (2026-12-26: categories, more examples, a filter, inputs that keep their values; ADR-0188, 21 to 24) and better water (25) are built.
+**Status:** partial. L1 to L1d of [`lab-experiments.md`](lab-experiments.md) are merged (#545, #546, #547, #549). L1e (2026-12-26: categories, more examples, a filter, inputs that keep their values; ADR-0188, 21 to 24; better water, 25; cities real and invented by ADR-0192; low poly for any scene, 27) is built.
 
 ## State
-- L1e is in the worktree `../llm-proxy-lab-categories`, branch `lab-categories`, **not committed and not pushed**. The running service does not have it.
+- L1e is in the worktree `../llm-proxy-lab-categories`, branch `lab-categories`, pushed with a pull request. The running service does not have it.
 - A frontend commit includes the rebuilt `backend/internal/transport/http/frontend_dist/index.html`.
 
 ## Checks
-- Run: all Go tests, complexity, frontend unit tests, the build, the harness check, and the Lab's browser specs at desktop and phone width.
+- Run: all Go tests, complexity, frontend unit tests, the build, the harness check, and all browser specs at desktop and phone width.
 - Six pages written by the owner's cloud model through the Lab's own prompt and played on the real graphics card: waves in a house and tokens to transformer (twice each, the second with better rules), a volcano, a tsunami.
-- **Not run:** the last wording of the rules for an explanation (`docs/learnings/mcp.md`, 2026-12-26), the category Code with a model, a build through the whole service, the other browser specs, Firefox, Safari, a real phone.
+- Cities drawn on the real graphics card from the real map, found by name: City of London, Manhattan, Paris, Prague; three invented styles, a blast, night, street level, a flood, low poly.
+- **Not run:** a page with `fx.city` written by a model, real cities through the running service (Places' own routes were mocked in the browser tests), the last wording of the rules for an explanation (`docs/learnings/mcp.md`, 2026-12-26), the category Code with a model, a build through the whole service, Firefox, Safari, a real phone.
 
 ## Left, in order
-1. The owner looks at L1e, then commit, merge and replace the service. A build that runs when the service is replaced is lost (it can be tried again).
-2. A better city (owner, 2026-12-26: the city of the bomb looks poor). The library has no city, so a model stacks plain boxes. Proposed: one `fx.city` with two sources, an invented city or a real place from the tiles of Around me. Both were tried outside
-   the repo and look far better (measurements: `docs/learnings/places.md`, 2026-12-26). For a real place the page, not the frame, would read this service's own tiles and hand the shapes in one way; the model is told that a city is there and never where. That
-   changes ADR-0159 (no data in), so it needs the owner's yes and an ADR, which also says what holds for a place near home in a browser that does not keep the frame closed (ADR-0160). The map's credit must be on the picture.
+1. The owner looks at L1e, then merge and replace the service. A build that runs when the service is replaced is lost (it can be tried again).
+2. A build with a city by the owner's model, for example "a nuclear bomb hits London" and "a storm over an old town": look whether it uses `fx.city` well, and tighten its lines in `widgetsource/experiment.go` if not.
 3. The tsunami the owner saw keeps its own mistakes (houses that let water through, spray on the hill, a restart at 46 s) until it is built again; the water under it is the new one.
 4. The owner says whether the terminal (the build log) may show the thinking too, which is most of a long build. It shows the steps and the code.
 5. The owner makes ADR-0188 `accepted`. Then L2 to L4 of the plan, each with a design and the owner's word first.
@@ -38,4 +37,4 @@ evidence: Session of 2026-12-26 on the branch lab-categories; the checks named b
 - A name in the builder's prompt must exist in `frontend/src/lab/`; `library.test.ts` holds some of them.
 - One build at a time holds for the Lab, widgets and scripts together.
 
-First file to open: `backend/internal/core/widgetsource/purpose.go`, then `frontend/src/lab/player.ts`.
+First file to open: `backend/internal/core/widgetsource/purpose.go`, then `frontend/src/lab/city.ts`.

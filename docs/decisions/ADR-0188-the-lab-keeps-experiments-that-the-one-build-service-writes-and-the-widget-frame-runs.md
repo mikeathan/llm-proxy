@@ -62,6 +62,9 @@ Scripts and widgets already share `core/scriptbuild`. The first plan made an exp
 24. **An input that is moved while the picture stands still is seen at once**: the stage's steps get one of a millionth of a second.
 25. **Water carries what makes it look like water** (extends 8): foam that goes along with the flow, mud taken up over dry land, and a long wave whose back may be longer than its front, seen on its way in from the open sea (`frontend/src/lab/surf.ts`).
     Houses and walls are solid to it when the page says so (`sea.block`). It is still a height for each place, so a wave breaks into foam and does not curl over.
+26. **A city is a part of the library** (`city`, ADR-0192), handed to an experiment that calls `fx.city`.
+27. **Any scene can be seen in low poly** (owner, 2026-12-26): Normal and Low poly stand under Tools (extends 19). The library draws stand-ins with few, flat faces for the one picture (`frontend/src/lab/lowPoly.ts`), so the page's own shapes stay as they are. Water, smoke and other shaders do not change.
+    A request that says low or high poly fixes the look (`poly` of `stage3d`), and then there is no switch.
 
 ## Consequences
 - Opening an experiment now runs its code before any press. The frame is as closed as before; one whose code never returns is taken away by the frame's own start limit where the browser runs the frame apart from the page.

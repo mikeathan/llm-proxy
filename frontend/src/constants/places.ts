@@ -236,8 +236,8 @@ export const AREA_STATES: Readonly<Record<MapArea['state'], string>> = { waiting
 
 export const PRIVACY_TITLE = 'What leaves this computer'
 export const PRIVACY_LINES: readonly { who: string; sees: string }[] = [
-  { who: 'OpenFreeMap', sees: 'Which part of the map is shown or searched. It draws the map and knows what is on it.' },
-  { who: 'Photon', sees: 'The names you search for and some categories, with a position rounded to about 100 m so that near results come first.' },
+  { who: 'OpenFreeMap', sees: 'Which part of the map is shown or searched. It draws the map and knows what is on it. The same for the city of an experiment in the Lab.' },
+  { who: 'Photon', sees: 'The names you search for and some categories, with a position rounded to about 100 m so that near results come first. Also the city an opened experiment in the Lab is set in, without a position.' },
   { who: 'Mapterhorn', sees: 'Which part of the map is shown in the Terrain and Satellite views and in 3D.' },
   { who: 'Google', sees: 'Nothing, unless you press Open in Google Maps in the Satellite view. That opens the spot you are looking at in a new tab.' },
   { who: 'Nominatim (OpenStreetMap)', sees: 'Which places you open, and which places a filter checks. It is free, with a limit of one request a second, which this service keeps.' },
