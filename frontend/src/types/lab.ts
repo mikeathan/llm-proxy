@@ -161,10 +161,20 @@ export type LabWaterSide = 'left' | 'right' | 'front' | 'back'
 export interface LabIncomingWave { side: LabWaterSide; height: number; front: number; back: number; time: number }
 /** What flowing water carries, cell by cell: `runs` is its speed along x and along z, two numbers a cell. */
 export interface LabCarried { foam: Float32Array; mud: Float32Array; runs: Float32Array }
+/** The water at a place, for what stands or floats in it, in the scene's units: its surface, the land under it and how fast it runs. A depth of 0 is dry, and
+ * `flood` says that it stands where land is dry at rest. */
+export interface LabWaterFelt { top: number; depth: number; land: number; runX: number; runZ: number; flood: boolean }
+/** What the parts of the frame's library, which are built apart, tell each other: it is kept on the scene (`userData`), and may come at any time. */
+export interface LabSceneShares {
+  /** The flowing water of the scene; null beyond its square. */
+  water?: (x: number, z: number) => LabWaterFelt | null
+  /** One metre, in the scene's units, where something in it has a real size. */
+  metre?: number
+}
 /** Water that flows, on a square grid (lab/water.ts). */
 export interface LabFlowingWater {
   cell: number
-  /** Less water than this on dry land is only a wet film. */
+  /** Less water than this on dry land is only a wet film. It may be set where the scale of the scene is known. */
   film: number
   land: Float32Array
   depth: Float32Array

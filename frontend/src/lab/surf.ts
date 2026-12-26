@@ -1,6 +1,6 @@
 import { BufferAttribute, BufferGeometry } from 'three'
-import { DRY } from './water'
-import type { LabCarried, LabFlowingWater } from '../types/lab'
+import { DRY, G } from './water'
+import type { LabCarried, LabFlowingWater, LabWaterFelt } from '../types/lab'
 
 // What the Lab's water carries (foam, and the mud of a flood) and the sea it stands in: the parts of its look that need the flow and not only its height.
 
@@ -18,7 +18,7 @@ const SHOAL = 0.2
 /** Foam and mud are made by the flow and go along with it. `tops` is the surface of the water. */
 export function carriedBy(flow: LabFlowingWater, n: number, tops: Float32Array) {
   const [foam, mud, was, runs] = [new Float32Array(n * n), new Float32Array(n * n), new Float32Array(n * n), new Float32Array(n * n * 2)]
-  const { cell, depth, rest, film } = flow
+  const { cell, depth, rest } = flow
   const shoal = SHOAL * rest.reduce((most, d) => Math.max(most, d), DRY)
   /** Each cell takes what was where its water came from. */
   function along(field: Float32Array, dt: number) {
@@ -60,13 +60,36 @@ export function carriedBy(flow: LabFlowingWater, n: number, tops: Float32Array) 
         const breaks = inside && together > 0 ? Math.min(1, together * 3) * Math.max(0, (steep - STEEP) / STEEP) : 0
         const races = 0.5 * Math.max(0, speed / Math.sqrt(9.8 * d) - 1.1)
         // A film that runs off a hill is as steep and as fast, and is no breaking wave.
-        const body = Math.min(1, d / (3 * film))
+        const body = Math.min(1, d / (3 * flow.film))
         foam[i] = Math.min(MOST_FOAM, Math.max(foam[i]! * foamKept, Math.min(MOST_FOAM, breaks + races) * body))
         const scour = Math.max(0, 1 - rest[i]! / shoal) * Math.min(1, Math.max(0, speed - SCOURS) / 3) * body
         mud[i] = Math.min(1, mud[i]! * mudKept + scour * dt * 1.6)
       }
     },
     reset() { for (const field of [foam, mud, runs]) field.fill(0) },
+  }
+}
+
+/** Water runs no faster than this many times the speed of its own waves: in the thinnest of it the sums give more. */
+const FASTEST = 2
+
+/** What the water is like at a place of its square, for what stands or floats there; null beyond it. `tops` is its surface and `runs` its speed. */
+export function feltIn(flow: LabFlowingWater, size: number, n: number, tops: Float32Array, runs: Float32Array) {
+  return (x: number, z: number): LabWaterFelt | null => {
+    const [a, b] = [(x + size / 2) / flow.cell, (z + size / 2) / flow.cell]
+    if (!(a >= 0 && b >= 0 && a <= n - 1 && b <= n - 1)) return null
+    const [i, k] = [Math.min(n - 2, Math.floor(a)), Math.min(n - 2, Math.floor(b))]
+    const [u, v, j] = [a - i, b - k, k * n + i]
+    // Between the cells, as it is drawn: from one cell to the next all that floats would jump.
+    const mix = (field: Float32Array, wide = 1, off = 0) => {
+      const at = (c: number) => field[c * wide + off]!
+      return (at(j) * (1 - u) + at(j + 1) * u) * (1 - v) + (at(j + n) * (1 - u) + at(j + n + 1) * u) * v
+    }
+    const deep = mix(flow.depth)
+    const depth = deep > DRY ? deep : 0
+    const [runX, runZ] = [mix(runs, 2), mix(runs, 2, 1)]
+    const slowed = Math.min(1, (FASTEST * Math.sqrt(G * depth)) / (Math.hypot(runX, runZ) || 1))
+    return { top: mix(tops), depth, land: mix(flow.land), runX: runX * slowed, runZ: runZ * slowed, flood: depth > 0 && flow.rest[flow.indexOf(x, z)] === 0 }
   }
 }
 

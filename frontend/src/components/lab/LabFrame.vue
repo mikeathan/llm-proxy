@@ -59,9 +59,9 @@ onMounted(async () => {
     <template v-else>
       <div ref="box" :style="keep ? { minHeight: `${keep}px` } : undefined">
         <WidgetFrame ref="frame" :code="code" :title="title" :library="library" :city="city?.plan ?? null" @fault="emit('fault', $event)" @clock="heard">
-          <template v-if="moves" #player="{ canFill, fill }">
+          <template v-if="moves" #player="{ canFill, fill, full }">
             <LabPlayer
-              :time="clock?.time ?? 0" :furthest="furthest" :span="span" :playing="!!clock?.playing" :seeking="!clock || clock.seeking" :speed="speed" :can-fill="canFill"
+              :time="clock?.time ?? 0" :furthest="furthest" :span="span" :playing="!!clock?.playing" :seeking="!clock || clock.seeking" :speed="speed" :can-fill="canFill" :full="full"
               @toggle="player.toggle" @again="player.again" @seek="player.goTo" @speed="player.setSpeed" @fill="fill"
             />
           </template>

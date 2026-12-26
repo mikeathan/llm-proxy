@@ -207,6 +207,26 @@ onRestart(() => { way = 0 })
 stage.onFrame((dt, time) => { way += dt; cube.scale.setScalar(Number(document.getElementById('s').value)); document.getElementById('n').textContent = [cube.scale.x, way.toFixed(2), time.toFixed(2)].join(' ') })
 </script>`
 
+test('Play stays at hand while the picture fills the window, right above the menu of a phone', async ({ page }, info) => {
+  const phone = info.project.name === 'mobile'
+  // What the bars of a phone's browser leave of its window.
+  if (phone) await page.setViewportSize({ width: 390, height: 660 })
+  await openLab(page, CUBE.replace("{ background: '#000000' }", "{ background: '#000000', height: 900 }"))
+  await openStill(page)
+  const picture = page.locator('[data-test="widget-frame"] iframe'), play = page.locator('[data-test="lab-play"]')
+  await picture.evaluate((e) => window.scrollTo(0, e.getBoundingClientRect().top + window.scrollY - 60))
+  await page.waitForTimeout(300)
+  const height = page.viewportSize()!.height
+  const player = (await page.locator('[data-test="lab-player"]').boundingBox())!, seen = (await picture.boundingBox())!
+  // The picture goes on under it, and past the window.
+  expect(seen.y + seen.height).toBeGreaterThan(height)
+  const foot = phone ? (await page.getByRole('navigation', { name: 'Primary' }).boundingBox())!.y : height
+  expect(Math.abs(player.y + player.height - foot)).toBeLessThan(2)
+  await play.click()
+  await expect(play).toHaveAccessibleName('Pause')
+  await lookAt(page, info, 'lab-player-at-hand')
+})
+
 test('a slider is seen while the picture stands still, and keeps its value when it starts again or goes back', async ({ page }) => {
   await openLab(page, INPUTS)
   await openStill(page)
@@ -533,6 +553,48 @@ const stage = globalThis.stage = stage3d(document.getElementById('box'), { heigh
 stage.scene.add(new THREE.Mesh(new THREE.SphereGeometry(2, 64, 48), fx.surface('brick')))
 </script>`
 const drawnIn = (page: Page) => frameOf(page).evaluate(() => (globalThis as unknown as { stage: { renderer: { info: { render: { triangles: number } } } } }).stage.renderer.info.render.triangles)
+
+test('the cars of a city float in a flood, and no car drives under water', async ({ page }, info) => {
+  test.setTimeout(75_000)
+  await openLab(page, `<div id="view"></div><script>
+const stage = stage3d(document.getElementById('view'), { height: 240 })
+const land = (x, z) => (z < -40 ? -3 : z < -34 ? -3 + (z + 40) / 2 : 0)
+const sea = fx.water(stage, { size: 150, level: -0.1, cells: 64, ground: land })
+const city = fx.city(stage, { style: 'low', size: 60, ground: false, traffic: 1 })
+stage.camera.position.set(0, 14, -34)
+stage.controls.target.set(0, 0, -8)
+sea.wave('back', 1, 90)
+stage.onFrame(() => {})
+Object.assign(globalThis, { stage, sea, city })
+</script>`)
+  await openCube(page)
+  const look = () => frameOf(page).evaluate(() => {
+    const { sea, city } = globalThis as unknown as { sea: { depthAt: (x: number, z: number) => number }; city: { metre: number; group: { children: { isInstancedMesh?: boolean; count: number; instanceMatrix: { array: number[] } }[] } } }
+    const cars = city.group.children.find((c) => c.isInstancedMesh)!, at = cars.instanceMatrix.array
+    let [deep, low] = [0, 0]
+    for (let i = 0; i < cars.count; i++) {
+      if (sea.depthAt(at[16 * i + 12]! * city.metre, at[16 * i + 14]! * city.metre) < 3 * city.metre) continue
+      deep++
+      if (at[16 * i + 13]! < 0.25) low++
+    }
+    return { deep, low }
+  })
+  // To when the wave is in the town, without a picture on the way: drawn with software, those of a whole city would take a minute.
+  await frameOf(page).evaluate(() => {
+    const { stage: { renderer }, labClock } = globalThis as unknown as { stage: { renderer: { render: () => void } }; labClock: { goTo: (s: number) => void } }
+    const draw = renderer.render
+    renderer.render = () => {}
+    Object.assign(globalThis, { drawAgain: () => { renderer.render = draw } })
+    labClock.goTo(18)
+  })
+  await expect.poll(async () => (await look()).deep, { timeout: 40_000 }).toBeGreaterThan(20)
+  await page.locator('[data-test="lab-play"]').click()
+  const { deep, low } = await look()
+  // One that the water has only just reached is still on its way up.
+  expect(low).toBeLessThan(deep * 0.2)
+  await frameOf(page).evaluate(() => (globalThis as unknown as { drawAgain: () => void }).drawAgain())
+  await lookAt(page, info, 'lab-city-flood')
+})
 
 test('a scene is switched to low poly and back', async ({ page }, info) => {
   const drawn = () => drawnIn(page)

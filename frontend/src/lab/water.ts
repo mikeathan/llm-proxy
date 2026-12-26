@@ -3,7 +3,7 @@ import type { LabFlowingWater, LabIncomingWave, LabWaterOptions, LabWaterSide } 
 // Water that flows, for the Lab's stage: the shallow water rules on a square grid, as columns joined by pipes (Mei, Decaudin and Hu, 2007). A wave goes at
 // sqrt(g·depth), so it slows and steepens as it nears a shore, runs up over land, goes round an island and drains back, with none of it scripted.
 
-const G = 9.8
+export const G = 9.8
 /** What is left of a flow, and of how far the outer cells are from rest, after a sixtieth of a second, so that a slow computer's larger steps come to the same. */
 const DRAG = 0.998
 const TICKS = 60
@@ -30,9 +30,16 @@ const BEHIND = 2.2
 const SIDES = ['left', 'right', 'back', 'front'] as const
 /** How long the sides beside a wave take to give way again once it is through, in seconds. */
 const EASES = 4
-/** A film thinner than this share of the size soaks into land that is dry at rest, by this much of itself in a second. */
+/** A film thinner than this share of the size soaks into land that is dry at rest, by this much of itself in a second. In a scene of real sizes that share may be
+ * metres deep (9 in a town on a sea of 3 kilometres), so there the film is set instead (`filmOf`). */
 const FILM = 3e-3
 const SOAKS = 0.8
+/** The most a film of water is, in metres, and the least it can be for the edge of the water to be drawn. */
+const FILM_METRES = 0.4
+const LEAST_FILM = 2 * DRY
+
+/** How deep a wet film is in a scene where a metre is so long; the usual share of the size where nobody knows. */
+export const filmOf = (size: number, metre?: number) => (metre ? Math.min(FILM * size, Math.max(LEAST_FILM, FILM_METRES * metre)) : FILM * size)
 
 export function shallowWater(size: number, n: number, level: number, ground: NonNullable<LabWaterOptions['ground']>): LabFlowingWater {
   const cell = size / (n - 1)
@@ -42,14 +49,19 @@ export function shallowWater(size: number, n: number, level: number, ground: Non
   const rest = new Float32Array(n * n)
   const xOf = (i: number) => (i % n) * cell - size / 2
   const zOf = (i: number) => Math.floor(i / n) * cell - size / 2
+  const atLevel: number[] = []
   for (let i = 0; i < land.length; i++) {
     const [x, z] = [xOf(i), zOf(i)]
     land[i] = ground(x, z)
     // Only a flat floor: where a beach comes out of the sea it passes the same level, and would be given a ditch along the whole shore.
     const flat = () => [ground(x + cell, z), ground(x - cell, z), ground(x, z + cell), ground(x, z - cell)].filter((h) => Math.abs(h - land[i]!) < FLAT * cell).length > 2
-    if (Math.abs(land[i]! - level) < AT_LEVEL * size && flat()) land[i] = level - SHELF * size
-    rest[i] = depth[i] = Math.max(0, level - land[i]!)
+    if (Math.abs(land[i]! - level) < AT_LEVEL * size && flat()) atLevel.push(i)
   }
+  // Where the floor goes down into a sea elsewhere, what lies flat above the water is land: a town on a coast, a few metres up.
+  const hasSea = land.some((h) => h < level - AT_LEVEL * size)
+  for (const i of atLevel) if (!hasSea || land[i]! <= level) land[i] = level - SHELF * size
+  for (let i = 0; i < land.length; i++) rest[i] = depth[i] = Math.max(0, level - land[i]!)
+  let film = filmOf(size)
   /** Cells a house or a wall stands on: no water goes in. */
   const solid = new Uint8Array(n * n)
 
@@ -153,7 +165,6 @@ export function shallowWater(size: number, n: number, level: number, ground: Non
       const keep = all > d * area ? (d * area) / all : 1
       left[i] = l * keep; right[i] = r * keep; back[i] = b * keep; front[i] = f * keep
     }
-    const film = FILM * size
     easeSides(h)
     const pull = 1 - (1 - GIVES) ** (h * TICKS)
     for (let i = 0; i < depth.length; i++) {
@@ -193,7 +204,8 @@ export function shallowWater(size: number, n: number, level: number, ground: Non
       }
     },
     /** Water less deep than this on dry land is only a wet film. */
-    film: FILM * size,
+    get film() { return film },
+    set film(to: number) { film = to },
     rest,
     /** How the water at a cell moves along x and along z. */
     runX: (i: number) => (depth[i]! > DRY ? (right[i]! - left[i]!) / (depth[i]! * cell) : 0),

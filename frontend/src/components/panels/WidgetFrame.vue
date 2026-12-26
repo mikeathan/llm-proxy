@@ -160,7 +160,7 @@ defineExpose({ restart: again, order })
         </div>
       </div>
       <!-- Under the picture and inside what fills the screen, so that it is there in both. A player has its own button for the full screen. -->
-      <slot name="player" :can-fill="canFill" :fill="enter" />
+      <slot name="player" :can-fill="canFill" :fill="enter" :full="full" />
       <BaseButton v-if="canFill && !$slots.player" variant="ghost" size="sm" class-name="self-end" data-test="widget-full" @click="enter">{{ WIDGET_FULL }}</BaseButton>
     </template>
     <p v-if="withheld && !stopped" class="m-0 text-[length:var(--text-small)] text-state-running" role="status" data-test="widget-withheld">{{ withheld }}</p>

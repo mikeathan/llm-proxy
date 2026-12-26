@@ -1,5 +1,5 @@
-import { BoxGeometry, Color, IcosahedronGeometry, InstancedMesh, Matrix4, MeshStandardMaterial, Quaternion, Vector3 } from 'three'
-import type { CityPlan, CityRoad } from '../../types/labCity'
+import { BoxGeometry, Color, Euler, IcosahedronGeometry, InstancedMesh, Matrix4, MeshStandardMaterial, Quaternion, Vector3 } from 'three'
+import type { CityPlan, CityRoad, CityWaters } from '../../types/labCity'
 import { gridOf, insideRing } from './shapes'
 
 // What is in a city besides its buildings (ADR-0192): cars that drive along its streets, trees in its parks and along the wide streets, and rubble.
@@ -11,8 +11,27 @@ const PAINTS = ['#d8d9da', '#1c1d20', '#6d7175', '#8c1f1c', '#23406e', '#b9bcbf'
 const UP = new Vector3(0, 1, 0)
 const NONE = new Matrix4().makeScale(0, 0, 0)
 
+/** How high a car stands, in metres; then how deep water stops one, how deep it lifts one, and how much of one that floats is under water. */
+const ROAD = 0.2
+const STALLS = 0.3
+const FLOATS = 0.6
+const DRAUGHT = 0.5
+/** How long a floating car takes to go as fast as the water, and how long to rise or sink to where it belongs, in seconds. */
+const CATCHES = 0.7
+const SETTLES = 0.25
+/** What a floating car goes over, in metres, and how far it rocks and how fast it turns, in radians. */
+const CLEARS = 0.5
+const ROCKS = 0.28
+const TURNS = 0.8
+/** The speed of the water, in metres a second, at which a car turns as fast as it does. */
+const BRISK = 5
+/** Spreads the cars evenly over what differs between them, without a part in the chance that builds the city. */
+const GOLDEN = 0.618034
+
 interface Lane { road: CityRoad; ends: number[]; long: number }
-interface Car { lane: Lane; at: number; speed: number; side: number; stopped: boolean; x: number; z: number }
+interface Car { lane: Lane; at: number; speed: number; side: number; stopped: boolean; x: number; z: number; swept: boolean; y: number; turn: number; runX: number; runZ: number; afloat: number }
+/** The share of a way to go that is gone after `dt`, whatever the steps are. */
+const nearer = (dt: number, takes: number) => 1 - Math.exp(-dt / takes)
 
 export function carsOf(plan: CityPlan, traffic: number, random: () => number) {
   const lanes = plan.roads.filter((r) => r.width >= CAR_ROADS).map((road): Lane => {
@@ -26,7 +45,7 @@ export function carsOf(plan: CityPlan, traffic: number, random: () => number) {
   const cars = Array.from({ length: count }, (): Car => {
     let left = random() * total
     const lane = lanes.find((l) => (left -= l.long) <= 0) ?? lanes[0]!
-    return { lane, at: random() * lane.long, speed: 7 + 6 * random(), side: random() < 0.5 ? -1 : 1, stopped: false, x: 0, z: 0 }
+    return { lane, at: random() * lane.long, speed: 7 + 6 * random(), side: random() < 0.5 ? -1 : 1, stopped: false, x: 0, z: 0, swept: false, y: ROAD, turn: 0, runX: 0, runZ: 0, afloat: 0 }
   })
   const start = cars.map((c) => c.at)
   const paint = cars.map(() => new Color(PAINTS[Math.floor(random() * PAINTS.length)]))
@@ -44,22 +63,60 @@ export function carsOf(plan: CityPlan, traffic: number, random: () => number) {
     const off = road.width / 4
     car.x = ax + (bx - ax) * t - uz * off
     car.z = az + (bz - az) * t + ux * off
-    m.compose(new Vector3(car.x, 0.2, car.z), q.setFromAxisAngle(UP, Math.atan2(-uz, ux)), one)
+    car.turn = Math.atan2(-uz, ux)
+    m.compose(new Vector3(car.x, ROAD, car.z), q.setFromAxisAngle(UP, car.turn), one)
+    body.setMatrixAt(i, m)
+    cab.setMatrixAt(i, m)
+  }
+  const lean = new Euler(0, 0, 0, 'YXZ')
+  /** A car that water has lifted: it goes where the water goes, round what stands, and lies where it is let down. */
+  function drift(car: Car, i: number, dt: number, { waterAt, topAt }: CityWaters) {
+    const water = waterAt(car.x, car.z)
+    const floor = Math.max((water?.land ?? 0) + ROAD, topAt(car.x, car.z))
+    const floats = !!water?.depth && water.top - floor > DRAUGHT
+    car.y += ((floats ? water.top - DRAUGHT : floor) - car.y) * nearer(dt, SETTLES)
+    const own = (i * GOLDEN) % 1
+    if (floats) {
+      const share = nearer(dt, CATCHES)
+      car.runX += (water.runX - car.runX) * share
+      car.runZ += (water.runZ - car.runZ) * share
+      car.afloat += dt
+      car.turn += (own - 0.5) * 2 * TURNS * Math.min(1, Math.hypot(car.runX, car.runZ) / BRISK) * dt
+      const free = (x: number, z: number) => !!waterAt(x, z) && topAt(x, z) <= car.y + CLEARS
+      const [x, z] = [car.x + car.runX * dt, car.z + car.runZ * dt]
+      // Along a wall it slides.
+      if (free(x, z)) [car.x, car.z] = [x, z]
+      else if (free(x, car.z)) [car.x, car.runZ] = [x, 0]
+      else if (free(car.x, z)) [car.runX, car.z] = [0, z]
+      else car.runX = car.runZ = 0
+    } else car.runX = car.runZ = 0
+    // It begins level, rocks each in its own time, and keeps the lean it is let down with.
+    const rocks = ROCKS * Math.min(1, car.afloat)
+    lean.set(rocks * Math.sin(car.afloat * (1 + own)), car.turn, rocks * Math.sin(car.afloat * (1.7 - own)))
+    m.compose(new Vector3(car.x, car.y, car.z), q.setFromEuler(lean), one)
     body.setMatrixAt(i, m)
     cab.setMatrixAt(i, m)
   }
   const shown = () => { body.instanceMatrix.needsUpdate = cab.instanceMatrix.needsUpdate = true }
   const reset = () => {
-    cars.forEach((car, i) => { car.at = start[i]!; car.stopped = false; body.setColorAt(i, paint[i]!); place(car, i) })
+    cars.forEach((car, i) => { Object.assign(car, { at: start[i]!, stopped: false, swept: false, y: ROAD, runX: 0, runZ: 0, afloat: 0 }); body.setColorAt(i, paint[i]!); place(car, i) })
     if (body.instanceColor) body.instanceColor.needsUpdate = true
     shown()
   }
   reset()
   return {
     meshes: count ? [body, cab] : [],
-    drive(dt: number) {
+    /** Lets the cars go on. Water stops them first, whatever drove or burnt them, and then takes them along. */
+    drive(dt: number, around: CityWaters) {
       if (!count) return
       cars.forEach((car, i) => {
+        if (!car.swept) {
+          const water = around.waterAt(car.x, car.z)
+          const deep = water?.depth ? water.top - ROAD : 0
+          if (deep > STALLS) car.stopped = true
+          car.swept = deep > FLOATS
+        }
+        if (car.swept) return drift(car, i, dt, around)
         if (car.stopped) return
         car.at = (car.at + car.speed * dt) % car.lane.long
         place(car, i)

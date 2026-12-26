@@ -1,5 +1,5 @@
 import { type BufferGeometry, BoxGeometry, CircleGeometry, Color, DodecahedronGeometry, Euler, Fog, Group, InstancedMesh, Matrix4, Mesh, MeshStandardMaterial, PlaneGeometry, Quaternion, type Scene, Vector3 } from 'three'
-import type { LabStage } from '../types/lab'
+import type { LabSceneShares, LabStage, LabWaterFelt } from '../types/lab'
 import type { CityPlan, CityStyle, LabCityBuilding, LabCityOptions } from '../types/labCity'
 import { invent, randomOf } from './city/invent'
 import { lookOf, tableOf } from './city/look'
@@ -79,6 +79,14 @@ function city(stage: LabStage, options: LabCityOptions = {}) {
   const root = new Group()
   root.scale.setScalar(metre)
   stage.scene.add(root)
+  const shares = stage.scene.userData as LabSceneShares
+  shares.metre = metre
+  /** The water of the scene (fx.water), which may be made after the city, in metres from its middle and from its street. */
+  const waterAt = (x: number, z: number): LabWaterFelt | null => {
+    const at = root.position
+    const felt = shares.water?.(x * metre + at.x, z * metre + at.z)
+    return felt ? { top: (felt.top - at.y) / metre, land: (felt.land - at.y) / metre, depth: felt.depth / metre, runX: felt.runX / metre, runZ: felt.runZ / metre, flood: felt.flood } : null
+  }
 
   const solids = solidsOf(plan.parts)
   const table = tableOf(solids.length)
@@ -180,7 +188,7 @@ function city(stage: LabStage, options: LabCityOptions = {}) {
       shadow.map = null
       shadow.normalBias = ((shadow.camera.right - shadow.camera.left) / SHADOW_MAP) * 1.5
     }
-    cars.drive(dt)
+    cars.drive(dt, { waterAt, topAt })
     fall(dt)
   })
 
@@ -212,7 +220,8 @@ function city(stage: LabStage, options: LabCityOptions = {}) {
       if (!falling.has(b)) show(b)
     }
     if (now.length) {
-      cars.strike((px, pz) => force(px * metre, pz * metre) > 0.35)
+      // A page harms the houses a flood has reached in the same way as those of a blast; the cars round them are the water's, and burn from nothing.
+      if (!waterAt(x / metre, z / metre)?.flood) cars.strike((px, pz) => force(px * metre, pz * metre) > 0.35)
       trees.strike((px, pz) => force(px * metre, pz * metre) > 0.4)
     }
     return now

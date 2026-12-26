@@ -7,9 +7,10 @@ import { formatClock } from "../../utils/format/time"
 
 // The player under an experiment that moves, as that of a film: a timeline over its whole width, and one row with play, start again, the time, the speed and
 // the full screen. A simulation has no end, so the line has a scale of times under it and says of none that it is the length. It is filled up to now and lightly to
-// the furthest that was played. While it is dragged it follows the hand, and the experiment goes there when it is let go. On a wide screen the player stays
-// at the foot of the window while a tall experiment reaches below it; on a phone the menu is there.
-const props = defineProps<{ time: number; furthest: number; span: number; playing: boolean; seeking: boolean; speed: number; canFill?: boolean }>()
+// the furthest that was played. While it is dragged it follows the hand, and the experiment goes there when it is let go. The player stays at the foot of the
+// window while a tall experiment reaches below it, on a phone right above the menu: a picture there fills the screen and takes every touch, so that nobody
+// could scroll past it to Play. On the full screen (`full`) there is no menu.
+const props = defineProps<{ time: number; furthest: number; span: number; playing: boolean; seeking: boolean; speed: number; canFill?: boolean; full?: boolean }>()
 const emit = defineEmits<{ toggle: []; again: []; seek: [seconds: number]; speed: [value: number]; fill: [] }>()
 
 const PERCENT = 100
@@ -27,7 +28,7 @@ function drop(e: Event) {
 </script>
 
 <template>
-  <div role="group" :aria-label="LAB_PLAYER" class="z-10 bg-surface lg:sticky lg:bottom-0" data-test="lab-player">
+  <div role="group" :aria-label="LAB_PLAYER" :class="['sticky bottom-0 z-10 bg-surface', full ? '' : 'max-lg:bottom-[calc(3.5rem+env(safe-area-inset-bottom))]']" data-test="lab-player">
     <input
       type="range" min="0" :max="span" :step="STEP" :value="at" :aria-label="LAB_TIMELINE" :aria-valuetext="place" :aria-busy="seeking"
       :class="['timeline', { 'is-live': playing || seeking }]" :style="{ '--at': share(at), '--been': share(Math.max(at, furthest)) }" data-test="lab-timeline"
