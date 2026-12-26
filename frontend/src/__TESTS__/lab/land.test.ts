@@ -1,0 +1,201 @@
+import { BoxGeometry, type InstancedMesh, Mesh, MeshStandardMaterial, PerspectiveCamera, Raycaster, Scene, SphereGeometry, Vector3 } from 'three'
+import { describe, expect, it, vi } from 'vitest'
+import { pointsOf } from '../../lab/framing'
+import { land } from '../../lab/land'
+import { CLIMATES } from '../../lab/land/climates'
+import { life } from '../../lab/life'
+import { reliefOf } from '../../lab/land/relief'
+import { shapesOf } from '../../lab/land/shapes'
+import type { LabSceneShares, LabStage, LabStep } from '../../types/lab'
+import type { LabLandOptions, LabPlant } from '../../types/labLand'
+
+function setting(options: LabLandOptions = {}, before: (scene: Scene) => void = () => {}) {
+  const steps: LabStep[] = []
+  const scene = new Scene()
+  const shares = scene.userData as LabSceneShares
+  shares.setting = { light: 'studio', plain: true }
+  before(scene)
+  const camera = new PerspectiveCamera()
+  camera.position.set(0, 12, 40)
+  camera.updateMatrixWorld()
+  const stage = { scene, camera, sun: null, controls: { target: new Vector3() }, onFrame: (s: LabStep) => { steps.push(s) } } as unknown as LabStage
+  const sky = vi.fn()
+  const made = land(stage, sky, options)
+  const draw = () => { scene.updateMatrixWorld(); scene.onBeforeRender({} as never, scene, camera, null as never, null as never, null as never) }
+  const copies = () => (made.group.children.flatMap((o) => o.children) as InstancedMesh[]).filter((o) => o.isInstancedMesh)
+  /** Where each plant stands, and how high it is. */
+  const places = () => copies().flatMap((mesh) => Array.from({ length: mesh.count }, (_v, i) => { const a = mesh.instanceMatrix.array; return { x: a[i * 16 + 12]!, y: a[i * 16 + 13]!, z: a[i * 16 + 14]!, high: a[i * 16 + 5]!, geometry: mesh.geometry } }))
+  return { made, scene, shares, draw, sky, copies, places, steps, ground: made.group.children.find((o) => (o as Mesh).isMesh) as Mesh }
+}
+const flat = { size: 40, level: null, around: 'hills', seed: 5 } as const
+
+describe('the relief of a land', () => {
+  it('is the page\'s own inside its square and goes on from its edge without a step', () => {
+    const at = reliefOf({ ...flat, height: (x, z) => x * 0.1 + z * 0.05 })
+    expect(at(10, 4)).toBeCloseTo(1.2)
+    for (const z of [-20, -7, 3, 20]) expect(Math.abs(at(20.05, z) - at(20, z))).toBeLessThan(0.05)
+  })
+  it('rises to hills and higher mountains far off, and to none on a plain', () => {
+    const highest = (around: 'plain' | 'hills' | 'mountains') => { const at = reliefOf({ ...flat, around, height: () => 0 }); return Math.max(...Array.from({ length: 200 }, (_v, i) => at(Math.cos(i) * 160, Math.sin(i) * 160))) }
+    expect(highest('plain')).toBeLessThan(2)
+    expect(highest('hills')).toBeGreaterThan(5)
+    expect(highest('mountains')).toBeGreaterThan(20)
+  })
+  it('goes on as sea where its edge lies under the sea, and as land where it does not', () => {
+    const at = reliefOf({ ...flat, level: 0, height: (x) => x * 0.2 })
+    for (const far of [30, 80, 200]) { expect(at(-far, 0)).toBeLessThan(0); expect(at(far, 0)).toBeGreaterThan(0) }
+  })
+  it('takes what is no number for level ground', () => {
+    expect(reliefOf({ ...flat, height: () => NaN })(3, 3)).toBe(0)
+  })
+  it('makes an island of its own in a sea', () => {
+    const at = reliefOf({ ...flat, level: 2, around: 'sea' })
+    expect(at(0, 0)).toBeGreaterThan(2)
+    expect(at(30, 0)).toBeLessThan(2)
+  })
+})
+
+describe('the shapes of what grows', () => {
+  it.each(['broadleaf', 'conifer', 'palm', 'acacia', 'cactus', 'dead', 'rock', 'tuft'] as LabPlant[])('has a %s for near and one of fewer faces for far, about one unit high', (kind) => {
+    const { near, far } = shapesOf(kind)
+    expect(far.attributes.position!.count).toBeLessThan(near.attributes.position!.count)
+    for (const g of [near, far]) {
+      g.computeBoundingBox()
+      expect(g.boundingBox!.max.y).toBeGreaterThan(0.6)
+      expect(g.boundingBox!.max.y).toBeLessThan(1.25)
+      expect([...g.attributes.position!.array].every(Number.isFinite)).toBe(true)
+    }
+  })
+  it('keeps bark in its own colour, and gives the leaves that of the copy', () => {
+    const { own, leaf } = shapesOf('broadleaf').near.attributes
+    for (let i = 0; i < own!.count; i++) expect(own!.getX(i)).toBe(leaf!.getX(i))
+    expect(new Set(own!.array)).toEqual(new Set([0, 1]))
+  })
+})
+
+describe('fx.land', () => {
+  it('says the height of the very ground that is drawn, near and far', () => {
+    const { made, ground, scene } = setting({ height: (x, z) => Math.sin(x * 0.3) * 2 + z * 0.1 })
+    scene.updateMatrixWorld()
+    for (const [x, z] of [[1.234, 5.4], [-13.3, 2.2], [19.9, -19.2], [47, 31], [-120, 88]] as const) {
+      const [hit] = new Raycaster(new Vector3(x, 500, z), new Vector3(0, -1, 0)).intersectObject(ground)
+      expect(made.heightAt(x, z)).toBeCloseTo(hit!.point.y, 3)
+    }
+  })
+  it('reaches the horizon', () => {
+    const { ground } = setting()
+    ground.geometry.computeBoundingBox()
+    expect(ground.geometry.boundingBox!.max.x).toBeGreaterThan(40 * 8)
+  })
+  it('plants with the first picture, off what the page has set up, in no water and not where it is told', () => {
+    const { draw, places } = setting({ trees: 1, level: 0, height: (x) => 0.6 + x * 0.12, clear: (_x, z) => z > 10 }, (scene) => {
+      const house = new Mesh(new BoxGeometry(12, 5, 12), new MeshStandardMaterial())
+      house.position.set(8, 2, 0)
+      scene.add(house)
+    })
+    expect(places()).toHaveLength(0)
+    draw()
+    const all = places()
+    expect(all.length).toBeGreaterThan(500)
+    for (const p of all) {
+      expect(Math.abs(p.x - 8) < 6 && Math.abs(p.z) < 6).toBe(false)
+      expect(p.y).toBeGreaterThan(0)
+      expect(p.z).toBeLessThanOrEqual(10)
+    }
+  })
+  it('takes a floor of the page for no thing that stands there', () => {
+    const { draw, places } = setting({}, (scene) => { scene.add(new Mesh(new BoxGeometry(38, 0.1, 38), new MeshStandardMaterial())) })
+    draw()
+    expect(places().filter((p) => Math.hypot(p.x, p.z) < 19).length).toBeGreaterThan(50)
+  })
+  it('draws fewer where the pictures come too slowly', () => {
+    const { draw, places, shares } = setting()
+    draw()
+    const all = places().length
+    shares.pace = 0.5
+    draw()
+    expect(places().length).toBeLessThan(all * 0.6)
+  })
+  it('is burnt and dug, and is as before at the next start', () => {
+    const { made, draw, places } = setting()
+    draw()
+    const [was, first] = [places().length, made.heightAt(3, 3)]
+    made.crater(3, 3, 4)
+    draw()
+    expect(made.heightAt(3, 3)).toBeLessThan(first - 0.8)
+    expect(made.heightAt(3 + 4, 3)).toBeGreaterThan(made.heightAt(3 + 12, 3) - 0.2)
+    expect(places().length).toBeLessThan(was)
+    made.burn(NaN, 0, 5)
+    made.reset()
+    draw()
+    expect(made.heightAt(3, 3)).toBe(first)
+    expect(places()).toHaveLength(was)
+  })
+  it('has nothing standing in a hole that was dug before the first picture', () => {
+    const { made, draw, places } = setting({ trees: 1, grass: 1 })
+    made.crater(8, 0, 6)
+    draw()
+    expect(places().filter((p) => Math.hypot(p.x - 8, p.z) < 3 && p.high > 0.5)).toEqual([])
+  })
+  it('lets a herd begin beside what the page has set up, and in the same places at each start', () => {
+    const { scene, draw, steps } = setting({ trees: 0 }, (s) => { s.add(new Mesh(new BoxGeometry(8, 4, 8))) })
+    const again: (() => void)[] = []
+    const herd = life({ scene, onFrame: (s: LabStep) => { steps.push(s) }, onRestart: (r: () => void) => { again.push(r) } } as unknown as LabStage, { kind: 'sheep', count: 20, spread: 8 })
+    const begin = () => { for (const s of steps) s(0, 0); return herd.members.map((m) => [m.x, m.z] as const) }
+    const first = begin()
+    expect(first.filter(([x, z]) => Math.abs(x) < 4 && Math.abs(z) < 4)).toEqual([])
+    draw()
+    for (const r of again) r()
+    expect(begin()).toEqual(first)
+  })
+  it('makes a sky that suits it only where the page has neither sky nor background', () => {
+    const a = setting({ climate: 'moon' })
+    a.draw(); a.draw()
+    expect(a.sky).toHaveBeenCalledTimes(1)
+    expect(a.sky.mock.calls[0]![1]).toMatchObject(CLIMATES.moon.sky)
+    const night = setting({}, (scene) => { (scene.userData as LabSceneShares).setting = { light: 'night', plain: true } })
+    night.draw()
+    expect(night.sky.mock.calls[0]![1]).toMatchObject({ stars: 0.8 })
+    const own = setting({}, (scene) => { (scene.userData as LabSceneShares).setting = { light: 'studio', plain: false } })
+    own.draw()
+    expect(own.sky).not.toHaveBeenCalled()
+  })
+  it('is what the camera is framed by only where there is nothing else', () => {
+    const { scene } = setting()
+    expect(pointsOf(scene).length).toBeGreaterThan(0)
+    const ball = new Mesh(new SphereGeometry(1), new MeshStandardMaterial())
+    scene.add(ball)
+    expect(Math.max(...pointsOf(scene).map((p) => p.length()))).toBeLessThan(1.1)
+  })
+  it('bears what a model writes', () => {
+    expect(() => setting({ size: -4, trees: 'many', climate: 'constructor', around: 'lake', seed: NaN, treeHeight: 0 } as unknown as LabLandOptions).draw()).not.toThrow()
+    expect(() => setting(null as unknown as LabLandOptions).draw()).not.toThrow()
+  })
+  it('grows nothing on the moon', () => {
+    const { draw, copies } = setting({ climate: 'moon', rocks: 0 })
+    draw()
+    expect(copies()).toHaveLength(0)
+  })
+})
+
+describe('a land in a world', () => {
+  it('is solid as it is drawn: things lie on its hills, and fall into what is dug', async () => {
+    const { ready, floor } = await (async () => {
+      const { default: RAPIER } = await import('@dimforge/rapier3d-compat')
+      await RAPIER.init()
+      const { worldOf } = await import('../../lab/physics/world')
+      const { made, scene, steps, shares } = setting({ height: (x) => x * 0.05 + 2 })
+      const stage = { scene, onFrame: (s: LabStep) => { steps.push(s) }, onRestart: () => {}, controls: { target: new Vector3() } } as unknown as LabStage
+      const world = worldOf(Promise.resolve(RAPIER), stage)
+      const ball = new Mesh(new SphereGeometry(0.5), new MeshStandardMaterial())
+      ball.position.set(4, 5, 0)
+      scene.add(ball)
+      world.add(ball, { material: 'wood' })
+      await new Promise((r) => setTimeout(r, 20))
+      for (let i = 0; i < 60; i++) for (const s of steps) s(1 / 60, i / 60)
+      return { ready: ball.position.y, floor: made.heightAt(ball.position.x, ball.position.z), shares }
+    })()
+    expect(ready).toBeGreaterThan(floor + 0.3)
+    expect(ready).toBeLessThan(floor + 1)
+  })
+})

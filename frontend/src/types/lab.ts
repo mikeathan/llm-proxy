@@ -1,6 +1,7 @@
 import type { Color, ColorRepresentation, DirectionalLight, MeshStandardMaterialParameters, Object3D, PerspectiveCamera, Scene, Vector3, WebGLRenderer } from 'three'
 import type { OrbitControls } from 'three/examples/jsm/controls/OrbitControls.js'
 import type { ScriptBuildStage, ScriptBuildView } from './agentHousekeeping'
+import type { LabLandShare } from './labLand'
 import type { LabCityShare, LabWorldShare } from './labPhysics'
 import type { WidgetFault } from './widgets'
 
@@ -96,7 +97,12 @@ export interface LabStage {
   onRestart(run: () => void): void
   /** Moves the camera so that all of the scene, or of one object, is in view, from the usual side or from a direction. */
   fit(subject?: Object3D, from?: Vector3): void
+  /** Takes the camera to a place, looking at another, in so many seconds: round what it looks at and never over its top. The owner's hand ends it. */
+  fly(to: LabPlace3, target?: LabPlace3, seconds?: number): void
+  /** Keeps the camera at an offset from something that moves, until the next `fly` or `follow`. Turned by hand, it still goes along. */
+  follow(what: Object3D, from?: LabPlace3, seconds?: number): void
 }
+export type LabPlace3 = [number, number, number] | Vector3 | Object3D
 export type LabStep = (dt: number, time: number) => void
 
 /** The time of the Lab's frame (src/lab/clock.ts). */
@@ -138,7 +144,7 @@ export interface LabClock { time: number; playing: boolean; seeking: boolean; mo
 export interface LabPlayerOrder { playing?: boolean; speed?: number; seek?: number; again?: boolean }
 
 /** The parts of the frame's library: an experiment is handed only those its code names. */
-export type LabLibraryPart = 'clock' | 'scene' | 'effects' | 'code' | 'city' | 'physics'
+export type LabLibraryPart = 'clock' | 'scene' | 'effects' | 'land' | 'code' | 'city' | 'physics'
 
 export type LabParticleKind = 'smoke' | 'fire' | 'spray' | 'sparks'
 export interface LabParticleOptions { kind?: LabParticleKind; max?: number; gravity?: number; drag?: number; turbulence?: number; flow?: LabFlow }
@@ -157,13 +163,13 @@ export interface LabPuff {
   opacity?: number
   heat?: number
 }
-export interface LabSkyOptions { top?: ColorRepresentation; horizon?: ColorRepresentation; sun?: [number, number, number]; sunColor?: ColorRepresentation; clouds?: number; stars?: number }
+export interface LabSkyOptions { top?: ColorRepresentation; horizon?: ColorRepresentation; sun?: [number, number, number] | Vector3; sunColor?: ColorRepresentation; clouds?: number; stars?: number }
 /** The colours of the air and where its sun stands, shared by all that shows them. */
 export interface LabAir { top: Color; horizon: Color; sun: Vector3; sunColor: Color }
 /** What a sky may turn into (lab/skyChange.ts). `light` is the share of the stage's own light that is left. */
 export interface LabSkyChange extends LabSkyOptions { light?: number }
 /** Rain, snow and dust from 0 to 1, and the wind in metres a second (lab/weather.ts). */
-export interface LabWeatherOptions { rain?: number; snow?: number; dust?: number; wind?: [number, number, number] }
+export interface LabWeatherOptions { rain?: number; snow?: number; dust?: number; wind?: [number, number, number] | Vector3 }
 export type LabWaterSide = 'left' | 'right' | 'front' | 'back'
 /** A wave on its way in over a side: how long its front and its back are, and since when, in seconds, it has been coming. */
 export interface LabIncomingWave { side: LabWaterSide; height: number; front: number; back: number; time: number }
@@ -172,6 +178,7 @@ export interface LabCarried { foam: Float32Array; mud: Float32Array; runs: Float
 /** The water at a place, for what stands or floats in it, in the scene's units: its surface, the land under it and how fast it runs. A depth of 0 is dry, and
  * `flood` says that it stands where land is dry at rest. */
 export interface LabWaterFelt { top: number; depth: number; land: number; runX: number; runZ: number; flood: boolean }
+export interface LabSceneSetting { light: LabLight; plain: boolean }
 /** What the parts of the frame's library, which are built apart, tell each other: it is kept on the scene (`userData`), and may come at any time. */
 export interface LabSceneShares {
   /** The flowing water of the scene; null beyond its square. */
@@ -190,6 +197,15 @@ export interface LabSceneShares {
   wind?: Vector3
   /** How hard it rains, 0 to 1. */
   rain?: number
+  /** The light the page chose for its stage, and whether it left the background as it was. */
+  setting?: LabSceneSetting
+  /** The colours of the sky, where there is one. */
+  air?: LabAir
+  land?: LabLandShare
+  /** The picture of the sky that lights the scene, where one does (lab/skyLight.ts). */
+  skyLight?: { dispose(): void }
+  /** The share of its pixels the stage draws with just now: under 1 this computer does not keep up (lab/pace.ts). */
+  pace?: number
   world?: LabWorldShare
   city?: LabCityShare
 }
@@ -234,7 +250,7 @@ export interface LabWaterOptions {
   ground?: (x: number, z: number) => number
 }
 
-export type LabSurface = 'brick' | 'concrete' | 'stone' | 'wood' | 'metal' | 'rust' | 'tiles' | 'panels' | 'asphalt' | 'grass' | 'fabric'
+export type LabSurface = 'brick' | 'concrete' | 'stone' | 'wood' | 'metal' | 'rust' | 'tiles' | 'panels' | 'asphalt' | 'grass' | 'earth' | 'fabric'
 /** Its two colours, how often it repeats on a shape that keeps its own texture places, and anything else a MeshStandardMaterial takes. */
 export interface LabSurfaceOptions extends Omit<MeshStandardMaterialParameters, 'color'> { color?: ColorRepresentation; color2?: ColorRepresentation; repeat?: number }
 

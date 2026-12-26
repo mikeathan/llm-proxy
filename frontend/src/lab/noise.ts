@@ -52,10 +52,11 @@ export const tiled = (u: number, v: number, cells: number, octaves: number, seed
 
 const SIDE = 256
 const CELLS = 8
-let picture: DataTexture | null = null
 /** A tile of noise that repeats: a soft one in red, a finer one in green, and the slope of the red one in blue and alpha. */
 export function noisePicture(): DataTexture {
-  if (picture) return picture
+  // Made once for all the parts of the library, each of which has this file in it.
+  const shared = globalThis as { labGrain?: DataTexture }
+  if (shared.labGrain) return shared.labGrain
   const soft = new Float32Array(SIDE * SIDE)
   const data = new Uint8Array(SIDE * SIDE * 4)
   for (let i = 0; i < soft.length; i++) soft[i] = layered(((i % SIDE) / SIDE) * CELLS, (Math.floor(i / SIDE) / SIDE) * CELLS, 0, 5, CELLS)
@@ -65,12 +66,15 @@ export function noisePicture(): DataTexture {
     const slope = (d: number) => Math.max(0, Math.min(255, 127.5 + d * SLOPE * 127.5))
     data.set([at(0, 0) * 255, layered((x / SIDE) * CELLS * 2, (y / SIDE) * CELLS * 2, 5, 4, CELLS * 2) * 255, slope(at(1, 0) - at(-1, 0)), slope(at(0, 1) - at(0, -1))], (y * SIDE + x) * 4)
   }
-  picture = new DataTexture(data, SIDE, SIDE, RGBAFormat)
+  const picture = new DataTexture(data, SIDE, SIDE, RGBAFormat)
   picture.wrapS = picture.wrapT = RepeatWrapping
   picture.magFilter = LinearFilter
   picture.minFilter = LinearMipmapLinearFilter
   picture.generateMipmaps = true
+  // Ground is mostly seen from the side.
+  picture.anisotropy = 4
   picture.needsUpdate = true
+  shared.labGrain = picture
   return picture
 }
 

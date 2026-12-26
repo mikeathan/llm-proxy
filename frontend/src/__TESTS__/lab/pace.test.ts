@@ -16,8 +16,14 @@ const through = (ms: (ratio: number) => number, start = 2) => {
 
 describe('the pixels a stage draws', () => {
   it('stay as they are when it keeps up', () => { expect(through(() => 17)).toEqual([2]) })
-  it('go down until it keeps up, also when the first step shows no gain', () => {
-    expect(through((ratio) => (ratio > 1.2 ? 33.3 : 16.7))).toEqual([2, 1.5, 1.125])
+  it('go down until it keeps up, with one try at more once it does', () => {
+    expect(through((ratio) => (ratio > 1.2 ? 33.3 : 16.7))).toEqual([2, 1.5, 1.125, 1.5, 1.125])
+  })
+  it('are given back when what was slow is over, and are not lowered by one picture that hung', () => {
+    let n = 0
+    expect(through(() => (++n < 60 ? 40 : 16.7))).toEqual([2, 1.5, 2])
+    n = 0
+    expect(through(() => (++n % 40 === 5 ? 390 : 16.7))).toEqual([2])
   })
   it('are given back when they were not what was slow', () => {
     const seen = through(() => 33.3)
@@ -25,5 +31,13 @@ describe('the pixels a stage draws', () => {
     expect(seen[seen.length - 1]).toBe(2)
   })
   it('stay few on a computer that is slow even so, but faster for it', () => { expect(through((ratio) => 30 + 40 * ratio).slice(-1)).toEqual([0.5]) })
+  it('go down on a very slow computer too, and within seconds', () => {
+    expect(through((ratio) => 200 + 700 * ratio, 1).slice(-1)).toEqual([0.5])
+    const pace = paceOf(2)
+    let waited = 0
+    while (pace(150) === 2 && waited < 60_000) waited += 150
+    expect(waited).toBeLessThan(4000)
+  })
+  it('do not take a page that was away now and then for a slow one', () => { let n = 0; expect(through(() => (++n % 3 ? 16.7 : 900))).toEqual([2]) })
   it('do not count the time a page was away', () => { expect(through(() => 5000)).toEqual([2]) })
 })

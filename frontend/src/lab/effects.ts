@@ -4,7 +4,9 @@ import { noise, noisePicture, texture } from './noise'
 import { particles } from './particles'
 import { carriedBy, feltIn, FOAM_KEPT, MOST_FOAM, seaRound, STEEP } from './surf'
 import { changingSky } from './skyChange'
+import { lightBySky } from './skyLight'
 import { box, fit, surface } from './surfaces'
+import { vec } from './vec'
 import { DRY, filmOf, shallowWater } from './water'
 import { weather } from './weather'
 import type { LabAir, LabSceneShares, LabSkyOptions, LabStage, LabWaterOptions, LabWaterSide } from '../types/lab'
@@ -20,7 +22,7 @@ const SKY_VERTEX = `
 varying vec3 way;
 void main() { way = position; vec4 at = projectionMatrix * vec4(mat3(viewMatrix) * position, 1.0); gl_Position = at.xyww; }`
 const SKY_FRAGMENT = `
-uniform sampler2D grain; uniform vec3 top; uniform vec3 horizon; uniform vec3 sun; uniform vec3 sunColor; uniform float clouds; uniform float stars; uniform float time;
+uniform sampler2D grain; uniform vec3 top; uniform vec3 horizon; uniform vec3 sun; uniform vec3 sunColor; uniform float clouds; uniform float stars; uniform float time; uniform float disc;
 varying vec3 way;
 float speck(vec3 p) { p = fract(p * vec3(0.1031, 0.1030, 0.0973)); p += dot(p, p.yxz + 33.33); return fract((p.x + p.y) * p.z); }
 void main() {
@@ -29,7 +31,7 @@ void main() {
   vec3 colour = mix(horizon, top, pow(up, 0.5));
   if (d.y < 0.0) colour = mix(horizon, horizon * 0.35, min(1.0, -d.y * 4.0));
   float near = max(0.0, dot(d, sun));
-  colour += sunColor * (pow(near, 1200.0) * 5.0 + pow(near, 60.0) * 0.28 + pow(near, 6.0) * 0.12);
+  colour += sunColor * (disc * pow(near, 1200.0) * 5.0 + pow(near, 60.0) * 0.28 + pow(near, 6.0) * 0.12);
   if (stars > 0.0) { vec3 s = d * 260.0; float k = speck(floor(s)); float c = length(fract(s) - 0.5); colour += step(1.0 - 0.006 * stars, k) * smoothstep(0.45, 0.0, c) * (0.4 + 2.0 * fract(k * 991.0)); }
   if (clouds > 0.0 && d.y > 0.015) {
     vec2 p = d.xz / (d.y + 0.12) * 0.09;
@@ -39,6 +41,8 @@ void main() {
     float lit = 0.62 + 0.5 * clamp(dot(normalize(vec3(a.b - 0.5, 0.35, a.a - 0.5)), sun), 0.0, 1.0);
     colour = mix(colour, mix(horizon, vec3(1.0), 0.45) * lit * (0.45 + sunColor * 0.65), full * smoothstep(0.015, 0.16, d.y) * 0.92);
   }
+  // As a light it is paler than it looks, and the ground throws some of it back (skyLight.ts).
+  if (disc < 0.5) { colour = mix(vec3(dot(colour, vec3(0.3, 0.5, 0.2))), colour, 0.3); if (d.y < 0.0) colour = mix(colour, vec3(dot(horizon, vec3(0.33))) * vec3(0.62, 0.56, 0.46), min(1.0, -d.y * 5.0)); }
   gl_FragColor = vec4(colour, 1.0);${FINISH}
 }`
 
@@ -48,7 +52,7 @@ function sky(stage: LabStage, options: LabSkyOptions = {}) {
   const { clouds = 0.4, stars = 0 } = options
   const air: LabAir = {
     top: new Color(options.top ?? '#2a68b8'), horizon: new Color(options.horizon ?? '#bcd6e8'),
-    sun: new Vector3(...(options.sun ?? [0.5, 0.6, -0.4])).normalize(), sunColor: new Color(options.sunColor ?? '#fff2d8'),
+    sun: vec(options.sun ?? [0.5, 0.6, -0.4]).normalize(), sunColor: new Color(options.sunColor ?? '#fff2d8'),
   }
   airs.set(stage.scene, air)
   // For the parts of the library that are built apart from this one (city.ts).
@@ -59,7 +63,7 @@ function sky(stage: LabStage, options: LabSkyOptions = {}) {
   }
   const material = new ShaderMaterial({
     vertexShader: SKY_VERTEX, fragmentShader: SKY_FRAGMENT, side: BackSide, depthWrite: false,
-    uniforms: { grain: { value: noisePicture() }, top: { value: air.top }, horizon: { value: air.horizon }, sun: { value: air.sun }, sunColor: { value: air.sunColor }, clouds: { value: clouds }, stars: { value: stars }, time: { value: 0 } },
+    uniforms: { grain: { value: noisePicture() }, top: { value: air.top }, horizon: { value: air.horizon }, sun: { value: air.sun }, sunColor: { value: air.sunColor }, clouds: { value: clouds }, stars: { value: stars }, time: { value: 0 }, disc: { value: 1 } },
   })
   const mesh = new Mesh(new SphereGeometry(1, 32, 20), material)
   mesh.frustumCulled = false
@@ -68,7 +72,8 @@ function sky(stage: LabStage, options: LabSkyOptions = {}) {
   stage.scene.add(mesh)
   const { uniforms } = material
   if (clouds > 0) stage.onFrame((_dt, time) => { uniforms.time!.value = time })
-  return { mesh, uniforms, ...changingSky(stage, { air, clouds: uniforms.clouds as { value: number }, stars: uniforms.stars as { value: number } }) }
+  const lit = lightBySky(stage, material, mesh.geometry)
+  return { mesh, uniforms, ...changingSky(stage, { follow: lit.follow, air, clouds: uniforms.clouds as { value: number }, stars: uniforms.stars as { value: number } }) }
 }
 
 const WATER_VERTEX = `

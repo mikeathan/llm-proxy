@@ -6,6 +6,8 @@ import type { CityPart, CityPlan, CityRoad, CitySolid } from '../../types/labCit
 /** What a point of a wall is on, for the shader (look.ts): a wall with windows, one of glass, a roof, or something plain. */
 export const KIND = { wall: 0, glass: 1, roof: 2, plain: 3 } as const
 const TOWER = 52
+/** The edge of a flat roof stands so high over it, in metres. */
+const PARAPET = 0.9
 const TILES = [0x8a4a36, 0x7a4334, 0x5b5d62, 0x7d5a45, 0x96573f]
 const ROOFS = [0x8a8680, 0x6d6c6b, 0x9b958b, 0x55565a]
 const PLAIN = [0x9a9c9e, 0x7b7d80, 0xb4afa6, 0x5f6062]
@@ -32,14 +34,16 @@ export function insideRing(ring: readonly number[], x: number, z: number): boole
 
 /** Something that finds what lies near a place without looking at everything. */
 export function gridOf<T>(cell: number) {
-  const cells = new Map<string, T[]>()
-  const key = (x: number, z: number) => `${Math.floor(x / cell)}/${Math.floor(z / cell)}`
+  const cells = new Map<number, T[]>()
+  /** One number for a square; a text for each took most of the time a city is made in. */
+  const of = (i: number, k: number) => i * 131072 + k
+  const key = (x: number, z: number) => of(Math.floor(x / cell), Math.floor(z / cell))
   return {
     add(item: T, ring: readonly number[]) {
       let [x0, x1, z0, z1] = [Infinity, -Infinity, Infinity, -Infinity]
       for (let i = 0; i < ring.length; i += 2) { x0 = Math.min(x0, ring[i]!); x1 = Math.max(x1, ring[i]!); z0 = Math.min(z0, ring[i + 1]!); z1 = Math.max(z1, ring[i + 1]!) }
       for (let x = Math.floor(x0 / cell); x <= x1 / cell; x++) for (let z = Math.floor(z0 / cell); z <= z1 / cell; z++) {
-        const k = `${x}/${z}`
+        const k = of(x, z)
         if (!cells.has(k)) cells.set(k, [])
         cells.get(k)!.push(item)
       }
@@ -83,19 +87,40 @@ export function solidsOf(parts: readonly CityPart[]): CitySolid[] {
   return out
 }
 
+/** Numbers one after the other, for a list that grows to some hundred thousand. */
+function growing(size: number) {
+  let data = new Float32Array(1 << 14)
+  let used = 0
+  return {
+    size,
+    get count() { return used / size },
+    add(a: number, b: number, c = 0, d = 0) {
+      if (used + 4 > data.length) { const next = new Float32Array(data.length * 2); next.set(data); data = next }
+      data[used] = a; data[used + 1] = b
+      if (size > 2) data[used + 2] = c
+      if (size > 3) data[used + 3] = d
+      used += size
+    },
+    all: () => data.slice(0, used),
+  }
+}
+
 export function shapeOf(solids: readonly CitySolid[]): BufferGeometry {
-  const [position, normal, color, wall, look, foot]: number[][] = [[], [], [], [], [], []]
+  const [position, normal, color, wall, look, foot] = [growing(3), growing(3), growing(3), growing(2), growing(4), growing(4)]
+  const lights = new Map<number, readonly [number, number, number]>()
+  const lightOf = (c: number) => { let l = lights.get(c); if (!l) lights.set(c, (l = [light(c >> 16), light(c >> 8), light(c)])); return l }
   const index: number[] = []
   let solid = solids[0]!
   let who = 0
   const point = (x: number, y: number, z: number, n: readonly number[], c: number, w: readonly number[], l: readonly number[]) => {
-    position!.push(x, y, z)
-    normal!.push(...n)
-    color!.push(light(c >> 16), light(c >> 8), light(c))
-    wall!.push(...w)
-    look!.push(...l)
-    foot!.push(solid.x, solid.z, solid.height, who)
-    return position!.length / 3 - 1
+    const own = lightOf(c)
+    position.add(x, y, z)
+    normal.add(n[0]!, n[1]!, n[2])
+    color.add(own[0], own[1], own[2])
+    wall.add(w[0]!, w[1]!)
+    look.add(l[0]!, l[1]!, l[2], l[3])
+    foot.add(solid.x, solid.z, solid.height, who)
+    return position.count - 1
   }
   /** Flat, facing one way: a, b, c and more, in the order that is seen from outside. */
   const face = (corners: readonly (readonly [number, number, number])[], c: number, kind: number, seed: number) => {
@@ -160,27 +185,28 @@ export function shapeOf(solids: readonly CitySolid[]): BufferGeometry {
       const [first, ...holes] = rings as [Vector2[], ...Vector2[][]]
       const roof = ROOFS[Math.floor(seed * 613) % ROOFS.length]!
       const all = rings.flat()
-      const from = position!.length / 3
-      for (const p of all) point(p.x, part.height, p.y, [0, 1, 0], roof, [p.x, p.y], [0, KIND.roof, seed, part.height])
+      const from = position.count
+      const flatTop = part.height - part.base > 5 ? part.height - PARAPET : part.height
+      for (const p of all) point(p.x, flatTop, p.y, [0, 1, 0], roof, [p.x, p.y], [0, KIND.roof, seed, part.height])
       for (const [a, b, d] of ShapeUtils.triangulateShape(first, holes) as [number, number, number][]) {
         const [p, q, r] = [all[a]!, all[b]!, all[d]!]
         const up = (q.x - p.x) * (r.y - p.y) - (q.y - p.y) * (r.x - p.x) < 0
         index.push(from + a, from + (up ? b : d), from + (up ? d : b))
       }
       // What stands on a flat roof: a lift's housing, plant, a mast on the highest.
-      if (part.height < 12 || span.width * span.depth < 160 || part.height < s.height || Math.abs(sx) + Math.abs(sz) > 1700) return
-      for (let b = 0; b < 1 + 2 * chance(sx, sz, 3); b++) {
-        const [u, v] = [(chance(sx, sz, b + 5) - 0.5) * 0.5 * span.width, (chance(sx, sz, b + 9) - 0.5) * 0.5 * span.depth]
+      if (part.height < 9 || span.width * span.depth < 110 || part.height < s.height || Math.abs(sx) + Math.abs(sz) > 1700) return
+      for (let b = 0; b < 1 + (Math.abs(sx) + Math.abs(sz) > 1100 ? 0 : 1 + 5 * chance(sx, sz, 3)) * Math.min(1, (span.width * span.depth) / 420); b++) {
+        const [u, v] = [(chance(sx, sz, b + 5) - 0.5) * 0.72 * span.width, (chance(sx, sz, b + 9) - 0.5) * 0.72 * span.depth]
         const [cos, sin] = [Math.cos(span.turn), Math.sin(span.turn)]
         const [x, z] = [span.x + u * cos + v * sin, span.z - u * sin + v * cos]
-        const size = Math.min(span.width, span.depth) * (0.12 + 0.12 * chance(sx, sz, b))
-        if (insideRing(outline, x, z)) box(x, part.height, z, size * 1.4, 1.5 + 2 * chance(sz, sx, b), size, span.turn, PLAIN[(b + Math.floor(seed * 31)) % PLAIN.length]!, seed)
+        const size = Math.min(span.width, span.depth) * (b ? 0.05 + 0.1 * chance(sx, sz, b) : 0.16 + 0.1 * chance(sx, sz, b))
+        if (insideRing(outline, x, z)) box(x, flatTop, z, size * (1 + 1.2 * chance(sz, sx, b + 2)), b ? 0.8 + 1.4 * chance(sz, sx, b) : 2.6 + chance(sz, sx, b), size, span.turn, PLAIN[(b + Math.floor(seed * 31)) % PLAIN.length]!, seed)
       }
       if (part.height > 110 && seed < 0.5 && insideRing(outline, span.x, span.z)) box(span.x, part.height, span.z, 0.9, 14 + 24 * seed, 0.9, span.turn, 0x8b8f93, seed)
     })
   })
   const geometry = new BufferGeometry()
-  for (const [name, list, size] of [['position', position, 3], ['normal', normal, 3], ['color', color, 3], ['wall', wall, 2], ['look', look, 4], ['foot', foot, 4]] as const) geometry.setAttribute(name, new BufferAttribute(new Float32Array(list!), size))
+  for (const [name, list] of Object.entries({ position, normal, color, wall, look, foot })) geometry.setAttribute(name, new BufferAttribute(list.all(), list.size))
   geometry.setIndex(index)
   return geometry
 }

@@ -82,6 +82,10 @@ const KINDS: Record<LabSurface, Kind> = {
     const [blade, patch] = [tiled(u, v, 60, 3, 15), tiled(u, v, 4, 4, 16)]
     return { light: 0.45 + blade * 0.95, high: blade, rough: 0.97, other: smooth(0.5, 0.85, patch) * 0.55 }
   } },
+  earth: { color: '#7a5a3c', other: '#4a3524', relief: 1.3, at: (u, v) => {
+    const [clod, crumb, damp] = [tiled(u, v, 12, 4, 18), tiled(u, v, 48, 2, 19), tiled(u, v, 3, 4, 20)]
+    return { light: 0.62 + clod * 0.5 + (crumb - 0.5) * 0.4, high: clod * 0.7 + crumb * 0.3, rough: 0.97, other: smooth(0.45, 0.8, damp) * 0.6 }
+  } },
   fabric: { color: '#5a6f94', other: '#2d3850', at: (u, v) => {
     const [x, y] = [u * 32, v * 32]
     const over = (Math.floor(x) + Math.floor(y)) % 2 === 0
@@ -90,6 +94,9 @@ const KINDS: Record<LabSurface, Kind> = {
   } },
 }
 export const SURFACES = Object.keys(KINDS) as LabSurface[]
+/** What a surface there is not looks like: a model also names what fx.world is made of, or a word of its own, and one word may not stop a whole scene. */
+const UNKNOWN: LabSurface = 'concrete'
+const known = (name: string): LabSurface | undefined => (name === 'cloth' ? 'fabric' : SURFACES.find((s) => s === name))
 
 function picture(data: Uint8Array): DataTexture {
   const t = new DataTexture(data, SIDE, SIDE, RGBAFormat)
@@ -166,11 +173,12 @@ function mapsOf(kind: Kind, name: string, color: string, other: string): Maps {
   return maps
 }
 
-/** A material that looks like brick, wood, metal and so on. Its pictures are made once for each kind and colour; the material is the caller's own to change. */
-export function surface(name: LabSurface, options: LabSurfaceOptions = {}): MeshStandardMaterial {
+/** A material that looks like brick, wood, metal and so on; a name there is not gets a plain one in its one colour. Its pictures are made once for each kind and colour; the material is the caller's own to change. */
+export function surface(asked: LabSurface, options: LabSurfaceOptions = {}): MeshStandardMaterial {
+  const found = known(asked)
+  const name = found ?? UNKNOWN
   const kind = KINDS[name]
-  if (!kind) throw new RangeError(`no surface "${name}": there are ${SURFACES.join(', ')}`)
-  const { color = kind.color, color2 = kind.other, repeat = 1, ...more } = options
+  const { color = kind.color, color2 = found ? kind.other : color, repeat = 1, ...more } = options
   const plain = (c: LabSurfaceOptions['color']) => `#${new Color(c).getHexString()}`
   let maps = mapsOf(kind, name, plain(color), plain(color2))
   if (repeat !== 1) {
