@@ -105,6 +105,10 @@ type ProviderModelInfo struct {
 	Limits  *ModelLimits  `json:"limits,omitempty"`
 	Meta    *ModelMeta    `json:"meta,omitempty"`
 
+	// DisplayName is the catalogue's own label, set only when it differs from ID.
+	// For showing and searching; ID is what is saved and sent upstream.
+	DisplayName string `json:"display_name,omitempty"`
+
 	// Published capabilities extracted from the provider's live catalog
 	// (§2.10): context window and per-model output cap.  Explicit fields — we
 	// do not overload the llama-specific ModelMeta names.
