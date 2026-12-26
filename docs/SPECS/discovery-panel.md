@@ -1,7 +1,7 @@
 ---
 id: SPEC-003
 title: Admin UI (formerly Discovery Panel)
-version: "2.169"
+version: "2.171"
 status: stable
 last_updated: 2026-12-26
 constitution_references: []
@@ -13,6 +13,13 @@ supersedes:
 
 ## Changelog
 
+- **2.171 (2026-12-26)** — **One physics for any scene of the Lab, and weather (ADR-0193).** (a) *World.* A page whose code names `fx.world` is handed one more part of the frame's library, `physics` (Rapier 0.21; 4.4 MB of text, for such a page only), and does not open before it has started. What the page adds has a
+  material, from which come its weight, grip, bounce, breaking and burning; the place (`earth`, `moon`, `mars`, `space`, `underwater`) gives weight and air. Things fall, stack, roll, swing on joins, float and make waves, are blown, pulled, blasted, broken and burnt; cloth and jelly bend. The world takes steps of a sixtieth
+  of a second whatever the player does, and Start again puts all back for the same fall. At most 1,000 things move; a line on the picture says when there were more. (b) *City and water.* The cars of a city become things of its world, its houses stand in it and throw pieces when they come down, and water there falls by the
+  world's own weight: at its real speed. A page without a world is as it was. (c) *Weather.* `fx.weather` lets it rain, snow and blow dust; nothing falls under a roof, and snow lies. Its wind also moves smoke and things. (d) *Builder.* It is told to leave the world out where a scene is only to be looked at.
+- **2.170 (2026-12-26)** — **An open experiment of the Lab has a phone's whole screen (ADR-0188, 31; amends 2.169 (d)).** (a) *Room.* Below `sm` an open experiment is shown as Around me's map is: the bottom tabs step aside for the menu in the top strip, which also holds the choice of board; the way back stands
+  beside the title, and the picture goes from edge to edge. The list and the start of a new one keep the tabs. (b) *Player.* On a phone it is one row, without the scale of times, at the foot of the window; a finger on it scrolls the page. (c) *Zoom.* While the page itself is zoomed in, the player stands at the foot of the part
+  that is seen, as large as before (`useSeenWhenZoomed`).
 - **2.169 (2026-12-26)** — **Water in the Lab moves the cars of a city, and Play stays at hand on a phone (ADR-0188, 29 and 30; amends 2.161).** (a) *Cars.* Where `fx.water` with a `ground` meets `fx.city`, a car stops in 0.3 m of water, floats in 0.6 m, goes with the flow round
   what stands and lies where it is let down; it does not drive again until `city.reset()`. `city.hit` at a place that is flooded burns no car. (b) *Film.* In a scene with a city a wet film is at most 0.4 m deep, whatever the size of the sea, so a flood of a few metres is seen and stays.
   (c) *Coast.* Flat land just above the sea is land where the floor goes down into a sea elsewhere. Saved experiments get all three without being built again. (d) *Player.* It stays at the foot of the window at every width, on a phone right above the menu.

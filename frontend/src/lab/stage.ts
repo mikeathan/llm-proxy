@@ -220,6 +220,8 @@ export function stage3d(host: Element, options: LabStageOptions = {}): LabStage 
     wake()
   })
   const tick = (now: number) => {
+    // The first picture is one of a scene that has all it needs.
+    if (!fitted && clock?.waiting) return nextFrame(tick)
     const gap = now - last
     const dt = Math.min(MAX_STEP, gap / 1000 || 0)
     last = now

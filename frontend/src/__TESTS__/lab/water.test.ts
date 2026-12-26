@@ -309,3 +309,38 @@ describe('water that a scene of a known scale stands in', () => {
     expect(Math.hypot(runX, runZ)).toBeCloseTo(2 * Math.sqrt(9.8 * 0.05))
   })
 })
+
+describe('water of a scene with a world', () => {
+  const sum = (field: Float32Array) => field.reduce((all, d) => all + d, 0)
+  it('makes room for what lies in it, as a wave, and takes it back', () => {
+    const flow = shallowWater(20, 41, 0, () => -2)
+    const before = sum(flow.depth)
+    flow.displace(0, 0, 2, 3)
+    expect((sum(flow.depth) - before) * flow.cell ** 2).toBeCloseTo(3, 2)
+    expect(flow.depth[flow.indexOf(0, 0)]!).toBeGreaterThan(2.1)
+    expect(flow.depth[flow.indexOf(6, 0)]!).toBe(2)
+    for (let i = 0; i < 60; i++) flow.advance(1 / 60)
+    expect(flow.depth[flow.indexOf(0, 0)]!).toBeLessThan(2.1)
+    flow.displace(0, 0, 2, -100)
+    expect(Math.min(...flow.depth)).toBeGreaterThan(0)
+  })
+  it('puts none on dry land', () => {
+    const flow = shallowWater(20, 41, 0, () => 1)
+    flow.displace(0, 0, 2, 3)
+    expect(sum(flow.depth)).toBe(0)
+  })
+  it('falls as fast as the world says: under less gravity a wave goes slower', () => {
+    const arrives = (gravity: number) => {
+      const flow = shallowWater(20, 41, 0, () => -1)
+      flow.gravity = gravity
+      flow.push(-8, 0, 1, 0.5)
+      const [middle, peak] = [flow.indexOf(0, 0), { at: 0, high: 0 }]
+      for (let t = 0; t < 10; t += 1 / 60) {
+        flow.advance(1 / 60)
+        if (flow.depth[middle]! > peak.high) Object.assign(peak, { at: t, high: flow.depth[middle]! })
+      }
+      return peak.at
+    }
+    expect(arrives(9.8 / 4) / arrives(9.8)).toBeCloseTo(2, 0)
+  })
+})

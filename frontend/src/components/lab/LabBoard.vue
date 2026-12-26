@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { computed, ref } from "vue"
+import { computed, onBeforeUnmount, ref, watch } from "vue"
 import BaseButton from "../common/buttons/BaseButton.vue"
 import LoadingState from "../common/feedback/LoadingState.vue"
 import SegmentedControl from "../common/forms/SegmentedControl.vue"
@@ -8,12 +8,13 @@ import LabExperiment from "./LabExperiment.vue"
 import LabStart from "./LabStart.vue"
 import { useLab } from "../../composables/lab/useLab"
 import { useConfirm } from "../../composables/ui/useConfirm"
+import { usePhoneFill } from "../../composables/ui/usePhoneFill"
 import { useResponsiveLayout } from "../../composables/ui/useResponsiveLayout"
 import { LAB_ALL, LAB_ANY, LAB_BOARD, LAB_FILTER, LAB_FILTERS, LAB_LIST_WORDS, LAB_NEW, LAB_NONE_IN, labDeleteAllQuestion, labDeleteQuestion } from "../../constants/lab"
 import type { SessionBrief } from "../../types/assistant"
 
 // The Lab, the dashboard's page for experiments (ADR-0188): the list beside the one that is open, or the start of a new one. On a narrow screen the list, once it
-// holds something, is a short box above the start, and an open experiment has the page to itself with the way back on top.
+// holds something, is a short box above the start, and an open experiment has the page to itself with the way back on top: on a phone the whole screen (usePhoneFill).
 const lab = useLab()
 const { confirm } = useConfirm()
 const { isMobile } = useResponsiveLayout()
@@ -28,6 +29,9 @@ const rows = computed<SessionBrief[]>(() => listed.value.map((e) => ({ id: e.id,
 const pins = computed(() => new Set(lab.list.value.filter((e) => e.pinned).map((e) => e.id)))
 const titleOf = (id: string) => lab.list.value.find((e) => e.id === id)?.title ?? ""
 const isOpen = computed(() => !!lab.openId.value)
+const { filled, wanted } = usePhoneFill()
+watch(isOpen, (open) => { wanted.value = open }, { immediate: true })
+onBeforeUnmount(() => { wanted.value = false })
 
 async function remove(id: string) {
   if (await confirm(labDeleteQuestion(titleOf(id)))) await lab.remove(id)
@@ -52,13 +56,16 @@ const events = {
       <div v-if="sorted" class="px-2 pt-2"><SegmentedControl v-model="filter" variant="compact" :options="LAB_FILTERS" :label="LAB_FILTER" data-test="lab-filter" /></div>
       <ChatSessionList class="max-h-[32vh] lg:max-h-[70vh]" :sessions="rows" :current-session-id="lab.openId.value || null" :workspace-id="LAB_BOARD" :words="words" :pins="pins" v-on="events" />
     </aside>
-    <main class="min-w-0 flex-1 rounded-[var(--radius-md)] border border-default bg-surface">
-      <div v-if="isMobile && isOpen"><BaseButton variant="ghost" icon="chevron-left" data-test="lab-back" @click="lab.close">{{ LAB_ALL }}</BaseButton></div>
+    <main :class="['min-w-0 flex-1 bg-surface', filled ? '' : 'rounded-[var(--radius-md)] border border-default']">
+      <div v-if="isMobile && isOpen && !(filled && lab.experiment.value)"><BaseButton variant="ghost" icon="chevron-left" data-test="lab-back" @click="lab.close">{{ LAB_ALL }}</BaseButton></div>
       <LabStart v-if="!isOpen" :busy="lab.busy.value" :problem="lab.problem.value" @create="lab.create" />
       <LabExperiment
         v-else-if="lab.experiment.value && lab.last.value" :key="lab.experiment.value.id" :experiment="lab.experiment.value" :shown="lab.shown.value" :last="lab.last.value" :code="lab.code.value"
         :busy="lab.busy.value" :problem="lab.problem.value" @change="lab.change" @retry="lab.retry" @stop="lab.stop(lab.openId.value)" @pick="lab.pick" @purpose="lab.update(lab.openId.value, { purpose: $event })"
-      />
+      >
+        <!-- One line with the title, so that the picture begins at once. -->
+        <template v-if="filled" #back><BaseButton variant="ghost" icon="chevron-left" icon-only :label="LAB_ALL" class-name="-ml-3 flex-none" data-test="lab-back" @click="lab.close" /></template>
+      </LabExperiment>
       <LoadingState v-else-if="!lab.problem.value" label="Loading the experiment" />
       <p v-else class="m-0 p-4 text-state-error" role="alert">{{ lab.problem.value }}</p>
     </main>

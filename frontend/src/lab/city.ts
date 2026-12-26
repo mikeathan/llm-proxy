@@ -1,6 +1,8 @@
 import { type BufferGeometry, BoxGeometry, CircleGeometry, Color, DodecahedronGeometry, Euler, Fog, Group, InstancedMesh, Matrix4, Mesh, MeshStandardMaterial, PlaneGeometry, Quaternion, type Scene, Vector3 } from 'three'
 import type { LabSceneShares, LabStage, LabWaterFelt } from '../types/lab'
+import type { LabLoose, LabStanding } from '../types/labPhysics'
 import type { CityPlan, CityStyle, LabCityBuilding, LabCityOptions } from '../types/labCity'
+import { debrisOf } from './city/debris'
 import { invent, randomOf } from './city/invent'
 import { lookOf, tableOf } from './city/look'
 import { carsOf, treesOf } from './city/moving'
@@ -139,8 +141,9 @@ function city(stage: LabStage, options: LabCityOptions = {}) {
   }
   const cars = carsOf(plan, share(options.traffic, 0.5), random)
   const trees = treesOf(plan, (x, z) => topAt(x, z) > 0, random)
+  const debris = debrisOf(() => randomOf(seed + 2000))
   const rubble = new InstancedMesh(new DodecahedronGeometry(1, 0), new MeshStandardMaterial({ roughness: 1 }), Math.min(MOST_RUBBLE, buildings.length * RUBBLE))
-  for (const mesh of [...cars.meshes, ...trees.meshes, rubble]) {
+  for (const mesh of [...cars.meshes, ...trees.meshes, debris.mesh, rubble]) {
     mesh.frustumCulled = false
     mesh.castShadow = mesh.receiveShadow = true
     mesh.userData = { shadowed: true, backdrop: true }
@@ -151,9 +154,25 @@ function city(stage: LabStage, options: LabCityOptions = {}) {
   for (let i = 0; i < rubble.count; i++) rubble.setColorAt(i, stone.set(['#7d756b', '#5e5850', '#8f877b', '#4a453f', '#7a5646'][i % 5]!))
   clean()
 
-  const falling = new Map<LabCityBuilding, Fall>()
-  const show = (b: LabCityBuilding, leanX = 0, leanZ = 0) => table.set(b.index, b.harm, b.stands / b.height, leanX, leanZ)
+  /** Hands a box to the world of the scene, where there is one: the city works in metres round its own middle, the world in the scene's units. */
+  const lend = (spec: LabLoose) => {
+    const scaled = (v?: Vector3) => v?.clone().multiplyScalar(metre)
+    const [p, turn] = [new Vector3(), new Quaternion()]
+    return shares.world!.loose({
+      ...spec, size: spec.size.clone().multiplyScalar(metre), ...(spec.speed ? { speed: scaled(spec.speed)! } : {}),
+      read(to, q) { spec.read(to, q); to.multiplyScalar(metre).add(root.position) },
+      write(to, q) { spec.write(p.copy(to).sub(root.position).divideScalar(metre), turn.copy(q)) },
+    })
+  }
+  const lending = () => (shares.world ? lend : undefined)
+  const changed = new Set<number>()
+  const standing = buildings.map((b): LabStanding => ({ x: b.x, z: b.z, width: b.width, depth: b.depth, turn: b.turn, get height() { return b.stands } }))
   const own = new Map(buildings.map((b, k) => [b, k]))
+  const falling = new Map<LabCityBuilding, Fall>()
+  const show = (b: LabCityBuilding, leanX = 0, leanZ = 0) => {
+    table.set(b.index, b.harm, b.stands / b.height, leanX, leanZ)
+    changed.add(own.get(b)!)
+  }
   function pile(b: LabCityBuilding, grown: number) {
     const k = own.get(b)!
     const s = solids[b.index]!
@@ -188,7 +207,7 @@ function city(stage: LabStage, options: LabCityOptions = {}) {
       shadow.map = null
       shadow.normalBias = ((shadow.camera.right - shadow.camera.left) / SHADOW_MAP) * 1.5
     }
-    cars.drive(dt, { waterAt, topAt })
+    cars.drive(dt, { waterAt, topAt, lend: lending() })
     fall(dt)
   })
 
@@ -215,6 +234,8 @@ function city(stage: LabStage, options: LabCityOptions = {}) {
         const left = b.height * (hard > 0.8 ? 0.04 : hard > 0.6 ? 0.18 + 0.3 * luck : 0.6 + 0.35 * luck)
         const [dx, dz] = [b.x - x, b.z - z]
         const lean = (0.03 + 0.14 * ((own.get(b)! * 0.37) % 1)) / (Math.hypot(dx, dz) || 1)
+        const give = lending()
+        if (give && left < b.stands) debris.throwFrom({ ...solids[b.index]!, height: b.stands / metre }, { x: x / metre, z: z / metre }, hard, give)
         if (left < b.stands) falling.set(b, { from: b.stands, to: left, age: 0, takes: 0.8 + (b.height / metre) * 0.02, leanX: dx * lean, leanZ: dz * lean })
       }
       if (!falling.has(b)) show(b)
@@ -226,6 +247,8 @@ function city(stage: LabStage, options: LabCityOptions = {}) {
     }
     return now
   }
+
+  shares.city = { ground: { half: size / 2, open }, standing, changed, hit }
 
   const long = (r: { line: number[] }) => {
     const l = r.line
@@ -261,7 +284,8 @@ function city(stage: LabStage, options: LabCityOptions = {}) {
       falling.clear()
       table.clear()
       look.sway.value.set(0, 0)
-      for (const b of buildings) { b.harm = 0; b.stands = b.height }
+      buildings.forEach((b, k) => { if (b.stands !== b.height) changed.add(k); b.harm = 0; b.stands = b.height })
+      debris.reset()
       cars.reset()
       trees.reset()
       clean()

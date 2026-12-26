@@ -32,7 +32,10 @@ function change() {
 
 <template>
   <div class="flex min-w-0 flex-col gap-3 p-4 max-sm:px-3 max-sm:pt-0" data-test="lab-experiment">
-    <h2 class="m-0 break-words text-[length:var(--text-title)] font-semibold text-primary">{{ experiment.title }}</h2>
+    <div class="flex min-w-0 items-center">
+      <slot name="back" />
+      <h2 :class="['m-0 min-w-0 text-[length:var(--text-title)] font-semibold text-primary', $slots.back ? 'line-clamp-1' : 'break-words']">{{ experiment.title }}</h2>
+    </div>
 
     <div v-if="last.state === 'failed'" class="flex flex-col items-start gap-1" data-test="lab-failed">
       <p class="m-0 text-state-error" role="alert">{{ last.sentence }}</p>
@@ -42,8 +45,8 @@ function change() {
     </div>
     <p v-if="problem" class="m-0 break-words text-state-error" role="alert" data-test="lab-problem">{{ problem }}</p>
 
-    <!-- The frame keeps its place in the page when a build starts or ends: moved, it would start again. -->
-    <div class="flex min-w-0 flex-col gap-2 empty:hidden">
+    <!-- The frame keeps its place in the page when a build starts or ends: moved, it would start again. On a phone it goes from one edge to the other. -->
+    <div class="flex min-w-0 flex-col gap-2 empty:hidden max-sm:-mx-3">
       <LabFrame v-if="shown && code" :key="`${experiment.id}/${shown.n}`" :code="code" :title="experiment.title" @fault="fault = $event" />
       <LabBuildProgress v-if="building" :key="experiment.id" :experiment="experiment.id" :build="experiment.build" :busy="busy" @stop="emit('stop')" />
     </div>

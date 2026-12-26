@@ -38,6 +38,8 @@ export function clockOf(host: Host, also: () => boolean = () => false): LabFrame
   const steps: ((dt: number) => void)[] = []
   const watchers: Loop[] = []
   const restarts: (() => void)[] = []
+  const first: (() => void)[] = []
+  let awaited = 0
   const followers: (() => void)[] = []
   let opened = false
   let moves = false
@@ -114,7 +116,7 @@ export function clockOf(host: Host, also: () => boolean = () => false): LabFrame
     nextFrame(picture)
     const gap = last === null ? 0 : Math.min(MAX_GAP_MS, real - last)
     last = real
-    if (busy) return
+    if (busy || clock.waiting) return
     busy = true
     if (!opened) open()
     else if (target !== null) await hurry()
@@ -143,7 +145,14 @@ export function clockOf(host: Host, also: () => boolean = () => false): LabFrame
     get restarts() { return restarts.length > 0 },
     onRestart: (run) => { restarts.push(run) },
     afterRestart: (run) => { followers.push(run) },
-    restart: () => { for (const run of [...restarts, ...followers]) safely(run) },
+    beforeRestart: (run) => { first.push(run) },
+    get waiting() { return !opened && awaited > 0 },
+    waitFor: (ready) => {
+      awaited++
+      const done = () => { awaited-- }
+      ready.then(done, done)
+    },
+    restart: () => { for (const run of [...first, ...restarts, ...followers]) safely(run) },
     onStep: (step) => { steps.push(step) },
     onPicture: (run) => { watchers.push(run) },
     nextFrame, now,

@@ -71,6 +71,9 @@ Scripts and widgets already share `core/scriptbuild`. The first plan made an exp
     and a model writes nothing for them. Houses stay the page's to harm: only it knows what the flood is to do to them.
 30. **The player stays in view on a phone too** (owner, 2026-12-26; extends 20), right above the menu: a picture there fills the screen and takes every touch, so nobody could scroll past it to Play. A second Play on the picture was not taken: it covers the scene and
     doubles a control. Opening on the full screen was not taken: an iPhone has none.
+31. **An open experiment has a phone's whole screen** (owner, 2026-12-26: "more canvas space but also being able to play"; amends 20 and 30), by the same means as Around me's map: no bottom tabs, no margins, and the player in one row without its scale of times.
+    While the page itself is zoomed in, the player goes with the part that is seen. Not taken: forbidding that zoom, which some need to read.
+32. **Things obey one physics, and the weather is ours** (owner, 2026-12-26): `fx.world` and `fx.weather`, decided in ADR-0193. The engine is a part of the frame's library that only a page naming `fx.world` is handed; a request for only a scene comes without it.
 
 ## Consequences
 - Opening an experiment now runs its code before any press. The frame is as closed as before; one whose code never returns is taken away by the frame's own start limit where the browser runs the frame apart from the page.

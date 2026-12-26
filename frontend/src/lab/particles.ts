@@ -1,22 +1,24 @@
 import { AdditiveBlending, BufferAttribute, BufferGeometry, Color, DynamicDrawUsage, NormalBlending, Points, ShaderMaterial, Vector2, Vector3 } from 'three'
 import { noisePicture } from './noise'
-import type { LabParticleKind, LabParticleOptions, LabPuff, LabStage } from '../types/lab'
+import type { LabParticleKind, LabParticleOptions, LabPuff, LabSceneShares, LabStage } from '../types/lab'
 
 // Smoke, fire, spray and sparks for the Lab's stage: soft, lit puffs with noise in them. They are moved here, on the processor, up to a fixed number, and drawn
 // in one call.
 
-interface Kind { gravity: number; drag: number; turbulence: number; shines: boolean; soft: number; puff: Required<Pick<LabPuff, 'life' | 'size' | 'grow' | 'color' | 'opacity' | 'heat'>> }
+interface Kind { gravity: number; blown: number; drag: number; turbulence: number; shines: boolean; soft: number; puff: Required<Pick<LabPuff, 'life' | 'size' | 'grow' | 'color' | 'opacity' | 'heat'>> }
 const KINDS: Record<LabParticleKind, Kind> = {
-  smoke: { gravity: -0.4, drag: 0.6, turbulence: 0.8, shines: false, soft: 1, puff: { life: 5, size: 1, grow: 3, color: '#8a8580', opacity: 0.85, heat: 0 } },
-  fire: { gravity: -2, drag: 0.8, turbulence: 1.5, shines: true, soft: 1, puff: { life: 1.2, size: 0.7, grow: -0.5, color: '#ff7a1e', opacity: 0.6, heat: 1.5 } },
-  spray: { gravity: 9.8, drag: 0.3, turbulence: 0.3, shines: false, soft: 0.6, puff: { life: 1.8, size: 0.25, grow: 3, color: '#eef6fa', opacity: 0.6, heat: 0 } },
-  sparks: { gravity: 9.8, drag: 0.1, turbulence: 0, shines: true, soft: 0, puff: { life: 1.5, size: 0.08, grow: 0, color: '#ffb050', opacity: 1, heat: 2 } },
+  smoke: { gravity: -0.4, blown: 0.9, drag: 0.6, turbulence: 0.8, shines: false, soft: 1, puff: { life: 5, size: 1, grow: 3, color: '#8a8580', opacity: 0.85, heat: 0 } },
+  fire: { gravity: -2, blown: 0.35, drag: 0.8, turbulence: 1.5, shines: true, soft: 1, puff: { life: 1.2, size: 0.7, grow: -0.5, color: '#ff7a1e', opacity: 0.6, heat: 1.5 } },
+  spray: { gravity: 9.8, blown: 0.5, drag: 0.3, turbulence: 0.3, shines: false, soft: 0.6, puff: { life: 1.8, size: 0.25, grow: 3, color: '#eef6fa', opacity: 0.6, heat: 0 } },
+  sparks: { gravity: 9.8, blown: 0.3, drag: 0.1, turbulence: 0, shines: true, soft: 0, puff: { life: 1.5, size: 0.08, grow: 0, color: '#ffb050', opacity: 1, heat: 2 } },
 }
 const DEFAULT_MAX = 2000
 const MOST = 8000
 const FADE_IN = 0.08
 /** How fast a puff takes on the speed of the air it is in, a second. */
 const CARRIED = 4
+/** So many puffs a picture are looked at for whether they are inside something solid (fx.world), each at its turn. */
+const LOOKED_AT = 160
 /** How much lighter or darker one puff is than another, so that a cloud of them has folds. */
 const VARIED = 0.3
 
@@ -118,7 +120,27 @@ export function particles(stage: LabStage, options: LabParticleOptions = {}) {
       heat[i] = p.heat
     }
   }
+  const shares = stage.scene.userData as LabSceneShares
+  const [out, goes] = [new Vector3(), new Vector3()]
+  let turn = 0
+  /** What is solid lets no puff through: one that got in comes out at the nearest side, and goes along with it. */
+  function around() {
+    const { world } = shares
+    if (!world || !order.length) return
+    for (let n = 0; n < Math.min(LOOKED_AT, order.length); n++) {
+      const k = order[turn++ % order.length]! * 3
+      if (!world.outOf(at[k]!, at[k + 1]!, at[k + 2]!, out, goes)) continue
+      for (const [a, axis] of (['x', 'y', 'z'] as const).entries()) {
+        const back = out[axis] - at[k + a]!
+        at[k + a] = out[axis]
+        if (back * speed[k + a]! < 0) speed[k + a]! *= -0.2
+        speed[k + a]! += goes[axis] * 0.5
+      }
+    }
+  }
   function move(dt: number, time: number) {
+    const { wind, metre = 1 } = shares
+    const blows = !flow && wind?.lengthSq() ? 1 - Math.exp(-kind.blown * dt) : 0
     const slow = flow ? 1 : Math.exp(-drag * dt)
     const fall = flow ? 0 : gravity * dt
     const taken = 1 - Math.exp(-CARRIED * dt)
@@ -135,6 +157,11 @@ export function particles(stage: LabStage, options: LabParticleOptions = {}) {
         const air = flow(x, y, z, time)
         for (let a = 0; a < 3; a++) speed[k + a]! += (air[a]! - speed[k + a]!) * taken
       }
+      if (blows) {
+        speed[k]! += (wind!.x * metre - speed[k]!) * blows
+        speed[k + 1]! += wind!.y * metre * blows
+        speed[k + 2]! += (wind!.z * metre - speed[k + 2]!) * blows
+      }
       const push = turbulence * dt
       const s = seed[i]! * 40
       speed[k] = speed[k]! * slow + Math.sin(y * 1.3 + time + s) * push
@@ -146,6 +173,7 @@ export function particles(stage: LabStage, options: LabParticleOptions = {}) {
       depth[i] = (at[k]! - eye.x) * ahead.x + (at[k + 1]! - eye.y) * ahead.y + (at[k + 2]! - eye.z) * ahead.z
       order.push(i)
     }
+    around()
     // See-through puffs are drawn from the far one to the near one; what shines adds up in any order.
     if (!kind.shines) order.sort((a, b) => depth[b]! - depth[a]!)
     order.forEach((i, n) => {

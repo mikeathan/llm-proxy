@@ -53,7 +53,7 @@ const { isMobile, breakpoint } = useResponsiveLayout()
 // destinations, the chats and the workspace, so both the top strip and the tab bar step aside.
 // A phone is below `sm`, as the chat itself counts it (AssistantChat's compact bar); a tablet keeps the top strip.
 const assistantPhone = computed(() => breakpoint.value === 'base' && route.name === ROUTE_NAMES.workspaceAssistant)
-// Around me's map has a phone's whole screen under the top strip: the same menu opens from a button in the strip (usePhoneFill).
+// Around me's map and an open experiment have a phone's whole screen under the top strip: the same menu opens from a button in the strip (usePhoneFill).
 const { filled } = usePhoneFill()
 const showTabs = computed(() => isMobile.value && !assistantPhone.value && !filled.value)
 

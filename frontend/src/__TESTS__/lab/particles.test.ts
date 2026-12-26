@@ -1,4 +1,4 @@
-import { PerspectiveCamera, Scene } from 'three'
+import { PerspectiveCamera, Scene, Vector3 } from 'three'
 import { describe, expect, it, vi } from 'vitest'
 import { particles, widthOf } from '../../lab/particles'
 import type { LabFlow, LabStage, LabStep } from '../../types/lab'
@@ -17,9 +17,10 @@ describe('the width of a puff', () => {
 })
 
 describe('puffs in moving air', () => {
-  const cloud = (flow?: LabFlow) => {
+  const cloud = (flow?: LabFlow, shares: object = {}) => {
     let move: LabStep = () => {}
     const stage = { scene: new Scene(), camera: new PerspectiveCamera(), sun: null, onFrame: (step: LabStep) => { move = step } } as unknown as LabStage
+    Object.assign(stage.scene.userData, shares)
     const puffs = particles(stage, { max: 10, turbulence: 0, flow })
     puffs.emit({ position: [0, 0, 0], life: Infinity })
     for (let t = 0; t < 2; t += 1 / 60) move(1 / 60, t)
@@ -34,6 +35,14 @@ describe('puffs in moving air', () => {
   })
   it('rise by themselves without it', () => {
     expect(cloud().place[1]).toBeGreaterThan(0.2)
+  })
+  it('go with the wind of the scene, by its own metre', () => {
+    expect(cloud(undefined, { wind: new Vector3(3, 0, 0) }).place[0]).toBeGreaterThan(2)
+    expect(cloud(undefined, { wind: new Vector3(3, 0, 0), metre: 0.1 }).place[0]).toBeLessThan(0.6)
+  })
+  it('are let through nothing solid', () => {
+    const roof = { outOf: (_x: number, y: number, _z: number, out: Vector3, goes: Vector3) => { goes.set(0, 0, 0); out.set(0, 0.1, 0); return y > 0.1 } }
+    expect(cloud(undefined, { world: roof }).place[1]).toBeLessThan(0.11)
   })
   it('are gone after clear', () => {
     const { puffs, move } = cloud()

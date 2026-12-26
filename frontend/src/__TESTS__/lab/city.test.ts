@@ -1,8 +1,10 @@
-import { Box3, Color, Euler, Fog, Group, type InstancedMesh, Matrix4, type Object3D, PerspectiveCamera, Quaternion, Scene, Vector3, type WebGLRenderer } from 'three'
+import RAPIER from '@dimforge/rapier3d-compat'
+import { Box3, BoxGeometry, Color, Euler, Fog, Group, type InstancedMesh, Matrix4, Mesh, type Object3D, PerspectiveCamera, Quaternion, Scene, Vector3, type WebGLRenderer } from 'three'
 import { beforeAll, describe, expect, it } from 'vitest'
 import { invent } from '../../lab/city/invent'
 import { flatOf, shapeOf, solidsOf } from '../../lab/city/shapes'
-import type { LabStep, LabWaterFelt } from '../../types/lab'
+import { worldOf } from '../../lab/physics/world'
+import type { LabStage, LabStep, LabWaterFelt } from '../../types/lab'
 import type { CityPart, CityPlan, CityStyle } from '../../types/labCity'
 
 const options = { park: 0.07, river: false, seed: 7 }
@@ -306,6 +308,105 @@ describe('fx.city', () => {
 
     it('says how large a metre is, for the water to know what a thin film of it is', () => {
       expect(town().stage.scene.userData.metre).toBeCloseTo(0.1)
+    })
+  })
+
+  describe('with a world (fx.world)', () => {
+    const engine = RAPIER.init().then(() => RAPIER)
+    async function town(given = small) {
+      const all = made(given, { place: 'Oslo', size: 150, traffic: 1 })
+      const world = worldOf(engine, all.stage as unknown as LabStage)
+      await engine
+      await null
+      const copies = all.city.group.children.filter((c: Object3D) => (c as InstancedMesh).isInstancedMesh) as InstancedMesh[]
+      const at = (mesh: InstancedMesh, i = 0) => { const m = new Matrix4(); mesh.getMatrixAt(i, m); return new Vector3().setFromMatrixPosition(m) }
+      return { ...all, world, body: copies[0]!, pieces: copies.find((c) => c.count === 400)!, at }
+    }
+
+    it('takes the size of a metre from it, and stands things on its streets and roofs', async () => {
+      const { world, run, stage } = await town()
+      expect(world.metre).toBeCloseTo(0.1)
+      const crate = (x: number, z: number) => { const m = new Mesh(new BoxGeometry(0.2, 0.2, 0.2)); m.position.set(x, 6, z); stage.scene.add(m); return world.add(m, { material: 'metal' }) }
+      const [street, roof] = [crate(-20, -20), crate(1, 1)]
+      run(6)
+      expect(street.position.y).toBeCloseTo(0.1, 1)
+      expect(roof.position.y).toBeCloseTo(4.1, 1)
+    })
+
+    it('has cars that drive on as before, are thrown by a blast, and drive again after a restart', async () => {
+      const { world, run, body, at, city } = await town()
+      const first = at(body)
+      run(0.5)
+      expect(at(body).distanceTo(first)).toBeGreaterThan(1)
+      const [before, high] = [at(body), body.count]
+      expect(high).toBeGreaterThan(3)
+      world.blast([before.x / 10, 0, before.z / 10 + 0.3], { reach: 3 })
+      run(0.4)
+      expect(at(body).y).toBeGreaterThan(0.5)
+      run(5)
+      const rest = at(body)
+      run(0.5)
+      expect(at(body).distanceTo(rest)).toBeLessThan(0.05)
+      world.reset()
+      city.reset()
+      expect(at(body).distanceTo(first)).toBeLessThan(0.01)
+      run(0.5)
+      expect(at(body).distanceTo(first)).toBeGreaterThan(1)
+    })
+
+    it('may be put back alone: its cars drive again and its pieces are gone from the world', async () => {
+      const { world, run, body, at, city, pieces } = await town()
+      const first = at(body)
+      run(0.3)
+      city.hit(1, 1, 5, 1)
+      world.blast([at(body).x / 10, 0, at(body).z / 10 + 0.3], { reach: 3 })
+      run(0.2)
+      const thrown = at(pieces)
+      run(3)
+      city.reset()
+      expect(at(body).distanceTo(first)).toBeLessThan(0.01)
+      run(0.5)
+      expect(at(body).distanceTo(first)).toBeGreaterThan(1)
+      expect(at(body).y).toBeCloseTo(first.y, 5)
+      expect(world.things).toHaveLength(body.count)
+      world.reset()
+      city.reset()
+      run(0.3)
+      city.hit(1, 1, 5, 1)
+      world.blast([at(body).x / 10, 0, at(body).z / 10 + 0.3], { reach: 3 })
+      run(0.2)
+      expect(at(pieces).distanceTo(thrown)).toBeLessThan(0.01)
+    })
+
+    it('has cars that a flood lifts and carries off', async () => {
+      const { run, body, at, stage } = await town()
+      let water: LabWaterFelt = { top: -0.1, land: 0, depth: 0, runX: 0, runZ: 0, flood: false }
+      stage.scene.userData.water = () => water
+      run(0.3)
+      water = { top: 0.3, land: 0, depth: 0.3, runX: 0, runZ: 0.4, flood: true }
+      const before = at(body)
+      run(4)
+      expect(at(body).y).toBeGreaterThan(1.5)
+      expect(at(body).z - before.z).toBeGreaterThan(4)
+    })
+
+    it('has houses that throw pieces as they come down, and let things fall through where they stood', async () => {
+      const { world, run, city, pieces, stage } = await town()
+      const m = new Mesh(new BoxGeometry(0.2, 0.2, 0.2))
+      m.position.set(1, 4.2, 1)
+      const crate = world.add(m, { material: 'metal' })
+      run(0.5)
+      expect(crate.position.y).toBeGreaterThan(4)
+      expect(pieces.visible).toBe(false)
+      city.hit(1, 1, 5, 1)
+      run(8)
+      expect(pieces.visible).toBe(true)
+      expect(world.things.length).toBeGreaterThan(5)
+      expect(crate.position.y).toBeLessThan(1)
+      world.reset()
+      city.reset()
+      expect(pieces.visible).toBe(false)
+      expect(stage.scene.userData.city.standing[0].height).toBeCloseTo(4)
     })
   })
 })

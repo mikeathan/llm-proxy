@@ -158,6 +158,27 @@ describe('the clock of the Lab frame', () => {
     expect(it_.fail).toHaveBeenCalledOnce()
   })
 
+  it('opens only when what it waits for is there, or has failed', async () => {
+    const at = loop()
+    let there = () => {}
+    clock.waitFor(new Promise<void>((done) => { there = done }))
+    clock.waitFor(Promise.reject(new Error('no engine')))
+    await pictures(5)
+    expect(at).toHaveLength(0)
+    there()
+    await pictures(2)
+    expect(at).toHaveLength(1)
+  })
+
+  it('lets what goes back by itself do so before the page, without taking it for the page\'s own word', () => {
+    const order: string[] = []
+    clock.beforeRestart(() => order.push('world'))
+    expect(clock.restarts).toBe(false)
+    clock.onRestart(() => order.push('page'))
+    clock.restart()
+    expect(order).toEqual(['world', 'page'])
+  })
+
   it('counts from nothing again without turning the time a page reads back', async () => {
     clock.playing = true
     await pictures(60)
