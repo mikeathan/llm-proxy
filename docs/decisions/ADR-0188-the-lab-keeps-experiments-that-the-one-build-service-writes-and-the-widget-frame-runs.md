@@ -65,6 +65,8 @@ Scripts and widgets already share `core/scriptbuild`. The first plan made an exp
 26. **A city is a part of the library** (`city`, ADR-0192), handed to an experiment that calls `fx.city`.
 27. **Any scene can be seen in low poly** (owner, 2026-12-26): Normal and Low poly stand under Tools (extends 19). The library draws stand-ins with few, flat faces for the one picture (`frontend/src/lab/lowPoly.ts`), so the page's own shapes stay as they are. Water, smoke and other shaders do not change.
     A request that says low or high poly fixes the look (`poly` of `stage3d`), and then there is no switch.
+28. **An experiment may take 30 seconds to start, a widget 10.** A scene is built in one go before its first picture, which is many times slower in a browser that runs scripts without its optimiser. It is still taken away at the limit, or a page whose
+    code never returns would go on.
 
 ## Consequences
 - Opening an experiment now runs its code before any press. The frame is as closed as before; one whose code never returns is taken away by the frame's own start limit where the browser runs the frame apart from the page.

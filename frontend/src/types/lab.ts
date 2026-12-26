@@ -91,6 +91,8 @@ export interface LabStage {
   paused: boolean
   /** Called for every picture with the seconds since the last and since the start; not while paused. */
   onFrame(step: LabStep): void
+  /** The page's own onRestart, which is a global: models also write it as a part of the stage. */
+  onRestart(run: () => void): void
   /** Moves the camera so that all of the scene, or of one object, is in view, from the usual side or from a direction. */
   fit(subject?: Object3D, from?: Vector3): void
 }

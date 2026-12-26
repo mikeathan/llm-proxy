@@ -230,6 +230,17 @@ test('a slider is seen while the picture stands still, and keeps its value when 
   expect(await frame.evaluate(() => (globalThis as unknown as { stillHere?: boolean }).stillHere)).toBe(true)
 })
 
+test('a page that says on the stage how it starts again is heard as well', async ({ page }) => {
+  await openLab(page, INPUTS.replace('onRestart(', 'stage.onRestart('))
+  await openStill(page)
+  const said = async () => (await inFrame(page).locator('#n').textContent())!.split(' ').map(Number)
+  await expect.poll(said).toEqual([1, 0.02, 0.02])
+  await inFrame(page).locator('#s').fill('3')
+  await page.locator('[data-test="lab-again"]').click()
+  await expect.poll(said).toEqual([3, 0.02, 0.02])
+  await expect(page.locator('[data-test="widget-problem"]')).toHaveCount(0)
+})
+
 test('a page with several parts is shown whole, up to its own limit', async ({ page }) => {
   await openLab(page, '<div style="height: 1400px">Parts</div>')
   await openStill(page)

@@ -1,7 +1,7 @@
 ---
 id: SPEC-003
 title: Admin UI (formerly Discovery Panel)
-version: "2.167"
+version: "2.168"
 status: stable
 last_updated: 2026-12-26
 constitution_references: []
@@ -13,6 +13,8 @@ supersedes:
 
 ## Changelog
 
+- **2.168 (2026-12-26)** — **An experiment has 30 seconds to start (ADR-0188, 28).** An experiment that has not shown itself after `LAB_START_MS` is taken away and said not to have started; a widget keeps its 10 seconds (`WIDGET_START_MS`).
+  What either one reported before that stays under the message (it was hidden). `stage.onRestart` does the same as `onRestart`, so saved pages that call it run without being built again.
 - **2.167 (2026-12-26)** — **A city in the Lab is seen clearly wherever the camera stands (amends 2.165).** The haze of `fx.city` begins behind its last house, counted from the camera, and is thicker only by `haze`, which the builder is told to
   give when the request names fog, mist, smog or dust. `city.view(above)` stands the camera so that the city fills the picture, from higher up where the picture is taller than wide; the builder opens on the city also when a blast reaches beyond it. Saved experiments
   get the clear air without being built again. The sky is a clear, sunny day unless the request has another, and `sky.change({ … }, seconds)` turns it into any other as time goes on, with the light, the water and the haze; `sky.reset()` puts it back.
