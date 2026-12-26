@@ -28,6 +28,7 @@ import ScanSummary from '../../../components/netaudit/ScanSummary.vue'
 import AuditSetupCheck from '../../../components/netaudit/AuditSetupCheck.vue'
 import FailureExplanation from '../../../components/netaudit/FailureExplanation.vue'
 import NetauditHelp from '../../../components/netaudit/NetauditHelp.vue'
+import { useProblemLayout } from '../../../composables/netaudit/useProblemLayout'
 import { useNetauditViewMode } from '../../../composables/netaudit/useNetauditViewMode'
 import { useNetauditHelp } from '../../../composables/netaudit/useNetauditHelp'
 import { useNetauditReadiness } from '../../../composables/netaudit/useNetauditReadiness'
@@ -65,6 +66,8 @@ const lan = { interface: 'en0', cidr: '192.168.1.0/24', devices: 254 }
 const emptyScope: ScanScope = { ranges: [], allow_unconfined: false, device_timeout_minutes: 0, suggestions: [lan] }
 
 beforeEach(() => {
+  // These tests are about one kind of problem at a time; the by-device layout has its own.
+  useProblemLayout().set('check')
   for (const fn of Object.values(service)) fn.mockReset()
   push.mockReset()
   dispatcher.listAutomations.mockReset().mockResolvedValue([])
@@ -98,7 +101,7 @@ describe('FindingsReport', () => {
 
   it('says in plain words what needs a look, and offers one decision for each', async () => {
     const w = await mountReport()
-    expect(w.get('[data-test="summary"]').text()).toBe('3 things need a look')
+    expect(w.get('[data-test="summary"]').text()).toBe('3 new or changed ports')
     expect(w.text()).toContain('ssh (port 8022) on 192.168.1.5 changed to OpenSSH 9.7p1')
     expect(w.text()).toContain('Remote login (port 22) on 192.168.1.5')
     expect(w.text()).toContain('It sends everything unencrypted.')
@@ -109,7 +112,7 @@ describe('FindingsReport', () => {
   it('shows the Advanced report like the board: counts, devices, versions and states', async () => {
     useNetauditViewMode().set('advanced')
     const w = await mountReport()
-    expect(w.get('[data-test="scan-meta"]').text()).toContain('nmap · 10 devices up · 5 open ports')
+    expect(w.get('[data-test="scan-meta"]').text()).toMatch(/10 devices up · 5 open ports · nmap$/)
     const pills = w.findAll('[role="radio"]').filter((b) => /\(\d+\)$/.test(b.text())).map((b) => b.text())
     expect(pills).toEqual(['Problems (0)', 'Devices (2)', 'New (2)', 'Changed (1)', 'Resolved (1)', 'Accepted (1)'])
     expect(w.text()).toContain('1 device was not scanned to completion')
@@ -162,7 +165,7 @@ describe('FindingsReport', () => {
     await w.setProps({ refreshKey: 'false|run2' })
     await flushPromises()
     expect(service.findings).toHaveBeenCalledTimes(2)
-    expect(w.text()).toContain('3 things need a look')
+    expect(w.text()).toContain('3 new or changed ports')
     useNetauditViewMode().set('advanced')
     await flushPromises()
     expect(w.find('[data-test="findings-advanced"]').exists()).toBe(true)
@@ -231,13 +234,13 @@ describe('FindingsReport with checks', () => {
 
   it('Simple: the worst problem is listed first, in plain words, and counts include the checks', async () => {
     const w = await mountChecks()
-    expect(w.get('[data-test="summary"]').text()).toBe('4 things need a look')
+    expect(w.get('[data-test="summary"]').text()).toBe('2 to look at · 2 new or changed ports')
     const groups = w.findAll('article[data-check]')
     expect(groups.map((g) => g.attributes('data-check'))).toEqual(['redis_no_auth', 'smb_v1'])
     expect(groups[0]!.text()).toContain('Redis answers without a password')
-    expect(groups[0]!.text()).toContain('on 192.0.2.20')
+    expect(groups[0]!.text()).toContain('192.0.2.20')
     expect(groups[1]!.text()).toContain('SMBv1, an old and unsafe file-sharing version, is enabled')
-    expect(w.get('[data-test="scan-meta"]').text()).toContain('2 problems found by checks')
+    expect(w.get('[data-test="scan-meta"]').text()).not.toContain('problem') // one count of the problems, in the line above
     expect(w.text()).not.toContain('Seen in total') // the meta line says the counts once
     expect(w.text()).not.toContain('smb_v1')
   })
@@ -268,9 +271,8 @@ describe('FindingsReport with checks', () => {
     const w = mount(FindingsReport, { props: { workspaceId: 'ws', automation: 'audit' } })
     await flushPromises()
     // Nothing is new, yet the two problems are still there to deal with; the plain open port is not listed. Only the serious one needs
-    // the reader: the low one (an expiring certificate) is a note, counted in the problems line and not in "need a look".
-    expect(w.get('[data-test="summary"]').text()).toBe('1 thing needs a look')
-    expect(w.get('[data-test="problems"]').text()).toBe('2 problems found by checks')
+    // the reader: the low one (an expiring certificate) is a note, counted after the ones to look at.
+    expect(w.get('[data-test="summary"]').text()).toBe('1 to look at · 1 note')
     const rows = w.findAll('article[data-severity]')
     expect(rows.map((r) => r.attributes('data-severity'))).toEqual(['high', 'low'])
     // The card is the same neutral surface whatever the severity: the tag inside says it, in colour and in words.
@@ -304,7 +306,7 @@ describe('FindingsReport with checks', () => {
   it('Advanced: a check row shows its severity and the finding, and the counts keep ports and problems apart', async () => {
     useNetauditViewMode().set('advanced')
     const w = await mountChecks()
-    expect(w.get('[data-test="scan-meta"]').text()).toContain('2 open ports · 2 problems found by checks')
+    expect(w.get('[data-test="scan-meta"]').text()).toContain('2 open ports')
     expect(w.get('article[data-check="smb_v1"]').text()).toContain('high')
     expect(w.get('[data-key="smb"] [data-test="check"]').text()).toContain('SMBv1, an old and unsafe file-sharing version, is enabled')
     await pill(w, 'Devices')
@@ -339,7 +341,7 @@ describe('FindingsReport grouped problems', () => {
     const cards = w.findAll('article[data-check]')
     expect(cards).toHaveLength(1)
     expect(cards[0]!.get('[data-test="problem-title"]').text()).toBe('Software with known flaws')
-    expect(cards[0]!.text()).toContain('3 places')
+    expect(cards[0]!.get('[data-test="problem-where"]').text()).toBe('192.0.2.10, 192.0.2.20, 192.0.2.30')
     expect(w.findAll('[data-test="fix"]')).toHaveLength(1)
     expect(cards[0]!.findAll('[data-test="problem"]').map((r) => r.attributes('data-key'))).toEqual(['v1', 'v2', 'v3'])
     expect(cards[0]!.findAll('button').filter((b) => b.text() === 'This is fine')).toHaveLength(3)
@@ -354,7 +356,7 @@ describe('FindingsReport grouped problems', () => {
 
   it('treats the first scan as a baseline: no port is new, the note says so, and what was found stays one tap away', async () => {
     const w = await mountGrouped({ first_scan: true, findings: [finding({ key: 'p1', device: '192.0.2.10', port: 22, version: 'OpenSSH 9.6p1', new: true }), finding({ key: 'p2', device: '192.0.2.10', port: 80, service: 'http', new: true })] })
-    expect(w.get('[data-test="summary"]').text()).toBe('Nothing needs a look')
+    expect(w.get('[data-test="summary"]').text()).toBe('Nothing needs you')
     expect(w.get('[data-test="baseline-note"]').text()).toContain('First scan')
     expect(w.get('[data-test="inventory"]').text()).toContain('What was found')
     expect(w.findAll('button').filter((b) => b.text() === 'This is fine')).toHaveLength(0)
@@ -362,7 +364,7 @@ describe('FindingsReport grouped problems', () => {
 
   it('still lists a problem on the first scan: a baseline hides new ports, not problems', async () => {
     const w = await mountGrouped({ first_scan: true })
-    expect(w.get('[data-test="summary"]').text()).toBe('3 things need a look')
+    expect(w.get('[data-test="summary"]').text()).toBe('3 to look at')
   })
 
   it('Advanced: every device is open until it is folded, and folds from its header', async () => {
@@ -608,7 +610,7 @@ describe('FindingsReport fixes and rescans', () => {
 
   it('shows the suggested fix beside a problem in both views, and none for an open port', async () => {
     const simple = await mountScanned()
-    expect(simple.get('[data-test="fix"]').text()).toBe(`How to fix it: ${FIX}`)
+    expect(simple.get('[data-test="fix"]').text()).toBe(FIX)
     expect(simple.findAll('[data-test="fix"]')).toHaveLength(1)
     useNetauditViewMode().set('advanced')
     const advanced = await mountScanned()
@@ -1654,10 +1656,10 @@ describe('Accepted problems and the counts', () => {
     return w
   }
 
-  it('says how many problems are open and how many were accepted, so the line and the pills agree', async () => {
+  it('says how many problems are open and how many were accepted, each once, on its pill', async () => {
     const w = await mountMixed()
-    expect(w.get('[data-test="scan-meta"]').text()).toContain('1 problem found by checks, and 2 more you accepted')
     expect(w.get('[role="radio"][aria-checked="true"]').text()).toBe('Problems (1)')
+    expect(w.findAll('[role="radio"]').map((b) => b.text())).toContain('Accepted (2)')
   })
 
   it('shows an accepted problem as a quiet row, not as an alarm', async () => {

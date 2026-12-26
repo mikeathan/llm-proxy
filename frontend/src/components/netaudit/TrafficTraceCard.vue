@@ -2,6 +2,7 @@
 import { computed, nextTick, ref, watch } from "vue"
 import BaseButton from "../common/buttons/BaseButton.vue"
 import FormField from "../common/forms/FormField.vue"
+import InfoTip from "../common/display/InfoTip.vue"
 import Panel from "../common/layout/Panel.vue"
 import TrafficMap from "./TrafficMap.vue"
 import TrafficRouteSteps from "./TrafficRouteSteps.vue"
@@ -78,8 +79,8 @@ watch(prefill, async (a) => {
         <div class="flex flex-wrap items-center gap-3">
           <BaseButton type="submit" variant="secondary" size="sm" :loading="busy" :disabled="busy || !address" data-test="trace-go">{{ busy ? ROUTE_RUNNING : TRACE_CARD_BUTTON }}</BaseButton>
           <BaseButton variant="ghost" size="sm" :disabled="busy || !address" data-test="trace-repeat" @click="go(true)">{{ ROUTE_REPEAT_BUTTON }}</BaseButton>
+          <InfoTip :text="ROUTE_REPEAT_EXPLAIN" :label="`About ${ROUTE_REPEAT_BUTTON}`" />
         </div>
-        <p class="m-0 text-[length:var(--text-small)] text-muted">{{ ROUTE_REPEAT_EXPLAIN }}</p>
       </form>
       <p v-if="error" role="alert" class="m-0 break-words text-[length:var(--text-small)] text-state-error" data-test="trace-error">{{ error }}</p>
       <div v-if="trace" class="flex flex-col gap-3 border-t border-hairline pt-3" data-test="trace-result">

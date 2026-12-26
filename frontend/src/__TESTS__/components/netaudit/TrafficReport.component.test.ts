@@ -49,13 +49,6 @@ describe('TrafficReport', () => {
     useNetauditViewMode().set('simple')
   })
 
-  describe('the footer', () => {
-    it('always says what the view can and cannot see, the tables and the route trace included', () => {
-      const note = show(traffic()).get('[data-test="traffic-privacy"]').text()
-      expect(note).toContain('This computer\'s traffic only')
-    })
-  })
-
   describe('who it talked to', () => {
     it('lists this network, then broadcast chatter closed by default, and leaves the internet to the company groups of the page', () => {
       const w = show(traffic())

@@ -10,6 +10,7 @@ vi.mock('../../../services/automation/dispatcherService', () => ({ DispatcherSer
 
 import FindingsReport from '../../../components/netaudit/FindingsReport.vue'
 import NetauditHelp from '../../../components/netaudit/NetauditHelp.vue'
+import { useProblemLayout } from '../../../composables/netaudit/useProblemLayout'
 import { useNetauditViewMode } from '../../../composables/netaudit/useNetauditViewMode'
 import { useNetauditHelp } from '../../../composables/netaudit/useNetauditHelp'
 import { useNetauditReadiness } from '../../../composables/netaudit/useNetauditReadiness'
@@ -182,6 +183,7 @@ describe('the Help for the deep check', () => {
 
 describe('deep problems in the report', () => {
   beforeEach(() => {
+    useProblemLayout().set('check')
     for (const fn of Object.values(service)) fn.mockReset()
     service.findings.mockResolvedValue(report)
     service.expectations.mockResolvedValue([])
@@ -198,7 +200,6 @@ describe('deep problems in the report', () => {
   it('Advanced: lists a stored deep problem under Problems, counted, dated and read-only', async () => {
     const w = await open()
     expect(w.get('[role="radio"][aria-checked="true"]').text()).toBe('Problems (1)')
-    expect(w.get('[data-test="scan-meta"]').text()).toContain('1 problem found by checks')
     const card = w.get('article[data-check="ssh_password_login"]')
     expect(card.text()).toContain('SSH accepts password login')
     expect(card.get('[data-test="deep-readonly"]').text()).toContain('From the deep check of')
@@ -209,7 +210,6 @@ describe('deep problems in the report', () => {
   it('Simple: shows it too', async () => {
     useNetauditViewMode().set('simple')
     const w = await open()
-    expect(w.get('[data-test="problems"]').text()).toContain('1 problem found by checks')
     expect(w.find('article[data-check="ssh_password_login"]').exists()).toBe(true)
   })
 
@@ -224,7 +224,7 @@ describe('deep problems in the report', () => {
   it('Simple: a deep problem is counted as something that needs a look, not "Nothing needs a look"', async () => {
     useNetauditViewMode().set('simple')
     const w = await open()
-    expect(w.get('[data-test="summary"]').text()).toBe('1 thing needs a look')
+    expect(w.get('[data-test="summary"]').text()).toBe('1 to look at')
   })
 
   it('Advanced: the device with the deep problem is open without being asked', async () => {

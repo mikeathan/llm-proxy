@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest'
-import { anyFlagged, flagWords, groupLookups } from '../../../utils/netaudit/lookups'
-import type { DeviceLookupName, DeviceLookups } from '../../../types/netaudit'
+import { flagWords, groupLookups, needsLookFlags } from '../../../utils/netaudit/lookups'
+import type { DeviceLookupName } from '../../../types/netaudit'
 
 const name = (n: string, domain: string, last: string, flag?: DeviceLookupName['flag']): DeviceLookupName => ({ name: n, domain, last, count: 1, flag })
 
@@ -26,9 +26,8 @@ describe('flagWords', () => {
   it('puts the most serious flag first, in words', () => {
     expect(flagWords(['new_place', 'known_bad']).map((f) => f.label)).toEqual(['Known malware host', 'New place'])
   })
-  it('says whether any device raised a flag', () => {
-    const d = (flags: DeviceLookups['flags']): DeviceLookups => ({ mac: 'aa', first: '', last: '', today: 0, total: 0, flags, names: [] })
-    expect(anyFlagged([d([]), d(['beaconing'])])).toBe(true)
-    expect(anyFlagged([d([])])).toBe(false)
+  it('does not call a device worth a look for asking the router nothing, which is true of all while the router sends no log', () => {
+    expect(needsLookFlags(['around_dns'])).toEqual([])
+    expect(needsLookFlags(['around_dns', 'beaconing'])).toEqual(['beaconing'])
   })
 })

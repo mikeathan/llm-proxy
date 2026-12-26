@@ -1,9 +1,9 @@
 ---
 id: SPEC-003
 title: Admin UI (formerly Discovery Panel)
-version: "2.162"
+version: "2.163"
 status: stable
-last_updated: 2026-12-25
+last_updated: 2026-12-26
 constitution_references: []
 related_specs: [SPEC-006, SPEC-007, SPEC-008]
 supersedes:
@@ -13,6 +13,15 @@ supersedes:
 
 ## Changelog
 
+- **2.163 (2026-12-26)** — **The Network pages are joined by the device, and every link lands on its row (ADR-0191).**
+  (a) *Links.* `toDevice(host)` and `toDeviceTraffic(host)` (`?host=`) open a device's row or its traffic; `toFinding` unfolds the card that holds the
+  finding; `toDeviceFindings` shows that device only, with *Show all devices*. A target that is gone is said so. (b) *Findings* open by device, then By
+  kind; the headline is "N to look at · M notes", the same as on the Overview; new or changed ports are named after it. (c) *Devices.* An opened row
+  lists its problems, each a link, and links to its traffic when there is some. (d) *Overview.* Each reason, step, change and figure is a link; up
+  to three new devices are named one by one, and a shared address names its addresses (`shared` in `GET /admin/api/netaudit/overview`); the line on age
+  and last week is removed. (e) *Traffic.* "Asks the router for nothing" is no longer a flag. (f) *Activity.* Rows link to the
+  device; an alert links each known device its text names, or the page it is about; several problems fixed or returned on one device in one scan are one row in the plain view. (g) *Technical detail* is one icon button (was Simple/Advanced), shared
+  with Radio, beside Help on the sub-tabs line. (h) `GET /admin/api/netaudit/devices` adds `self`, the addresses this computer holds, the one on the router's network first.
 - **2.162 (2026-12-25)** — **The Network overview says what to do first, and never calls an unwatched network quiet (ADR-0189).**
   (a) *Verdict.* While a switched-on monitor has stopped the tag is **Partly blind** and each stopped part is named. (b) *Do this first*
   (`OverviewNextSteps.vue`): up to four kinds of problem with their fix, from `next`, `next_more` and `stopped` of `GET /admin/api/netaudit/overview`.

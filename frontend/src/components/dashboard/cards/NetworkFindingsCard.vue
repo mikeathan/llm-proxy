@@ -12,12 +12,12 @@ import { IN_DASHBOARD_CARD } from "../../../constants/dashboard"
 import { AUDITS_SET_UP, FINDINGS_VIEW_LABEL, FINDINGS_VIEW_OPTIONS, NETWORK_FINDINGS_NEEDS_AUDIT } from "../../../constants/netaudit"
 import { toNetworkCard } from "../../../router/routes"
 // Dashboard card · Findings: what the last audit found, and the decision about each (accept it, mark it fixed). The same findings can be read as
-// the ways in they open (where each path starts, what it passes through and the one fix), one switch away; that view is only offered once an audit
-// has run with the attack-paths module on. The audit is the one the owner set up; without one the card says so and points at the Audits card.
+// the ways in they open (where each path starts, what it passes through and the one fix), one switch away; that view is only offered when the last
+// audit found a way in (an empty view behind a switch says nothing). The audit is the one the owner set up; without one the card says so and points at the Audits card.
 const { audit, loaded } = useNetworkAudit()
 const { overview } = useNetworkSnapshot()
 const view = ref("list")
-const hasPaths = computed(() => !!overview.value?.attack_paths_on && !!overview.value.findings.scanned)
+const hasPaths = computed(() => !!overview.value?.attack_paths_on && !!overview.value.findings.scanned && !!overview.value.attack_paths?.length)
 const showPaths = computed(() => view.value === "paths" && hasPaths.value)
 // The ways in draw their own frame and title; the report is as it was.
 provide(IN_DASHBOARD_CARD, "sections")

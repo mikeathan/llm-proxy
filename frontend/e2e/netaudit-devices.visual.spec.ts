@@ -60,7 +60,7 @@ async function open(page: Page, view: 'simple' | 'advanced', state: (typeof STAT
   await setNetauditView(page, view)
   await mockAdminApi(page, { answers: { '/netaudit/scope': scope, '/netaudit/devices': state.devices, '/netaudit/presence': state.presence } })
   await page.goto('network/devices')
-  await expect(page.getByRole('heading', { name: 'Devices on your network' })).toBeVisible()
+  await expect(page.locator('[data-test="devices"]')).toBeVisible()
 }
 
 for (const view of ['simple', 'advanced'] as const) {
@@ -70,9 +70,9 @@ for (const view of ['simple', 'advanced'] as const) {
       await expectNoSidewaysScroll(page)
       const card = page.locator('[data-test="devices"]')
       if (testInfo.project.name === 'mobile') {
-        // Every control on this screen is a touch target: the Simple/Advanced switch, the filter chips, the search box and a row.
-        // The switch and the chips are drawn smaller and answer for a 44 px area.
-        await expectTapArea(page.getByRole('radiogroup', { name: 'How much detail' }).first().getByRole('radio').first())
+        // Every control on this screen is a touch target: the detail switch, the filter chips, the search box and a row.
+        // The chips are drawn smaller and answer for a 44 px area.
+        await expectTapArea(page.getByRole('button', { name: 'Technical detail' }).first())
         const chips = card.getByRole('radiogroup', { name: 'Show devices' })
         if (await chips.count()) {
           await chips.evaluate((el) => el.scrollIntoView({ block: 'center' })) // clear of the bar at the bottom
@@ -134,7 +134,7 @@ for (const view of ['simple', 'advanced'] as const) {
         await card.getByRole('button', { name: /^More for/ }).click()
         await expect(card.getByRole('button', { name: 'Remove from the list' })).toBeVisible()
         await expectNoSidewaysScroll(page)
-        await lookAt(page.getByRole('region', { name: 'Devices on your network' }), testInfo, `devices-home-menu-${view}`)
+        await lookAt(page.locator('[data-test="devices"]'), testInfo, `devices-home-menu-${view}`)
         await page.keyboard.press('Escape')
       }
       if (name === 'router-changed') {
@@ -143,7 +143,7 @@ for (const view of ['simple', 'advanced'] as const) {
         if (testInfo.project.name === 'mobile') expect((await confirm.boundingBox())?.height).toBeGreaterThanOrEqual(44)
       }
       if (name === 'cannot-look') await expect(card.getByText('Cannot look right now')).toBeVisible()
-      await lookAt(page.getByRole('region', { name: 'Devices on your network' }), testInfo, `devices-${name}-${view}`)
+      await lookAt(page.locator('[data-test="devices"]'), testInfo, `devices-${name}-${view}`)
     })
   }
 }

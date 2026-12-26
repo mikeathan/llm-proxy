@@ -56,7 +56,7 @@ test('Network is one tab with five sub-tabs, and the overview answers "is it all
   await expect(page.locator('[data-test="sub-tab"]')).toHaveText(['Overview', 'Devices', 'Traffic', 'Findings', 'Activity'])
   await expect(page.locator('[data-test="network-overview-verdict"]')).toContainText("The router's hardware address changed")
   await expect(page.locator('[data-test="network-overview-figures"] [data-test="stat-value"]').first()).toHaveText('12')
-  await expect(page.locator('[data-test="network-overview-changes"]')).toContainText('192.168.1.77 appeared on the network')
+  await expect(page.locator('[data-test="network-overview-changes"]')).toContainText('192.168.1.77 joined')
   await expectNoSidewaysScroll(page)
   await lookAt(page, testInfo, 'dashboard-network', true)
   await expect(page).toHaveScreenshot('dashboard-network.png', { fullPage: true })

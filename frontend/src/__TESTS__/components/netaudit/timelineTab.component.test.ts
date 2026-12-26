@@ -1,10 +1,12 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { flushPromises, mount, type VueWrapper } from '@vue/test-utils'
+import { createMemoryHistory } from 'vue-router'
+import { createAppRouter } from '../../../router'
 import TimelineTab from '../../../components/netaudit/TimelineTab.vue'
 import { NetauditService } from '../../../services/netaudit/netauditService'
 import { useNetauditViewMode } from '../../../composables/netaudit/useNetauditViewMode'
 import { ACTIVITY_LIMIT_ADVANCED, ACTIVITY_LIMIT_SIMPLE } from '../../../constants/netaudit'
-import type { ActivityRow } from '../../../types/netaudit'
+import type { ActivityRow, DeviceInventory } from '../../../types/netaudit'
 
 const at = (h: number) => new Date(2026, 10, 4, h, 0, 0).toISOString()
 const ROWS: ActivityRow[] = [
@@ -14,8 +16,9 @@ const ROWS: ActivityRow[] = [
 ]
 // Every tab is unmounted after its test: a mounted one would react to the next test's change of view and read for real.
 const mounted: VueWrapper[] = []
+const router = createAppRouter(createMemoryHistory())
 const mountTab = () => {
-  const w = mount(TimelineTab, { props: { audit: { workspaceId: 'ws', automation: 'nightly' } } })
+  const w = mount(TimelineTab, { props: { audit: { workspaceId: 'ws', automation: 'nightly' } }, global: { plugins: [router] } })
   mounted.push(w)
   return w
 }
@@ -187,6 +190,24 @@ describe('TimelineTab', () => {
 
     beforeEach(() => vi.spyOn(NetauditService, 'activity').mockResolvedValue({ rows: LONG }))
 
+    it('links the devices of an alert and of a line of new devices, each to its own row', async () => {
+      vi.spyOn(NetauditService, 'devices').mockResolvedValue({ devices: [{ mac: 'aa:bb:cc:00:00:09', ip: '192.168.1.9', name: 'NAS' }], gateway: {}, baselined: true, updated_at: '' } as unknown as DeviceInventory)
+      vi.spyOn(NetauditService, 'activity').mockResolvedValue({ rows: [
+        { kind: 'alert', group: 'alerts', at: daysAgo(0, 11), alert_kind: 'decoy', text: 'Security: 192.168.1.9 and 203.0.113.4 connected to a decoy.', count: 1 },
+        { kind: 'alert', group: 'alerts', at: daysAgo(0, 10), alert_kind: 'monitor', text: 'Network audit: a monitor has stopped working.', count: 1 },
+        device(1, 0), device(2, 0), device(3, 0), device(4, 0),
+      ] })
+      const w = mountTab()
+      await flushPromises()
+      const alerts = w.findAll('[data-kind="alert"]')
+      expect(alerts[0]!.text()).toContain('Security: NAS and 203.0.113.4 connected to a decoy.')
+      expect(alerts[0]!.findAll('a').map((a) => new URL(a.attributes('href')!, 'http://x').searchParams.get('host'))).toEqual(['192.168.1.9'])
+      expect(alerts[1]!.get('a').attributes('href')).toContain('modules')
+      const fold = w.get('[data-kind="fold"]')
+      expect(fold.text()).toContain('4 new devices appeared')
+      expect(fold.findAll('a').map((a) => a.text())).toEqual(['Dev1', 'Dev2', 'Dev3', 'Dev4'])
+    })
+
     it('opens the latest two days and shows an older day as one line of counts until it is opened', async () => {
       const w = mountTab()
       await flushPromises()
@@ -208,7 +229,7 @@ describe('TimelineTab', () => {
       await days(w)[3]!.get('[data-test="day-toggle"]').trigger('click')
       const last = days(w)[3]!
       expect(last.findAll('li')).toHaveLength(1)
-      expect(last.text()).toContain('4 new devices appeared: Dev1, Dev2, Dev3 and 1 more')
+      expect(last.text()).toMatch(/4 new devices appeared.*Dev1.*Dev2.*Dev3.*Dev4/)
       expect(w.text()).not.toContain('Network audit: 1 new device')
     })
 

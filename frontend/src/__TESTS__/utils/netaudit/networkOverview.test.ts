@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest'
-import { attentionReasons, blindOnly, changeText, hasRouterCounts, nextAction, postureHeadline, refusedToday, seriesOf } from '../../../utils/netaudit/networkOverview'
-import { toNetwork, toNetworkCard } from '../../../router/routes'
-import type { NetworkDay, NetworkOverview } from '../../../types/netaudit'
+import { attentionReasons, blindOnly, changeWords, hasRouterCounts, nextAction, postureHeadline, refusedToday, seriesOf } from '../../../utils/netaudit/networkOverview'
+import { toDevice, toFinding, toNetwork, toNetworkCard } from '../../../router/routes'
+import type { NetworkDay, NetworkDevice, NetworkOverview, ScanFinding } from '../../../types/netaudit'
 
 const overview = (over: Partial<NetworkOverview> = {}): NetworkOverview => ({
   posture: 'quiet',
@@ -17,12 +17,34 @@ describe('attentionReasons', () => {
 
   it('lists the reasons most serious first, in plain words with correct plurals', () => {
     const o = overview({ posture: 'attention', gateway_changed: true, shared_address: true, findings: { scanned: true, open: 3, serious: 1, new: 0 }, devices: { known: 5, unnamed: 0, new: 2, active: 5 } })
+    const [devices, findings] = [toNetworkCard('network-devices'), toNetworkCard('network-findings')]
     expect(attentionReasons(o)).toEqual([
-      "The router's hardware address changed",
-      '1 serious finding in the last audit',
-      '2 new devices nobody has approved',
-      'Two addresses answer as one device',
+      { text: "The router's hardware address changed", to: devices },
+      { text: '1 serious problem', to: findings },
+      { text: '2 new devices to approve', to: devices },
+      { text: 'Two addresses answer as one device', to: devices },
     ])
+  })
+
+  // "Reported, but I cannot get to the device" (owner, 2026-12-26): a reason names its device and opens it whenever the page knows which it is.
+  it('names the devices a reason is about and opens each', () => {
+    const o = overview({ posture: 'attention', shared_address: true, shared: [{ mac: 'aa:bb:cc:00:00:05', ips: ['192.0.2.5', '192.0.2.9'] }], findings: { scanned: true, open: 3, serious: 1, new: 0 }, devices: { known: 5, unnamed: 0, new: 2, active: 5 } })
+    const device = (n: number, over = {}) => ({ mac: `aa:bb:cc:00:00:0${n}`, ip: `192.0.2.${n}`, new: true, ...over }) as NetworkDevice
+    const finding = (key: string, severity: string) => ({ key, device: '192.0.2.7', severity }) as ScanFinding
+    expect(attentionReasons(o, { devices: [device(3, { name: 'Tablet' }), device(4), device(6, { new: false })], problems: [finding('a', 'high'), finding('b', 'low')] })).toEqual([
+      { text: '1 serious problem', to: toFinding('a') },
+      { text: 'New device: Tablet', to: toDevice('192.0.2.3') },
+      { text: 'New device: 192.0.2.4', to: toDevice('192.0.2.4') },
+      { text: '192.0.2.5 and 192.0.2.9 answer as one device', to: toDevice('aa:bb:cc:00:00:05') },
+    ])
+  })
+
+  it('leads to the list when there are too many new devices to name, or the list was read before the count changed', () => {
+    const o = overview({ devices: { known: 9, unnamed: 0, new: 4, active: 5 } })
+    const devices = [1, 2, 3, 4].map((n) => ({ mac: `m${n}`, ip: `192.0.2.${n}`, new: true }) as NetworkDevice)
+    const list = [{ text: '4 new devices to approve', to: toNetworkCard('network-devices') }]
+    expect(attentionReasons(o, { devices, problems: null })).toEqual(list)
+    expect(attentionReasons(o, { devices: devices.slice(0, 1), problems: null })).toEqual(list)
   })
 })
 
@@ -30,7 +52,7 @@ describe('a monitor that has stopped', () => {
   const stopped = [{ id: 'dns', words: 'the DNS comparison (nothing received for a day)', since: '2026-12-01T10:00:00Z' }]
 
   it('is a reason to look, so a network nobody is watching is not called quiet', () => {
-    expect(attentionReasons(overview({ stopped }))[0]).toMatch(/^Stopped .+: the DNS comparison$/)
+    expect(attentionReasons(overview({ stopped }))[0]!.text).toMatch(/^Stopped .+: the DNS comparison$/)
     expect(postureHeadline(overview({ stopped }))).toBe('Part of the watch is not working')
     expect(blindOnly(overview({ stopped }))).toBe(true)
   })
@@ -64,11 +86,10 @@ describe('seriesOf', () => {
   })
 })
 
-describe('changeText', () => {
-  it('names a device by the name the operator gave, else its address', () => {
-    expect(changeText({ kind: 'new_device', at: 'x', name: 'Printer', ip: '192.168.1.9' })).toBe('Printer appeared on the network')
-    expect(changeText({ kind: 'new_device', at: 'x', ip: '192.168.1.9' })).toBe('192.168.1.9 appeared on the network')
-    expect(changeText({ kind: 'address_changed', at: 'x', ip: '192.168.1.9' })).toBe('192.168.1.9 moved to a different device')
+describe('changeWords', () => {
+  it('says what happened to the device named before it', () => {
+    expect(changeWords({ kind: 'new_device', at: 'x' })).toBe('joined')
+    expect(changeWords({ kind: 'address_changed', at: 'x' })).toBe('is held by a different device now')
   })
 })
 

@@ -491,6 +491,8 @@ export interface DeviceInventory {
   baselined: boolean
   /** Whether Radio can say anything of the devices now; absent when the join is not wired. */
   air?: AirView
+  /** The addresses this computer itself holds on the network: a problem found on one of them is a problem of this computer. Absent on an older server. */
+  self?: string[]
   updated_at: string
 }
 
@@ -761,6 +763,12 @@ export interface NetworkDay {
 
 export type NetworkChangeKind = 'new_device' | 'address_changed'
 
+/** One reason the overview says "needs a look", and where it is about. */
+export interface NetworkReason {
+  text: string
+  to: RouteLocationNamedRaw
+}
+
 /** One thing that changed lately; the screen composes the words. */
 export interface NetworkChange {
   kind: NetworkChangeKind
@@ -807,6 +815,8 @@ export interface ActivityRow {
   device?: string
   port?: number
   check?: string
+  /** Set by the page: how many rows of one device and one scan this row stands for. */
+  group_size?: number
 }
 
 /** How many times a destination port was tried. */
@@ -839,6 +849,9 @@ export type ActivityItem =
   | { kind: 'row'; row: ActivityRow }
   | { kind: 'fold'; rows: ActivityRow[]; text: string }
 
+/** A piece of a ready sentence: plain words, or the address of a device the page can link. */
+export type TextPart = { text: string; device?: undefined } | { device: string; text?: undefined }
+
 /** The Activity timeline, newest first. */
 export interface NetworkActivity {
   rows: ActivityRow[]
@@ -868,6 +881,8 @@ export interface NetworkOverview {
   findings: { scanned: boolean; scanned_at?: string; open: number; serious: number; ports?: number; new: number }
   gateway_changed: boolean
   shared_address: boolean
+  /** The devices behind `shared_address`: one hardware address that answers for several IP addresses. Absent on an older server. */
+  shared?: { mac: string; ips: string[] }[]
   presence: { last_check?: string; problem?: string }
   series: NetworkDay[]
   recent: NetworkChange[]
@@ -972,6 +987,22 @@ export interface NetworkNextAction {
 export interface DeviceProblemCount {
   count: number
   severity: string
+  /** The problems themselves, worst first, so a device can name each and link to it. */
+  items?: ScanFinding[]
+}
+
+/** A device as a page names it: what to call it, its address when that adds something, and where its own row is (none when it has no row). */
+export interface DeviceRef {
+  /** One id for a device whatever a finding called it: this computer's own address and `this-computer` are the same device. */
+  id: string
+  label: string
+  address: string
+  to: RouteLocationNamedRaw | null
+}
+
+/** What a list of findings asks to name a device; provided by the card that holds the list. */
+export interface DeviceDirectory {
+  refOf: (device: string) => DeviceRef
 }
 
 /** What the Devices and Traffic tabs ask: the open problems on the device at an address, or null when it has none. */

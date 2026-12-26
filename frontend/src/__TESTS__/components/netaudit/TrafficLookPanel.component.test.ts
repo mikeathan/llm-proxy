@@ -1,5 +1,6 @@
 import { beforeEach, describe, expect, it, vi } from 'vitest'
 import { flushPromises, mount } from '@vue/test-utils'
+import InfoTip from '../../../components/common/display/InfoTip.vue'
 import type { HelperStatus, HostTraffic } from '../../../types/netaudit'
 
 const service = vi.hoisted(() => ({
@@ -49,7 +50,7 @@ describe('TrafficLookPanel', () => {
   it('invites the first look with one button, and says it asks for the passphrase', async () => {
     const w = await mountTab()
     expect(w.get('[data-test="traffic-listen"]').text()).toBe('Listen now')
-    expect(w.text()).toContain('Asks for your passphrase each time.')
+    expect(w.getComponent(InfoTip).props('text')).toContain('Asks for your passphrase each time.')
   })
 
   it('says why it cannot listen and where the fix is, instead of showing a dead button', async () => {

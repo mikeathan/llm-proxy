@@ -1,9 +1,11 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { flushPromises, mount } from '@vue/test-utils'
+import { createMemoryHistory } from 'vue-router'
+import { createAppRouter } from '../../../router'
 import type { DeviceInventory, NetworkDevice, PresenceState } from '../../../types/netaudit'
 
 const service = vi.hoisted(() => ({
-  devices: vi.fn(), presence: vi.fn(), setPresence: vi.fn(), ipv6Discovery: vi.fn(), setIpv6Discovery: vi.fn(), nameDevice: vi.fn(), markImportant: vi.fn(), approveDevice: vi.fn(), dismissSuggestion: vi.fn(), forgetDevice: vi.fn(), confirmGateway: vi.fn(), deviceNames: vi.fn(), setDeviceNames: vi.fn(),
+  devices: vi.fn(), presence: vi.fn(), setPresence: vi.fn(), ipv6Discovery: vi.fn(), setIpv6Discovery: vi.fn(), nameDevice: vi.fn(), markImportant: vi.fn(), approveDevice: vi.fn(), dismissSuggestion: vi.fn(), forgetDevice: vi.fn(), confirmGateway: vi.fn(), deviceNames: vi.fn(), setDeviceNames: vi.fn(), routerConn: vi.fn(), deviceLookups: vi.fn(),
 }))
 vi.mock('../../../services/netaudit/netauditService', () => ({ NetauditService: service }))
 const confirm = vi.hoisted(() => vi.fn())
@@ -23,8 +25,10 @@ const inventory = (over: Partial<DeviceInventory> = {}): DeviceInventory => ({
 })
 const presence = (over: Partial<PresenceState> = {}): PresenceState => ({ enabled: true, interval_minutes: 10, allowed_intervals: [5, 10, 15, 30], ...over })
 
-async function mountCard() {
-  const w = mount(DevicesCard)
+async function mountCard(at = '/') {
+  const router = createAppRouter(createMemoryHistory())
+  await router.push(at)
+  const w = mount(DevicesCard, { global: { plugins: [router] } })
   await flushPromises()
   return w
 }
@@ -55,6 +59,8 @@ describe('DevicesCard', () => {
     service.presence.mockResolvedValue(presence())
     service.ipv6Discovery.mockResolvedValue({ enabled: false })
     service.deviceNames.mockResolvedValue({ enabled: true })
+    service.routerConn.mockResolvedValue({})
+    service.deviceLookups.mockResolvedValue({ enabled: false, devices: [] })
     useNetauditViewMode().set('simple')
   })
   afterEach(() => vi.useRealTimers())
@@ -255,6 +261,28 @@ describe('DevicesCard', () => {
       await flushPromises()
       expect(confirm).toHaveBeenCalled()
       expect(service.forgetDevice).not.toHaveBeenCalled()
+    })
+  })
+
+  describe('a link that names a device', () => {
+    const at = (host: string) => `/dashboard?board=network-devices&host=${host}`
+    const list = inventory({ devices: [device({ name: 'Printer' }), device({ mac: 'aa:bb:cc:00:00:02', ip: '192.168.1.6', name: 'Old tablet', last_seen: '2026-10-20T00:00:00Z' })] })
+
+    it('opens its row and scrolls to it, unfolding the group it is in', async () => {
+      Element.prototype.scrollIntoView = vi.fn()
+      service.devices.mockResolvedValue(list)
+      const w = await mountCard(at('192.168.1.6'))
+      expect(row(w, 'aa:bb:cc:00:00:02').get('[data-test="device-toggle"]').attributes('aria-expanded')).toBe('true')
+      expect(folded(w, 'offline')).toBe(false)
+      expect(row(w, MAC_OLD).get('[data-test="device-toggle"]').attributes('aria-expanded')).toBe('false')
+      expect(Element.prototype.scrollIntoView).toHaveBeenCalled()
+      expect(w.find('[data-test="device-link-missing"]').exists()).toBe(false)
+    })
+
+    it('finds a device by its hardware address too, and says so when it is not on the list', async () => {
+      service.devices.mockResolvedValue(list)
+      expect(row(await mountCard(at(MAC_OLD)), MAC_OLD).get('[data-test="device-toggle"]').attributes('aria-expanded')).toBe('true')
+      expect((await mountCard(at('192.168.1.200'))).find('[data-test="device-link-missing"]').exists()).toBe(true)
     })
   })
 

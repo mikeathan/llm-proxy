@@ -1,11 +1,13 @@
 <script setup lang="ts">
-import { computed, onMounted, provide, ref, watch } from "vue"
+import { computed, inject, onMounted, provide, ref, watch } from "vue"
+import { routerKey } from "vue-router"
 import BaseButton from "../common/buttons/BaseButton.vue"
 import EmptyState from "../common/feedback/EmptyState.vue"
 import ErrorState from "../common/feedback/ErrorState.vue"
 import LoadingState from "../common/feedback/LoadingState.vue"
 import AcceptDialog from "./AcceptDialog.vue"
 import AuditOverview from "./AuditOverview.vue"
+import DeviceLink from "./DeviceLink.vue"
 import DeepCheckDialog from "./DeepCheckDialog.vue"
 import ExpectedPortsDialog from "./ExpectedPortsDialog.vue"
 import FindingsAdvanced from "./FindingsAdvanced.vue"
@@ -14,17 +16,17 @@ import UnscannedNotice from "./UnscannedNotice.vue"
 import { useAuditRecord } from "../../composables/netaudit/useAuditRecord"
 import { useDeepCheck } from "../../composables/netaudit/useDeepCheck"
 import { useNetauditReadiness } from "../../composables/netaudit/useNetauditReadiness"
-import { useDeviceNames } from "../../composables/netaudit/useDeviceNames"
+import { DEVICE_DIRECTORY_INJECTION, useDeviceNames } from "../../composables/netaudit/useDeviceNames"
 import { useModuleSources } from "../../composables/netaudit/useModuleSources"
-import { useFindingFocus } from "../../composables/netaudit/useFindingFocus"
+import { FOCUSED_FINDING_INJECTION, useFindingFocus } from "../../composables/netaudit/useFindingFocus"
 import { useFindings } from "../../composables/netaudit/useFindings"
 import { RECHECK_INJECTION, useRecheck } from "../../composables/netaudit/useRecheck"
 import { useNetauditViewMode } from "../../composables/netaudit/useNetauditViewMode"
 import { openPortsOf } from "../../utils/netaudit/expectations"
-import { findingTitle, isCheck, portCount } from "../../utils/netaudit/friendly"
-import { deepProblemsOf, summarize } from "../../utils/netaudit/report"
+import { findingTitle, portCount } from "../../utils/netaudit/friendly"
+import { deepProblemsOf, reportForDevice, summarize } from "../../utils/netaudit/report"
 import { formatAbsoluteTime } from "../../utils/format/time"
-import { FINDING_NOT_OPEN } from "../../constants/netaudit"
+import { DEVICE_HAS_NO_PROBLEMS, FINDING_NOT_OPEN, ONLY_DEVICE, SHOW_ALL_DEVICES } from "../../constants/netaudit"
 import type { CloserLook, ScanFinding } from "../../types/netaudit"
 
 // The latest scan of one automation. Simple: what needs a look, in plain sentences, one decision each. Advanced:
@@ -48,7 +50,8 @@ const tlsNotice = computed(() => readiness.readiness.value?.notices?.find((n) =>
 const closerLook = computed<CloserLook>(() => (!Array.isArray(readiness.readiness.value?.notices) ? "unknown" : tlsNotice.value ? "missing" : "installed"))
 const installCommand = computed(() => (tlsNotice.value?.fix?.kind === "copy" ? tlsNotice.value.fix.text : undefined))
 const deviceNames = useDeviceNames()
-const { names } = deviceNames
+const { names, self } = deviceNames
+provide(DEVICE_DIRECTORY_INJECTION, deviceNames)
 
 // A scan is running when the page says so (`busy`) or when we have just started one and the page has not heard yet. While
 // one runs every button in the report is off: a second action would change what the run is about to write. The page's
@@ -73,7 +76,20 @@ async function runDeep() {
   if (await deepCheck.run(deepDevice.value)) deepDevice.value = ""
 }
 
-const summary = computed(() => (report.value ? summarize(report.value) : null))
+// A link from another page names a finding (it is opened, scrolled to and marked) or a device (only its problems are shown until the reader asks
+// for all). `shown` is the report the lists draw; the dialogs keep reading the whole one.
+const section = ref<HTMLElement | null>(null)
+const focus = useFindingFocus(section, computed(() => !!report.value?.scanned && !!summary.value), { filtersDevice: true })
+provide(FOCUSED_FINDING_INJECTION, focus.finding)
+const only = computed(() => (focus.finding.value ? "" : focus.device.value))
+const shown = computed(() => (report.value && only.value ? reportForDevice(report.value, only.value, self.value) : report.value))
+const router = inject(routerKey, null)
+function showAll() {
+  const { device: _device, ...query } = router?.currentRoute.value.query ?? {}
+  void router?.replace({ query })
+}
+
+const summary = computed(() => (shown.value ? summarize(shown.value) : null))
 
 // The record is shown only when it is of the scan the findings below come from: a newer scan the page has not read yet, or an older record, is left out.
 const SAME_SCAN_MS = 2000
@@ -84,12 +100,8 @@ const overview = computed(() => {
   return rec && at && Math.abs(Date.parse(rec.scanned_at) - Date.parse(at)) <= SAME_SCAN_MS ? rec : null
 })
 
-// A link from another page (an attack path, a timeline row, a device) names a finding or a device: it is scrolled to and marked once the report is
-// drawn, and a finding that is not in the report any more is said so.
-const section = ref<HTMLElement | null>(null)
-const { missing: focusMissing } = useFindingFocus(section, computed(() => !!report.value?.scanned && !!summary.value))
 // Problems from a deep check no audit has carried into the report yet: shown with the others, read-only and dated.
-const deepProblems = computed(() => (report.value ? deepProblemsOf(report.value, deepCheck.checks.value) : []))
+const deepProblems = computed(() => (report.value ? deepProblemsOf(report.value, deepCheck.checks.value).filter((f) => !only.value || deviceNames.refOf(f.device).id === deviceNames.refOf(only.value).id) : []))
 
 // Devices the scan ran out of time on that still have findings from a scan before: those are kept.
 const hasEarlier = computed(() => !!report.value?.unscanned.some((d) => report.value?.findings.some((f) => f.device === d)))
@@ -97,10 +109,8 @@ const hasEarlier = computed(() => !!report.value?.unscanned.some((d) => report.v
 const meta = computed(() => {
   const r = report.value
   if (!r?.scanned) return ""
-  const open = r.findings.filter((f) => isCheck(f) && !f.accepted).length + deepProblems.value.length
-  const accepted = r.findings.filter((f) => isCheck(f) && f.accepted).length
-  const problems = open || accepted ? `${open} ${open === 1 ? "problem" : "problems"} found by checks${accepted ? `, and ${accepted} more you accepted` : ""}` : ""
-  const parts = [formatAbsoluteTime(r.scanned_at ?? ""), r.engine, `${r.devices_up} ${r.devices_up === 1 ? "device" : "devices"} up`, `${portCount(r.findings)} open ${portCount(r.findings) === 1 ? "port" : "ports"}`, problems]
+  const ports = portCount(r.findings)
+  const parts = [`Scanned ${formatAbsoluteTime(r.scanned_at ?? "")}`, `${r.devices_up} ${r.devices_up === 1 ? "device" : "devices"} up`, `${ports} open ${ports === 1 ? "port" : "ports"}`, advanced.value && r.engine ? r.engine : ""]
   return parts.filter(Boolean).join(" · ")
 })
 
@@ -148,19 +158,24 @@ onMounted(() => { void findings.load(); void deepCheck.load(); void sources.load
     <EmptyState v-else-if="!report?.scanned || !summary" title="Not scanned yet" body="The first report appears here after the automation's first scan." />
 
     <fieldset v-else :disabled="running" data-test="report-controls" class="m-0 flex min-w-0 flex-col gap-4 border-0 p-0">
-      <p class="m-0 text-secondary" data-test="scan-meta">{{ meta }}</p>
+      <p v-if="only" class="m-0 flex flex-wrap items-center gap-x-2 gap-y-1 text-secondary" data-test="only-device">
+        {{ ONLY_DEVICE }} <DeviceLink :device="only" class="font-semibold text-primary" />
+        <BaseButton variant="secondary" size="sm" data-test="show-all-devices" @click="showAll">{{ SHOW_ALL_DEVICES }}</BaseButton>
+      </p>
+      <p v-else class="m-0 text-[length:var(--text-small)] text-muted" data-test="scan-meta">{{ meta }}</p>
       <p v-if="actionError" role="alert" class="m-0 text-[length:var(--text-small)] text-state-error">{{ actionError }}</p>
       <p v-if="notice" role="status" class="m-0 text-[length:var(--text-small)] text-secondary" data-test="scan-notice">{{ notice }}</p>
-      <p v-if="focusMissing" role="status" class="m-0 text-[length:var(--text-small)] text-secondary" data-test="focus-missing">{{ FINDING_NOT_OPEN }}</p>
+      <p v-if="focus.missing.value" role="status" class="m-0 text-[length:var(--text-small)] text-secondary" data-test="focus-missing">{{ FINDING_NOT_OPEN }}</p>
 
-      <AuditOverview v-if="overview" :record="overview" :names="names" />
+      <p v-if="only && !summary.problems.length && !deepProblems.length" class="m-0 text-muted" data-test="device-clear">{{ DEVICE_HAS_NO_PROBLEMS }}</p>
+      <AuditOverview v-if="overview && !only" :record="overview" :names="names" />
 
-      <FindingsAdvanced v-if="advanced" :report="report" :summary="summary" :extra-problems="deepProblems" :names="names" :expectations="expectations" :deep-checks="deepCheck.checks.value" :deep-running="deepCheck.running.value" @deep="deepDevice = $event" @expect="findings.setExpected" @edit-expected="editing = $event" @unexpect="findings.removeExpected($event)" @accept="accepting = $event" @accept-many="acceptingMany = $event" @revoke="findings.revoke($event.key)" @rescan="findings.rescan($event)" @mark="findings.markFixed($event.key)" @unmark="findings.unmarkFixed($event.key)">
-        <template #notice><UnscannedNotice :devices="report.unscanned" :has-earlier="hasEarlier" @rescan="findings.rescan($event)" /></template>
+      <FindingsAdvanced v-if="advanced" :report="shown!" :summary="summary" :self="self" :only="!!only" :extra-problems="deepProblems" :names="names" :expectations="expectations" :deep-checks="deepCheck.checks.value" :deep-running="deepCheck.running.value" @deep="deepDevice = $event" @expect="findings.setExpected" @edit-expected="editing = $event" @unexpect="findings.removeExpected($event)" @accept="accepting = $event" @accept-many="acceptingMany = $event" @revoke="findings.revoke($event.key)" @rescan="findings.rescan($event)" @mark="findings.markFixed($event.key)" @unmark="findings.unmarkFixed($event.key)">
+        <template #notice><UnscannedNotice :devices="shown!.unscanned" :has-earlier="hasEarlier" @rescan="findings.rescan($event)" /></template>
       </FindingsAdvanced>
       <template v-else>
-        <UnscannedNotice :devices="report.unscanned" :has-earlier="hasEarlier" @rescan="findings.rescan($event)" />
-        <FindingsSimple :report="report" :summary="summary" :extra-problems="deepProblems" :names="names" @accept="accepting = $event" @accept-many="acceptingMany = $event" @revoke="findings.revoke($event.key)" @mark="findings.markFixed($event.key)" @unmark="findings.unmarkFixed($event.key)" @rescan="findings.rescan($event)" />
+        <UnscannedNotice :devices="shown!.unscanned" :has-earlier="hasEarlier" @rescan="findings.rescan($event)" />
+        <FindingsSimple :report="shown!" :summary="summary" :self="self" :only="!!only" :extra-problems="deepProblems" @accept="accepting = $event" @accept-many="acceptingMany = $event" @revoke="findings.revoke($event.key)" @mark="findings.markFixed($event.key)" @unmark="findings.unmarkFixed($event.key)" @rescan="findings.rescan($event)" />
       </template>
     </fieldset>
 

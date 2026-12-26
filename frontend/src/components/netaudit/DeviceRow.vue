@@ -7,12 +7,13 @@ import FactRow from "../common/display/FactRow.vue"
 import OverflowMenu from "../common/buttons/OverflowMenu.vue"
 import Icon from "../icons/Icon.vue"
 import DeviceProbe from "./DeviceProbe.vue"
+import { RouterLink } from "vue-router"
 import { DEVICE_PROBLEMS_INJECTION } from "../../composables/netaudit/useDeviceProblems"
-import { toDeviceFindings, toNewSourceAt, toRadioDevice } from "../../router/routes"
+import { toDeviceFindings, toDeviceTraffic, toFinding, toNewSourceAt, toRadioDevice } from "../../router/routes"
 import { webPortsOf } from "../../domain/foundServices"
 import { DEVICE_USE_AS_SOURCE, deviceUseAsSourceLabel } from "../../constants/panels"
 import { severityState } from "../../utils/netaudit/friendly"
-import { DEVICE_AIR_PAGE_LABEL, DEVICE_PROBLEMS_LINK, DEVICE_PROBLEMS_LINK_LABEL, DEVICE_DNS_NOTE, DEVICE_FACTS, DEVICE_IMPORTANT_NOTE, DEVICE_MARK_IMPORTANT, DEVICE_MORE_LABEL, DEVICE_NAME_MAX, DEVICE_NOT_SCANNED, DEVICE_REMOVE, DEVICE_UNMARK_IMPORTANT, SUGGESTION_ACCEPT, SUGGESTION_APPROVED, SUGGESTION_DISMISS, SUGGESTION_NEW_DEVICE } from "../../constants/netaudit"
+import { DEVICE_AIR_PAGE_LABEL, DEVICE_PROBLEMS_LINK, DEVICE_PROBLEMS_LINK_LABEL, DEVICE_TRAFFIC_LINK, DEVICE_DNS_NOTE, DEVICE_FACTS, DEVICE_IMPORTANT_NOTE, DEVICE_MARK_IMPORTANT, DEVICE_MORE_LABEL, DEVICE_NAME_MAX, DEVICE_NOT_SCANNED, DEVICE_REMOVE, DEVICE_UNMARK_IMPORTANT, SUGGESTION_ACCEPT, SUGGESTION_APPROVED, SUGGESTION_DISMISS, SUGGESTION_NEW_DEVICE } from "../../constants/netaudit"
 import { RADIO_KIND_ICON, RADIO_KIND_WORDS } from "../../constants/radioIdentity"
 import { isRecorded } from "../../utils/format/time"
 import { deviceLabel, deviceLine, deviceSeen, isOnline, portsLine, portsSummary } from "../../utils/netaudit/devices"
@@ -23,7 +24,7 @@ import type { OverflowMenuItem } from "../../types/ui"
 
 // One device in the list: a picture of what it probably is, its name, its maker and address under it, and whether it is online. Everything
 // else is folded: what can be done about it first (claim it, name it; the rare actions are behind More), then the facts, then the scans a
-// person can run. Advanced adds the hardware address, every IPv6 address and the list of open ports. Naming state is held by the list, so
+// person can run. A row with problems says how many; opened, it names each one and links to it, and to the device's traffic. Advanced adds the hardware address, every IPv6 address and the list of open ports. Naming state is held by the list, so
 // a saved name closes the form only once the server has accepted it.
 const props = defineProps<{
   device: NetworkDevice
@@ -32,6 +33,8 @@ const props = defineProps<{
   draft: string
   busy: boolean
   advanced: boolean
+  /** Whether the Traffic card has a page for it; without one there is no link to it. */
+  hasTraffic?: boolean
   /** Whether Radio can say anything now (the list's air state); the device's own facts are on device.air. */
   airState?: AirState
   /** When Radio's latest listening cycle ended (the list's air), so a device heard in it says so instead of a time. */
@@ -52,7 +55,7 @@ const emit = defineEmits<{
 }>()
 
 const bodyId = useId()
-// The open problems the latest audit found on this device, when the Network page knows them: a link to them, beside the row and not inside it.
+// The open problems the latest audit found on this device, when the card knows them.
 const problems = inject(DEVICE_PROBLEMS_INJECTION, null)
 const own = computed(() => (props.device.ip ? (problems?.of(props.device.ip) ?? null) : null))
 const online = computed(() => isOnline(props.device))
@@ -79,17 +82,18 @@ function pick(id: string) {
 </script>
 
 <template>
-  <li class="border-b border-hairline last:border-b-0" :data-test="`device-${device.mac}`">
-    <div class="flex items-center gap-1">
+  <li class="scroll-mt-16 border-b border-hairline last:border-b-0" :data-test="`device-${device.mac}`">
     <button
       type="button"
       :aria-expanded="expanded"
       :aria-controls="expanded ? bodyId : undefined"
-      class="flex min-h-11 min-w-0 flex-1 items-center gap-3 rounded-[var(--radius-md)] px-2 py-1.5 text-left hover:bg-surface-hover focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-[-2px] focus-visible:outline-focus-ring"
+      class="flex min-h-11 w-full min-w-0 items-center gap-3 rounded-[var(--radius-md)] px-2 py-1.5 text-left hover:bg-surface-hover focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-[-2px] focus-visible:outline-focus-ring"
       data-test="device-toggle"
       @click="emit('toggle')"
     >
       <Icon :name="RADIO_KIND_ICON[kind]" size="md" :class-name="['flex-none', online ? 'text-secondary' : 'text-faint'].join(' ')" />
+      <!-- On a phone the problem tag goes under the name, which keeps the width. -->
+      <span class="flex min-w-0 flex-1 flex-col items-start gap-x-3 gap-y-1 sm:flex-row sm:items-center">
       <span class="flex min-w-0 flex-1 flex-col gap-0.5">
         <span class="flex min-w-0 flex-wrap items-center gap-2">
           <span class="min-w-0 break-words text-primary">{{ deviceLabel(device) }}</span>
@@ -97,18 +101,26 @@ function pick(id: string) {
         </span>
         <span class="min-w-0 break-words text-[length:var(--text-small)] text-muted" data-test="device-line">{{ deviceLine(device) }}<span v-if="!online" class="sm:hidden" aria-hidden="true"> · {{ presence }}</span></span>
       </span>
-      <span class="flex flex-none items-center gap-1.5 text-[length:var(--text-small)] text-muted" data-test="device-status">
+      <StatusTag v-if="own" class="flex-none" :state="severityState(own.severity)" :label="DEVICE_PROBLEMS_LINK(own.count)" data-test="device-problem-count" />
+      </span>
+      <span class="flex flex-none items-center gap-1.5 text-[length:var(--text-small)] text-muted sm:w-28" data-test="device-status">
         <span aria-hidden="true" :class="['h-1.5 w-1.5 flex-none', online ? 'bg-state-success' : 'bg-transparent shadow-[inset_0_0_0_1px_currentColor]']"></span>
         <span class="max-sm:sr-only">{{ presence }}</span>
       </span>
       <Icon name="chevron-right" size="xs" :class-name="['flex-none text-muted transition-transform duration-fast', expanded ? 'rotate-90' : ''].join(' ')" />
     </button>
-    <RouterLink v-if="own" :to="toDeviceFindings(device.ip!)" :aria-label="DEVICE_PROBLEMS_LINK_LABEL(deviceLabel(device), own.count)" class="flex min-h-11 flex-none items-center px-1 sm:min-h-8" data-test="device-problems">
-      <StatusTag :state="severityState(own.severity)" :label="DEVICE_PROBLEMS_LINK(own.count)" />
-    </RouterLink>
-    </div>
 
     <div v-if="expanded" :id="bodyId" class="flex flex-col gap-3 pb-4 pl-10 pr-2 pt-1 max-sm:pl-2">
+      <ul v-if="own?.items?.length" class="m-0 flex list-none flex-col p-0" data-test="device-problems">
+        <li v-for="f in own.items" :key="f.key" class="flex items-center gap-2">
+          <StatusTag :state="severityState(f.severity)" :label="f.severity" />
+          <RouterLink :to="toFinding(f.key)" class="inline-flex min-h-11 min-w-0 items-center break-words text-primary underline decoration-hairline underline-offset-4 hover:text-accent-info-text focus-visible:outline-none focus-visible:ring-2 sm:min-h-8" data-test="device-problem">{{ f.check_title || f.evidence }}<template v-if="f.port"> · {{ f.port }}</template></RouterLink>
+        </li>
+      </ul>
+      <p v-if="device.ip && (own || hasTraffic)" class="m-0 flex flex-wrap gap-x-4 text-[length:var(--text-small)]" data-test="device-links">
+        <RouterLink v-if="own" :to="toDeviceFindings(device.ip)" :aria-label="DEVICE_PROBLEMS_LINK_LABEL(deviceLabel(device), own.count)" class="inline-flex min-h-11 items-center text-accent-info-text underline-offset-4 hover:underline focus-visible:outline-none focus-visible:ring-2 sm:min-h-7" data-test="device-findings-link">Findings</RouterLink>
+        <RouterLink v-if="hasTraffic" :to="toDeviceTraffic(device.ip)" :aria-label="`${DEVICE_TRAFFIC_LINK}: ${deviceLabel(device)}`" class="inline-flex min-h-11 items-center text-accent-info-text underline-offset-4 hover:underline focus-visible:outline-none focus-visible:ring-2 sm:min-h-7" data-test="device-traffic-link">{{ DEVICE_TRAFFIC_LINK }}</RouterLink>
+      </p>
       <p v-if="device.suggested_name && !device.name" class="m-0 flex flex-wrap items-center gap-2 text-[length:var(--text-small)] text-secondary" data-test="suggestion">
         <span class="min-w-0 break-words">{{ device.approved ? SUGGESTION_APPROVED(device.suggested_name) : SUGGESTION_NEW_DEVICE(device.suggested_name) }}</span>
         <BaseButton v-if="device.approved" variant="secondary" size="sm" :disabled="busy" @click="emit('accept-suggestion')">{{ SUGGESTION_ACCEPT }}</BaseButton>

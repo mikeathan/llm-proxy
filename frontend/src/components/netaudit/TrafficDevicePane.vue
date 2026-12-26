@@ -4,6 +4,7 @@ import BaseButton from "../common/buttons/BaseButton.vue"
 import EmptyState from "../common/feedback/EmptyState.vue"
 import Panel from "../common/layout/Panel.vue"
 import SegmentedControl from "../common/forms/SegmentedControl.vue"
+import DeviceLink from "./DeviceLink.vue"
 import TrafficDeviceNames from "./TrafficDeviceNames.vue"
 import TrafficGroupPlaces from "./TrafficGroupPlaces.vue"
 import TrafficMap from "./TrafficMap.vue"
@@ -14,7 +15,7 @@ import { formatBytes } from "../../utils/format/formatters"
 import { formatRelativeTime } from "../../utils/format/time"
 import { freshCount, groupPlaces, measureOf, placeDots, unlocatedCount } from "../../utils/netaudit/places"
 import { routePoints } from "../../utils/netaudit/traffic"
-import { toNetworkSettings } from "../../router/routes"
+import { toDevice, toNetworkSettings } from "../../router/routes"
 import {
   DEVICE_EMPTY_TITLE, DEVICE_MAP_FITS, DEVICE_MEASURE_NOTE, DEVICE_NO_PLACES, DEVICE_NOT_READ, DEVICE_SOURCE_LABELS, DEVICE_STATS, DEVICE_UNLOCATED, GROUP_DETAIL_CLEAR, GROUP_DETAIL_EMPTY_BODY, GROUP_DETAIL_EMPTY_TITLE,
   GROUPS_BY_LABEL, GROUPS_BY_LABELS, GROUPS_FILTER_LABEL, GROUPS_FILTER_ALL, GROUPS_FILTER_NEW, GROUPS_FILTER_UNLOCATED, GROUPS_NONE, GROUPS_PLACES, GROUPS_SEARCH, ROUTER_CONN_COUNT, TRAFFIC_MAP_NO_CITIES,
@@ -31,6 +32,9 @@ const props = defineProps<{ device: TrafficDevice; lookups: DeviceLookups | null
 defineSlots<{ summary?(): unknown; more?(): unknown }>()
 const { isMobile } = useResponsiveLayout()
 const { traceOf } = useRouteTrace()
+
+// The name links to the device's row; this computer and an address the inventory does not know have none.
+const who = computed(() => ({ id: props.device.id, label: props.device.name, address: "", to: props.device.kind === "router" && props.device.mac ? toDevice(props.device.address) : null }))
 
 const by = ref<PlaceGroupBy>("company")
 const filter = ref<"all" | "new" | "unlocated">("all")
@@ -90,16 +94,17 @@ const filterOptions = computed<ChoiceOption[]>(() => [
   <div class="flex min-w-0 flex-col gap-4" data-test="device-pane">
     <header class="flex flex-wrap items-start justify-between gap-2">
       <div class="min-w-0">
-        <h2 class="m-0 break-words text-[length:var(--text-heading)] font-semibold text-primary" data-test="device-name">{{ device.name }} <span class="font-mono text-[length:var(--text-small)] font-normal text-muted" data-test="device-address">{{ device.address }}</span></h2>
-        <p v-if="when" class="m-0 text-[length:var(--text-small)] text-muted" data-test="device-when">{{ when }}</p>
+        <h2 class="m-0 break-words text-[length:var(--text-heading)] font-semibold text-primary" data-test="device-name"><DeviceLink :of="who" /> <span class="font-mono text-[length:var(--text-small)] font-normal text-muted" data-test="device-address">{{ device.address }}</span></h2>
+        <p v-if="when && device.kind === 'router'" class="m-0 text-[length:var(--text-small)] text-muted" data-test="device-when">{{ when }}</p>
       </div>
-      <span class="rounded-full border border-strong px-2 py-0.5 font-mono text-[length:var(--text-micro)] text-muted" data-test="device-source">{{ DEVICE_SOURCE_LABELS[device.kind] }}</span>
+      <span v-if="device.kind === 'router'" class="rounded-full border border-strong px-2 py-0.5 font-mono text-[length:var(--text-micro)] text-muted" data-test="device-source">{{ DEVICE_SOURCE_LABELS[device.kind] }}</span>
     </header>
 
     <slot name="summary" />
 
-    <EmptyState v-if="!rows.length" :title="DEVICE_EMPTY_TITLE" :body="device.at ? DEVICE_NO_PLACES : DEVICE_NOT_READ" data-test="device-empty" />
-    <template v-else>
+    <!-- This computer's look already says in words that nothing went to the internet. -->
+    <EmptyState v-if="!rows.length && !$slots.summary" :title="DEVICE_EMPTY_TITLE" :body="device.at ? DEVICE_NO_PLACES : DEVICE_NOT_READ" data-test="device-empty" />
+    <template v-else-if="rows.length">
       <Panel>
         <dl class="m-0 grid grid-cols-2 gap-3 sm:grid-cols-[repeat(auto-fit,minmax(7rem,1fr))]" data-test="device-stats">
           <div v-for="s in stats" :key="s.id" class="flex flex-col gap-0.5">

@@ -53,7 +53,7 @@ function rename(event: Event) {
         <button v-for="t in tabs" :key="t.id" type="button" :aria-current="isTabActive(t) ? 'page' : undefined" class="dash-tab" data-test="board-tab" @click="emit('open', t.id)">{{ t.label }}<template v-if="tabDot(t)"><span class="dash-tab-dot" aria-hidden="true" data-test="board-tab-dot" /><span class="sr-only">, {{ tabDot(t) }}</span></template></button>
       </ScrollStrip>
     </div>
-    <div v-if="subTabs.length" class="flex items-center justify-between gap-3 max-sm:flex-col max-sm:items-stretch" data-test="sub-tabs">
+    <div v-if="subTabs.length" class="flex items-center justify-between gap-3 max-sm:gap-1" data-test="sub-tabs">
       <ScrollStrip :label="SUB_TABS_LABEL(GROUP_LABELS[activeGroup!])" :current="activeId" class="min-w-0 flex-1">
         <button v-for="s in subTabs" :key="s.id" type="button" :aria-current="s.id === activeId ? 'page' : undefined" class="sub-tab" data-test="sub-tab" @click="emit('open', s.id)">{{ s.label }}<template v-if="dots[s.id]"><span class="dash-tab-dot" aria-hidden="true" data-test="sub-tab-dot" /><span class="sr-only">, {{ dots[s.id] }}</span></template></button>
       </ScrollStrip>

@@ -87,6 +87,8 @@ type Overview struct {
 	Presence       PresenceStatus      `json:"presence"`
 	Series         []models.NetworkDay `json:"series"`
 	Recent         []RecentChange      `json:"recent"`
+	// Shared are the devices behind SharedAddress, so the page can say which they are.
+	Shared []models.SharedMAC `json:"shared,omitempty"`
 	// AttackPaths are the few ways in that matter, best first; an empty list while there are none or the module is off.
 	AttackPaths []AttackPath `json:"attack_paths"`
 	// AttackPathsOn says whether the module is on, so the card can tell "nothing found" from "switched off".
@@ -104,7 +106,7 @@ type Overview struct {
 func OverviewOf(in OverviewInput) Overview {
 	o := Overview{
 		Presence: in.Presence, Series: in.Series, Recent: recentActivity(in.Inventory, in.Now),
-		GatewayChanged: gatewayChanged(in.Inventory), SharedAddress: len(in.Inventory.Shared) > 0,
+		GatewayChanged: gatewayChanged(in.Inventory), SharedAddress: len(in.Inventory.Shared) > 0, Shared: in.Inventory.Shared,
 		Devices: countDevices(in.Inventory, in.Now), Findings: countFindings(in.Baseline, in.Acks, in.Now),
 	}
 	if o.Series == nil {

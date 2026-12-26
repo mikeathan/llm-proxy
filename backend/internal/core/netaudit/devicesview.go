@@ -1,6 +1,7 @@
 package netaudit
 
 import (
+	"net/netip"
 	"slices"
 	"time"
 
@@ -63,6 +64,10 @@ type InventoryView struct {
 	UpdatedAt time.Time    `json:"updated_at"`
 	// Air is whether the air can say anything now (off, not listening, listening, unreadable), when the join is wired.
 	Air *models.AirView `json:"air,omitempty"`
+	// Self is the addresses this computer holds on the network. A scan names it by address and the host watch by HostDevice; with this the page
+	// shows both as one device. Empty when the addresses could not be read.
+	// The one on the router's network is first: it is the one the page shows.
+	Self []string `json:"self,omitempty"`
 }
 
 // VendorLookup names the maker of a network card from its hardware address, or returns "" when it does not know. The registry of
@@ -101,4 +106,30 @@ func ViewOf(inv models.DeviceInventory, now time.Time, vendors VendorLookup) Inv
 		return b.LastSeen.Compare(a.LastSeen)
 	})
 	return view
+}
+
+// NearestFirst puts the addresses that share the longest prefix with the router's first and keeps the order of the rest, so a computer with
+// container bridges and a VPN is shown by its address on the home network. An unknown router leaves the list as it is.
+func NearestFirst(addrs []string, gateway string) []string {
+	router, err := netip.ParseAddr(gateway)
+	if err != nil {
+		return addrs
+	}
+	out := slices.Clone(addrs)
+	slices.SortStableFunc(out, func(a, b string) int { return sharedBits(b, router) - sharedBits(a, router) })
+	return out
+}
+
+// sharedBits is how many leading bits an address has in common with the router's; 0 for one that cannot be read or is of the other family.
+func sharedBits(addr string, router netip.Addr) int {
+	a, err := netip.ParseAddr(addr)
+	if err != nil {
+		return 0
+	}
+	for bits := router.BitLen(); bits > 0; bits-- {
+		if p, err := router.Prefix(bits); err == nil && p.Contains(a) {
+			return bits
+		}
+	}
+	return 0
 }

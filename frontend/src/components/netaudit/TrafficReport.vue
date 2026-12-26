@@ -12,7 +12,7 @@ import { useNetauditViewMode } from "../../composables/netaudit/useNetauditViewM
 import { talkGroups, trafficPlace } from "../../utils/netaudit/traffic"
 import { motionScroll } from "../../utils/motion"
 import {
-  TRAFFIC_ADVANCED_TITLE, TRAFFIC_CONVERSATIONS_TITLE, TRAFFIC_PRIVACY_NOTE, TRAFFIC_TALK_TITLE, TRAFFIC_WHAT_TITLE, TRAFFIC_WHERE_VIEW_LABELS, TRAFFIC_WHERE_VIEWS_LABEL,
+  TRAFFIC_ADVANCED_TITLE, TRAFFIC_CONVERSATIONS_TITLE, TRAFFIC_WHAT_TITLE, TRAFFIC_WHERE_VIEW_LABELS, TRAFFIC_WHERE_VIEWS_LABEL,
 } from "../../constants/netaudit"
 import type { ChoiceOption } from "../../types/ui"
 import type { HostTraffic, TrafficWhereView } from "../../types/netaudit"
@@ -54,7 +54,7 @@ const views: ChoiceOption[] = (["operators", "countries"] as const).map((value) 
       <TrafficDetail :place="place" @close="openAddress = null" />
     </div>
 
-    <Panel v-if="nearby.some((g) => g.rows.length)" :title="TRAFFIC_TALK_TITLE">
+    <Panel v-if="nearby.some((g) => g.rows.length)">
       <TrafficTalk :groups="nearby" :total="talkTotal" :open-address="openAddress" :other-flows="traffic.other_flows" :other-bytes="traffic.other_bytes" @open="openPlace" />
     </Panel>
 
@@ -75,7 +75,5 @@ const views: ChoiceOption[] = (["operators", "countries"] as const).map((value) 
         <TrafficFlows :traffic="traffic" @open="openPlace" />
       </Panel>
     </template>
-
-    <p class="m-0 text-[length:var(--text-small)] text-muted" data-test="traffic-privacy">{{ TRAFFIC_PRIVACY_NOTE }}</p>
   </div>
 </template>

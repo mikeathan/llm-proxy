@@ -1,6 +1,7 @@
 import { describe, expect, it } from 'vitest'
-import { activityText, clockTime, dayHeading, daySummary, dropEchoedAlerts, filterRows, foldRows, groupByDay, portLabel, portsLine, rowLink } from '../../../utils/netaudit/activity'
-import type { ActivityRow } from '../../../types/netaudit'
+import { activityText, alertParts, clockTime, dayHeading, daySummary, dropEchoedAlerts, filterRows, foldFindings, foldRows, groupByDay, nameRows, portLabel, portsLine, rowLink } from '../../../utils/netaudit/activity'
+import { toDevice, toNetworkCard } from '../../../router/routes'
+import type { ActivityRow, DeviceRef } from '../../../types/netaudit'
 
 const row = (over: Partial<ActivityRow>): ActivityRow => ({ kind: 'new_device', group: 'devices', at: '2026-11-04T10:00:00Z', ...over })
 
@@ -100,12 +101,12 @@ describe('foldRows', () => {
     expect(foldRows(devices(2)).map((i) => i.kind)).toEqual(['row', 'row'])
   })
 
-  it('folds three or more new devices of a day into one row that names the first three', () => {
+  it('folds three or more new devices of a day into one row that keeps them all', () => {
     const items = foldRows([...devices(5), row({ kind: 'ports_changed', group: 'ports', opened: 1, day: true })])
     expect(items.map((i) => i.kind)).toEqual(['fold', 'row'])
     const fold = items[0]!
     expect(fold.kind === 'fold' && fold.rows).toHaveLength(5)
-    expect(fold.kind === 'fold' && fold.text).toBe('5 new devices appeared: Dev0, Dev1, Dev2 and 2 more')
+    expect(fold.kind === 'fold' && fold.text).toBe('5 new devices appeared')
   })
 
   it('puts the fold where the newest of the folded rows was', () => {
@@ -136,6 +137,15 @@ describe('dropEchoedAlerts', () => {
       row({ kind: 'new_device', at: at(10) }),
     ]
     expect(dropEchoedAlerts(rows)).toHaveLength(2)
+  })
+
+  it('drops that result when the scan found nothing, which only says again that the device is new', () => {
+    const rows = [
+      row({ kind: 'alert', group: 'alerts', alert_kind: 'follow_up', text: 'New device: scanned on arrival: it has 0 open ports', at: at(15) }),
+      row({ kind: 'new_device', at: at(10) }),
+    ]
+    expect(dropEchoedAlerts(rows).map((r) => r.kind)).toEqual(['new_device'])
+    expect(dropEchoedAlerts([{ ...rows[0]!, text: 'it has 10 open ports' }, rows[1]!])).toHaveLength(2)
   })
 
   it('keeps a presence alert with no new device before it, or one an hour or more later', () => {
@@ -186,22 +196,54 @@ describe('finding rows', () => {
   const finding = (over: Partial<ActivityRow>): ActivityRow => row({ group: 'findings', device: '192.0.2.10', port: 445, check: 'SMBv1 is on', ...over })
 
   it('says a rechecked fix and a return in plain words, from typed fields', () => {
-    expect(activityText(finding({ kind: 'finding_fixed' }))).toBe('SMBv1 is on on 192.0.2.10, port 445 was checked again and is fixed')
-    expect(activityText(finding({ kind: 'finding_returned', count: 2 }))).toBe('SMBv1 is on on 192.0.2.10, port 445 came back after it had gone away')
+    expect(activityText(finding({ kind: 'finding_fixed' }))).toBe('SMBv1 is on on 192.0.2.10, file sharing (445) is fixed')
+    expect(activityText(finding({ kind: 'finding_returned', count: 2 }))).toBe('SMBv1 is on on 192.0.2.10, file sharing (445) came back')
   })
 })
 
 describe('rowLink', () => {
-  it('leads a fixed or returned problem to the problems of its device and an audit tally to the Findings tab', () => {
+  const refOf = (id: string): DeviceRef => ({ id, label: id, address: '', to: toDevice(id) })
+
+  it('leads a problem to its device, a device to its own row and an audit tally to the Findings tab', () => {
     const base = { at: '2026-11-10T10:00:00Z', group: 'findings' as const }
-    expect(rowLink({ ...base, kind: 'finding_fixed', device: '192.168.50.7', check: 'X' })).toEqual({ name: 'dashboard', query: { board: 'network-findings', card: 'network-findings', device: '192.168.50.7' } })
-    expect(rowLink({ ...base, kind: 'finding_returned', device: '192.168.50.7' })).toMatchObject({ query: { device: '192.168.50.7' } })
-    expect(rowLink({ ...base, kind: 'audit' })).toMatchObject({ query: { board: 'network-findings', card: 'network-findings' } })
+    expect(rowLink({ ...base, kind: 'finding_fixed', device: '192.168.50.7', check: 'X' }, refOf)).toEqual(toDevice('192.168.50.7'))
+    expect(rowLink({ ...base, kind: 'finding_returned', device: '192.168.50.7' }, refOf)).toEqual(toDevice('192.168.50.7'))
+    expect(rowLink({ ...base, kind: 'new_device', ip: '192.168.50.9', mac: 'aa' }, refOf)).toEqual(toDevice('192.168.50.9'))
+    expect(rowLink({ ...base, kind: 'new_device', mac: 'aa:bb' }, refOf)).toEqual(toDevice('aa:bb'))
+    expect(rowLink({ ...base, kind: 'audit' }, refOf)).toEqual(toNetworkCard('network-findings'))
+    expect(rowLink({ ...base, kind: 'ports_changed' }, refOf)).toEqual(toNetworkCard('network-findings'))
   })
 
-  it('leads nowhere for a row that is not about a problem, or a problem with no device', () => {
+  it('leads nowhere for a row that names no device', () => {
     const base = { at: '2026-11-10T10:00:00Z', group: 'devices' as const }
-    expect(rowLink({ ...base, kind: 'new_device' })).toBeNull()
-    expect(rowLink({ ...base, kind: 'finding_fixed' })).toBeNull()
+    expect(rowLink({ ...base, kind: 'new_device' }, refOf)).toBeNull()
+    expect(rowLink({ ...base, kind: 'finding_fixed' }, refOf)).toBeNull()
+    expect(rowLink({ ...base, kind: 'alert' }, refOf)).toBeNull()
+  })
+})
+
+describe('foldFindings and nameRows', () => {
+  const back = (over: Partial<ActivityRow>): ActivityRow => row({ kind: 'finding_returned', group: 'findings', device: '192.0.2.10', check: 'open_port', port: 22, at: 'T1', ...over })
+
+  it('makes one row of what came back on one device in one scan, and keeps devices and scans apart', () => {
+    const rows = [back({}), back({ port: 80 }), back({ device: '192.0.2.11' }), back({ at: 'T2' })]
+    const folded = foldFindings(nameRows(rows, (d) => (d === '192.0.2.10' ? 'NAS' : d)))
+    expect(folded.map(activityText)).toEqual(['2 problems came back on NAS', 'Open port on 192.0.2.11, SSH (22) came back', 'Open port on NAS, SSH (22) came back'])
+  })
+})
+
+describe('where an alert leads', () => {
+  const ref = (device: string) => ({ id: device, label: device, address: '', to: null })
+  const nameOf = (kind: string) => (rowLink(row({ kind: 'alert', group: 'alerts', alert_kind: kind as ActivityRow['alert_kind'] }), ref) as { name?: string } | null)?.name
+
+  it('leads to the page the alert is about, and nowhere when none is known', () => {
+    expect(['monitor', 'sign_in', 'agent', 'radio', 'router'].map(nameOf)).toEqual(['network', 'settings', 'agents', 'radio', undefined])
+  })
+
+  it('takes only the addresses of known devices out of the text, and loses no word of it', () => {
+    const text = 'New: 192.0.2.5, 192.0.2.55. Version 1.2.3.4.5 is not one.'
+    const parts = alertParts(text, (a) => a === '192.0.2.5')
+    expect(parts.map((p) => p.device ?? '').filter(Boolean)).toEqual(['192.0.2.5'])
+    expect(parts.map((p) => p.device ?? p.text).join('')).toBe(text)
   })
 })

@@ -8,10 +8,13 @@ import BaseButton from "../common/buttons/BaseButton.vue"
 import LoadingState from "../common/feedback/LoadingState.vue"
 import ErrorState from "../common/feedback/ErrorState.vue"
 import EmptyState from "../common/feedback/EmptyState.vue"
+import DeviceLink from "./DeviceLink.vue"
+import InfoTip from "../common/display/InfoTip.vue"
+import { useDeviceNames } from "../../composables/netaudit/useDeviceNames"
 import { useNetworkActivity } from "../../composables/netaudit/useNetworkActivity"
 import { useTimelineSummary } from "../../composables/netaudit/useTimelineSummary"
 import { useNetauditViewMode } from "../../composables/netaudit/useNetauditViewMode"
-import { activityText, clockTime, rowLink, daySummary, dropEchoedAlerts, filterRows, foldRows, groupByDay } from "../../utils/netaudit/activity"
+import { activityText, alertParts, clockTime, rowLink, daySummary, dropEchoedAlerts, filterRows, foldFindings, foldRows, groupByDay, nameRows } from "../../utils/netaudit/activity"
 import {
   ACTIVITY_EMPTY, ACTIVITY_EMPTY_FILTERED, ROUTER_FILTER_OPTION, ACTIVITY_FILTER_LABEL, ACTIVITY_FILTER_OPTIONS, ACTIVITY_LIMIT_ADVANCED, ACTIVITY_LIMIT_SIMPLE,
   ACTIVITY_RELATED_NOTE, ACTIVITY_RELATED_TAG, TIMELINE_EXPLAIN_HINT, TIMELINE_EXPLAIN_LABEL, TIMELINE_EXPLAIN_NOTE, TIMELINE_EXPLAINING, TIMELINE_EXPLAIN_NOTHING,
@@ -33,9 +36,18 @@ const explain = useTimelineSummary(auditRef)
 // day are one line. Advanced lists every row. Either way the days are folded: the latest two are open (all of them when a
 // filter is chosen) and an older day shows one line of counts until it is opened.
 const OPEN_DAYS = 2
+const directory = useDeviceNames()
+// An alert that names a known device links the device in its words; any other row is one link to where it leads.
+const partsOf = (row: ActivityRow) => alertParts(activityText(row), (address) => !!directory.deviceAt(address))
+const namesDevice = (row: ActivityRow) => row.kind === "alert" && partsOf(row).some((p) => p.device)
+const linkOf = (row: ActivityRow) => (namesDevice(row) ? null : rowLink(row, directory.refOf))
+// The new devices folded to one line, each still a link to its row.
+const deviceOf = (row: ActivityRow) => ({ id: row.mac ?? row.ip ?? "", label: row.name || row.ip || row.mac || "", address: "", to: rowLink(row, directory.refOf) })
 const visibleRows = computed(() => {
-  const filtered = filterRows(rows.value, filter.value)
-  return advanced.value ? filtered : dropEchoedAlerts(filtered)
+  // The repeats are found in all the rows and not in the filtered ones: the Alerts filter alone would not see the arrival an alert repeats.
+  const own = filterRows(advanced.value ? rows.value : dropEchoedAlerts(rows.value), filter.value)
+  const named = nameRows(own, (device) => directory.refOf(device).label)
+  return advanced.value ? named : foldFindings(named)
 })
 // The Router filter is offered only once the router's log has been counted: a house whose router sends nothing never sees it.
 const filterOptions = computed(() => (router.value || rows.value.some((r) => r.group === "router") ? [...ACTIVITY_FILTER_OPTIONS, ROUTER_FILTER_OPTION] : ACTIVITY_FILTER_OPTIONS))
@@ -50,7 +62,7 @@ const toggled = ref<Record<string, boolean>>({})
 const isOpen = (heading: string, index: number) => toggled.value[heading] ?? (filter.value !== "all" || index < OPEN_DAYS)
 const toggleDay = (heading: string, index: number) => (toggled.value = { ...toggled.value, [heading]: !isOpen(heading, index) })
 const showsAddress = (row: ActivityRow) => advanced.value && (row.kind === "new_device" || row.kind === "address_changed" || row.kind === "related") && (row.mac || row.ip)
-onMounted(() => void load())
+onMounted(() => { void load(); void directory.load() })
 </script>
 
 <template>
@@ -62,7 +74,7 @@ onMounted(() => void load())
     <div v-if="audit" class="flex flex-col gap-2 border-b border-hairline/60 py-3" data-test="explain">
       <div class="flex flex-wrap items-center gap-x-3 gap-y-1">
         <BaseButton variant="secondary" :loading="explain.loading.value" data-test="explain-button" @click="explain.explain">{{ explain.loading.value ? TIMELINE_EXPLAINING : TIMELINE_EXPLAIN_LABEL }}</BaseButton>
-        <span class="text-[length:var(--text-small)] text-muted">{{ TIMELINE_EXPLAIN_HINT }}</span>
+        <InfoTip :text="TIMELINE_EXPLAIN_HINT" :label="`About ${TIMELINE_EXPLAIN_LABEL}`" />
       </div>
       <p v-if="explain.error.value" role="alert" class="m-0 break-words text-[length:var(--text-small)] text-state-error" data-test="explain-error">{{ explain.error.value }}</p>
       <p v-else-if="explain.nothing.value" class="m-0 text-muted" data-test="explain-nothing">{{ TIMELINE_EXPLAIN_NOTHING }}</p>
@@ -104,11 +116,12 @@ onMounted(() => void load())
               class="flex flex-wrap items-baseline justify-between gap-x-3 gap-y-1 border-b border-hairline/60 py-2 pl-10 pr-4 last:border-b-0"
             >
               <template v-if="item.kind === 'fold'">
-                <span class="min-w-0 break-words text-primary">{{ item.text }}</span>
+                <span class="flex min-w-0 flex-wrap items-baseline gap-x-3 gap-y-2 text-primary">{{ item.text }}<DeviceLink v-for="(r, n) in item.rows" :key="n" :of="deviceOf(r)" /></span>
               </template>
               <template v-else>
                 <div class="flex min-w-0 flex-col gap-1">
-                  <RouterLink v-if="rowLink(item.row)" :to="rowLink(item.row)!" class="break-words text-primary underline decoration-hairline underline-offset-2 hover:text-accent-info-text" data-test="activity-link">{{ activityText(item.row) }}</RouterLink>
+                  <RouterLink v-if="linkOf(item.row)" :to="linkOf(item.row)!" class="break-words text-primary underline decoration-hairline underline-offset-2 hover:text-accent-info-text" data-test="activity-link">{{ activityText(item.row) }}</RouterLink>
+                  <span v-else-if="namesDevice(item.row)" class="break-words text-primary"><template v-for="(p, n) in partsOf(item.row)" :key="n"><DeviceLink v-if="p.device" :of="directory.refOf(p.device)" /><template v-else>{{ p.text }}</template></template></span>
                   <span v-else class="break-words text-primary">{{ activityText(item.row) }}</span>
                   <span v-if="item.row.kind === 'related'" class="flex flex-wrap items-center gap-2 text-[length:var(--text-small)] text-muted">
                     <StatusTag state="warning" :label="ACTIVITY_RELATED_TAG" />{{ ACTIVITY_RELATED_NOTE }}

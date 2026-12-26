@@ -1,5 +1,7 @@
 import { beforeEach, describe, expect, it, vi } from 'vitest'
 import { RouterLinkStub, flushPromises, mount } from '@vue/test-utils'
+import { createMemoryHistory } from 'vue-router'
+import { createAppRouter } from '../../../router'
 import type { HostTraffic } from '../../../types/netaudit'
 
 const service = vi.hoisted(() => ({
@@ -71,6 +73,22 @@ describe('TrafficDevices (the dashboard card)', () => {
       expect(w.findAll('[data-test="place-group"]')).toHaveLength(1)
       expect(w.get('[data-test="group-title"]').text()).toBe('Google LLC')
       expect(w.get('[data-test="group-figure"]').text()).toBe('39')
+    })
+
+    it('shows the device a link names, and says so when nothing was read from it', async () => {
+      service.lastHostTraffic.mockResolvedValue(kept)
+      service.routerConn.mockResolvedValue(READ)
+      const arrive = async (host: string) => {
+        const router = createAppRouter(createMemoryHistory())
+        await router.push(`/dashboard?board=network-traffic&host=${host}`)
+        const w = mount(TrafficDevices, { global: { plugins: [router] } })
+        await flushPromises()
+        return w
+      }
+      const found = await arrive('192.168.50.10')
+      expect(found.get('[data-test="device-address"]').text()).toBe('192.168.50.10')
+      expect(found.find('[data-test="device-link-missing"]').exists()).toBe(false)
+      expect((await arrive('192.168.50.99')).find('[data-test="device-link-missing"]').exists()).toBe(true)
     })
 
     it('puts this computer first once it has looked, with its headline, and its internet places as company groups', async () => {

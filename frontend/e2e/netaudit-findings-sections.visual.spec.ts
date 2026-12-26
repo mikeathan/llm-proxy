@@ -25,14 +25,15 @@ const answers = { '/netaudit/findings': report, '/netaudit/expectations': [], '/
 test('the serious finding is in full and the quiet ones fold into notes with one button for all', async ({ page }, testInfo) => {
   await mockAdminApi(page, { answers })
   await page.goto('network/findings')
+  await page.locator('[data-test="layout-switch"]').getByRole('radio', { name: 'By kind' }).click()
   const needs = page.locator('[data-test="needs-you"]')
   await expect(needs.locator('[data-test="problem-title"]')).toHaveText(['A program file on this computer no longer matches its package'])
   const notes = page.locator('[data-test="notes"]')
-  await expect(notes.locator('[data-test="notes-heading"]')).toContainText('5')
+  await expect(page.locator('[data-test="summary"]')).toHaveText('1 to look at · 5 notes')
   await expect(notes.locator('[data-test="accept-all"]')).toHaveCount(0) // folded until opened
   await notes.locator('[data-test="card-toggle"]').click()
   await expect(notes.locator('[data-test="problem"]')).toHaveCount(5)
-  await expect(notes.locator('[data-test="problem-place"]').first()).toContainText('Living room Chromecast · 192.168.50.107')
+  await expect(notes.locator('[data-test="problem-place"]').first()).toContainText(/Living room Chromecast\s*192\.168\.50\.107/)
   await expect(notes.locator('[data-test="shared-evidence"]')).toHaveText('Seen quiet for a day.')
   await expectNoSidewaysScroll(page)
   if (testInfo.project.name === 'mobile') {
@@ -43,14 +44,15 @@ test('the serious finding is in full and the quiet ones fold into notes with one
   await lookAt(page, testInfo, 'findings-sections.png', true)
 })
 
-test('"By device" shows one card per device and the choice is remembered', async ({ page }) => {
+test('opens with one card per device, and a choice of the other layout is remembered', async ({ page }) => {
   await mockAdminApi(page, { answers })
   await page.goto('network/findings')
-  await page.locator('[data-test="layout-switch"]').getByRole('radio', { name: 'By device' }).click()
   const cards = page.locator('[data-test="device-card"]')
   await expect(cards).toHaveCount(6)
   await expect(cards.first()).toContainText('This computer')
   await expectNoSidewaysScroll(page)
+  await page.locator('[data-test="layout-switch"]').getByRole('radio', { name: 'By kind' }).click()
   await page.reload()
-  await expect(page.locator('[data-test="problems-by-device"]')).toBeVisible()
+  await expect(page.locator('[data-test="notes"] [data-test="card-toggle"]')).toBeVisible()
+  await expect(page.locator('[data-test="problems-by-device"]')).toHaveCount(0)
 })

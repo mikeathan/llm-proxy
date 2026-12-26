@@ -62,6 +62,7 @@ type NetauditDevicesHandlers struct {
 	silence     DNSSilence
 	vendors     netaudit.VendorLookup
 	nearby      func() (models.NearbyState, error)
+	self        func() []string
 	now         func() time.Time
 }
 
@@ -95,6 +96,12 @@ func (h *NetauditDevicesHandlers) WithNearby(state func() (models.NearbyState, e
 	return h
 }
 
+// WithSelf has the list say which addresses are this computer's own; without it the page cannot tell and says nothing.
+func (h *NetauditDevicesHandlers) WithSelf(addrs func() []string) *NetauditDevicesHandlers {
+	h.self = addrs
+	return h
+}
+
 // WithPorts has the list show, beside each device, the ports it had open at its last completed scan.
 func (h *NetauditDevicesHandlers) WithPorts(p PortRecords) *NetauditDevicesHandlers {
 	h.ports = p
@@ -125,6 +132,9 @@ func (h *NetauditDevicesHandlers) List(w http.ResponseWriter, r *http.Request) {
 	h.addKinds(&view)
 	h.addSilence(&view, inv)
 	h.addAir(r.Context(), &view)
+	if h.self != nil {
+		view.Self = netaudit.NearestFirst(h.self(), view.Gateway.IP)
+	}
 	respondJSON(w, view)
 }
 

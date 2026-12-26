@@ -15,8 +15,8 @@ describe('useDeviceProblems', () => {
     service.findings.mockResolvedValue({ findings: [finding('192.0.2.1', 'a', 'low'), finding('192.0.2.1', 'b', 'high'), finding('192.0.2.2', 'c', 'medium')] })
     const p = useDeviceProblems(() => audit)
     await p.load()
-    expect(p.of('192.0.2.1')).toEqual({ count: 2, severity: 'high' })
-    expect(p.of('192.0.2.2')).toEqual({ count: 1, severity: 'medium' })
+    expect(p.of('192.0.2.1')).toMatchObject({ count: 2, severity: 'high', items: [{ check: 'b' }, { check: 'a' }] })
+    expect(p.of('192.0.2.2')).toMatchObject({ count: 1, severity: 'medium' })
     expect(p.of('192.0.2.3')).toBeNull()
   })
 

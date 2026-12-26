@@ -1,61 +1,47 @@
 <script setup lang="ts">
-import { ref } from "vue"
+import { computed } from "vue"
 import BaseButton from "../common/buttons/BaseButton.vue"
-import StatusTag from "../common/display/StatusTag.vue"
-import Disclosure from "../common/layout/Disclosure.vue"
-import FixGuideSteps from "./FixGuideSteps.vue"
-import { deviceLabel, severityState } from "../../utils/netaudit/friendly"
-import { SIMPLE_ACCEPT } from "../../constants/netaudit"
+import DeviceLink from "./DeviceLink.vue"
+import ProblemGroups from "./ProblemGroups.vue"
+import { NEEDS_YOU_TITLE, NOTES_TITLE } from "../../constants/netaudit"
+import { groupDeviceKinds, needsYou } from "../../utils/netaudit/report"
 import type { DeviceProblems, ScanFinding } from "../../types/netaudit"
 
-// The problems laid out by device: one card per device with everything wrong with it, the device with the worst problem first. The same
-// findings as the by-kind layout, so nothing is lost by switching. `names` maps an address to what the person calls the device.
-const props = defineProps<{ devices: readonly DeviceProblems[]; advanced: boolean; names?: Readonly<Record<string, string>> }>()
+// The problems laid out by device, the way the page opens: one card per device, named and linked to its row, with one line per kind of problem that
+// opens in place. The lines are the same ProblemGroups as the by-kind layout, so nothing can be done in one layout and not in the other. A device
+// with only notes comes after those with something to look at. `fold` is the page's Collapse all; `open` is one device shown
+// alone; its lines, and those of a report with only a problem or two, start open: a single problem is never behind a tap.
+const props = defineProps<{ devices: readonly DeviceProblems[]; advanced: boolean; fold?: { all: boolean; n: number }; open?: boolean }>()
 const emit = defineEmits<{
   (e: "accept", finding: ScanFinding): void
   (e: "accept-many", findings: ScanFinding[]): void
+  (e: "mark", finding: ScanFinding): void
+  (e: "unmark", finding: ScanFinding): void
+  (e: "rescan", device: string): void
 }>()
 
 const ACCEPT_ALL = "This is fine for all"
-const NAME_SEPARATOR = " · "
-const FALLBACK_TITLE = "A check found a problem"
-const nameOf = (device: string) => [props.names?.[device], deviceLabel(device)].filter(Boolean).join(NAME_SEPARATOR)
-const titleOf = (f: ScanFinding) => f.check_title || f.evidence || FALLBACK_TITLE
+// SHORT is the most lines of the whole report that start open.
+const SHORT = 2
+const short = computed(() => props.devices.reduce((n, d) => n + groupDeviceKinds(d.items).length, 0) <= SHORT)
 const canAcceptAll = (d: DeviceProblems) => d.items.length > 1 && d.items.every((f) => !f.deep_at)
-const fixOpen = ref<Record<string, boolean>>({})
+const sections = computed(() => [
+  { id: "needs-you", title: NEEDS_YOU_TITLE, devices: props.devices.filter((d) => d.items.some(needsYou)) },
+  { id: "notes", title: NOTES_TITLE, devices: props.devices.filter((d) => !d.items.some(needsYou)) },
+].filter((s) => s.devices.length > 0))
 </script>
 
 <template>
-  <section v-if="devices.length" aria-label="Problems by device" class="flex flex-col gap-3" data-test="problems-by-device">
-    <article
-      v-for="d in devices"
-      :key="d.device"
-      :data-device="d.device"
-      data-test="device-card"
-      class="flex flex-col gap-2 rounded-[var(--radius-md)] border border-hairline bg-surface px-4 py-3"
-    >
-      <header class="flex flex-wrap items-center gap-x-3 gap-y-1">
-        <StatusTag :state="severityState(d.severity)" :label="d.severity" />
-        <h3 class="m-0 min-w-0 break-words text-[length:var(--text-body)] font-semibold text-primary" data-test="device-name">{{ nameOf(d.device) }}</h3>
-        <span class="text-[length:var(--text-small)] text-muted">{{ d.items.length }} {{ d.items.length === 1 ? "problem" : "problems" }}</span>
-        <span class="flex-1"></span>
-        <BaseButton v-if="canAcceptAll(d)" variant="secondary" size="sm" data-test="accept-all" @click="emit('accept-many', d.items)">{{ ACCEPT_ALL }} {{ d.items.length }}</BaseButton>
-      </header>
-      <ul class="m-0 flex list-none flex-col p-0">
-        <li v-for="f in d.items" :key="f.key" :data-key="f.key" data-test="device-problem" class="flex flex-col gap-1 border-t border-hairline py-2 first:border-t-0">
-          <div class="grid grid-cols-1 gap-y-1 sm:grid-cols-[minmax(0,1fr)_auto] sm:items-center sm:gap-x-4">
-            <span class="flex min-w-0 flex-col gap-0.5">
-              <span class="break-words font-medium text-primary" data-test="device-problem-title">{{ titleOf(f) }}</span>
-              <span v-if="f.evidence" class="break-words text-[length:var(--text-small)] text-secondary">{{ f.evidence }}</span>
-            </span>
-            <BaseButton v-if="!f.deep_at" variant="ghost" size="sm" class-name="max-sm:-ml-2" data-test="accept" @click="emit('accept', f)">{{ SIMPLE_ACCEPT }}</BaseButton>
-          </div>
-          <FixGuideSteps v-if="f.guide" :guide="f.guide" :advanced="advanced" />
-          <Disclosure v-else-if="f.fix" title="How to fix it" :open="!!fixOpen[f.key]" class="font-normal" @update:open="fixOpen[f.key] = $event">
-            <p class="m-0 break-words text-[length:var(--text-small)] text-secondary" data-test="fix">{{ f.fix }}</p>
-          </Disclosure>
-        </li>
-      </ul>
-    </article>
-  </section>
+  <div v-if="devices.length" class="flex flex-col gap-4" data-test="problems-by-device">
+    <section v-for="s in sections" :key="s.id" :aria-label="s.title" class="flex flex-col gap-2" :data-test="s.id">
+      <h3 class="m-0 font-mono text-[length:var(--text-micro)] font-normal uppercase tracking-[var(--tracking-micro)] text-muted">{{ s.title }}</h3>
+      <article v-for="d in s.devices" :key="d.device" :data-device="d.device" data-test="device-card" class="min-w-0 rounded-[var(--radius-md)] border border-hairline bg-surface">
+        <header class="flex min-h-11 flex-wrap items-center justify-between gap-x-3 px-3 max-sm:pt-2">
+          <h4 class="m-0 min-w-0 text-[length:var(--text-body)] font-semibold text-primary" data-test="device-name"><DeviceLink :device="d.device" address /></h4>
+          <BaseButton v-if="canAcceptAll(d)" variant="ghost" size="sm" class="max-sm:-ml-3" data-test="accept-all-device" @click="emit('accept-many', d.items)">{{ ACCEPT_ALL }} {{ d.items.length }}</BaseButton>
+        </header>
+        <ProblemGroups nested :notes="!open && !short" :groups="groupDeviceKinds(d.items)" :advanced="advanced" :fold="fold" @accept="emit('accept', $event)" @accept-many="emit('accept-many', $event)" @mark="emit('mark', $event)" @unmark="emit('unmark', $event)" @rescan="emit('rescan', $event)" />
+      </article>
+    </section>
+  </div>
 </template>

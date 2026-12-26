@@ -10,12 +10,15 @@ export const NETAUDIT_VIEW_VERSION = 1
 export const DEFAULT_VIEW_MODE: NetauditViewMode = 'simple'
 
 export const PROBLEM_LAYOUT_KEY = 'netaudit-problem-layout'
-export const PROBLEM_LAYOUT_VERSION = 1
-export const DEFAULT_PROBLEM_LAYOUT: ProblemLayout = 'check'
+// 2: the page opens by device (2026-12-26), and a choice stored before that was the old default as often as a wish, so it is asked again.
+export const PROBLEM_LAYOUT_VERSION = 2
+export const DEFAULT_PROBLEM_LAYOUT: ProblemLayout = 'device'
 
-/** The Help button shows only a "?" to save width, so this is its name for a screen reader and its tooltip. */
+/** The two icon buttons of a network screen, named for a screen reader and the tooltip. */
 export const HELP_LABEL = 'Help'
+export const DETAIL_TOGGLE_LABEL = 'Technical detail'
 
+/** The same choice in the audit's form, where it is a field with words. */
 export const VIEW_MODE_OPTIONS: ChoiceOption[] = [
   { value: 'simple', label: 'Simple' },
   { value: 'advanced', label: 'Advanced' },
@@ -60,7 +63,7 @@ export const HELP_SECTIONS: Record<NetauditHelpTopic, HelpSection> = {
   setup: {
     title: HELP_TOPIC_LABELS.setup,
     paragraphs: [
-      'Scanning stays off until you choose which network may be scanned. Use "Use my network" for your home or office network, or add addresses by hand in Advanced.',
+      'Scanning stays off until you choose which network may be scanned. Use "Use my network" for your home or office network, or switch on technical detail (the button beside Help) to add addresses by hand.',
       'A better scan needs a free program called nmap on the computer that runs this app. Without it only a limited scan (open ports, no names) works, and nightly audits do not run.',
       'The scan is also off while network access for agents is switched off in Sandboxing.',
     ],
@@ -68,11 +71,11 @@ export const HELP_SECTIONS: Record<NetauditHelpTopic, HelpSection> = {
   reports: {
     title: HELP_TOPIC_LABELS.reports,
     paragraphs: [
-      'Problems come first, grouped by kind: one card per problem, listing every device it\'s on, with the fix written once. Below, each device lists the services that answered. "New" wasn\'t there last scan; "Gone" has disappeared.',
+      'Problems come first, by device: open one to see the fix. "By kind" shows each problem once with every device it\'s on. Below, each device lists the services that answered. "New" wasn\'t there last scan; "Gone" has disappeared.',
       'The first scan has nothing to compare with, so it marks nothing as new: what it found is saved as the baseline, and later scans point out what changed. Ports the scan could not identify are folded into one line per device.',
       '"This is fine" hides a finding you expect, such as your own file server, for 30 days, 90 days or a year. It comes back if the service changes, and you can take it back at any time.',
-      'In Advanced, "Set as expected" saves a device\'s open ports as what it should offer. Any other open port, or a listed one that stops answering, is then a problem. Devices are matched by address, so set it again if the address changes.',
-      'A scan can run out of time on a slow device, and is tried a second time before it gives up. Such a device is reported as not scanned to completion; that is not the same as having no open doors. In Advanced settings, "Time allowed per device" gives slow devices longer.',
+      'With technical detail on, "Set as expected" saves a device\'s open ports as what it should offer. Any other open port, or a listed one that stops answering, is then a problem. Devices are matched by address, so set it again if the address changes.',
+      'A scan can run out of time on a slow device, and is tried a second time before it gives up. Such a device is reported as not scanned to completion; that is not the same as having no open doors. With technical detail on, "Time allowed per device" in Settings gives slow devices longer.',
     ],
   },
   vulns: {
@@ -83,7 +86,7 @@ export const HELP_SECTIONS: Record<NetauditHelpTopic, HelpSection> = {
       'The list comes from the U.S. National Vulnerability Database, ranked by CISA\'s catalog of flaws attackers already use. Download it (over 100 MB) from Network → Settings; scans themselves never use the internet.',
       'It can only look at what the scan recognised. Many routers, cameras and phones do not say which program or firmware they run, so they are not covered, and the report says how many services were looked at. Silence from this check does not mean a device is safe.',
       'Without the list, audits still run and say that the check was skipped. You can turn the check off for one audit in its settings.',
-      'If this computer cannot reach the Internet, fetch the two files on another computer and pick them under "Import a file instead" (Advanced, or after a download stops). Importing asks for your passphrase again, because it replaces what every audit compares with.',
+      'If this computer cannot reach the Internet, fetch the two files on another computer and pick them under "Import a file instead" (with technical detail on, or after a download stops). Importing asks for your passphrase again, because it replaces what every audit compares with.',
     ],
   },
   nearby: {
@@ -118,13 +121,13 @@ export const HELP_SECTIONS: Record<NetauditHelpTopic, HelpSection> = {
       'After you have done it, press "I\'ve done this". That only records what you did and when. The problem stays in the report until a scan no longer finds it.',
       'If the next scan still shows it, the report says so plainly ("Still showing after you marked it fixed"). Check the steps again, or use "This is fine" if you have decided to live with it. If the scan no longer finds it, the report lists it as fixed and says you marked it.',
       'Marking something as done never hides it and never changes the alerts you get. "Take back" removes your mark.',
-      'In Advanced, the commands are there to copy. Read each one first: they are written for common systems and yours may differ.',
+      'With technical detail on, the commands are there to copy. Read each one first: they are written for common systems and yours may differ.',
     ],
   },
   deep: {
     title: HELP_TOPIC_LABELS.deep,
     paragraphs: [
-      'The deep check looks harder at one device, and only when you ask for it from the Advanced view. It is the one thing here that sends more than ordinary connections, so it never runs on a schedule and no assistant can start it. You confirm your passphrase first.',
+      'The deep check looks harder at one device, and only when you ask for it, with technical detail on. It is the one thing here that sends more than ordinary connections, so it never runs on a schedule and no assistant can start it. You confirm your passphrase first.',
       'It looks at up to 16 ports the last scan found open. On TLS services it opens about 60 connections to list accepted versions and ciphers; an old printer or camera can slow down or restart under that.',
       'On an SSH service it starts one login with a made-up user name, only to learn whether the server accepts passwords. It guesses no password and changes nothing, but the device will log a failed login from this computer.',
       'It reports old TLS versions, weak ciphers and SSH password login. A device with no TLS or SSH service gives it nothing to look at: the result then says so, which is not the same as nothing being wrong.',
@@ -214,7 +217,6 @@ export const VULN_IMPORT_FILES: readonly { source: 'nvd' | 'kev'; name: string; 
 export const VULN_DOWNLOAD_SIZE = 'Downloading fetches more than 100 MB, only when you press the button.'
 
 /** Network · Devices: the words the card uses. */
-export const DEVICES_TITLE = 'Devices on your network'
 export const DEVICES_LOAD_FAILED = 'The list of devices could not be read.'
 export const DEVICES_ACTION_FAILED: Record<DeviceAction, string> = {
   name: 'The name could not be saved.',
@@ -300,7 +302,7 @@ export const NETWORK_REFRESH_MS = 60_000
 export const NETWORK_TREND_DAYS = 30
 export const NETWORK_POSTURE_HEADLINES = {
   unknown: 'Not looked at yet',
-  quiet: 'Your network looks as you left it',
+  quiet: 'Nothing new on your network',
   attention: 'Something needs a look',
 } as const
 /** Nothing was seen, but a part that is switched on has stopped: a quiet network and an unwatched one look the same, so it is said. */
@@ -467,7 +469,7 @@ export const DNS_CHECK_DIFFERENCES_HINT = 'Some names differ by place and time. 
 export const DNS_CHECK_ROUTER_SAID = 'Router:'
 export const DNS_CHECK_OUTSIDE_SAID = 'Outside:'
 export const DNS_CHECK_PARTLY = 'partly differed'
-export const DNS_CHECK_MORE_DIFFERENCES = 'more differences are recorded. The newest 20 are in the results you can copy (Advanced view).'
+export const DNS_CHECK_MORE_DIFFERENCES = 'more differences are recorded. The newest 20 are in the results you can copy, with technical detail on.'
 export const DNS_CHECK_SAVE = 'Save settings'
 export const DNS_CHECK_COPY = 'Copy the results'
 export const DNS_CHECK_FINDING_LABEL = 'Raise a finding when the router keeps disagreeing'
@@ -530,17 +532,16 @@ export { ACTIVITY_TITLE } from './shellEager'
 /** The Network tab's cards (ADR-0070): sections of the overview, and the views one card switches between. */
 export const OVERVIEW_CHANGES_TITLE = 'What changed'
 export const OVERVIEW_ALL_ACTIVITY = 'All activity'
-export const OVERVIEW_COVERAGE_TITLE = 'What is watching'
 export const OVERVIEW_NEXT_TITLE = 'Do this first'
 /** The "do this first" list: what it says when it is empty depends on why. */
 export const NEXT_PENDING = 'Fills in after the first audit.'
 export const NEXT_NONE_OPEN = 'No open problems.'
 export const NEXT_NONE_URGENT = 'Nothing urgent.'
 export const NEXT_SERIOUS = 'Serious problems found: see all problems.'
-export const NEXT_EXPLOITED = 'Attackers use this'
-export const NEXT_NOT_PROOF = 'Matched by version, not proven.'
-export const NEXT_PLACES = (n: number): string => `${n} places`
-export const NEXT_MORE = (n: number): string => `${n} more under Findings.`
+/** One line for both facts: attackers use the flaw, and the match is by version only, so it is not proof. */
+export const NEXT_EXPLOITED = 'May have a flaw that attackers use'
+/** The devices of a step that are not named beside it. */
+export const NEXT_MORE_DEVICES = (n: number): string => `+${n} more`
 export const DEVICES_VIEW_LABEL = 'Which devices'
 export const DEVICES_VIEW_OPTIONS: ChoiceOption[] = [
   { value: 'network', label: 'On your network' },
@@ -879,13 +880,35 @@ export const TRAFFIC_DETAIL_NAME_FROM: Readonly<Record<'dns' | 'tls', string>> =
 }
 
 /** Said on the Findings tab when a link names a finding that the latest report does not hold. */
-export const FINDING_NOT_OPEN = 'That problem is not in the latest report any more. It may have been fixed, or marked as fine.'
+export const FINDING_NOT_OPEN = 'That problem is not in the latest report any more.'
+export const DEVICE_HAS_NO_PROBLEMS = 'No open problems here.'
+export const ONLY_DEVICE = 'Showing only'
+export const SHOW_ALL_DEVICES = 'Show all devices'
+/**
+ * The one count of problems, the same on every screen: what needs the reader, and what is only a note. A port that is new or changed is not a
+ * problem, so the page that lists ports names them after it and never adds them to it.
+ */
+export const PROBLEM_COUNT = (need: number, notes: number, ports = 0): string =>
+  [
+    need ? `${need} to look at` : ports ? '' : 'Nothing needs you',
+    notes ? `${notes} ${notes === 1 ? 'note' : 'notes'}` : '',
+    ports ? `${ports} new or changed ${ports === 1 ? 'port' : 'ports'}` : '',
+  ].filter(Boolean).join(' · ')
+/** Several files or settings the host watch follows changed: one problem with a line for each, not one problem each. */
+export const HOST_CHANGES_TITLE = 'Settings changed on this computer'
+export const NEEDS_YOU_TITLE = 'To look at'
+export const NOTES_TITLE = 'Notes'
+export const NEW_DEVICES_APPEARED = (n: number): string => `${n} new devices appeared`
+export const DEVICE_LINK_LABEL = (name: string): string => `Open ${name} in Devices`
 /** On a problem kept from an earlier audit because its device is off or away. */
 export const FINDING_AWAY = (since: string): string => `Not checked since ${since}: device offline.`
 /** The words of the links that lead to a finding or to a device's findings. */
 export const FINDING_LINK_LABEL = (title: string): string => `Show ${title} in the findings`
 export const DEVICE_PROBLEMS_LINK = (count: number): string => `${count} ${count === 1 ? 'problem' : 'problems'}`
 export const DEVICE_PROBLEMS_LINK_LABEL = (name: string, count: number): string => `Show the ${count === 1 ? 'problem' : `${count} problems`} found on ${name}`
+export const DEVICE_TRAFFIC_LINK = 'Traffic'
+export const TRAFFIC_NOT_READ = 'No traffic was read from that device.'
+export const DEVICE_NOT_KNOWN = 'That device is not on the list any more.'
 export const PROBLEMS_SEE_ALL = 'See all problems'
 
 /** Network · Traffic, redesigned (plan network-traffic-view-redesign): one summary, a map, who it talked to, and the route to one address. */
@@ -899,7 +922,6 @@ export const TRAFFIC_LOOKUPS = (n: number): string => `${n} ${n === 1 ? 'name wa
 export const TRAFFIC_SELF_LINE = (bytes: string, percent: number): string =>
   `${bytes} (${percent < 1 ? 'under 1' : percent}%) was this app's own traffic, likely your browser on this page. It's left out below.`
 export const TRAFFIC_ONLY_THIS = 'Only this computer\u2019s own traffic is seen: your phone and your other computers are not.'
-export const TRAFFIC_TALK_TITLE = 'On this network'
 export const TRAFFIC_TALK_GROUPS: Readonly<Record<'internet' | 'network' | 'shared', { title: string; empty: string }>> = {
   internet: { title: 'On the internet', empty: 'Nothing went to the internet in this look.' },
   network: { title: 'On this network', empty: 'No device on this network was talked to.' },
@@ -1054,7 +1076,6 @@ export const DEVICE_RAIL_SECTION_OTHERS = (n: number): string => `On your networ
 export const DEVICE_RAIL_NONE = 'No device matches.'
 export const DEVICE_RAIL_EMPTY_TITLE = 'No devices yet'
 export const DEVICE_RAIL_EMPTY_BODY = 'On the Network page, Traffic tab, press Listen now to look at this computer, or read the router there. The devices appear here.'
-export const DEVICE_RAIL_FLAG_LABEL = (name: string): string => `${name}: the watch raised a flag`
 export const DEVICE_PICKER_OPEN = 'Change'
 export const DEVICE_PICKER_CLOSE = 'Close'
 export const DEVICE_SOURCE_LABELS = { host: 'Packets on this computer', router: 'The router’s table' } as const

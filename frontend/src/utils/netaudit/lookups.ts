@@ -1,5 +1,5 @@
 import { LOOKUPS_FLAG_LABELS } from '../../constants/netaudit'
-import type { DeviceLookupName, DeviceLookups, LookupFlag, LookupGroup } from '../../types/netaudit'
+import type { DeviceLookupName, LookupFlag, LookupGroup } from '../../types/netaudit'
 
 /** The flags in order of how much they matter, most serious first. */
 const FLAG_ORDER: readonly LookupFlag[] = ['known_bad', 'encrypted_dns', 'beaconing', 'new_place', 'around_dns']
@@ -24,5 +24,8 @@ export function flagWords(flags: readonly LookupFlag[]): { flag: LookupFlag; lab
   return [...flags].sort((a, b) => rank(b) - rank(a)).map((flag) => ({ flag, label: LOOKUPS_FLAG_LABELS[flag] ?? flag }))
 }
 
-/** Devices that raised a flag come first (the server already orders them); this keeps that order and says whether any device has one. */
-export const anyFlagged = (devices: readonly DeviceLookups[]): boolean => devices.some((d) => d.flags.length > 0)
+/**
+ * The flags worth a look. "Asks the router for nothing" is not one: it is true of every device while the router sends no DNS log, so it stays a
+ * note on the device's own page (2026-12-26: it was the only flag of all 14 devices the page called "Needs a look").
+ */
+export const needsLookFlags = (flags: readonly LookupFlag[]): LookupFlag[] => flags.filter((f) => f !== 'around_dns')

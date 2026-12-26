@@ -80,6 +80,30 @@ func TestDevicesHandlers_ListShowsTheInventoryView(t *testing.T) {
 	}
 }
 
+// The page can show this computer as one device only when it knows which addresses are its own.
+func TestDevicesHandlers_ListSaysWhichAddressesAreThisComputer(t *testing.T) {
+	selfOf := func(h *NetauditDevicesHandlers) []string {
+		var got netaudit.InventoryView
+		rec := do(h.List, http.MethodGet, "/admin/api/netaudit/devices", "")
+		if rec.Code != http.StatusOK || json.Unmarshal(rec.Body.Bytes(), &got) != nil {
+			t.Fatalf("list = %d %s", rec.Code, rec.Body.String())
+		}
+		return got.Self
+	}
+	h := NewNetauditDevicesHandlers(&fakeDevices{}, &fakePresence{})
+	if got := selfOf(h); len(got) != 0 {
+		t.Errorf("with no source of addresses self = %v, want none", got)
+	}
+	if got := selfOf(h.WithSelf(func() []string { return []string{"192.168.1.9"} })); len(got) != 1 || got[0] != "192.168.1.9" {
+		t.Errorf("self = %v, want 192.168.1.9", got)
+	}
+	// A container bridge sorts before the Wi-Fi card by name; the page shows the first address, so it has to be the one on the router's network.
+	h = NewNetauditDevicesHandlers(&fakeDevices{inv: models.DeviceInventory{Gateway: "192.168.1.1"}}, &fakePresence{})
+	if got := selfOf(h.WithSelf(func() []string { return []string{"172.18.0.1", "172.17.0.1", "192.168.1.9"} })); len(got) != 3 || got[0] != "192.168.1.9" || got[1] != "172.18.0.1" {
+		t.Errorf("self = %v, want the address on the router's network first and the others as they were", got)
+	}
+}
+
 // The maker of a card comes from the lookup the composition root gives the handler (the registry is the Network stack's).
 func TestDevicesHandlers_ListNamesTheMakerThroughTheLookup(t *testing.T) {
 	now := time.Now()

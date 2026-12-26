@@ -9,8 +9,9 @@ import OverviewFigures from "../../netaudit/overview/OverviewFigures.vue"
 import OverviewChanges from "../../netaudit/overview/OverviewChanges.vue"
 import CoverageStrip from "../../netaudit/CoverageStrip.vue"
 import { useCardSize } from "../../../composables/dashboard/useCardSize"
+import { useOverviewProblems } from "../../../composables/netaudit/useOverviewProblems"
 import { useNetworkSnapshot } from "../../../composables/netaudit/useNetworkSnapshot"
-import { OVERVIEW_ALL_ACTIVITY, OVERVIEW_CHANGES_TITLE, OVERVIEW_COVERAGE_TITLE, OVERVIEW_NEXT_TITLE, PROBLEMS_SEE_ALL } from "../../../constants/netaudit"
+import { OVERVIEW_ALL_ACTIVITY, OVERVIEW_CHANGES_TITLE, OVERVIEW_NEXT_TITLE, PROBLEMS_SEE_ALL } from "../../../constants/netaudit"
 import { toNetwork, toNetworkCard } from "../../../router/routes"
 
 // Dashboard card · Network overview: how the network is, in one place. The verdict, what changed lately, what to do first, the
@@ -19,6 +20,7 @@ import { toNetwork, toNetworkCard } from "../../../router/routes"
 // a Panel in a card draws only its content. Wide (a large card on a screen from the tablet width up), the verdict and the changes sit side by side;
 // on a phone they are one after another.
 const size = useCardSize()
+useOverviewProblems()
 const router = useRouter()
 const { overview } = useNetworkSnapshot()
 const wide = computed(() => size.value === "lg")
@@ -45,9 +47,6 @@ const wide = computed(() => size.value === "lg")
       <OverviewNextSteps />
     </section>
     <OverviewFigures />
-    <section class="flex min-w-0 flex-col gap-2" aria-labelledby="overview-coverage-title">
-      <MicroLabel id="overview-coverage-title">{{ OVERVIEW_COVERAGE_TITLE }}</MicroLabel>
-      <CoverageStrip data-test="network-coverage-card" @open-tab="router.push(toNetwork($event))" />
-    </section>
+    <CoverageStrip data-test="network-coverage-card" @open-tab="router.push(toNetwork($event))" />
   </div>
 </template>

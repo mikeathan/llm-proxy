@@ -1,12 +1,14 @@
 <script setup lang="ts">
-import { computed, ref } from "vue"
+import { computed, inject, ref } from "vue"
 import BaseButton from "../common/buttons/BaseButton.vue"
 import StatusTag from "../common/display/StatusTag.vue"
 import CollapsibleCard from "../common/layout/CollapsibleCard.vue"
+import { DEVICE_DIRECTORY_INJECTION } from "../../composables/netaudit/useDeviceNames"
 import { formatPorts } from "../../utils/netaudit/expectations"
 import { deviceLabel, isCheck, isGuessedService, isLowDetail, isScannable, portCount, portLabel, serviceName, severityState } from "../../utils/netaudit/friendly"
 import { formatAbsoluteTime } from "../../utils/format/time"
 import { MORE_ACTIONS_LABEL } from "../../constants/netaudit"
+import DeviceLink from "./DeviceLink.vue"
 import DeepCheckResult from "./DeepCheckResult.vue"
 import { cooldownLeftMs, cooldownText } from "../../utils/netaudit/deepCheck"
 import type { DeepCheck, DeviceExpectation, DeviceGroup, ScanFinding } from "../../types/netaudit"
@@ -38,6 +40,9 @@ const MIN_FOLDED = 2
 const more = ref(false)
 // The computer the program runs on has no network address to scan, expect ports on or deep check: it shows its problems only.
 const isHost = computed(() => !isScannable(props.group.device))
+// The device by the name the person gave it, linked to its row, when the inventory knows it: the header says its address.
+const directory = inject(DEVICE_DIRECTORY_INJECTION, null)
+const known = computed(() => !!directory?.refOf(props.group.device).address)
 const showLowDetail = ref(false)
 const lowDetail = computed(() => props.group.items.filter(isLowDetail))
 const foldLowDetail = computed(() => lowDetail.value.length >= MIN_FOLDED)
@@ -77,6 +82,7 @@ const STATE_TONE: Record<string, "info" | "warning" | "neutral"> = { new: "info"
       <BaseButton v-else variant="secondary" size="sm" data-test="set-expected" @click="emit('expect', group.device)">Set as expected</BaseButton>
       <BaseButton variant="secondary" size="sm" :loading="deepRunning" :disabled="deepBusy || wait > 0 || portCount(group.items) === 0" :title="deepTitle" data-test="deep-check" @click="emit('deep', group.device)">{{ deepRunning ? "Checking…" : "Deep check" }}</BaseButton>
     </div>
+    <p v-if="known" class="m-0 border-b border-hairline px-4 py-2 text-[length:var(--text-small)] text-secondary"><DeviceLink :device="group.device" address /></p>
     <p v-if="expected" class="m-0 break-words border-b border-hairline px-4 py-2.5 text-[length:var(--text-small)] text-secondary" data-test="expected">Expects {{ formatPorts(expected.ports) }}. Anything else open, or a listed port that does not answer, is reported as a problem.</p>
     <DeepCheckResult v-if="deep" :check="deep" />
     <p v-if="deepRunning" role="status" class="m-0 border-b border-hairline px-4 py-2.5 text-[length:var(--text-small)] text-secondary" data-test="deep-running">Checking {{ group.device }} slowly. This can take a few minutes; the page stays usable.</p>
