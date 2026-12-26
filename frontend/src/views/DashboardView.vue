@@ -65,11 +65,11 @@ const view = computed(() => {
   return id ? BOARD_VIEWS[id] : null
 })
 
-// A view that fills a phone (Around me's map) leaves no room for the title and the tabs: both boards and Edit move into the app's top strip. While the
+// A view that fills a phone (Around me's map, an open experiment of the Lab) leaves no room for the title and the tabs: both boards and Edit move into the app's top strip. While the
 // board is edited the page is as on any other board.
-const { filled, place: stripPlace } = usePhoneFill()
+const { filled, place: stripPlace, wanted } = usePhoneFill()
 const { breakpoint } = useResponsiveLayout()
-const fills = computed(() => breakpoint.value === "base" && !!view.value?.fillsPhone && !d.arrange.value)
+const fills = computed(() => breakpoint.value === "base" && !!view.value && (view.value.fillsPhone || wanted.value) && !d.arrange.value)
 watch(fills, (on) => { filled.value = on }, { immediate: true })
 onBeforeUnmount(() => { filled.value = false })
 const boardChoices = computed(() =>

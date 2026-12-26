@@ -5,7 +5,9 @@ import { ref } from 'vue'
 // useHeaderSections: both ends are mounted far apart, and only one page is ever shown.
 const filled = ref(false)
 const place = ref<HTMLElement | null>(null)
+/** A view that needs the room only at times says so while it does: the Lab, while an experiment is open. */
+const wanted = ref(false)
 
 export function usePhoneFill() {
-  return { filled, place }
+  return { filled, place, wanted }
 }

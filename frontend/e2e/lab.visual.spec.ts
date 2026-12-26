@@ -207,24 +207,91 @@ onRestart(() => { way = 0 })
 stage.onFrame((dt, time) => { way += dt; cube.scale.setScalar(Number(document.getElementById('s').value)); document.getElementById('n').textContent = [cube.scale.x, way.toFixed(2), time.toFixed(2)].join(' ') })
 </script>`
 
-test('Play stays at hand while the picture fills the window, right above the menu of a phone', async ({ page }, info) => {
+const pictureOf = (page: Page) => page.locator('[data-test="widget-frame"] iframe')
+/** Puts a picture taller than the window at its top, so that the picture alone would fill it. */
+async function fillWithPicture(page: Page) {
+  await pictureOf(page).evaluate((e) => e.scrollIntoView({ block: 'start' }))
+  await page.waitForTimeout(300)
+}
+const TALL_CUBE = CUBE.replace("{ background: '#000000' }", "{ background: '#000000', height: 900 }")
+
+test('Play stays at hand while the picture fills the window, which on a phone it has nearly to itself', async ({ page }, info) => {
   const phone = info.project.name === 'mobile'
   // What the bars of a phone's browser leave of its window.
   if (phone) await page.setViewportSize({ width: 390, height: 660 })
-  await openLab(page, CUBE.replace("{ background: '#000000' }", "{ background: '#000000', height: 900 }"))
+  await openLab(page, TALL_CUBE)
   await openStill(page)
-  const picture = page.locator('[data-test="widget-frame"] iframe'), play = page.locator('[data-test="lab-play"]')
-  await picture.evaluate((e) => window.scrollTo(0, e.getBoundingClientRect().top + window.scrollY - 60))
-  await page.waitForTimeout(300)
+  const play = page.locator('[data-test="lab-play"]'), tabs = page.getByRole('navigation', { name: 'Primary' })
+  await fillWithPicture(page)
   const height = page.viewportSize()!.height
-  const player = (await page.locator('[data-test="lab-player"]').boundingBox())!, seen = (await picture.boundingBox())!
+  const player = (await page.locator('[data-test="lab-player"]').boundingBox())!, seen = (await pictureOf(page).boundingBox())!
   // The picture goes on under it, and past the window.
   expect(seen.y + seen.height).toBeGreaterThan(height)
-  const foot = phone ? (await page.getByRole('navigation', { name: 'Primary' }).boundingBox())!.y : height
-  expect(Math.abs(player.y + player.height - foot)).toBeLessThan(2)
+  expect(Math.abs(player.y + player.height - height)).toBeLessThan(2)
+  if (phone) {
+    // From one edge to the other, and at least four fifths of the height.
+    expect(seen.width).toBe(await page.locator('#content').evaluate((e) => e.clientWidth))
+    expect(player.y - Math.max(seen.y, 48)).toBeGreaterThan(height * 0.8)
+    for (const name of ['play', 'again', 'speed-choice', 'timeline']) await expectTapArea(page.locator(`[data-test="lab-${name}"]`), 44)
+    await expectNoSidewaysScroll(page)
+  }
   await play.click()
   await expect(play).toHaveAccessibleName('Pause')
   await lookAt(page, info, 'lab-player-at-hand')
+  if (!phone) return
+  // The way back gives the menu back.
+  await page.locator('#content').evaluate((e) => e.scrollTo(0, 0))
+  await page.waitForTimeout(300)
+  await lookAt(page, info, 'lab-phone-opened')
+  await page.locator('[data-test="lab-back"]').click()
+  await expect(page.locator('[data-test="lab-start"]')).toBeVisible()
+  await expect(tabs).toBeVisible()
+})
+
+test.describe('with fingers', () => {
+  test.use({ hasTouch: true, isMobile: true, viewport: { width: 390, height: 660 } })
+  test.beforeEach(({ page: _page }, info) => test.skip(info.project.name !== 'mobile', 'a phone only'))
+
+  test('the page still scrolls by the player when the picture takes every touch', async ({ page }) => {
+    await openLab(page, TALL_CUBE)
+    await openStill(page)
+    await expect(page.locator('[data-test="lab-play"]')).toBeVisible()
+    await fillWithPicture(page)
+    const at = () => pictureOf(page).evaluate((e) => e.getBoundingClientRect().top)
+    const before = await at(), time = (await page.locator('[data-test="lab-time"]').boundingBox())!
+    const cdp = await page.context().newCDPSession(page)
+const touch = (type: 'touchStart' | 'touchMove' | 'touchEnd', y = 0) => cdp.send('Input.dispatchTouchEvent', { type, touchPoints: type === 'touchEnd' ? [] : [{ x: time.x + time.width / 2, y }] })
+    const from = time.y + time.height / 2
+    await touch('touchStart', from)
+    for (let gone = 20; gone <= 240; gone += 20) await touch('touchMove', from - gone)
+    await touch('touchEnd')
+    await expect.poll(at).toBeLessThan(before - 100)
+  })
+
+  test('Play is in the part of the page that is seen when the page is zoomed in', async ({ page }) => {
+    await openLab(page, TALL_CUBE)
+    await openStill(page)
+    await expect(page.locator('[data-test="lab-play"]')).toBeVisible()
+    await fillWithPicture(page)
+    const cdp = await page.context().newCDPSession(page)
+    const place = () => page.evaluate(() => {
+      const v = window.visualViewport!, r = document.querySelector('[data-test="lab-play"]')!.getBoundingClientRect()
+      const [x, y] = [r.x + r.width / 2, r.y + r.height / 2]
+      const inside = r.left >= v.offsetLeft - 1 && r.right <= v.offsetLeft + v.width + 1 && r.top >= v.offsetTop && r.bottom <= v.offsetTop + v.height + 1
+      return { x, y, inside, onScreen: Math.round(r.height * v.scale), hit: !!document.elementFromPoint(x, y)?.closest('[data-test="lab-play"]') }
+    })
+    const usual = await place()
+    await cdp.send('Emulation.setPageScaleFactor', { pageScaleFactor: 2.5 })
+    await expect.poll(async () => (await place()).inside).toBe(true)
+    const zoomed = await place()
+    expect(zoomed.hit).toBe(true)
+    // As large to a finger as before.
+    expect(Math.abs(zoomed.onScreen - usual.onScreen)).toBeLessThan(3)
+    await page.touchscreen.tap(zoomed.x, zoomed.y)
+    await expect(page.locator('[data-test="lab-play"]')).toHaveAccessibleName('Pause')
+    await cdp.send('Emulation.setPageScaleFactor', { pageScaleFactor: 1 })
+    await expect.poll(async () => Math.round((await place()).y)).toBe(Math.round(usual.y))
+  })
 })
 
 test('a slider is seen while the picture stands still, and keeps its value when it starts again or goes back', async ({ page }) => {
