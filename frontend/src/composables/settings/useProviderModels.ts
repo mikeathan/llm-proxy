@@ -95,7 +95,7 @@ export function useProviderModels(
   const filteredProviderModels = computed(() => {
     if (!filterText.value) return providerModels.value
     const q = filterText.value.toLowerCase()
-    return providerModels.value.filter((m) => m.id.toLowerCase().includes(q))
+    return providerModels.value.filter((m) => [m.id, m.display_name].some((text) => text?.toLowerCase().includes(q)))
   })
 
   watch(

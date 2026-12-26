@@ -173,6 +173,7 @@ func parseModelEntries(raws []json.RawMessage) []models.ProviderModelInfo {
 			continue
 		}
 		info := models.ProviderModelInfo{ID: stringID(node["id"])}
+		info.DisplayName = displayName(node["name"], info.ID)
 		if cap := extractCapability(node, OutputCapKeys); cap > 0 {
 			info.MaxOutputTokens = cap
 		}
@@ -188,6 +189,15 @@ func parseModelEntries(raws []json.RawMessage) []models.ProviderModelInfo {
 		out = append(out, info)
 	}
 	return out
+}
+
+// displayName is a listing entry's "name" when it says something the id does not.
+func displayName(value any, id string) string {
+	name, _ := value.(string)
+	if name = strings.TrimSpace(name); name == id {
+		return ""
+	}
+	return name
 }
 
 // applyServingContext runs the /slots probe (llama.cpp serving context n_ctx) that recovers the REAL serving window

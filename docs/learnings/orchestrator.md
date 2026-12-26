@@ -1,6 +1,6 @@
 ---
 subsystem: orchestrator
-last_updated: 2026-10-26
+last_updated: 2026-12-26
 ---
 
 # Learnings — Inference, budgets, providers and performance (SPEC-005)
@@ -61,3 +61,4 @@ eval, audit or merged phase teaches something (newest last within each section).
 - 2026-12-24 A tune seemed stuck to the owner: the hourly look of a newsroom watch had asked for its own model, the tune gave way as it should, and the page did not say what it waited for or how long. It now names the model and the minutes left (`tuneSlot`, `app/modeltune.go`).
 - 2026-12-24 **The "16 GB card" of the tunes above is no card of its own**: it is the Radeon 780M inside a Ryzen 9 7940HS (`lspci` lists nothing else), and its 16 GB are set aside from the same memory chips as the main memory. So "spilling into slower memory" does not apply there, which fits what was measured: the split of llama-server was as fast as all layers on the chip. Look at `lspci` before explaining a speed by the size of a card, and do not carry speeds of separate 16 GB cards over to it.
 - 2026-12-24 The hub's search, asked directly: two `pipeline_tag` parameters or a comma list find nothing; repeated `filter` parameters must all hold; `num_parameters=min:X,max:Y` takes plain numbers; the `Link` header says whether there is more. Many chat models have no `pipeline_tag` but carry the tag `conversational`, and so do some speech recognition models. `gguf.total` can be the count of a helper file (a 35B model showed 26.8M); such an answer has no `context_length`.
+- 2026-12-26 "A new model is missing from the provider's list" (OpenCode Go, Hy4.1 flash): it was listed, under id `hy4-flash` with `name: "Hy4.1 flash"`; the list showed ids only. A catalogue can move a version under an old id, so look at the raw `/models` entry before suspecting the fetch or its one-hour cache. `name` is now sent as `display_name`, shown and searched, never saved. Evidence: `internal/core/llm/providers/model_display_name_test.go`.

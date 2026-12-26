@@ -375,6 +375,17 @@ describe('ModelEditorForm', () => {
       expect(models.fetchProviderModels).not.toHaveBeenCalled()
     })
 
+    it('shows the catalogue\'s own name beside the id, and finds a model by it', async () => {
+      models.fetchProviderModels.mockResolvedValue([{ id: 'hy4' }, { id: 'hy4-flash', display_name: 'Hy4.1 flash' }])
+      const { w, button } = mountCard({ provider: 'openai', apiKeys: KEYS, models: [] })
+      await button(/New model/)!.trigger('click')
+      await flushPromises()
+      const listed = () => w.findAll('select[size] option').map((o) => [o.attributes('value'), o.text()])
+      expect(listed()).toEqual([['hy4', 'hy4'], ['hy4-flash', 'Hy4.1 flash · hy4-flash']])
+      await w.find('input[type="search"]').setValue('4.1')
+      expect(listed()).toEqual([['hy4-flash', 'Hy4.1 flash · hy4-flash']])
+    })
+
     it('shows the model list as a multi-row listbox', async () => {
       models.fetchProviderModels.mockResolvedValue([{ id: 'gpt-5' }, { id: 'gpt-5-mini' }])
       const { w, button } = mountCard({ provider: 'openai', apiKeys: KEYS, models: [] })

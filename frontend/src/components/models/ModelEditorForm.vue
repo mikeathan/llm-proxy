@@ -182,7 +182,7 @@ const submit = () => {
                   <BaseButton variant="ghost" size="sm" icon="refresh" icon-only label="Reload the model list" :disabled="!modelForm.key" :loading="isLoadingModels" @click="loadModels(modelForm.key)" />
                 </div>
                 <select :id="id" v-model="modelForm.id" :aria-describedby="describedBy" size="8" class="form-control font-mono">
-                  <option v-for="m in filteredProviderModels" :key="m.id" :value="m.id">{{ m.id }}</option>
+                  <option v-for="m in filteredProviderModels" :key="m.id" :value="m.id">{{ m.display_name ? `${m.display_name} · ${m.id}` : m.id }}</option>
                 </select>
                 <p v-if="!filteredProviderModels.length && filterText" class="m-0 text-[length:var(--text-small)] text-muted">No model matches “{{ filterText }}”.</p>
               </div>
