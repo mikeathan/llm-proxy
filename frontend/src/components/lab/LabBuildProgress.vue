@@ -1,20 +1,19 @@
 <script setup lang="ts">
-import { computed } from "vue"
+import { computed, ref } from "vue"
 import BaseButton from "../common/buttons/BaseButton.vue"
 import Icon from "../icons/Icon.vue"
 import Sparkline from "../common/display/Sparkline.vue"
 import LabTerminal from "./LabTerminal.vue"
 import { useBuildProgress } from "../../composables/lab/useBuildProgress"
 import { useBuildWritten } from "../../composables/lab/useBuildWritten"
-import { BUILD_STAGES } from "../../constants/drafts"
-import { LAB_BUILDING, LAB_BUILD_LENGTH, LAB_SECOND_TRY, LAB_SPEED, LAB_SPEED_UNIT, LAB_STOP, LAB_WRITTEN, labQuiet } from "../../constants/lab"
+import { LAB_BUILDING, LAB_BUILD_LENGTH, LAB_LOG_HIDE, LAB_LOG_SHOW, LAB_SPEED, LAB_SPEED_UNIT, LAB_STAGES, LAB_STOP, labAttempt, labQuiet, labRate, labWritten } from "../../constants/lab"
 import { formatElapsedSeconds } from "../../utils/format/time"
 import { formatShortCount } from "../../utils/format/units"
 import type { ScriptBuildView } from "../../types/agentHousekeeping"
 
-// What a running build is doing, so that minutes of work do not look like nothing: its step, how much the model has written and how fast, and the code itself. The numbers are
-// outside the status line, which a screen reader says aloud whenever it changes. There is no bar to fill: how much a model will write is not known. It stands in the column of the
-// picture (LabExperiment.vue): the line that says what is done goes above the picture, and the rest below, so that the picture stays in view.
+// What a running build is doing, so that minutes of work do not look like nothing: one strip above the picture with its step, how long it has run, how much the model has written
+// and how fast. The log (the steps, the code itself, the rate drawn) is not there at all until it is opened. The numbers are outside the status line, which a screen reader says
+// aloud whenever it changes. There is no bar to fill: how much a model will write is not known. It goes above the picture by its order alone (LabExperiment.vue).
 const props = defineProps<{ experiment: string; build?: ScriptBuildView; busy: boolean }>()
 defineEmits<{ stop: [] }>()
 
@@ -23,28 +22,37 @@ const MIN_DRAWN = 5
 
 const { steps, speeds, speed, quiet } = useBuildProgress(() => props.build)
 const { text } = useBuildWritten(() => props.experiment, () => props.build)
-const stage = computed(() => (props.build ? BUILD_STAGES[props.build.stage ?? "waiting"] ?? LAB_BUILDING : LAB_BUILDING))
-const secondTry = computed(() => (props.build?.try ?? 1) > 1)
+const logOpen = ref(false)
+const stage = computed(() => (props.build ? LAB_STAGES[props.build.stage ?? "waiting"] ?? LAB_BUILDING : LAB_BUILDING))
+const attempt = computed(() => props.build?.try ?? 1)
 const elapsed = computed(() => formatElapsedSeconds(props.build?.elapsed_seconds ?? 0))
 const written = computed(() => {
-  const what = LAB_WRITTEN[props.build?.stage ?? "waiting"]
-  if (!what || !props.build?.chars) return ""
-  const pace = speed.value === null ? "" : ` · about ${formatShortCount(speed.value)} a second`
-  return `${formatShortCount(props.build.chars)} ${what}${pace}`
+  if (!props.build?.chars) return ""
+  const rate = speed.value === null ? "" : ` · ${labRate(formatShortCount(speed.value))}`
+  return `${labWritten(formatShortCount(props.build.chars))}${rate}`
 })
 </script>
 
 <template>
-  <div class="contents" data-test="lab-building">
-    <div class="order-first flex flex-wrap items-center gap-2">
-      <p class="m-0 flex items-center gap-2 text-secondary" role="status"><Icon name="spinner" size="sm" class="shrink-0 text-state-running" />{{ stage }}<template v-if="secondTry"> · {{ LAB_SECOND_TRY }}</template></p>
-      <span class="text-[length:var(--text-small)] text-muted">{{ elapsed }}</span>
-      <BaseButton variant="ghost" size="sm" :disabled="busy" data-test="lab-stop" @click="$emit('stop')">{{ LAB_STOP }}</BaseButton>
+  <div class="order-first flex min-w-0 flex-col gap-2" data-test="lab-building">
+    <div class="flex items-center gap-2">
+      <Icon name="spinner" size="sm" class="shrink-0 text-state-running" />
+      <div class="min-w-0 flex-1 leading-tight">
+        <div class="flex flex-wrap items-baseline gap-x-2">
+          <p class="m-0 text-primary" role="status">{{ stage }}<template v-if="attempt > 1"> · {{ labAttempt(attempt) }}</template></p>
+          <span class="font-mono text-[length:var(--text-small)] tabular-nums text-muted">{{ elapsed }}</span>
+        </div>
+        <p v-if="written" class="m-0 text-[length:var(--text-small)] tabular-nums text-muted" data-test="lab-written">{{ written }}</p>
+      </div>
+      <div class="flex flex-none">
+        <BaseButton variant="ghost" size="sm" icon-only icon="terminal" :label="logOpen ? LAB_LOG_HIDE : LAB_LOG_SHOW" :aria-expanded="logOpen" :class-name="logOpen ? 'text-primary' : ''" data-test="lab-log-toggle" @click="logOpen = !logOpen" />
+        <BaseButton variant="ghost" size="sm" icon-only icon="stop" :label="LAB_STOP" :disabled="busy" data-test="lab-stop" @click="$emit('stop')" />
+      </div>
     </div>
-    <p v-if="written" class="m-0 text-[length:var(--text-small)] text-secondary" data-test="lab-written">{{ written }}</p>
-    <Sparkline v-if="written && speeds.length >= MIN_DRAWN" class="max-w-[320px]" :values="speeds" :label="LAB_SPEED" :unit="LAB_SPEED_UNIT" state="info" data-test="lab-speed" />
     <p v-if="quiet" class="m-0 text-[length:var(--text-small)] text-state-error" data-test="lab-quiet">{{ labQuiet(formatElapsedSeconds(build?.idle_seconds ?? 0)) }}</p>
-    <LabTerminal :steps="steps" :code="text" />
-    <p class="m-0 text-[length:var(--text-small)] text-muted">{{ LAB_BUILD_LENGTH }}</p>
+    <LabTerminal v-if="logOpen" :steps="steps" :code="text">
+      <Sparkline v-if="speeds.length >= MIN_DRAWN" class="!mt-0 w-24" :values="speeds" :label="LAB_SPEED" :unit="LAB_SPEED_UNIT" state="info" data-test="lab-speed" />
+    </LabTerminal>
+    <p v-if="logOpen" class="m-0 text-[length:var(--text-small)] text-muted">{{ LAB_BUILD_LENGTH }}</p>
   </div>
 </template>

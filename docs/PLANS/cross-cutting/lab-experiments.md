@@ -10,7 +10,7 @@ evidence: Owner, 2026-12-25 - "experiment area where user can experiment with va
 
 # Lab: a place to make 3D visuals, simulations and other experiments
 
-**Status:** active. L0, L1 (#545) and L1b (#546) are merged and running. L1c (the player, the progress of a build, ready surfaces and the CAD switches) is built, in a pull request. The owner said yes to E1 to E5 on 2026-12-25. The design is ADR-0188; it changed after that yes, see below.
+**Status:** active. L0, L1 (#545) and L1b (#546) are merged and running. L1c (the player, the progress of a build, ready surfaces and the CAD switches) is merged (#547). L1d (a lean page on a phone, 2026-12-26) is built, in a pull request. The owner said yes to E1 to E5 on 2026-12-25. The design is ADR-0188; it changed after that yes, see below.
 
 ## Shape
 - **One engine.** An experiment is the third kind of build in `backend/internal/core/scriptbuild`, beside a script and a widget. One service of the process writes all three.
@@ -57,6 +57,7 @@ The same requests again, with thinking on, on this computer's graphics card: all
 | L1 | Experiments: create, change, fix, list, versions, delete; the frame with three.js and the stage; the tab | Create, reload, restart the service: it is there. Delete: nothing is left. The attacks in `frontend/e2e/widgets.visual.spec.ts` still fail |
 | L1b | Better pictures, Play, switches on the picture, effects, code | The owner's four requests look right to the owner |
 | L1c | A player (timeline, speeds), the first picture standing still, progress of a build with its code in a terminal, ready surfaces and rounded boxes for detail, CAD switches (views, section, edges, X-ray, measure) | The owner's bomb plays, goes to 0:14 and back to 0:04 |
+| L1d | A lean page on a phone: the log closed until opened, one row of icons for zoom, pan, views and tools, a player of one line and one row (ADR-0188, 18 to 20) | The owner finds it lean on their phone |
 | L2 | The model sees more: how it looks, then a picture, at the owner's press | A half-drawn shape is mended from one press; nothing is sent without it |
 | L3 | Computation: a long Python run with progress, stop and limits; its result file feeds the page | A five-minute simulation ends, or stops at a press, and is drawn. In Firefox a frame can leak what it is given (ADR-0160), so say so there |
 | L4 | Add to dashboard, export, and side tools as experiments ask for them | The copy goes on working after its experiment is deleted |

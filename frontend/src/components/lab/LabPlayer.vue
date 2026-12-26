@@ -1,15 +1,16 @@
 <script setup lang="ts">
 import { computed, ref } from "vue"
 import BaseButton from "../common/buttons/BaseButton.vue"
-import SegmentedControl from "../common/forms/SegmentedControl.vue"
-import { LAB_AGAIN, LAB_PAUSE, LAB_PLAY, LAB_PLAYER, LAB_SPEEDS, LAB_SPEED_LABEL, LAB_TIMELINE, labPlace } from "../../constants/lab"
+import { LAB_AGAIN, LAB_MARKS, LAB_PAUSE, LAB_PLAY, LAB_PLAYER, LAB_SPEEDS, LAB_SPEED_LABEL, LAB_TIMELINE, labPlace } from "../../constants/lab"
+import { WIDGET_FULL } from "../../constants/widgets"
 import { formatClock } from "../../utils/format/time"
 
-// The bar under an experiment that moves: play and pause, start again, a timeline to drag, and the speed. The line is filled up to now and lightly to the
-// furthest that was played. While it is dragged it follows the hand, and the experiment goes there when it is let go. On a wide
-// screen it stays at the foot of the window while a tall experiment reaches below it; on a phone the menu is there, and the line has a row of its own.
-const props = defineProps<{ time: number; furthest: number; span: number; playing: boolean; seeking: boolean; speed: number }>()
-const emit = defineEmits<{ toggle: []; again: []; seek: [seconds: number]; speed: [value: number] }>()
+// The player under an experiment that moves, as that of a film: a timeline over its whole width, and one row with play, start again, the time, the speed and
+// the full screen. A simulation has no end, so the line has a scale of times under it and says of none that it is the length. It is filled up to now and lightly to
+// the furthest that was played. While it is dragged it follows the hand, and the experiment goes there when it is let go. On a wide screen the player stays
+// at the foot of the window while a tall experiment reaches below it; on a phone the menu is there.
+const props = defineProps<{ time: number; furthest: number; span: number; playing: boolean; seeking: boolean; speed: number; canFill?: boolean }>()
+const emit = defineEmits<{ toggle: []; again: []; seek: [seconds: number]; speed: [value: number]; fill: [] }>()
 
 const PERCENT = 100
 /** Fine enough to be smooth, and what one press of an arrow key moves by ten of. */
@@ -26,28 +27,37 @@ function drop(e: Event) {
 </script>
 
 <template>
-  <div role="group" :aria-label="LAB_PLAYER" class="z-10 flex flex-wrap lg:sticky lg:bottom-2 items-center gap-x-3 gap-y-2 rounded-[var(--radius-md)] border border-default bg-surface-raised px-3 py-2" data-test="lab-player">
-    <div class="flex flex-none items-center gap-1.5">
-      <BaseButton variant="primary" icon-only :icon="playing ? 'pause' : 'play'" :label="playing ? LAB_PAUSE : LAB_PLAY" data-test="lab-play" @click="emit('toggle')" />
+  <div role="group" :aria-label="LAB_PLAYER" class="z-10 bg-surface lg:sticky lg:bottom-0" data-test="lab-player">
+    <input
+      type="range" min="0" :max="span" :step="STEP" :value="at" :aria-label="LAB_TIMELINE" :aria-valuetext="place" :aria-busy="seeking"
+      :class="['timeline', { 'is-live': playing || seeking }]" :style="{ '--at': share(at), '--been': share(Math.max(at, furthest)) }" data-test="lab-timeline"
+      @input="held = valueOf($event)" @change="drop"
+    />
+    <div class="pointer-events-none relative -mt-1.5 flex justify-between font-mono text-[length:var(--text-micro)] leading-none tabular-nums text-muted" aria-hidden="true">
+      <span v-for="mark in LAB_MARKS" :key="mark">{{ formatClock(mark * span) }}</span>
+    </div>
+    <div class="relative flex items-center">
+      <BaseButton variant="ghost" icon-only :icon="playing ? 'pause' : 'play'" :label="playing ? LAB_PAUSE : LAB_PLAY" class-name="text-primary [&_svg]:h-6 [&_svg]:w-6" data-test="lab-play" @click="emit('toggle')" />
       <BaseButton variant="ghost" icon-only icon="refresh" :label="LAB_AGAIN" data-test="lab-again" @click="emit('again')" />
+      <span class="ml-1 flex-1 font-mono text-[length:var(--text-body)] tabular-nums text-primary" data-test="lab-time">{{ formatClock(at) }}</span>
+      <select
+        :value="String(speed)" :aria-label="LAB_SPEED_LABEL" :title="LAB_SPEED_LABEL" data-test="lab-speed-choice"
+        class="speed h-[30px] min-w-11 cursor-pointer rounded-[var(--radius-sm)] border-0 bg-transparent px-2 text-center font-mono text-[length:var(--text-small)] text-secondary hover:bg-surface-hover focus-visible:outline-none focus-visible:ring-2 max-sm:h-11"
+        @change="emit('speed', Number(($event.target as HTMLSelectElement).value))"
+      >
+        <option v-for="s in LAB_SPEEDS" :key="s.value" :value="s.value">{{ s.label }}</option>
+      </select>
+      <BaseButton v-if="canFill" variant="ghost" icon-only icon="expand" :label="WIDGET_FULL" data-test="widget-full" @click="emit('fill')" />
     </div>
-    <div class="flex min-w-[180px] flex-1 items-center gap-2 max-sm:order-first max-sm:basis-full font-mono text-[length:var(--text-small)] tabular-nums">
-      <span class="w-11 flex-none text-right text-primary" data-test="lab-time">{{ formatClock(at) }}</span>
-      <input
-        type="range" min="0" :max="span" :step="STEP" :value="at" :aria-label="LAB_TIMELINE" :aria-valuetext="place" :aria-busy="seeking"
-        :class="['timeline min-w-0 flex-1', { 'is-live': playing || seeking }]" :style="{ '--at': share(at), '--been': share(Math.max(at, furthest)) }" data-test="lab-timeline"
-        @input="held = valueOf($event)" @change="drop"
-      />
-      <span class="w-11 flex-none text-muted">{{ formatClock(span) }}</span>
-    </div>
-    <SegmentedControl :model-value="String(speed)" :options="LAB_SPEEDS" :label="LAB_SPEED_LABEL" data-test="lab-speed-choice" @update:model-value="emit('speed', Number($event))" />
   </div>
 </template>
 
 <style scoped>
 .timeline {
-  --line: 6px;
+  --line: 4px;
   --knob: 14px;
+  display: block;
+  width: 100%;
   appearance: none;
   height: 28px;
   margin: 0;
@@ -86,6 +96,9 @@ function drop(e: Event) {
 .timeline.is-live::-webkit-slider-thumb { box-shadow: 0 0 0 4px rgb(var(--accent-brand) / 0.25); }
 .timeline.is-live::-moz-range-thumb { box-shadow: 0 0 0 4px rgb(var(--accent-brand) / 0.25); }
 .timeline:focus-visible { outline: 2px solid rgb(var(--accent-brand)); outline-offset: 2px; border-radius: var(--radius-sm); }
-@media (max-width: 639px) { .timeline { height: 44px; } }
+/* The arrow of a select costs a phone more room than it tells. */
+.speed { appearance: none; }
+/* 44 px for a finger, of which 18 lie over the gap above and the scale below. */
+@media (max-width: 639px) { .timeline { height: 44px; margin: -10px 0 -8px; } }
 @media (prefers-reduced-motion: reduce) { .timeline::-webkit-slider-thumb { transition: none; } }
 </style>

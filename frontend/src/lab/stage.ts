@@ -3,7 +3,7 @@ import { OrbitControls } from 'three/examples/jsm/controls/OrbitControls.js'
 import { aimKeyLight, configureRenderer, environmentFor, KEY_TURN } from '../utils/canvas/sceneLook'
 import { ballOf, frameCamera, isBackdrop, pointsOf } from './framing'
 import { paceOf } from './pace'
-import { addViewSwitches } from './stageView'
+import { addViewTools } from './stageView'
 import type { SceneRig } from '../types/canvas'
 import type { LabFrameClock, LabLight, LabStage, LabStageOptions, LabStep } from '../types/lab'
 
@@ -118,7 +118,15 @@ export function stage3d(host: Element, options: LabStageOptions = {}): LabStage 
     },
     fit: (subject) => lookFrom(VIEW_FROM, subject),
   }
+  /** A view that still glides from a drag would carry on from wherever it is put: without damping, one update uses up what is left of it. */
+  const settle = () => {
+    const glides = controls.enableDamping
+    controls.enableDamping = false
+    controls.update()
+    controls.enableDamping = glides
+  }
   const lookFrom = (from: three.Vector3, subject?: three.Object3D) => {
+    settle()
     const target = frameCamera(camera, pointsOf(subject ?? scene), from)
     if (!target) return
     controls.target.copy(target)
@@ -128,11 +136,12 @@ export function stage3d(host: Element, options: LabStageOptions = {}): LabStage 
   let opening: { camera: three.Vector3; target: three.Vector3 } | null = null
   const reset = () => {
     if (!opening) return stage.fit()
+    settle()
     camera.position.copy(opening.camera)
     controls.target.copy(opening.target)
     controls.update()
   }
-  const beforeDrawing = addViewSwitches(box, stage, { size: () => ball()?.radius ?? 1, reset, look: (from) => lookFrom(from), wake })
+  const beforeDrawing = addViewTools(box, stage, { size: () => ball()?.radius ?? 1, reset, look: (from) => lookFrom(from), wake })
   const home = { camera: camera.position.clone(), target: controls.target.clone() }
   const moved = () => !camera.position.equals(home.camera) || !controls.target.equals(home.target)
 

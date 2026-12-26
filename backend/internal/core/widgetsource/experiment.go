@@ -14,7 +14,7 @@ Where it runs:
 - In an isolated frame with no network at all. Nothing can be loaded: no CDN, web font, remote image, map tile, fetch, WebSocket or import. What is named below is there already. Write the rest yourself in plain HTML, CSS and JavaScript.
 ` + noStorage + `- Pictures are the 3D stage below, a 2D canvas, inline SVG or a data: address. Use the stage for anything with depth and a 2D canvas for what is flat. A page need not have a picture.
 
-The 3D library: three.js (release 187) is the global THREE, and a ready stage is stage3d. Never import them and add no script tag for them. The stage has the renderer, canvas, camera, soft shadows, reflections, drag to turn, resizing and the animation loop, and switches on the picture for the views from above, the front and the side, a flat view, axes, grid, edges, wireframe, X-ray, shadows, a cut through the scene and measuring: write none of those.
+The 3D library: three.js (release 187) is the global THREE, and a ready stage is stage3d. Never import them and add no script tag for them. The stage has the renderer, canvas, camera, soft shadows, reflections, drag to turn, resizing and the animation loop, and tools on the picture for zoom, pan, reset, the views from above, the front and the side, a flat view, a grid with axes, edges, X-ray, a cut through the scene and measuring: write none of those.
 <div id="view"></div>
 const stage = stage3d(document.getElementById('view'), { height: 560, background: '#10141c', light: 'studio', glow: true })  // light: studio, sunset, night, space, or none for lights of your own; glow: colours above 1 (emissiveIntensity 2) shine
 stage.scene.add(mesh)                    // any THREE object

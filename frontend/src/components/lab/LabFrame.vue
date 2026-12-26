@@ -7,7 +7,7 @@ import LabPlayer from "./LabPlayer.vue"
 import { usePlayer } from "../../composables/lab/usePlayer"
 import { loadFrameLibrary } from "../../services/lab/frameLibrary"
 import { errorMessage } from "../../utils/errors"
-import { LAB_AGAIN, LAB_LOADING, LAB_NOT_READ, LAB_RUNS_CLOSED } from "../../constants/lab"
+import { LAB_AGAIN, LAB_LOADING, LAB_NOT_READ } from "../../constants/lab"
 import type { LabClock } from "../../types/lab"
 import type { WidgetFault } from "../../types/widgets"
 
@@ -52,18 +52,15 @@ onMounted(async () => {
     <template v-else>
       <div ref="box" :style="keep ? { minHeight: `${keep}px` } : undefined">
         <WidgetFrame ref="frame" :code="code" :title="title" :library="library" @fault="emit('fault', $event)" @clock="heard">
-          <template v-if="moves" #player>
+          <template v-if="moves" #player="{ canFill, fill }">
             <LabPlayer
-              :time="clock?.time ?? 0" :furthest="furthest" :span="span" :playing="!!clock?.playing" :seeking="!clock || clock.seeking" :speed="speed"
-              @toggle="player.toggle" @again="player.again" @seek="player.goTo" @speed="player.setSpeed"
+              :time="clock?.time ?? 0" :furthest="furthest" :span="span" :playing="!!clock?.playing" :seeking="!clock || clock.seeking" :speed="speed" :can-fill="canFill"
+              @toggle="player.toggle" @again="player.again" @seek="player.goTo" @speed="player.setSpeed" @fill="fill"
             />
           </template>
         </WidgetFrame>
       </div>
-      <div class="flex flex-wrap items-center gap-2">
-        <BaseButton v-if="!moves" variant="secondary" size="sm" icon="refresh" data-test="lab-restart" @click="restart">{{ LAB_AGAIN }}</BaseButton>
-        <p class="m-0 text-[length:var(--text-small)] text-muted">{{ LAB_RUNS_CLOSED }}</p>
-      </div>
+      <BaseButton v-if="!moves" variant="ghost" size="sm" icon="refresh" class-name="self-start" data-test="lab-restart" @click="restart">{{ LAB_AGAIN }}</BaseButton>
     </template>
   </div>
 </template>
