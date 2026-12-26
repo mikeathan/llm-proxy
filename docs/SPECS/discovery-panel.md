@@ -1,7 +1,7 @@
 ---
 id: SPEC-003
 title: Admin UI (formerly Discovery Panel)
-version: "2.168"
+version: "2.169"
 status: stable
 last_updated: 2026-12-26
 constitution_references: []
@@ -13,6 +13,9 @@ supersedes:
 
 ## Changelog
 
+- **2.169 (2026-12-26)** — **Water in the Lab moves the cars of a city, and Play stays at hand on a phone (ADR-0188, 29 and 30; amends 2.161).** (a) *Cars.* Where `fx.water` with a `ground` meets `fx.city`, a car stops in 0.3 m of water, floats in 0.6 m, goes with the flow round
+  what stands and lies where it is let down; it does not drive again until `city.reset()`. `city.hit` at a place that is flooded burns no car. (b) *Film.* In a scene with a city a wet film is at most 0.4 m deep, whatever the size of the sea, so a flood of a few metres is seen and stays.
+  (c) *Coast.* Flat land just above the sea is land where the floor goes down into a sea elsewhere. Saved experiments get all three without being built again. (d) *Player.* It stays at the foot of the window at every width, on a phone right above the menu.
 - **2.168 (2026-12-26)** — **An experiment has 30 seconds to start (ADR-0188, 28).** An experiment that has not shown itself after `LAB_START_MS` is taken away and said not to have started; a widget keeps its 10 seconds (`WIDGET_START_MS`).
   What either one reported before that stays under the message (it was hidden). `stage.onRestart` does the same as `onRestart`, so saved pages that call it run without being built again.
 - **2.167 (2026-12-26)** — **A city in the Lab is seen clearly wherever the camera stands (amends 2.165).** The haze of `fx.city` begins behind its last house, counted from the camera, and is thicker only by `haze`, which the builder is told to

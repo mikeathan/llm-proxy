@@ -1,5 +1,5 @@
 import { describe, expect, it, vi } from 'vitest'
-import { carriedBy, seaRound } from '../../lab/surf'
+import { carriedBy, feltIn, seaRound } from '../../lab/surf'
 import { shallowWater } from '../../lab/water'
 
 // Whole minutes of water are worked out here. With coverage on a slow computer one test takes 4 of the usual 5 seconds, and now and then more.
@@ -253,5 +253,59 @@ describe('the sea round the water', () => {
     let most = 0
     for (let i = 0; i < water.depth.length; i++) if (behind(i) > 2) most = Math.max(most, Math.abs(water.depth[i]! - 2))
     expect(most).toBeLessThan(1e-3)
+  })
+})
+
+describe('water that a scene of a known scale stands in', () => {
+  /** A square of dry land, in units of 20 metres, under as much water everywhere. */
+  const flooded = (depth: number, film?: number) => {
+    const water = shallowWater(150, CELLS, -0.15, () => 0)
+    if (film) water.film = film
+    water.depth.fill(depth)
+    return water
+  }
+  const left = (water: ReturnType<typeof flooded>) => water.depth[water.indexOf(0, 0)]!
+
+  it('keeps a flood of 3 metres, which soaked away as a wet film where the size alone says what one is', () => {
+    const [blind, told] = [flooded(0.15), flooded(0.15, 0.02)]
+    run(blind, 3)
+    run(told, 3)
+    expect(left(blind)).toBeLessThan(0.05)
+    expect(left(told)).toBeGreaterThan(0.12)
+  })
+
+  it('has a town a little above the sea for land, also a flat one, where there is a sea beside it', () => {
+    const water = shallowWater(150, CELLS, -0.1, (_x, z) => (z < -40 ? -3 : 0))
+    expect(left(water)).toBe(0)
+    expect(water.land[water.indexOf(0, 0)]).toBe(0)
+  })
+
+  it('still soaks away what is thinner than the film it is told of', () => {
+    const water = flooded(0.015, 0.02)
+    run(water, 3)
+    expect(left(water)).toBeLessThan(0.01)
+  })
+
+  it('tells what stands in it its surface between the cells, how it runs, and whether it is a flood', () => {
+    const water = shallowWater(SIZE, CELLS, 0, (x) => (x > 0 ? 1 : -3))
+    const tops = water.land.map((h, i) => h + water.depth[i]!)
+    const runs = new Float32Array(CELLS * CELLS * 2).fill(2)
+    const felt = feltIn(water, SIZE, CELLS, tops, runs)
+    expect(felt(-10, 3)).toMatchObject({ top: 0, depth: 3, land: -3, runX: 2, runZ: 2, flood: false })
+    expect(felt(10, 3)).toMatchObject({ depth: 0, land: 1, flood: false })
+    expect(felt(SIZE, 0)).toBeNull()
+    water.depth[water.indexOf(10, 3)] = 0.5
+    expect(felt(10, 3)!.flood).toBe(true)
+    // Half way between two cells the surface is half way between theirs.
+    const [i, half] = [water.indexOf(-10, 3), water.cell / 2]
+    tops[i + 1] = 1
+    expect(felt(water.xOf(i) + half, water.zOf(i))!.top).toBeCloseTo(0.5)
+  })
+
+  it('never carries anything faster than such water can run, however thin it is', () => {
+    const water = flooded(0.05)
+    const felt = feltIn(water, 150, CELLS, water.depth, new Float32Array(CELLS * CELLS * 2).fill(300))
+    const { runX, runZ } = felt(0, 0)!
+    expect(Math.hypot(runX, runZ)).toBeCloseTo(2 * Math.sqrt(9.8 * 0.05))
   })
 })

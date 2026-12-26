@@ -67,6 +67,10 @@ Scripts and widgets already share `core/scriptbuild`. The first plan made an exp
     A request that says low or high poly fixes the look (`poly` of `stage3d`), and then there is no switch.
 28. **An experiment may take 30 seconds to start, a widget 10.** A scene is built in one go before its first picture, which is many times slower in a browser that runs scripts without its optimiser. It is still taken away at the limit, or a page whose
     code never returns would go on.
+29. **The parts of the library know each other through the scene** (`LabSceneShares`, kept on `scene.userData`), since each is built apart: the water says what it is like at a place, and the city how long a metre is. So cars stall, float and drift by themselves,
+    and a model writes nothing for them. Houses stay the page's to harm: only it knows what the flood is to do to them.
+30. **The player stays in view on a phone too** (owner, 2026-12-26; extends 20), right above the menu: a picture there fills the screen and takes every touch, so nobody could scroll past it to Play. A second Play on the picture was not taken: it covers the scene and
+    doubles a control. Opening on the full screen was not taken: an iPhone has none.
 
 ## Consequences
 - Opening an experiment now runs its code before any press. The frame is as closed as before; one whose code never returns is taken away by the frame's own start limit where the browser runs the frame apart from the page.

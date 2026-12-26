@@ -18,6 +18,8 @@ evidence: Session of 2026-12-26 on the branch lab-categories; the checks named b
 
 - After L1e (2026-12-26, branch `lab-clear-city`, pushed with a pull request): the clear air of a city, `city.view`, `sky.change`, the ground at one's feet in a street, zoom up to what is pointed at (SPEC-003 2.167; `docs/learnings/admin-ui.md`). Looked at with software drawing only. **Not run:** a build by a model with the new rules. Try one with a blast, and one of something else (a sunset over the sea, a quiet street), and look whether the sky stays an ordinary day where nothing changes it.
 - After L1e (2026-12-26, branch `lab-slow-start`, with a pull request): `stage.onRestart`, 30 seconds to start, faster ready surfaces (SPEC-003 2.168). **Not run:** the owner's phone (Brave), where the tsunami scene did not start; open it there once the service is replaced.
+- After that (2026-12-26, branch `lab-flood-moves-cars`, pushed with a pull request): cars that float, a flood that is seen, land just above the sea, the player above a phone's menu (SPEC-003 2.169). The owner's tsunami scene was played on the real graphics card at desktop and phone width. **Not run:** a real phone; a build by a model with the new line about cars.
+  The owner's scene now floods to 36 m at the quay where 10 m was asked: ask for lower waves in that experiment.
 
 ## Checks
 - Run: all Go tests, complexity, frontend unit tests, the build, the harness check, and all browser specs at desktop and phone width.
@@ -31,6 +33,10 @@ evidence: Session of 2026-12-26 on the branch lab-categories; the checks named b
 3. The tsunami the owner saw keeps its own mistakes (houses that let water through, spray on the hill, a restart at 46 s) until it is built again; the water under it is the new one.
 4. The owner says whether the terminal (the build log) may show the thinking too, which is most of a long build. It shows the steps and the code.
 5. The owner makes ADR-0188 `accepted`. Then L2 to L4 of the plan, each with a design and the owner's word first.
+6. **One physics for every scene** (owner's yes, 2026-12-26; starts once the pull request above is merged): design first, for the owner to approve, then build. Agreed: Rapier (`@dimforge/rapier3d-compat`) for solid and soft things, our own for water, smoke,
+   weather and space; a core that knows only things (shape, size, weight, material) and optional forces (gravity down, none or towards a body; wind; water; heat; blasts), so space or a few objects on a table need no ground or city; pages without physics do not load it.
+   Order: the core; water and smoke that act on things and are acted on; rain, snow and dust; blasts, breaking and fire. Each with checks of every effect against every kind of thing.
+   Measured in Chrome on vertex, in a frame with this policy, 1,000 falling boxes: Rapier 0.21.0 1.0 ms a step (1.65 MB compressed), Jolt 1.1.2 2.6 ms (0.96 MB), cannon-es 0.20.0 11.3 ms over its first 60 steps (0.04 MB). Not measured: a phone, Firefox, Safari.
 
 ## Traps
 - A dev server on port 5199 is reused by the browser tests, also one of another session, and it keeps the frame's library it built first: a change in `frontend/src/lab/` is then not what is tested. Run the tests on a port of your own.

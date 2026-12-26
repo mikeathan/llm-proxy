@@ -1,3 +1,4 @@
+import type { LabWaterFelt } from './lab'
 import type { Color, DataTexture, Material, MeshStandardMaterial, Vector2 } from 'three'
 
 // The Lab's cities (ADR-0192): what the page and the frame hand each other, and what the frame draws them from.
@@ -35,6 +36,8 @@ export interface LabCityOptions {
   haze?: number
   ground?: boolean
 }
+/** What the cars of a city meet: the water at a place, and how high what stands there is. All in the metres of the city. */
+export interface CityWaters { waterAt: (x: number, z: number) => LabWaterFelt | null; topAt: (x: number, z: number) => number }
 export interface LabCityBuilding { x: number; z: number; width: number; depth: number; height: number; turn: number; harm: number; stands: number; index: number }
 /** What the page found for the place an experiment names: its map with the place's full name, or why the city is an invented one. */
 export interface CityFound { plan: CityPlan | null; label: string; note: string }

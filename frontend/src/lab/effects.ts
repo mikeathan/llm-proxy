@@ -2,11 +2,11 @@ import { BackSide, BufferAttribute, Color, DoubleSide, Mesh, type PerspectiveCam
 import { makeRig } from '../utils/canvas/sceneEffects'
 import { noise, noisePicture, texture } from './noise'
 import { particles } from './particles'
-import { carriedBy, FOAM_KEPT, MOST_FOAM, seaRound, STEEP } from './surf'
+import { carriedBy, feltIn, FOAM_KEPT, MOST_FOAM, seaRound, STEEP } from './surf'
 import { changingSky } from './skyChange'
 import { box, fit, surface } from './surfaces'
-import { DRY, shallowWater } from './water'
-import type { LabAir, LabSkyOptions, LabStage, LabWaterOptions, LabWaterSide } from '../types/lab'
+import { DRY, filmOf, shallowWater } from './water'
+import type { LabAir, LabSceneShares, LabSkyOptions, LabStage, LabWaterOptions, LabWaterSide } from '../types/lab'
 
 // The effects an experiment may use by name (fx.sky, fx.water, fx.particles, …), handed to the frame only when its code names one (services/lab/frameLibrary.ts).
 // They read three.js from the scene's own library, which runs first. What a model would write in 300 lines, and mostly badly, is one call.
@@ -139,6 +139,9 @@ function water(stage: LabStage, options: LabWaterOptions = {}) {
   })
   const tops = new Float32Array(n * n)
   const carried = flow && carriedBy(flow, n, tops)
+  const shares = stage.scene.userData as LabSceneShares
+  // What stands in the water asks here: the cars of fx.city, which is a part of its own.
+  if (flow && carried) shares.water = feltIn(flow, size, n, tops, carried.runs)
   const geometry = new PlaneGeometry(size, size, n - 1, n - 1).rotateX(-Math.PI / 2)
   const at = geometry.attributes.position as BufferAttribute
   const normal = geometry.attributes.normal as BufferAttribute
@@ -193,6 +196,8 @@ function water(stage: LabStage, options: LabWaterOptions = {}) {
     // Still water moves only in its shader.
     if (drawn && !flow && !height) return
     drawn = true
+    // The city may be made after its sea.
+    if (flow) material.uniforms.film!.value = flow.film = filmOf(size, shares.metre)
     flow?.advance(dt)
     for (let i = 0; i < tops.length; i++) {
       if (flow) {

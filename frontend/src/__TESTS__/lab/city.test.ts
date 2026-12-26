@@ -1,8 +1,8 @@
-import { Box3, Color, Fog, Group, type Object3D, PerspectiveCamera, Scene, Vector3, type WebGLRenderer } from 'three'
+import { Box3, Color, Euler, Fog, Group, type InstancedMesh, Matrix4, type Object3D, PerspectiveCamera, Quaternion, Scene, Vector3, type WebGLRenderer } from 'three'
 import { beforeAll, describe, expect, it } from 'vitest'
 import { invent } from '../../lab/city/invent'
 import { flatOf, shapeOf, solidsOf } from '../../lab/city/shapes'
-import type { LabStep } from '../../types/lab'
+import type { LabStep, LabWaterFelt } from '../../types/lab'
 import type { CityPart, CityPlan, CityStyle } from '../../types/labCity'
 
 const options = { park: 0.07, river: false, seed: 7 }
@@ -203,5 +203,109 @@ describe('fx.city', () => {
     city.view()
     expect(from.slice(0, 3)).toEqual([undefined, undefined, undefined])
     expect(from[3]!.y).toBeGreaterThan(0.8)
+  })
+
+  describe('with water about (fx.water)', () => {
+    // One street of 800 metres, in units of 10 metres; a car on it stands 0.2 metres up, a quarter of the street's width off its middle.
+    const street: CityPlan = { ...small, parts: [part([box(-400, 60, 800, 20)], { height: 40 })] }
+    const still = { depth: 0, land: 0, runX: 0, runZ: 0, flood: false }
+    /** Water whose surface is so many metres above the street, running at so many metres a second. */
+    const flood = (deep: number, runX = 0, runZ = 0): LabWaterFelt => ({ top: deep / 10, depth: deep / 10, land: 0, runX: runX / 10, runZ: runZ / 10, flood: true })
+    function town(given = street) {
+      const all = made(given, { place: 'Oslo', size: 150, traffic: 1 })
+      const water: { at: (x: number, z: number) => LabWaterFelt | null } = { at: () => ({ ...still, top: -0.3 }) }
+      all.stage.scene.userData.water = (x: number, z: number) => water.at(x, z)
+      const body = all.city.group.children.find((c: Object3D) => (c as InstancedMesh).isInstancedMesh) as InstancedMesh
+      /** Where each car is, in metres, and how far it leans. */
+      const cars = () => Array.from({ length: body.count }, (_c, i) => {
+        const [m, p, q] = [new Matrix4(), new Vector3(), new Quaternion()]
+        body.getMatrixAt(i, m)
+        m.decompose(p, q, new Vector3())
+        const e = new Euler().setFromQuaternion(q, 'YXZ')
+        const paint = new Color()
+        body.getColorAt(i, paint)
+        return { x: p.x, y: p.y, z: p.z, lean: Math.hypot(e.x, e.z), paint: paint.getHexString() }
+      })
+      return { ...all, water, cars }
+    }
+    const moved = (a: { x: number; z: number }[], b: { x: number; z: number }[]) => a.filter((c, i) => Math.hypot(b[i]!.x - c.x, b[i]!.z - c.z) > 0.01).length
+
+    it('has cars that drive while the sea lies below the street, and beyond the water', () => {
+      const { cars, run, water } = town()
+      const before = cars()
+      expect(before.length).toBeGreaterThan(10)
+      run(1)
+      expect(moved(before, cars())).toBe(before.length)
+      water.at = () => null
+      const then = cars()
+      run(1)
+      expect(moved(then, cars())).toBe(before.length)
+      expect(cars().every((c) => Math.abs(c.y - 0.2) < 1e-4)).toBe(true)
+    })
+
+    it('has cars that stall in shallow water, and do not drive on when it is gone', () => {
+      const { cars, run, water } = town()
+      water.at = () => flood(0.65)
+      run(0.1)
+      const stood = cars()
+      run(2)
+      water.at = () => ({ ...still, top: 0 })
+      run(2)
+      expect(moved(stood, cars())).toBe(0)
+      expect(cars().every((c) => Math.abs(c.y - 0.2) < 1e-4)).toBe(true)
+    })
+
+    it('has cars that float in deep water, go where it runs, and are left where it leaves them', () => {
+      const { cars, run, water, city } = town()
+      const before = cars()
+      water.at = () => flood(5, 4)
+      run(5)
+      const swept = cars()
+      expect(swept.every((c) => c.y > 4 && c.y < 5)).toBe(true)
+      expect(swept.every((c, i) => c.x - before[i]!.x > 10)).toBe(true)
+      expect(swept.some((c) => c.lean > 0.05)).toBe(true)
+      water.at = () => ({ ...still, top: 0 })
+      run(3)
+      const left = cars()
+      expect(left.every((c) => Math.abs(c.y - 0.2) < 0.05)).toBe(true)
+      run(2)
+      expect(moved(left, cars())).toBe(0)
+      city.reset()
+      expect(cars()).toEqual(before)
+    })
+
+    it('has cars that a house in the way holds up, and that go over it once it is down', () => {
+      const { cars, run, water, city } = town()
+      water.at = () => flood(3, 0, 5)
+      run(6)
+      expect(cars().every((c) => c.z < 60.01)).toBe(true)
+      city.change(city.buildings[0], { height: 0 })
+      run(4)
+      expect(cars().some((c) => c.z > 65)).toBe(true)
+    })
+
+    it('has no car burnt by a hit of the flood, and none that stays on the ground for it', () => {
+      const { cars, run, water, city } = town()
+      const paints = cars().map((c) => c.paint)
+      water.at = () => flood(5)
+      city.hit(0, 7, 60, 0.9)
+      run(3)
+      expect(cars().map((c) => c.paint)).toEqual(paints)
+      expect(cars().every((c) => c.y > 4)).toBe(true)
+    })
+
+    it('still burns cars where the blast is over the sea, and lifts those too when the water comes', () => {
+      const { cars, run, water, city } = town()
+      water.at = () => ({ ...flood(3), top: -0.3, flood: false })
+      city.hit(0, 7, 60, 0.9)
+      expect(cars().every((c) => c.paint === '171513')).toBe(true)
+      water.at = () => flood(5)
+      run(3)
+      expect(cars().every((c) => c.y > 4)).toBe(true)
+    })
+
+    it('says how large a metre is, for the water to know what a thin film of it is', () => {
+      expect(town().stage.scene.userData.metre).toBeCloseTo(0.1)
+    })
   })
 })
