@@ -201,9 +201,9 @@ func ProgressFrom(ctx context.Context) Progress {
 // no tools, memory or history, its own long timeout and an explicit token budget; ErrNoModel when none is chosen.
 type Ask func(ctx context.Context, system, user string) (string, error)
 
-// Admit waits until the builder model is free (the run lane, for a model on this computer) and returns a context for the build's work and what releases the
+// Admit waits until the builder model is free (its run lane, local or cloud) and returns a context for the build's work and what releases the
 // lane. The context ends when the lane takes the model back for a chat: a build is background work and yields to the owner's chat, which is why it is never
-// started under a chat and never holds one up. For a model that is not on this computer it returns at once.
+// started under a chat and never holds one up. A cloud build holds a cloud-lane slot the same way, and waits only when that lane is full.
 type Admit func(ctx context.Context) (run context.Context, release func(), err error)
 
 // Config is what a Service needs.
@@ -240,6 +240,8 @@ type View struct {
 	// raised on (never the error's own text), or a fixed sentence. Show it as text only.
 	Detail  string `json:"detail,omitempty"`
 	Request string `json:"request"`
+	// Model is the model that was asked, on a running build.
+	Model string `json:"model,omitempty"`
 	// Stage, Chars, IdleSeconds and Try say what a running build is doing: its stage, how many characters the model has written in it (thinking, then
 	// answer), how long since anything changed, and which script it is on (1, or 2 after a crash on the real data).
 	Stage Stage `json:"stage,omitempty"`
@@ -836,6 +838,9 @@ func (s *Service) progress(b *build, u Update) {
 		return
 	}
 	b.call.note(u)
+	if u.Model != "" {
+		b.view.Model = u.Model
+	}
 	switch {
 	case u.Loading:
 		b.view.Stage, b.view.Chars = StageLoading, 0

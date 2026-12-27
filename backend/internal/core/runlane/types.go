@@ -122,9 +122,9 @@ type LaneState struct {
 	Queued  []Entry
 }
 
-// Holder identifies a run currently occupying a lane slot. Model is the local
-// model the run is using (empty for cloud runs) — the residency gate keys on it
-// to refuse evicting a model out from under a live run.
+// Holder identifies a run currently occupying a lane slot. Model is the model
+// the run is using, when known. The residency gate matches it against the served
+// local model, to refuse evicting that out from under a live run.
 //
 // These tags are the wire contract with the frontend's LaneHolder; without them
 // Go would emit the Go field names (WorkspaceID, Since) and the UI would read

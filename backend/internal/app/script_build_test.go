@@ -31,6 +31,44 @@ func TestScriptBuildModel_IsTheChatsOwn(t *testing.T) {
 	}
 }
 
+var localBuild = runlane.Job{LaneKey: runlane.LaneLocal, Model: "m", Label: "Script build"}
+
+func laneState(lane *runlane.Scheduler, key runlane.LaneKey) runlane.LaneState {
+	for _, l := range lane.Snapshot().Lanes {
+		if l.Lane == key {
+			return l
+		}
+	}
+	return runlane.LaneState{}
+}
+
+// A build on a cloud model is a run like any other: the cloud lane counts it and says which model and provider it is on, until it releases.
+func TestACloudScriptBuildShowsInTheCloudLane(t *testing.T) {
+	lane := buildTestLane(t, true)
+	s := &AppServices{runLane: lane, Runtime: &mocks.MockManager{ListModelsFunc: func() []models.ModelConfig {
+		return []models.ModelConfig{{Name: "big", Provider: "openrouter"}}
+	}}}
+	_, release, err := s.scriptBuildAdmit(models.WithModelOverride(context.Background(), "big"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	got := laneState(lane, runlane.LaneCloud)
+	if got.Running != 1 || got.Holders[0].Model != "big" || got.Holders[0].Label != "Script build · big (openrouter)" {
+		t.Fatalf("cloud lane = %+v", got)
+	}
+	if local := laneState(lane, runlane.LaneLocal); local.Running != 0 {
+		t.Fatalf("local lane = %+v", local)
+	}
+	release()
+	deadline := time.Now().Add(2 * time.Second)
+	for laneState(lane, runlane.LaneCloud).Running != 0 {
+		if time.Now().After(deadline) {
+			t.Fatal("the cloud slot was not released")
+		}
+		time.Sleep(time.Millisecond)
+	}
+}
+
 func buildTestLane(t *testing.T, preempt bool) *runlane.Scheduler {
 	t.Helper()
 	lane := runlane.New(runlane.Limits{Local: 1, Cloud: 1}, preempt)
@@ -49,7 +87,7 @@ func TestAScriptBuildWaitsForAChatToFinish(t *testing.T) {
 	}
 	got := make(chan error, 1)
 	go func() {
-		_, rel, err := admitLocalLane(context.Background(), lane, "m")
+		_, rel, err := admitLane(context.Background(), lane, localBuild)
 		if err == nil {
 			rel()
 		}
@@ -74,7 +112,7 @@ func TestAScriptBuildWaitsForAChatToFinish(t *testing.T) {
 // A chat that comes while a build holds the lane takes it back: the build's context ends, and the lane does not start it again.
 func TestAChatTakesTheModelBackFromAScriptBuild(t *testing.T) {
 	lane := buildTestLane(t, true)
-	runCtx, release, err := admitLocalLane(context.Background(), lane, "m")
+	runCtx, release, err := admitLane(context.Background(), lane, localBuild)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -105,7 +143,7 @@ func TestACancelledWaitingScriptBuildLeavesTheLane(t *testing.T) {
 	defer release()
 	ctx, cancel := context.WithCancel(context.Background())
 	done := make(chan error, 1)
-	go func() { _, _, err := admitLocalLane(ctx, lane, "m"); done <- err }()
+	go func() { _, _, err := admitLane(ctx, lane, localBuild); done <- err }()
 	time.Sleep(50 * time.Millisecond)
 	cancel()
 	if err := <-done; !errors.Is(err, context.Canceled) {

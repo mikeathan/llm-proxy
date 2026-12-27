@@ -201,6 +201,12 @@ describe('the Lab', () => {
     expect(has('lab-quiet').text()).toContain('1m 35s')
   })
 
+  it('says which model writes a running build, before it has written anything', async () => {
+    await show(experiment([version(1, 'building')], { build: { id: 'b1', state: 'building', request: 'r', model: 'glm-big', stage: 'asking', try: 1, elapsed_seconds: 2 } }))
+    await openFirst()
+    expect(has('lab-written').text()).toBe('glm-big')
+  })
+
   it('shows nothing of the log until it is opened, then the code as text, and nothing again when it is closed', async () => {
     service.written.mockResolvedValue({ reply: 1, from: 0, next: 9, text: '<b>hi</b>' })
     await show(experiment([version(1, 'building')], { build: { id: 'b1', state: 'building', request: 'r', stage: 'writing', chars: 9, try: 1, elapsed_seconds: 65 } }))

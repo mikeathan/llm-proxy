@@ -4,6 +4,7 @@ import (
 	"cmp"
 	"context"
 	"errors"
+	"fmt"
 	"sync"
 	"time"
 
@@ -283,36 +284,42 @@ func scriptBuildError(err error) error {
 	return why
 }
 
-// scriptBuildAdmit holds the model's run lane for a build. A build is minutes of generation on a model that serves one thing at a time, so it is background
-// work that yields to the owner's chat: it is a preemptible job of the local lane, so it waits while a chat or a job runs, never starts under one, and
-// is stopped (and says so) when a chat needs the model. A model that is not on this computer needs no lane.
+// scriptBuildAdmit holds the model's run lane for a build, local or cloud, so the build is seen as running work and counts against that lane's limit.
+// A build is minutes of generation, so it is background work that yields to the owner's chat: it is a preemptible job, so it waits while the lane is
+// full, and is stopped (and says so) when a chat needs its slot.
 func (s *AppServices) scriptBuildAdmit(ctx context.Context) (context.Context, func(), error) {
 	model := s.scriptBuildModel(ctx)
-	if model == "" || !s.modelIsLocal(model) || s.runLane == nil {
+	if model == "" || s.runLane == nil {
 		return ctx, func() {}, nil
 	}
-	return admitLocalLane(ctx, s.runLane, model)
+	return admitLane(ctx, s.runLane, s.scriptBuildJob(model))
+}
+
+// scriptBuildJob is the lane's view of a build on model. A cloud build's label names the model and its provider.
+func (s *AppServices) scriptBuildJob(model string) runlane.Job {
+	job := runlane.Job{LaneKey: s.LaneKeyFor(model), Label: "Script build", Model: model}
+	if cfg, known := s.ModelConfig(model); known && job.LaneKey == runlane.LaneCloud {
+		job.Label = fmt.Sprintf("%s · %s (%s)", job.Label, model, cfg.Provider)
+	}
+	return job
 }
 
 // scriptBuildLaneKey names the build in the lane's list of running and queued work.
 const scriptBuildLaneKey = "script-build"
 
-// admitLocalLane submits a job that holds a local-lane slot until the returned release is called. The returned context ends when the lane takes the
+// admitLane submits a job that holds a slot of its lane until the returned release is called. The returned context ends when the lane takes the
 // slot back for a chat (the job is Manual, so the lane drops it and does not start it again).
-func admitLocalLane(ctx context.Context, lane *runlane.Scheduler, model string) (context.Context, func(), error) {
+func admitLane(ctx context.Context, lane *runlane.Scheduler, job runlane.Job) (context.Context, func(), error) {
 	granted := make(chan context.Context, 1)
 	done := make(chan struct{})
-	job := runlane.Job{
-		Key: scriptBuildLaneKey, LaneKey: runlane.LaneLocal, Automation: scriptBuildLaneKey, Label: "Script build",
-		Kind: runlane.KindFollowUp, Manual: true, Model: model,
-		Run: func(runCtx context.Context) error {
-			granted <- runCtx
-			select {
-			case <-done:
-			case <-runCtx.Done():
-			}
-			return nil
-		},
+	job.Key, job.Automation, job.Kind, job.Manual = scriptBuildLaneKey, scriptBuildLaneKey, runlane.KindFollowUp, true
+	job.Run = func(runCtx context.Context) error {
+		granted <- runCtx
+		select {
+		case <-done:
+		case <-runCtx.Done():
+		}
+		return nil
 	}
 	if _, err := lane.Submit(job); err != nil {
 		return nil, nil, err
