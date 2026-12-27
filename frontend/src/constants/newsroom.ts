@@ -533,6 +533,8 @@ export const WEATHER_BLOCK_LABEL = 'Weather'
 export const WEATHER_UNAVAILABLE = "The weather could not be read when this brief was made. It usually clears up; if not, check the weather service and its key."
 export const WEATHER_CHECK_LINK = 'Check the weather service'
 export const WEATHER_BRIEF_LINK = 'Brief settings'
+export const WEATHER_SHOW_FORECAST = 'Full forecast'
+export const WEATHER_HIDE_FORECAST = 'Hide forecast'
 export const weatherOld = (minutes: number): string => `Last forecast, ${minutes} minutes old`
 export const EDITION_SEND_LABEL = 'Send a short summary to Telegram'
 export const EDITION_SEND_HINT = 'A short phone version: top stories and home counts, never reminders or device details. Needs a Telegram connector.'

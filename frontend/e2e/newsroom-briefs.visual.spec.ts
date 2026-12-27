@@ -1,4 +1,4 @@
-import { expect, test } from '@playwright/test'
+import { expect, test, type Page } from '@playwright/test'
 import { expectNoSidewaysScroll, expectTapArea, lookAt, mockAdminApi } from './support/adminApi'
 
 // The Briefs topic form: the region list and the words to skip sit level, the feeds box suggests well-known sources while the owner types (the list is
@@ -177,11 +177,22 @@ const FULL_ISSUE = {
 // The page asks for the brief it shows by id.
 Object.assign(EDITION_ANSWERS, { '/briefs/issues/5': EDITION_ANSWERS['/briefs/issues'][0] })
 
+// A phone starts with the forecast folded away until the now row is pressed; a wider screen shows it and has nothing to press.
+async function openForecastOnAPhone(page: Page, project: string) {
+  const toggle = page.locator('[data-test="weather-toggle"]')
+  if (project !== 'mobile') return expect(toggle).toBeHidden()
+  await expect(page.locator('[data-test="weather-sky"]')).toBeHidden()
+  await toggle.evaluate((el) => el.scrollIntoView({ block: 'center' })) // clear of the bar at the foot of a phone
+  await expectTapArea(toggle)
+  await toggle.click()
+}
+
 test('a full brief: the minute first, then the weather over one horizon, then the news', async ({ page }, testInfo) => {
   await mockAdminApi(page, { answers: { ...EDITION_ANSWERS, '/briefs/issues': [FULL_ISSUE], '/briefs/issues/5': FULL_ISSUE } })
   await page.goto(READER)
   const [minute, sky, lead] = [page.locator('[data-test="minute"]'), page.locator('[data-test="weather-sky"]'), page.locator('[data-test="lead-story"]')]
   await expect(minute.locator('a')).toHaveCount(3)
+  await openForecastOnAPhone(page, testInfo.project.name)
   await expect(sky).toBeVisible()
   const tops = await Promise.all([minute, sky, lead].map(async (l) => (await l.boundingBox())!.y))
   expect(tops).toEqual([...tops].sort((a, b) => a - b))
@@ -236,7 +247,7 @@ test('the edition page: news beside Home and Your watches on a wide screen and a
 test.describe('the weather band after dark', () => {
   test.use({ timezoneId: 'Europe/London', locale: 'en-GB' })
   const hour = (t: string, condition: string, over: Record<string, unknown> = {}) => ({ time: `2026-11-26T${t}:00Z`, condition, has_temperature: true, temperature: 6, has_rain_chance: true, rain_chance: 10, ...over })
-  test('draws a moon over the dark hours and rain in the hours that have it', async ({ page }) => {
+  test('draws a moon over the dark hours and rain in the hours that have it', async ({ page }, testInfo) => {
     const issue = { ...(EDITION_ANSWERS['/briefs/issues'][0] as object), weather: { view: { place: 'Bristol, England, United Kingdom', attribution: 'Weather data by Open-Meteo', hours: [
       hour('22:00', 'clear', { night: true }), hour('23:00', 'partly_cloudy', { night: true }), hour('00:00', 'showers', { night: true, rain_chance: 50 }), hour('01:00', 'rain', { night: true, rain_chance: 80 }), hour('07:00', 'clear'), hour('08:00', 'partly_cloudy'),
     ] } } }
@@ -244,6 +255,7 @@ test.describe('the weather band after dark', () => {
     await page.goto(READER)
     const band = page.locator('[data-test="weather-block"]')
     await expect(band).toBeVisible()
+    await openForecastOnAPhone(page, testInfo.project.name)
     await expect(band.locator('[data-test="weather-sky"] [data-test="moon"]')).toHaveCount(3) // clear, part cloud and showers; steady rain hides it
     await expect(band.locator('[data-test="weather-now"] [data-test="moon"]')).toHaveCount(1)
     await expect(band.locator('[data-test="weather-hour"]')).toHaveCount(6)
