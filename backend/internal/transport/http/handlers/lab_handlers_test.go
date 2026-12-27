@@ -35,11 +35,19 @@ func (f *fakeLab) Written(id string, reply, from int) (scriptbuild.Written, erro
 	_, err := f.one(fmt.Sprintf("written %s %d %d", id, reply, from))
 	return scriptbuild.Written{Reply: 1, Text: "<p>"}, err
 }
+func (f *fakeLab) Picture(id string, n int) ([]byte, error) {
+	_, err := f.one(fmt.Sprintf("picture %s %d", id, n))
+	return []byte("jpg"), err
+}
+func (f *fakeLab) SavePicture(id string, n int, sent []byte) error {
+	_, err := f.one(fmt.Sprintf("save picture %s %d %s", id, n, sent))
+	return err
+}
 func (f *fakeLab) Create(request, model string, purpose lab.Purpose) (lab.Experiment, error) {
 	return f.one("create " + request + " " + model + " " + string(purpose))
 }
-func (f *fakeLab) Change(id string, _ int, request string) (lab.Experiment, error) {
-	return f.one("change " + id + " " + request)
+func (f *fakeLab) Change(id string, _ int, request string, picture []byte) (lab.Experiment, error) {
+	return f.one(strings.TrimSpace("change " + id + " " + request + " " + string(picture)))
 }
 func (f *fakeLab) Fix(id string, _ int, fault lab.Fault) (lab.Experiment, error) {
 	return f.one("fix " + id + " " + fault.Name)
@@ -75,9 +83,12 @@ func TestLabHandlers_PassOnWhatWasAsked(t *testing.T) {
 		{h.Written, "", "written e1 2 30", `"reply":1,"from":0,"next":0,"text":`},
 		{h.Create, `{"request":"a globe","model":"m","purpose":"scene"}`, "create a globe m scene", `"versions":[`},
 		{h.Change, `{"from":1,"request":"red"}`, "change e1 red", `"id":"e1"`},
+		{h.Change, `{"from":1,"request":"red","picture":"anBn"}`, "change e1 red jpg", `"id":"e1"`},
 		{h.Change, `{"from":1,"error":{"name":"TypeError","line":3}}`, "fix e1 TypeError", `"id":"e1"`},
 		{h.Retry, "", "retry e1", `"id":"e1"`},
 		{h.Stop, "", "stop e1", "stopped"},
+		{h.Picture, "", "picture e1 1", "jpg"},
+		{h.SavePicture, "JPG", "save picture e1 1 JPG", "saved"},
 		{h.Update, `{"title":"New"}`, "update e1 New", `"id":"e1"`},
 		{h.Delete, "", "delete e1", "deleted"},
 		{h.DeleteAll, "", "delete all", "deleted"},
@@ -94,7 +105,7 @@ func TestLabHandlers_SayWhyInFixedWords(t *testing.T) {
 	for _, c := range []struct {
 		err  error
 		want int
-	}{{lab.ErrNotFound, 404}, {lab.ErrBusy, 409}, {lab.ErrVersion, 409}, {lab.ErrKept, 409}, {lab.ErrInvalid, 400}, {lab.ErrTitle, 400}, {lab.ErrPurpose, 400}, {errors.New("open /home/someone/x: no"), 500}} {
+	}{{lab.ErrNotFound, 404}, {lab.ErrBusy, 409}, {lab.ErrVersion, 409}, {lab.ErrKept, 409}, {lab.ErrInvalid, 400}, {lab.ErrTitle, 400}, {lab.ErrPurpose, 400}, {lab.ErrPicture, 400}, {errors.New("open /home/someone/x: no"), 500}} {
 		h := NewLabHandlers(&fakeLab{err: c.err})
 		w := labCall(h.Get, "")
 		if w.Code != c.want || strings.Contains(w.Body.String(), "/home/") {
@@ -106,6 +117,12 @@ func TestLabHandlers_SayWhyInFixedWords(t *testing.T) {
 		if w := labCall(call, "{"); w.Code != http.StatusBadRequest {
 			t.Errorf("%s with bad JSON: %d", name, w.Code)
 		}
+	}
+	if w := labCall(h.SavePicture, strings.Repeat("x", lab.MaxPictureBytes+1)); w.Code != http.StatusBadRequest {
+		t.Errorf("a picture that is too large: %d", w.Code)
+	}
+	if w := labCall(h.Picture, ""); w.Header().Get("Content-Type") != "image/jpeg" || w.Header().Get("X-Content-Type-Options") != "nosniff" {
+		t.Errorf("a picture is sent as %v", w.Header())
 	}
 	r := httptest.NewRequest(http.MethodGet, "/", nil)
 	r.SetPathValue(LabVersionParam, "x")

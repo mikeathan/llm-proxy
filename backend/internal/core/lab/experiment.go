@@ -32,7 +32,18 @@ var (
 	ErrPurpose = errors.New("that is no category of the Lab")
 	// ErrKept: the last version did not fail, so there is nothing to try again.
 	ErrKept = errors.New("the last version did not fail")
+	// ErrPicture: what was sent is no small JPEG.
+	ErrPicture = errors.New("that is no small picture")
 )
+
+// PictureOf is the version whose picture stands for an experiment: the newest finished one, 0 when that has none.
+func PictureOf(e Experiment) int {
+	n := newestReady(&e)
+	if v, _ := versionOf(&e, n); !v.Picture {
+		return 0
+	}
+	return n
+}
 
 // State, Purpose, Version, Fault and Experiment are the Lab's data (models/lab.go); what may be done with an experiment is here.
 type (

@@ -8,6 +8,7 @@ import LabExperiment from "./LabExperiment.vue"
 import LabModels from "./LabModels.vue"
 import LabStart from "./LabStart.vue"
 import { useLab } from "../../composables/lab/useLab"
+import { LabService } from "../../services/lab/labService"
 import { useConfirm } from "../../composables/ui/useConfirm"
 import { usePhoneFill } from "../../composables/ui/usePhoneFill"
 import { useResponsiveLayout } from "../../composables/ui/useResponsiveLayout"
@@ -26,7 +27,7 @@ const sorted = computed(() => lab.list.value.some((e) => e.purpose))
 const filter = computed({ get: () => (sorted.value ? picked.value : LAB_ANY), set: (value) => { picked.value = value } })
 const listed = computed(() => lab.list.value.filter((e) => filter.value === LAB_ANY || e.purpose === filter.value))
 const words = computed(() => (filter.value === LAB_ANY ? LAB_LIST_WORDS : { ...LAB_LIST_WORDS, empty: LAB_NONE_IN }))
-const rows = computed<SessionBrief[]>(() => listed.value.map((e) => ({ id: e.id, snippet: e.title, updated_at: e.updated_at, running: e.state === "building", failed: e.state === "failed" })))
+const rows = computed<SessionBrief[]>(() => listed.value.map((e) => ({ id: e.id, snippet: e.title, updated_at: e.updated_at, running: e.state === "building", failed: e.state === "failed", ...(e.picture ? { picture: LabService.picture(e.id, e.picture) } : {}) })))
 const pins = computed(() => new Set(lab.list.value.filter((e) => e.pinned).map((e) => e.id)))
 const titleOf = (id: string) => lab.list.value.find((e) => e.id === id)?.title ?? ""
 const isOpen = computed(() => !!lab.openId.value)
@@ -64,8 +65,8 @@ const events = {
         <LabModels v-if="lab.models.value.length" :models="lab.models.value" />
       </template>
       <LabExperiment
-        v-else-if="lab.experiment.value && lab.last.value" :key="lab.experiment.value.id" :experiment="lab.experiment.value" :shown="lab.shown.value" :last="lab.last.value" :code="lab.code.value"
-        :busy="lab.busy.value" :problem="lab.problem.value" @change="lab.change" @retry="lab.retry" @stop="lab.stop(lab.openId.value)" @pick="lab.pick" @purpose="lab.update(lab.openId.value, { purpose: $event })"
+        v-else-if="lab.experiment.value && lab.last.value" :key="lab.experiment.value.id" :experiment="lab.experiment.value" :shown="lab.shown.value" :last="lab.last.value" :code="lab.code.value" :compared="lab.compared.value" :compared-code="lab.comparedCode.value"
+        :busy="lab.busy.value" :problem="lab.problem.value" @change="lab.change" @retry="lab.retry" @stop="lab.stop(lab.openId.value)" @pick="lab.pick" @compare="lab.compare" @picture="lab.keepPicture" @purpose="lab.update(lab.openId.value, { purpose: $event })"
       >
         <!-- One line with the title, so that the picture begins at once. -->
         <template v-if="filled" #back><BaseButton variant="ghost" icon="chevron-left" icon-only :label="LAB_ALL" class-name="-ml-3 flex-none" data-test="lab-back" @click="lab.close" /></template>

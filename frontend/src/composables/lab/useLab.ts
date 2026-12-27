@@ -29,6 +29,9 @@ export function useLab() {
   const experiment = ref<LabExperiment | null>(null)
   const picked = ref(0)
   const code = ref('')
+  /** A second version beside the one that is shown, 0 for none, and its page. */
+  const compared = ref(0)
+  const comparedCode = ref('')
   // A version never changes once it is finished, so its page is read once.
   const pages = new Map<string, string>()
 
@@ -44,6 +47,7 @@ export function useLab() {
     experiment.value = null
     picked.value = 0
     refused.value = ''
+    stopComparing()
   }
 
   /** Shows an answer about the experiment that is open; one that comes late, after another was opened, is dropped. */
@@ -80,15 +84,40 @@ export function useLab() {
 
   watch(() => (experiment.value && shown.value ? `${experiment.value.id}/${shown.value.n}` : ''), async (key) => {
     code.value = pages.get(key) ?? ''
+    if (shown.value?.n === compared.value) stopComparing()
     if (!key || code.value || !experiment.value || !shown.value) return
+    const page = await pageOf(experiment.value.id, shown.value.n)
+    if (experiment.value && shown.value && key === `${experiment.value.id}/${shown.value.n}`) code.value = page
+  })
+  /** The page of a version, '' with the reason said when it cannot be read. */
+  async function pageOf(id: string, n: number): Promise<string> {
+    const key = `${id}/${n}`
     try {
-      const page = await LabService.code(experiment.value.id, shown.value.n)
+      const page = pages.get(key) ?? (await LabService.code(id, n))
       pages.set(key, page)
-      if (experiment.value && shown.value && key === `${experiment.value.id}/${shown.value.n}`) code.value = page
+      return page
     } catch (e) {
       unread.value = errorMessage(e, LAB_NOT_READ)
+      return ''
     }
-  })
+  }
+  function stopComparing(): void {
+    compared.value = 0
+    comparedCode.value = ''
+  }
+  async function compare(n: number): Promise<void> {
+    stopComparing()
+    compared.value = n
+    const page = n ? await pageOf(openId.value, n) : ''
+    if (compared.value === n) comparedCode.value = page
+  }
+  /** Keeps the small picture of a version for the list. The owner did not ask for it, so one that cannot be kept is no fault to tell of: the next time it is shown, it is taken again. */
+  async function keepPicture(n: number, picture: Blob): Promise<void> {
+    try {
+      await LabService.savePicture(openId.value, n, picture)
+      await refresh()
+    } catch { /* as said above */ }
+  }
 
   /** Runs something the owner asked for and reads the list again; false, with why, when it was refused. */
   async function act(run: () => Promise<unknown>, failed: string): Promise<boolean> {
@@ -127,5 +156,5 @@ export function useLab() {
   usePolling(() => { if (anyBuilding.value || unread.value) void refresh() }, LAB_POLL_MS)
   onMounted(refresh)
 
-  return { list, models, loading, problem, busy, openId, experiment, last, building, shown, code, open, close, create, change, retry, stop, update, remove, removeAll, pick, refresh }
+  return { list, models, loading, problem, busy, openId, experiment, last, building, shown, code, compared, comparedCode, compare, keepPicture, open, close, create, change, retry, stop, update, remove, removeAll, pick, refresh }
 }

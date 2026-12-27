@@ -1,7 +1,7 @@
 ---
 id: SPEC-003
 title: Admin UI (formerly Discovery Panel)
-version: "2.179"
+version: "2.180"
 status: stable
 last_updated: 2026-12-27
 constitution_references: []
@@ -13,6 +13,9 @@ supersedes:
 
 ## Changelog
 
+- **2.180 (2026-12-27)** — **The Lab is easier to get about in, has a flat stage, space and storms, and its picture can leave the frame (ADR-0199 to ADR-0206; amends ADR-0159, ADR-0188).** (a) *Camera.* It stays over the ground and the water of any scene, whatever moves it; *Free* in Views lets it go anywhere, and brings it up again when switched off. The arrow keys or W, A, S, D walk, Q and E go down and up, Shift is faster, a double press goes to a place, and views are gone to and not jumped to.
+  (b) *Inputs.* `inputs.slider`, `choice`, `switch` and `button` are laid out by our page (`LabInputs.vue`): beside the picture where there is room, over it on the full screen, with one Reset. (c) *Full screen.* An experiment has the real width of the screen; a widget keeps its card layout. (d) *Flat stage.* `stage2d` and `plot2d`: units of the page's own, axes, legend, labels that do not meet, heat maps with a measured scale, things to drag, zoom, the player. (e) *Scenes.* `fx.space`, `fx.beam`, and lightning in `fx.weather`, never more than three flashes a second. An island whose floor was drawn at the level of the sea has no square of sand round it, in saved scenes too.
+  (f) *Builder.* A name the library does not have is mended in the same build. A change may be answered with the places that change; what is not named stays the same to the letter. (g) *Picture.* The list and the versions show small pictures; *Save picture* gives a PNG; *Compare* puts two versions side by side; *Show the model the picture* sends what is seen now with one change, off each time. `GET` and `POST /admin/api/lab/experiments/{id}/versions/{version}/picture`; `picture` (base64) in the body of a change. The server keeps a JPEG it wrote itself, at most 640 pixels on a side.
 - **2.179 (2026-12-27)** — **A running Lab build says which model writes it, and a cloud build shows in the cloud lane.** The strip of a running build (`LabBuildProgress.vue`) names the model beside its tokens. A build on a cloud model holds a cloud-lane slot, labelled with its model and provider (ADR-0152, amendment 2026-12-27).
 - **2.178 (2026-12-27)** — **Code in the Lab can draw and has sliders, and the Lab says which model took how many tokens (ADR-0188, 35 to 38).** (a) *Code.* `picture(width, height)` gives a program a canvas under its text, and `slider(label, start, { min, max, step })` a value that runs the program again when it is moved. A result in words stays in the terminal only.
   (b) *Thinking.* An experiment for code that is thought about for 60,000 characters with nothing written is asked once more, told to be brief. (c) *Progress.* A build shows about how many tokens the model has written, and tokens a second, in place of characters. (d) *Models.* The Lab's start page has a table of the models used: builds, failed ones, tokens in and out; each version names its model and tokens. `~` marks a number worked out here because the provider gave none; a version from before this shows none, and a model with no counted build has "—" in the table.

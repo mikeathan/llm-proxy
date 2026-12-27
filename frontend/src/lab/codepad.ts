@@ -1,3 +1,4 @@
+import { answerPictures } from './picture'
 import type { LabCodepadOptions, LabSliderOptions } from '../types/lab'
 
 // A small editor with a terminal, for an experiment that is code to read, change and run (ADR-0188). The code is JavaScript and runs here, in the closed frame,
@@ -254,5 +255,7 @@ export function codepad(host: Element, options: LabCodepadOptions = {}) {
   return { get code() { return editor.value }, set code(text: string) { editor.value = text; number() }, start: begin, print: write }
 }
 
+// A page with a code pad has no player, which answers this for the others.
+answerPictures()
 // Its pages have no player (player.ts), and one that says how it starts again all the same must not stop there.
 Object.assign(globalThis, { codepad, onRestart: (globalThis as { onRestart?: unknown }).onRestart ?? (() => {}) })

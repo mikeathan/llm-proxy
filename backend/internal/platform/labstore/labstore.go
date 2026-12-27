@@ -41,11 +41,19 @@ func (s *Store) folder(id string) (string, error) {
 }
 
 func (s *Store) page(id string, version int) (string, error) {
+	return s.file(id, version, "html")
+}
+
+func (s *Store) picture(id string, version int) (string, error) {
+	return s.file(id, version, "jpg")
+}
+
+func (s *Store) file(id string, version int, kind string) (string, error) {
 	dir, err := s.folder(id)
 	if err != nil {
 		return "", err
 	}
-	return filepath.Join(dir, fmt.Sprintf("v%d.html", version)), nil
+	return filepath.Join(dir, fmt.Sprintf("v%d.%s", version, kind)), nil
 }
 
 // Load reads every experiment. A folder that is not one of the Lab's is left alone and not reported; an experiment that cannot be read stays on disk as it
@@ -130,16 +138,44 @@ func (s *Store) SaveCode(id string, version int, code string) error {
 	return nil
 }
 
-// DeleteCode removes the page of a version; one that never had any is no error.
-func (s *Store) DeleteCode(id string, version int) error {
-	path, err := s.page(id, version)
+// Picture reads the picture of a version, a JPEG.
+func (s *Store) Picture(id string, version int) ([]byte, error) {
+	path, err := s.picture(id, version)
+	if err != nil {
+		return nil, err
+	}
+	data, err := os.ReadFile(path)
+	if err != nil {
+		return nil, fmt.Errorf("read an experiment's picture: %w", err)
+	}
+	return data, nil
+}
+
+// SavePicture writes the picture of a version.
+func (s *Store) SavePicture(id string, version int, picture []byte) error {
+	path, err := s.picture(id, version)
 	if err != nil {
 		return err
 	}
-	if err := os.Remove(path); err != nil && !errors.Is(err, fs.ErrNotExist) {
-		return fmt.Errorf("delete an experiment's page: %w", err)
+	if err := storage.WriteAtomic(path, tmpPattern, picture, storage.ClassUserContent); err != nil {
+		return fmt.Errorf("save an experiment's picture: %w", err)
 	}
 	return nil
+}
+
+// DeleteCode removes the page of a version and its picture; one that never had any is no error.
+func (s *Store) DeleteCode(id string, version int) error {
+	var errs []error
+	for _, of := range []func(string, int) (string, error){s.page, s.picture} {
+		path, err := of(id, version)
+		if err != nil {
+			return err
+		}
+		if err := os.Remove(path); err != nil && !errors.Is(err, fs.ErrNotExist) {
+			errs = append(errs, fmt.Errorf("delete an experiment's page: %w", err))
+		}
+	}
+	return errors.Join(errs...)
 }
 
 // Delete removes an experiment and all its pages.

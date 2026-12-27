@@ -4,9 +4,11 @@ import BaseButton from "../common/buttons/BaseButton.vue"
 import { API_ENDPOINTS } from "../../constants/api"
 import { LAB_MAX_HEIGHT, LAB_START_MS } from "../../constants/lab"
 import { FRAME_WORDS, WIDGET_FULL, WIDGET_FULL_LEAVE, WIDGET_RELOAD_MS, WIDGET_START_HEIGHT, WIDGET_START_AGAIN, WIDGET_START_MS, WIDGET_UNCHECKED, WIDGET_WITHHELD } from "../../constants/widgets"
+import { parseLabMessage } from "../../domain/labMessages"
 import { parseFrameMessage, widgetReadings, widgetTheme } from "../../domain/widgets"
 import { frameVerdict } from "../../services/agents/widgetProbe"
 import type { LabClock, LabPlayerOrder } from "../../types/lab"
+import type { LabFrameMessage, LabPageMessage } from "../../types/labFrame"
 import type { CityPlan } from "../../types/labCity"
 import type { PieceView } from "../../types/panels"
 import type { FrameVerdict, WidgetFault, WidgetLookFault } from "../../types/widgets"
@@ -26,9 +28,11 @@ import { useTheme } from "../../composables/ui/useTheme"
 // `library` is a script of this page's own that the frame runs before the code (the Lab's, ADR-0188): never anything a server answered. A widget has none.
 // `city` is the map of the place an experiment names (ADR-0192): numbers that are handed over as they are, before the code and never as a part of it.
 // `clock` is how far the time of an experiment has got, which its player shows (components/lab/LabPlayer.vue).
+// `fills` says that its picture can be of any size (it has a stage), so that on the full screen it gets all of that; what else it says of itself (its inputs, its
+// picture: domain/labMessages) goes out as it is, built anew from what is known.
 // With `look` the frame also measures what is drawn and says what is wrong with it: for a widget that can still be changed, so a saved one does no such work.
-const props = defineProps<{ code: string; title: string; readings?: PieceView[]; allowed?: boolean; sample?: boolean; look?: boolean; memory?: string; library?: string; city?: CityPlan | null }>()
-const emit = defineEmits<{ memory: [text: string]; fault: [WidgetFault | null]; looks: [WidgetLookFault[]]; clock: [LabClock] }>()
+const props = defineProps<{ code: string; title: string; readings?: PieceView[]; allowed?: boolean; sample?: boolean; look?: boolean; memory?: string; library?: string; fills?: boolean; city?: CityPlan | null }>()
+const emit = defineEmits<{ memory: [text: string]; fault: [WidgetFault | null]; looks: [WidgetLookFault[]]; clock: [LabClock]; lab: [LabFrameMessage] }>()
 
 const words = computed(() => (props.library ? FRAME_WORDS.experiment : FRAME_WORDS.widget))
 const frame = ref<HTMLIFrameElement | null>(null)
@@ -46,11 +50,13 @@ let timer: ReturnType<typeof setTimeout> | undefined
 const shown = computed(() => height.value > 0)
 const root = ref<HTMLElement | null>(null)
 const stage = ref<HTMLElement | null>(null)
-const { possible, full, width, scale, enter, leave } = useFullScreen(root, stage, height)
+const { possible, full, fills: filling, width, tall, scale, enter, leave } = useFullScreen(root, stage, height, () => (!props.library ? "card" : props.fills ? "room" : "page"))
 const canFill = computed(() => possible && shown.value && !full.value)
-const boxStyle = computed(() => (full.value ? { width: `${width.value * scale.value}px`, height: `${height.value * scale.value}px` } : {}))
+/** What stands beside the picture goes under it where there is no room for both. */
+const beside = "flex-col gap-2 min-[1400px]:flex-row min-[1400px]:gap-3"
+const boxStyle = computed(() => (full.value ? { width: `${width.value * scale.value}px`, height: `${tall.value * scale.value}px` } : {}))
 const frameStyle = computed(() => ({
-  height: `${shown.value ? height.value : WIDGET_START_HEIGHT}px`,
+  height: `${shown.value ? tall.value : WIDGET_START_HEIGHT}px`,
   ...(full.value ? { width: `${width.value}px`, transform: `scale(${scale.value})`, transformOrigin: "0 0" } : {}),
 }))
 
@@ -70,11 +76,14 @@ const theme = () => widgetTheme(frame.value!, current.value.scheme)
 
 function onMessage(e: MessageEvent) {
   if (!frame.value || e.source !== frame.value.contentWindow) return
+  const own = props.library ? parseLabMessage(e.data) : null
+  if (own) return emit("lab", own)
   const said = parseFrameMessage(e.data, props.library ? LAB_MAX_HEIGHT : undefined)
   if (said?.type === "ready" && !told) {
     told = true
     send({ type: "widget-show", code: props.code, theme: theme(), ...(props.look ? { look: true } : {}), ...(props.library ? { library: props.library } : {}), ...(props.library && props.city ? { city: toRaw(props.city) } : {}), ...(props.memory && !props.readings?.length ? { memory: props.memory } : {}) })
     give()
+    if (filling.value) tellRoom()
   } else if (said?.type === "height") {
     height.value = said.height
     clearTimeout(timer)
@@ -122,6 +131,9 @@ function again() {
 watch(() => props.code, again)
 watch([() => props.readings, () => props.sample], () => { give(); void check() }, { immediate: true })
 watch([verdict, gives], give)
+/** How much room the picture has, for one that can be of any size; null when it has its own again. */
+const tellRoom = () => { if (told && props.library) send({ type: "lab-room", height: filling.value ? tall.value : null } satisfies LabPageMessage) }
+watch([filling, tall], (_now, [was]) => { if (filling.value || was) tellRoom() }, { flush: "post" })
 watch([current, full], () => { if (told && frame.value) send({ type: "widget-theme", theme: theme() }) }, { flush: "post" })
 onMounted(() => {
   window.addEventListener("message", onMessage)
@@ -136,7 +148,9 @@ onBeforeUnmount(() => {
 })
 /** Asks something of the time of an experiment (the Lab's library in the frame hears it, src/lab/player.ts); a widget has nothing that listens. */
 const order = (asked: LabPlayerOrder) => { if (told) send({ type: "lab-player", ...asked }) }
-defineExpose({ restart: again, order })
+/** Says something else to an experiment: an input was moved, its picture is wanted. */
+const tell = (message: LabPageMessage) => { if (told && props.library) send(message) }
+defineExpose({ restart: again, order, tell })
 </script>
 
 <template>
@@ -151,13 +165,17 @@ defineExpose({ restart: again, order })
     </div>
     <template v-else-if="run">
       <p v-if="!shown" class="m-0 text-[length:var(--text-small)] text-muted" role="status">{{ words.loading }}</p>
-      <div ref="stage" :class="full ? 'flex min-h-0 flex-1 items-center justify-center overflow-hidden' : ''">
-        <div :class="full ? 'flex-none overflow-hidden' : ''" :style="boxStyle">
-          <iframe
-            :key="run" ref="frame" :src="API_ENDPOINTS.widgetFrame" sandbox="allow-scripts" referrerpolicy="no-referrer" :title="title"
-            :class="['block w-full max-w-none border-0', shown ? '' : 'invisible']" :style="frameStyle" @load="onLoad"
-          />
+      <div :class="['relative flex min-w-0', full ? 'min-h-0 flex-1' : beside]">
+        <div ref="stage" :class="full ? 'flex min-h-0 min-w-0 flex-1 items-center justify-center overflow-hidden' : 'min-w-0 min-[1400px]:flex-1'">
+          <div :class="full ? 'flex-none overflow-hidden' : ''" :style="boxStyle">
+            <iframe
+              :key="run" ref="frame" :src="API_ENDPOINTS.widgetFrame" sandbox="allow-scripts" referrerpolicy="no-referrer" :title="title"
+              :class="['block w-full max-w-none border-0', shown ? '' : 'invisible']" :style="frameStyle" @load="onLoad"
+            />
+          </div>
         </div>
+        <!-- The inputs of an experiment: beside its picture, and over it on the full screen. -->
+        <slot name="beside" :full="full" />
       </div>
       <!-- Under the picture and inside what fills the screen, so that it is there in both. A player has its own button for the full screen. -->
       <slot name="player" :can-fill="canFill" :fill="enter" :full="full" />

@@ -30,8 +30,8 @@ var (
 var controls = []control{
 	{"text box", mention(`(?:text|input)[ -]?(?:input|box|field|area)(?:e?s)?|(?:user|owner|you|i|to|can)\s+types?`), takesTyping},
 	{"slider", mention(`sliders?`), regexp.MustCompile(`(?i)\brange\b|slider|\bpointer(?:down|move)\b`).MatchString},
-	{"dropdown", mention(`drop[ -]?downs?`), regexp.MustCompile(`(?i)<select\b|\bcreateElement\(\s*["']select|\blistbox\b|<datalist\b|drop-?down`).MatchString},
-	{"checkbox", mention(`check[ -]?box(?:es)?`), regexp.MustCompile(`(?i)check-?box`).MatchString},
+	{"dropdown", mention(`drop[ -]?downs?`), regexp.MustCompile(`(?i)<select\b|\binputs\.choice\b|\bcreateElement\(\s*["']select|\blistbox\b|<datalist\b|drop-?down`).MatchString},
+	{"checkbox", mention(`check[ -]?box(?:es)?`), regexp.MustCompile(`(?i)check-?box|\binputs\.switch\b`).MatchString},
 }
 
 func takesTyping(code string) bool {

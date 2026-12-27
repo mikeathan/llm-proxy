@@ -2,6 +2,7 @@ package models
 
 import (
 	"encoding/json"
+	"slices"
 	"strings"
 	"time"
 )
@@ -136,6 +137,9 @@ type ChatRequest struct {
 	// ThinkingOff sends "thinking_budget_tokens": 0, which llama.cpp reads as "end the thinking at once". ThinkingBudgetTokens cannot say it: zero
 	// is omitted from the wire. A chat template with no enable_thinking switch (LFM2.5) thinks whatever the template kwargs say; this ends it.
 	ThinkingOff bool `json:"-"`
+	// Picture is shown to the model with the last message of the user, as a data: address; "" for none, which leaves the request as it always was. A model that
+	// reads no pictures refuses the request.
+	Picture string `json:"-"`
 }
 
 // MarshalJSON writes the request as usual, adding the explicit zero thinking budget when ThinkingOff is set. The embedded alias carries the
@@ -143,6 +147,9 @@ type ChatRequest struct {
 // another struct that is marshalled: the method would be promoted and the outer struct's own fields dropped (nothing embeds it today).
 func (r ChatRequest) MarshalJSON() ([]byte, error) {
 	type plain ChatRequest
+	if r.Picture != "" {
+		return r.withPicture()
+	}
 	if !r.ThinkingOff {
 		return json.Marshal(plain(r))
 	}
@@ -151,6 +158,49 @@ func (r ChatRequest) MarshalJSON() ([]byte, error) {
 		plain
 		ThinkingBudgetTokens *int `json:"thinking_budget_tokens"`
 	}{plain(r), &zero})
+}
+
+// contentPart is one part of a message that holds more than text.
+type contentPart struct {
+	Type     string      `json:"type"`
+	Text     string      `json:"text,omitempty"`
+	ImageURL *contentURL `json:"image_url,omitempty"`
+}
+type contentURL struct {
+	URL string `json:"url"`
+}
+
+// withPicture writes the request with its picture beside the text of the last message of the user: the content of that one message is then a list of parts.
+func (r ChatRequest) withPicture() ([]byte, error) {
+	type plain ChatRequest
+	type message Message
+	messages := make([]any, len(r.Messages))
+	for i, m := range r.Messages {
+		messages[i] = m
+	}
+	for i, m := range slices.Backward(r.Messages) {
+		if m.Role != UserRole {
+			continue
+		}
+		messages[i] = struct {
+			message
+			Content []contentPart `json:"content"`
+		}{message(m), []contentPart{{Type: "text", Text: m.Content}, {Type: "image_url", ImageURL: &contentURL{URL: r.Picture}}}}
+		break
+	}
+	var budget *int
+	if r.ThinkingOff || r.ThinkingBudgetTokens > 0 {
+		tokens := r.ThinkingBudgetTokens
+		if r.ThinkingOff {
+			tokens = 0
+		}
+		budget = &tokens
+	}
+	return json.Marshal(struct {
+		plain
+		Messages             []any `json:"messages"`
+		ThinkingBudgetTokens *int  `json:"thinking_budget_tokens,omitempty"`
+	}{plain(r), messages, budget})
 }
 
 // ReasoningObject is the openrouter reasoning-enable payload.

@@ -24,7 +24,10 @@ type Store interface {
 	Save(Experiment) error
 	Code(id string, version int) (string, error)
 	SaveCode(id string, version int, code string) error
+	// DeleteCode removes the picture of the version too.
 	DeleteCode(id string, version int) error
+	Picture(id string, version int) ([]byte, error)
+	SavePicture(id string, version int, picture []byte) error
 	Delete(id string) error
 }
 
@@ -168,34 +171,46 @@ func (s *Service) Create(request, model string, purpose Purpose) (Experiment, er
 	}
 	now := s.cfg.Now()
 	e := &Experiment{ID: id, Title: titleOf(request), Model: model, Purpose: purpose, CreatedAt: now, UpdatedAt: now}
-	return s.beginLocked(e, Version{Request: strings.TrimSpace(request)}, "")
+	return s.beginLocked(e, Version{Request: strings.TrimSpace(request)}, basis{})
 }
 
-// Change starts a new version from a finished one, in the owner's words.
-func (s *Service) Change(id string, from int, request string) (Experiment, error) {
-	return s.next(id, from, Version{Request: strings.TrimSpace(request), From: from})
+// Change starts a new version from a finished one, in the owner's words. A picture of it goes to the model with them, when the owner chose that; nil for none.
+func (s *Service) Change(id string, from int, request string, picture []byte) (Experiment, error) {
+	if picture != nil {
+		var err error
+		if picture, err = cleanPicture(picture, maxShownSide); err != nil {
+			return Experiment{}, err
+		}
+	}
+	return s.next(id, Version{Request: strings.TrimSpace(request), From: from, Seen: picture != nil}, picture)
 }
 
 // Fix starts a new version from a finished one that stopped with an error in the owner's browser.
 func (s *Service) Fix(id string, from int, fault Fault) (Experiment, error) {
-	return s.next(id, from, Version{Fix: &fault, From: from})
+	return s.next(id, Version{Fix: &fault, From: from}, nil)
 }
 
-func (s *Service) next(id string, from int, v Version) (Experiment, error) {
+func (s *Service) next(id string, v Version, picture []byte) (Experiment, error) {
 	s.mu.Lock()
 	defer s.mu.Unlock()
 	e, ok := s.all[id]
 	if !ok {
 		return Experiment{}, ErrNotFound
 	}
-	code, err := s.codeLocked(e, from)
+	code, err := s.codeLocked(e, v.From)
 	if err != nil {
 		return Experiment{}, err
 	}
-	return s.beginLocked(e, v, code)
+	return s.beginLocked(e, v, basis{code: code, picture: picture})
 }
 
-// Retry asks once more for what the last version failed at.
+// basis is what a version starts from: the code of the one it changes and, when the owner sent it, how that looks.
+type basis struct {
+	code    string
+	picture []byte
+}
+
+// Retry asks once more for what the last version failed at. A picture that went with it is not kept, so it is asked without.
 func (s *Service) Retry(id string) (Experiment, error) {
 	s.mu.Lock()
 	defer s.mu.Unlock()
@@ -214,12 +229,12 @@ func (s *Service) Retry(id string) (Experiment, error) {
 			return Experiment{}, err
 		}
 	}
-	return s.beginLocked(e, Version{Request: last.Request, Fix: last.Fix, From: last.From}, code)
+	return s.beginLocked(e, Version{Request: last.Request, Fix: last.Fix, From: last.From}, basis{code: code})
 }
 
 // beginLocked starts the build of a version and keeps it. When the build is refused nothing has changed, and when the version cannot be saved its build is
 // stopped, so that no build ever runs for something the owner cannot see.
-func (s *Service) beginLocked(e *Experiment, v Version, previous string) (Experiment, error) {
+func (s *Service) beginLocked(e *Experiment, v Version, from basis) (Experiment, error) {
 	// The service would refuse these too, but cannot say that its own build is the one that runs.
 	if len(e.Versions) > 0 && e.State() == StateBuilding {
 		return Experiment{}, ErrBusy
@@ -227,11 +242,11 @@ func (s *Service) beginLocked(e *Experiment, v Version, previous string) (Experi
 	text := v.Request
 	if v.Fix != nil {
 		var ok bool
-		if text, ok = widgetsource.FixRequest(previous, v.Fix.Name, v.Fix.Line); !ok {
+		if text, ok = widgetsource.FixRequest(from.code, v.Fix.Name, v.Fix.Line); !ok {
 			return Experiment{}, ErrInvalid
 		}
 	}
-	build, err := s.cfg.Builds.StartWith(scriptbuild.Request{Kind: scriptbuild.KindExperiment, Text: text, Previous: previous, Model: e.Model, Purpose: e.Purpose})
+	build, err := s.cfg.Builds.StartWith(scriptbuild.Request{Kind: scriptbuild.KindExperiment, Text: text, Previous: from.code, Picture: from.picture, Model: e.Model, Purpose: e.Purpose})
 	switch {
 	case errors.Is(err, scriptbuild.ErrBusy):
 		return Experiment{}, ErrBusy

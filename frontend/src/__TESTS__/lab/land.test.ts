@@ -45,6 +45,16 @@ describe('the relief of a land', () => {
     const at = reliefOf({ ...flat, level: 0, height: (x) => x * 0.2 })
     for (const far of [30, 80, 200]) { expect(at(-far, 0)).toBeLessThan(0); expect(at(far, 0)).toBeGreaterThan(0) }
   })
+  it('goes down under the sea where its floor was drawn at the very level of it, and stays land where there is no sea', () => {
+    const sea = reliefOf({ ...flat, level: 0, height: (x) => Math.max(0, x * 0.2) })
+    for (const far of [22, 60, 200]) expect(sea(-far, 0)).toBeLessThan(-0.05)
+    expect(sea(-20, 0)).toBe(0)
+    // At once as deep as water.ts takes that floor to be, or a square of sand shows round it.
+    expect(sea(-20.01, 0)).toBeLessThan(-0.02 * flat.size)
+    // Where a beach comes out of the sea at the edge there is no such step.
+    expect(reliefOf({ ...flat, level: 0, height: (_x, z) => z * 0.2 })(20.01, 0)).toBeGreaterThan(-0.01)
+    expect(reliefOf({ ...flat, around: 'plain', height: () => 0 })(-200, 0)).toBeGreaterThanOrEqual(0)
+  })
   it('takes what is no number for level ground', () => {
     expect(reliefOf({ ...flat, height: () => NaN })(3, 3)).toBe(0)
   })

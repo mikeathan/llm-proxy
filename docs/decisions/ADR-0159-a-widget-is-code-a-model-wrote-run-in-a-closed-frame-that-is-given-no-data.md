@@ -72,6 +72,11 @@ Any running widget can fill the screen (`useFullScreen`). It is the page's own e
 The frame gets no permission of its own: a widget cannot ask for the whole screen. It is laid out at most 520 pixels wide and drawn larger, because widgets are written for a card; a canvas is therefore a little soft.
 A browser with no such view (an iPhone) shows no button.
 
+## Amendment 2026-12-27: the frame of an experiment says more
+For the Lab only, and with the owner's yes: an experiment tells the page its inputs (ADR-0200), and hands over its picture when the page asks (ADR-0206). An experiment is given none of the owner's data.
+The frame, its policy and its shell are unchanged. The frame of a widget, which may hold readings, is not listened to for either.
+An experiment has the whole screen at its real width; the 520 pixels of the third amendment stay for widgets.
+
 ## Links
 - `backend/internal/transport/http/widgetframe.go`, `backend/internal/core/scriptbuild/widget.go`, `stacks/agents/widgets.go`, `frontend/src/components/panels/WidgetFrame.vue`.
 - Attacks, each with a control run that shows the listener hears it unprotected: `frontend/e2e/widgets.visual.spec.ts`. Findings: `docs/learnings/admin-ui.md`.

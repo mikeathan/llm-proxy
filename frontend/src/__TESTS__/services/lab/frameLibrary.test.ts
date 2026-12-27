@@ -14,6 +14,8 @@ describe('the parts of the library an experiment is handed', () => {
     ['fx.city(stage); fx.world (stage)', ['clock', 'scene', 'effects', 'land', 'city', 'physics']],
     ['fx.sky(stage); const world = new THREE.Group()', ['clock', 'scene', 'effects']],
     ['fx.land(stage, { trees: 1 })', ['clock', 'scene', 'effects', 'land']],
+    ['fx.space(stage)', ['clock', 'scene', 'effects', 'space']],
+    ['stage2d(box); plot2d (under)', ['clock', 'flat']],
     ['const { sky, life } = fx', ['clock', 'scene', 'effects', 'land']],
     ['codepad(box, { code: "1" })', ['code']],
     ['stage3d(box); codepad (box, {})', ['scene', 'code']],

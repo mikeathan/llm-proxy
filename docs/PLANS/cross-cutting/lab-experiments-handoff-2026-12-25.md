@@ -13,6 +13,8 @@ evidence: Session of 2026-12-26 on the branch lab-categories; the checks named b
 **Status:** partial. L1 to L1d of [`lab-experiments.md`](lab-experiments.md) are merged (#545, #546, #547, #549). L1e (2026-12-26: categories, more examples, a filter, inputs that keep their values; ADR-0188, 21 to 24; better water, 25; cities real and invented by ADR-0192; low poly for any scene, 27) is built.
 
 ## State
+- **Newest (2026-12-27, branch `lab-camera-and-stages`, with a pull request, **not running**):** the camera, I1 to I6 and L2 of [`lab-improvements.md`](lab-improvements.md) (SPEC-003 2.180, ADR-0199 to ADR-0206). The rebuilt `frontend_dist/index.html` belongs to it.
+  Run on the final code: all unit tests, the build, the browser suite at both widths (its tests of a city need more time while all run at once), and the 18 saved pages on the real graphics card. **Not run: any build by a model**, cloud or local, with the new prompt, with edits or with a picture; a real phone; Firefox and Safari.
 - L1e and the three rounds after it are merged (#551, #554, #555, #556) and running since 2026-12-26.
 - A frontend commit includes the rebuilt `backend/internal/transport/http/frontend_dist/index.html`.
 
@@ -33,11 +35,12 @@ evidence: Session of 2026-12-26 on the branch lab-categories; the checks named b
 - **Not run:** a page with `fx.city` written by a model, real cities through the running service (Places' own routes were mocked in the browser tests), the last wording of the rules for an explanation (`docs/learnings/mcp.md`, 2026-12-26), the category Code with a model, a build through the whole service, Firefox, Safari, a real phone.
 
 ## Left, in order
+0. **The improvements of 2026-12-27.** Merge the pull request and replace the service. Then by the owner's model: "Waves in a house" (does it use `stage2d` and `inputs`?), a solar system (`fx.space`), a lighthouse in a storm (`fx.beam`, lightning), a small change of one of them (is it answered with edits, and do they fit?), and a change with *Show the model the picture* on. The builder's lines are in `widgetsource/experiment.go`.
 1. Merge the pull request (phone and physics), replace the service, and try both on the phone in Brave. A build that runs when the service is replaced is lost (it can be tried again).
 2. A build with a city by the owner's model, for example "a nuclear bomb hits London" and "a storm over an old town": look whether it uses `fx.city` well, and tighten its lines in `widgetsource/experiment.go` if not.
 3. The tsunami the owner saw keeps its own mistakes (houses that let water through, spray on the hill, a restart at 46 s) until it is built again; the water under it is the new one.
 4. The owner says whether the terminal (the build log) may show the thinking too, which is most of a long build. It shows the steps and the code.
-5. The owner makes ADR-0188 `accepted`. Then L2 to L4 of the plan, each with a design and the owner's word first.
+5. The owner makes ADR-0188 `accepted`. Then L3 and L4 of the plan, each with a design and the owner's word first.
 6. **Physics**: what is left is in [`lab-physics.md`](lab-physics.md), above all three pages by the owner's model, one of which must come without `fx.world`.
 7. **Backgrounds**: built (ADR-0195). Left: build two scenes with the owner's model, one in the open ("sheep on a hill above the sea") and one explanation, and look whether the first uses `fx.land` and `fx.life` and the second neither.
 8. **Thick liquids and hot things** (2026-12-27, ADR-0197 proposed, SPEC-003 2.176): built and looked at with pages written by hand, among them honey poured from a height, a mudslide that carries boxes, and lava in a city. **Not run:** a scene written by a model with the new rules; a real phone. Once the service is replaced, have the owner's volcano built again, and one other, such as "chocolate poured over a cake", and look whether they use `fx.liquid`, bursts and a wind with a direction.
@@ -50,6 +53,7 @@ evidence: Session of 2026-12-26 on the branch lab-categories; the checks named b
 - Nothing watches the thinking for a loop: `chat.Completer.Watch` sees the answer only. A model that thinks in circles ends at the time or token limit; only the first question of a build under Code ends sooner, at 60,000 characters (ADR-0188, 36).
 - A new way for a page to move by itself must follow `frontend/src/lab/clock.ts`, or the player will not hold it.
 - A name in the builder's prompt must exist in `frontend/src/lab/`; `library.test.ts` holds some of them.
+- A new name of the library goes into `backend/internal/core/widgetsource/library.json`, or `frontend/e2e/lab-names.visual.spec.ts` fails.
 - One build at a time holds for the Lab, widgets and scripts together.
 
 First file to open: `backend/internal/core/widgetsource/purpose.go`, then `frontend/src/lab/city.ts`.

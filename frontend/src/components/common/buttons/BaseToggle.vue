@@ -25,8 +25,9 @@ function change(event: Event) {
 </script>
 
 <template>
+  <!-- relative: its hidden box stands where the switch is. Without it that box hung below what scrolls, and made the whole page longer. -->
   <label
-    class="inline-flex w-fit items-center gap-2.5 text-secondary"
+    class="relative inline-flex w-fit items-center gap-2.5 text-secondary"
     :class="disabled ? 'cursor-not-allowed opacity-60' : 'cursor-pointer'"
   >
     <input

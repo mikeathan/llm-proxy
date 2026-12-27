@@ -10,7 +10,7 @@ import type { LabClock, LabExperiment, LabModelTotal, LabVersion } from '../../.
 const confirm = vi.hoisted(() => vi.fn())
 vi.mock('../../../composables/ui/useConfirm', () => ({ useConfirm: () => ({ confirm }) }))
 vi.mock('../../../services/lab/labService', () => ({
-  LabService: { list: vi.fn(), open: vi.fn(), code: vi.fn(), written: vi.fn(), create: vi.fn(), change: vi.fn(), retry: vi.fn(), stop: vi.fn(), update: vi.fn(), remove: vi.fn(), removeAll: vi.fn() },
+  LabService: { list: vi.fn(), open: vi.fn(), code: vi.fn(), written: vi.fn(), create: vi.fn(), change: vi.fn(), retry: vi.fn(), stop: vi.fn(), update: vi.fn(), remove: vi.fn(), removeAll: vi.fn(), savePicture: vi.fn(), picture: (id: string, n: number) => `/pictures/${id}/${n}` },
 }))
 const library = vi.hoisted(() => vi.fn())
 vi.mock('../../../services/lab/frameLibrary', () => ({ loadFrameLibrary: library }))
@@ -18,12 +18,18 @@ vi.mock('../../../composables/assistant/useAssistantModel', async () => {
   const { ref } = await import('vue')
   return { storedModel: () => ref(''), useModelChoice: () => ({ model: ref('m1'), options: ref([{ value: 'm1', label: 'M1' }]), primary: ref('m1') }) }
 })
+const redraw = vi.hoisted(() => vi.fn())
+vi.mock('../../../utils/canvas/redraw', () => ({ redraw }))
+const download = vi.hoisted(() => vi.fn())
+vi.mock('../../../utils/download', () => ({ downloadBlob: download }))
+/** What the page asks the frame for beside its time. */
+const tell = vi.fn()
 const restart = vi.fn()
 const order = vi.fn()
 const fill = vi.fn()
 const Frame = defineComponent({
-  props: { code: String, title: String, library: String }, emits: ['fault', 'clock'],
-  setup: (p, { expose, slots }) => { expose({ restart, order }); return () => h('div', [h('div', { 'data-test': 'frame' }, p.code), slots.player?.({ canFill: true, fill })]) },
+  props: { code: String, title: String, library: String }, emits: ['fault', 'clock', 'lab'],
+  setup: (p, { expose, slots }) => { expose({ restart, order, tell }); return () => h('div', [h('div', { 'data-test': 'frame' }, p.code), slots.player?.({ canFill: true, fill })]) },
 })
 /** What the frame says of its time. */
 const hear = async (more: Partial<LabClock> = {}) => {
@@ -57,7 +63,7 @@ describe('the Lab', () => {
     localStorage.clear()
     library.mockResolvedValue('the library')
     totals = []
-    service.list.mockImplementation(async () => ({ models: totals, experiments: kept.map((e) => ({ id: e.id, title: e.title, pinned: !!e.pinned, purpose: e.purpose, state: e.versions[e.versions.length - 1]!.state, updated_at: e.updated_at })) }))
+    service.list.mockImplementation(async () => ({ models: totals, experiments: kept.map((e) => ({ id: e.id, title: e.title, pinned: !!e.pinned, purpose: e.purpose, state: e.versions[e.versions.length - 1]!.state, updated_at: e.updated_at, picture: e.versions.find((v) => v.picture)?.n })) }))
     service.open.mockImplementation(async (id) => {
       const e = kept.find((k) => k.id === id)
       if (!e) throw new HttpError('gone', '', 404)
@@ -342,5 +348,98 @@ describe('the Lab', () => {
     expect(w.findAll('[data-test="session-group"]')[0]!.text()).toBe('Pinned')
     expect(w.findAll('.session-row')[0]!.text()).toContain('Pinned one')
     expect(w.findAll('.session-row')[0]!.text()).toContain('Building')
+  })
+
+  /** The frame answers the last question for its picture. */
+  const answers = async (url: string) => {
+    const asked = tell.mock.calls.map(([m]) => m).filter((m) => m.type === 'lab-picture').slice(-1)[0]!
+    w.getComponent(Frame).vm.$emit('lab', { type: 'picture', ask: asked.ask, url })
+    await flushPromises()
+    return asked
+  }
+  const small = new Blob(['jpg'], { type: 'image/jpeg' })
+
+  it('keeps a small picture of a version the first time it is shown, and none of one that has it', async () => {
+    redraw.mockResolvedValue(small)
+    await show(experiment([version(1, 'ready')]))
+    await openFirst()
+    await hear({ fresh: true })
+    await vi.advanceTimersByTimeAsync(2000)
+    expect((await answers('data:image/png;base64,AAAA')).width).toBe(320)
+    expect(redraw).toHaveBeenCalledWith('data:image/png;base64,AAAA', 320, 'image/jpeg', 0.8)
+    expect(service.savePicture).toHaveBeenCalledExactlyOnceWith('e1', 1, small)
+    w.unmount()
+    tell.mockReset()
+    await show(experiment([version(1, 'ready', { picture: true })]))
+    expect(has('session-picture').attributes('src')).toBe('/pictures/e1/1')
+    await openFirst()
+    await hear({ fresh: true })
+    await vi.advanceTimersByTimeAsync(2000)
+    expect(tell).not.toHaveBeenCalled()
+    expect(has('lab-version-picture').attributes('src')).toBe('/pictures/e1/1')
+  })
+
+  it('saves the picture as a file, and says so when there is none', async () => {
+    const file = new Blob(['png'])
+    redraw.mockResolvedValue(file)
+    await show(experiment([version(1, 'ready', { picture: true })]))
+    await openFirst()
+    await has('lab-save-picture').trigger('click')
+    await answers('data:image/png;base64,AAAA')
+    expect(download).toHaveBeenCalledExactlyOnceWith('a-globe-v1.png', file)
+    await has('lab-save-picture').trigger('click')
+    await answers('')
+    expect(has('lab-no-picture').exists()).toBe(true)
+    expect(download).toHaveBeenCalledTimes(1)
+  })
+
+  it('sends the picture to the model only with the change the owner asked it for', async () => {
+    redraw.mockResolvedValue(small)
+    await show(experiment([version(1, 'ready', { picture: true })]))
+    service.change.mockImplementation(async () => {
+      kept = [experiment([version(1, 'ready', { picture: true }), version(2, 'ready', { from: 1, seen: true })])]
+      return kept[0]!
+    })
+    await openFirst()
+    await has('lab-change-words').setValue('larger')
+    await has('lab-send-picture').get('input').setValue(true)
+    await w.get('form').trigger('submit')
+    expect(service.change).not.toHaveBeenCalled()
+    expect((await answers('data:image/png;base64,AAAA')).width).toBe(1024)
+    await flushPromises()
+    expect(service.change).toHaveBeenCalledExactlyOnceWith('e1', 1, { request: 'larger', picture: btoa('jpg') })
+    expect(w.text()).toContain('with its picture')
+    await has('lab-change-words').setValue('smaller')
+    await w.get('form').trigger('submit')
+    await flushPromises()
+    expect(service.change).toHaveBeenLastCalledWith('e1', 2, { request: 'smaller' })
+  })
+
+  it('sends nothing when the picture that was to go along cannot be taken', async () => {
+    await show(experiment([version(1, 'ready', { picture: true })]))
+    await openFirst()
+    await has('lab-change-words').setValue('larger')
+    await has('lab-send-picture').get('input').setValue(true)
+    await w.get('form').trigger('submit')
+    await vi.advanceTimersByTimeAsync(7000)
+    expect(service.change).not.toHaveBeenCalled()
+    expect(has('lab-no-picture').exists()).toBe(true)
+    expect((has('lab-change-words').element as HTMLTextAreaElement).value).toBe('larger')
+  })
+
+  it('shows two versions beside each other until told otherwise', async () => {
+    await show(experiment([version(1, 'ready', { picture: true }), version(2, 'ready', { picture: true })]))
+    await openFirst()
+    const pages = () => w.findAll('[data-test="frame"]').map((f) => f.text())
+    await has('lab-compare').trigger('click')
+    await flushPromises()
+    expect(pages()).toEqual(['<p>page 2</p>', '<p>page 1</p>'])
+    expect(has('lab-compare').exists()).toBe(false)
+    await has('lab-compare-end').trigger('click')
+    expect(pages()).toEqual(['<p>page 2</p>'])
+    await has('lab-compare').trigger('click')
+    await has('lab-show').trigger('click')
+    await flushPromises()
+    expect(pages()).toEqual(['<p>page 1</p>'])
   })
 })

@@ -177,6 +177,7 @@ async function toggleSearch() {
                   class="flex min-w-0 flex-1 items-center gap-2 self-stretch rounded-[var(--radius-md)] px-2 text-left focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-inset"
                   @click="emit('load', session.id)"
                 >
+                  <img v-if="session.picture" :src="session.picture" alt="" loading="lazy" class="h-6 w-9 flex-none rounded-[var(--radius-sm)] object-cover" data-test="session-picture" />
                   <Icon v-if="sourceIcon(session.source)" :name="sourceIcon(session.source)!" size="xs" class-name="flex-none text-muted" />
                   <span :class="['min-w-0 flex-1 truncate text-[length:var(--text-body)]', currentSessionId === session.id ? 'text-primary' : 'text-secondary']">{{ titleOf(session) }}</span>
                   <span v-if="stateOf(session)" class="flex flex-none items-center gap-1.5 text-[length:var(--text-small)] text-muted">

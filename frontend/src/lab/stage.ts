@@ -1,12 +1,16 @@
 import * as three from 'three'
 import { OrbitControls } from 'three/examples/jsm/controls/OrbitControls.js'
 import { aimKeyLight, configureRenderer, environmentFor, KEY_TURN } from '../utils/canvas/sceneLook'
+import { floorOf } from './cameraFloor'
 import { ballOf, frameCamera, isBackdrop, nearOf, pointsOf } from './framing'
 import { flightOf } from './flight'
 import { steadyLights } from './lights'
 import { lowPoly } from './lowPoly'
+import { ownerMoves, quietly, watchListeners } from './ownerMoves'
 import { paceOf } from './pace'
 import { LOWEST_SUN } from './skyChange'
+import { offerPicture } from './picture'
+import { hearRoom, pictureHeight } from './room'
 import { addViewTools } from './stageView'
 import { keepHues } from './tones'
 import { showHidden } from './warm'
@@ -23,6 +27,9 @@ const MAX_PIXEL_RATIO = 2
 /** The longest step of time a frame may stand for, so that a page that was in the background does not jump. */
 const MAX_STEP = 0.05
 const FIRST_STEP = 1 / 60
+/** Another shape of the picture, and not a bar that came or went. */
+const RESHAPED = 0.02
+const MAX_HAND_STEP = 0.3
 const VIEW_ANGLE = 45
 const NEAR = 0.05
 const FAR = 5000
@@ -58,7 +65,7 @@ let awakeUntil = 0
 const wake = () => { awakeUntil = realNow() + AWAKE_MS }
 const pageFrame = globalThis.requestAnimationFrame?.bind(globalThis)
 function watchPage() {
-  for (const name of ['pointerdown', 'pointermove', 'pointerup', 'wheel', 'click', 'input', 'change', 'keydown']) window.addEventListener(name, wake, { capture: true, passive: true })
+  for (const name of ['pointerdown', 'pointermove', 'pointerup', 'wheel', 'click', 'input', 'change', 'keydown', 'message']) window.addEventListener(name, wake, { capture: true, passive: true })
   window.requestAnimationFrame = (step) => pageFrame((now) => { wake(); step(now) })
   for (const name of ['setTimeout', 'setInterval'] as const) {
     const start = window[name].bind(window) as (run: () => void, ms?: number) => number
@@ -86,12 +93,20 @@ function giveShadows(scene: three.Scene) {
 }
 
 export function stage3d(host: Element, options: LabStageOptions = {}): LabStage {
+  let stage!: LabStage
+  // What is listened for here is the stage's own, and no sign that the page uses the keys or the presses itself (ownerMoves.ts).
+  quietly(() => { stage = makeStage(host, options) })
+  return stage
+}
+function makeStage(host: Element, options: LabStageOptions): LabStage {
   if (!watching) {
     watching = true
     watchPage()
+    watchListeners()
   }
   wake()
-  const height = options.height || DEFAULT_HEIGHT
+  const ownHeight = options.height || DEFAULT_HEIGHT
+  let height = ownHeight
   const box = document.createElement('div')
   box.style.position = 'relative'
   const canvas = document.createElement('canvas')
@@ -153,6 +168,8 @@ export function stage3d(host: Element, options: LabStageOptions = {}): LabStage 
     controls.update()
     controls.enableDamping = glides
   }
+  /** The last view that was made to fit, and where it put the camera: while that stands there, it is fitted anew to a picture of another shape. */
+  let fit: { from: three.Vector3; subject?: three.Object3D; place: three.Vector3 } | null = null
   const lookFrom = (from: three.Vector3, subject?: three.Object3D) => {
     flight.stop()
     settle()
@@ -160,6 +177,7 @@ export function stage3d(host: Element, options: LabStageOptions = {}): LabStage 
     if (!target) return
     controls.target.copy(target)
     controls.update()
+    fit = { from: from.clone(), subject, place: camera.position.clone() }
   }
   const ball = () => ballOf(pointsOf(scene))
   let opening: { camera: three.Vector3; target: three.Vector3 } | null = null
@@ -171,31 +189,60 @@ export function stage3d(host: Element, options: LabStageOptions = {}): LabStage 
     controls.target.copy(opening.target)
     controls.update()
   }
+  /** Where a change of the view would put the camera, to go there softly. */
+  const softly = (change: () => void) => {
+    const [place, target] = [camera.position.clone(), controls.target.clone()]
+    change()
+    const to = { place: camera.position.clone(), target: controls.target.clone() }
+    camera.position.copy(place)
+    controls.target.copy(target)
+    controls.update()
+    moves.go(to.place, to.target)
+  }
+  const floor = floorOf(stage, options.below)
+  shares.topAt = floor.surfaceAt
+  let isFlat = false
+  const moves = ownerMoves({ scene, camera, controls, canvas }, {
+    floor, wake, flat: () => isFlat, reset: () => softly(reset), dolly: (by) => { if (by < 1) aim(); controls.dollyIn(by) },
+    take: () => { flight.hold(); settle() },
+  })
   let low = options.poly === 'low'
   const drawLow = lowPoly()
   const aim = zoomToThings(stage, () => (opening ? opening.camera.distanceTo(opening.target) : Infinity))
-  const beforeDrawing = addViewTools(box, stage, { aim, take: () => flight.hold(), size: () => ball()?.radius ?? 1, reset, look: (from) => lookFrom(from), wake, ...(options.poly ? {} : { lower: (on) => { low = on } }) })
+  const beforeDrawing = addViewTools(box, stage, { aim, take: () => { moves.stop(); flight.hold() }, size: () => ball()?.radius ?? 1, reset: () => softly(reset), look: (from) => softly(() => lookFrom(from)), wake, floor, flat: (on) => { isFlat = on }, ...(options.poly ? {} : { lower: (on) => { low = on } }) })
   const home = { camera: camera.position.clone(), target: controls.target.clone() }
   const moved = () => !camera.position.equals(home.camera) || !controls.target.equals(home.target)
 
   let rig: SceneRig | null = null
   steadyLights(scene)
   const draw = () => {
+    floor.keep()
+    reach()
     beforeDrawing()
     const picture = () => { if (rig) rig.render(); else renderer.render(scene, camera) }
     if (low) drawLow(scene, picture)
     else picture()
   }
+  offerPicture(canvas, () => {
+    if (fitted) draw()
+    return fitted
+  })
   let sized = ''
   const size = () => {
     const width = canvas.clientWidth || host.clientWidth || height
     // The first size is reported once more by the observer: making all of it twice would only delay the first picture.
-    if (sized === `${width}/${ratio}`) return
-    sized = `${width}/${ratio}`
+    if (sized === `${width}/${height}/${ratio}`) return
+    sized = `${width}/${height}/${ratio}`
     renderer.setPixelRatio(ratio)
     renderer.setSize(width, height, false)
+    const reshaped = Math.abs(camera.aspect - width / height) > RESHAPED
     camera.aspect = width / height
     camera.updateProjectionMatrix()
+    if (reshaped && fitted && fit?.place.equals(camera.position)) {
+      const opened = !!opening?.camera.equals(camera.position)
+      lookFrom(fit.from, fit.subject)
+      if (opened) opening = { camera: camera.position.clone(), target: controls.target.clone() }
+    }
     if (options.glow) {
       if (rig) rig.resize(width, height)
       else rig = (globalThis as { fx?: { glow: Glow } }).fx?.glow(renderer, scene, camera, width, height) ?? null
@@ -205,6 +252,11 @@ export function stage3d(host: Element, options: LabStageOptions = {}): LabStage 
   }
   new ResizeObserver(size).observe(canvas)
   size()
+  hearRoom((room) => {
+    height = pictureHeight(ownHeight, room, document.body.getBoundingClientRect().height - canvas.clientHeight)
+    canvas.style.height = `${height}px`
+    size()
+  })
   controls.addEventListener('change', wake)
 
   const pace = paceOf(ratio)
@@ -220,7 +272,7 @@ export function stage3d(host: Element, options: LabStageOptions = {}): LabStage 
   const reach = () => {
     if (camera.near !== near || camera.far !== far) return
     const off = camera.position.distanceTo(controls.target)
-    const [wantNear, wantFar] = [Math.max(NEAR / 10, nearOf(off, camera.position.y)), Math.max(FAR, off * FAR_SHARE)]
+    const [wantNear, wantFar] = [Math.max(NEAR / 10, nearOf(off, floor.height())), Math.max(FAR, off * FAR_SHARE)]
     if (wantNear / near < REACH_CHANGE && near / wantNear < REACH_CHANGE && wantFar / far < REACH_CHANGE && far / wantFar < REACH_CHANGE) return
     camera.near = near = wantNear
     camera.far = far = wantFar
@@ -252,6 +304,7 @@ export function stage3d(host: Element, options: LabStageOptions = {}): LabStage 
   // As when it was opened: the time from 0, and one step that puts things in their place.
   clock?.beforeRestart(() => {
     if (!travels) return
+    moves.stop()
     reset()
     for (const go of firstTravels) go()
   })
@@ -283,6 +336,11 @@ export function stage3d(host: Element, options: LabStageOptions = {}): LabStage 
       if (clock) pass(FIRST_STEP)
     }
     if (!clock) pass(dt)
+    if (moves.goes) {
+      // The hand's own time: on a slow computer it takes larger steps and arrives as soon.
+      moves.step(Math.min(MAX_HAND_STEP, gap / 1000 || 0))
+      wake()
+    }
     controls.update()
     const moving = stepped && steps.length > 0
     stepped = false
@@ -294,7 +352,6 @@ export function stage3d(host: Element, options: LabStageOptions = {}): LabStage 
         giveShadows(scene)
       }
       drawn = now
-      reach()
       if (!warmed) warmUp()
       draw()
     }

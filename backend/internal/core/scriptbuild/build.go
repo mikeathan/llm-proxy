@@ -86,7 +86,9 @@ const (
 	// FailureRefused and FailureRateLimited: the model's provider said no. Asking again at once cannot help.
 	FailureRefused     Failure = "refused"
 	FailureRateLimited Failure = "rate_limited"
-	FailureCancelled   Failure = "cancelled"
+	// FailurePicture: the model did not take the picture the owner sent with the request.
+	FailurePicture   Failure = "picture"
+	FailureCancelled Failure = "cancelled"
 	// FailurePreempted: a chat needed the model, so the build was stopped to give it back.
 	FailurePreempted Failure = "preempted"
 )
@@ -102,6 +104,7 @@ var sentences = map[Failure]string{
 	FailureBroken:      "The connection to the model closed before it had finished. Try again in a moment.",
 	FailureRefused:     "The model's provider refused the request. Check its key and the model under Models.",
 	FailureRateLimited: "The model's provider is limiting how often it may be asked. Try again later, or choose another model under Models.",
+	FailurePicture:     "The model did not take the picture. Trying again sends the request without it. To send one, choose a model that reads pictures.",
 	FailureTimeout:     "The model took too long. Try again, or choose a faster model under Models.",
 	FailureCancelled:   "The build was cancelled.",
 	FailurePreempted:   "A chat needed the model, so the build was stopped. Ask again when you are done chatting.",
@@ -288,6 +291,8 @@ type build struct {
 	readings []widgetsource.Reading
 	// purpose is what an experiment is for.
 	purpose models.LabPurpose
+	// picture is how the page being changed looks, nil when the owner did not send it.
+	picture []byte
 	// done is closed when the build has settled.
 	done chan struct{}
 	// byOwner is set when the owner cancelled the build, to tell that from a lane taking the model back.
@@ -350,6 +355,8 @@ type Request struct {
 	Model string
 	// Purpose is what an experiment is for (models.LabPurpose); none for any other kind.
 	Purpose models.LabPurpose
+	// Picture is how the experiment that is changed looks: a JPEG the owner chose to send, nil for none.
+	Picture []byte
 }
 
 // StartWith begins a build and returns its id at once. ErrInvalid for a request, input or fields out of bounds; ErrBusy while another build runs.
@@ -377,7 +384,7 @@ func (s *Service) StartWith(r Request) (string, error) {
 	}
 	ctx, cancel := context.WithCancel(s.ctx)
 	now := s.cfg.Now()
-	b := &build{view: View{ID: id, Kind: r.Kind, State: StateWaiting, Stage: StageWaiting, Request: request, Try: 1}, started: now, active: now, cancel: cancel, done: make(chan struct{}), input: append(json.RawMessage(nil), input...), hint: scriptsource.CleanHint(hint), fields: fields, previous: r.Previous, readings: r.Readings, model: r.Model, purpose: r.Purpose}
+	b := &build{view: View{ID: id, Kind: r.Kind, State: StateWaiting, Stage: StageWaiting, Request: request, Try: 1}, started: now, active: now, cancel: cancel, done: make(chan struct{}), input: append(json.RawMessage(nil), input...), hint: scriptsource.CleanHint(hint), fields: fields, previous: r.Previous, readings: r.Readings, model: r.Model, purpose: r.Purpose, picture: r.Picture}
 	s.builds[id] = b
 	s.wg.Add(1)
 	go s.run(ctx, b)
@@ -405,7 +412,7 @@ func (k Kind) maxRequest() int {
 
 // fits says whether what a build of this kind works on is within its bounds: a script's data, the older code of either.
 func (r Request) fits() bool {
-	if r.Kind != KindExperiment && r.Purpose != models.LabAuto {
+	if r.Kind != KindExperiment && r.hasLabsOwn() {
 		return false
 	}
 	switch r.Kind {
@@ -418,6 +425,9 @@ func (r Request) fits() bool {
 	}
 	return false
 }
+
+// hasLabsOwn says whether the request holds what only an experiment has.
+func (r Request) hasLabsOwn() bool { return r.Purpose != models.LabAuto || r.Picture != nil }
 
 // isPage says whether the request holds only what a page is written from: no data, and older code that is not too long.
 func (r Request) isPage(longest int) bool {
@@ -601,7 +611,7 @@ func wroteNothing(view View, failure Failure, detail string, try int) (View, Fai
 }
 
 // notTheReply are the failures of a call that gave no reply at all, as opposed to one whose reply was of no use.
-var notTheReply = map[Failure]bool{FailureNoModel: true, FailureModel: true, FailureBroken: true, FailureRefused: true, FailureRateLimited: true}
+var notTheReply = map[Failure]bool{FailureNoModel: true, FailureModel: true, FailureBroken: true, FailureRefused: true, FailureRateLimited: true, FailurePicture: true}
 
 // keptIfLast says a script was set aside by a check that never fails a build (it skipped a declared value, did not name its values, or did not find one).
 func keptIfLast(err error) bool {

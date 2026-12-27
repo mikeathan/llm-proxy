@@ -1,0 +1,49 @@
+import { mount } from '@vue/test-utils'
+import { describe, expect, it } from 'vitest'
+import LabInputs from '../../../components/lab/LabInputs.vue'
+import type { LabInput } from '../../../types/labFrame'
+
+const ALL: LabInput[] = [
+  { id: '0', kind: 'slider', label: 'Wind', min: 0, max: 40, step: 0.5, value: 12, start: 12, unit: 'm/s' },
+  { id: '1', kind: 'choice', label: 'Weather', options: ['<b>calm</b>', 'storm'], value: 'storm', start: 'storm' },
+  { id: '2', kind: 'switch', label: 'Lamp', value: true, start: true },
+  { id: '3', kind: 'button', label: 'Strike' },
+]
+
+describe('LabInputs', () => {
+  it('shows each with its words, its value and its unit, as text', () => {
+    const w = mount(LabInputs, { props: { inputs: ALL } })
+    expect(w.get('output').text()).toBe('12.0 m/s')
+    expect(w.get('input[type="range"]').attributes()).toMatchObject({ min: '0', max: '40', step: '0.5', 'aria-valuetext': '12.0 m/s' })
+    expect(w.findAll('option').map((o) => o.text())).toEqual(['<b>calm</b>', 'storm'])
+    expect(w.find('b').exists()).toBe(false)
+  })
+  it('names the slider and not the figure beside it', () => {
+    const w = mount(LabInputs, { props: { inputs: ALL } })
+    expect(w.get('label').attributes('for')).toBe(w.get('input[type="range"]').attributes('id'))
+  })
+
+  it('says what was moved and pressed', async () => {
+    const w = mount(LabInputs, { props: { inputs: ALL } })
+    await w.get('input[type="range"]').setValue('20.5')
+    await w.get('select').setValue('<b>calm</b>')
+    await w.get('[role="switch"]').setValue(false)
+    await w.findAll('button').find((b) => b.text() === 'Strike')!.trigger('click')
+    expect(w.emitted('set')).toEqual([['0', 20.5], ['1', '<b>calm</b>'], ['2', false]])
+    expect(w.emitted('press')).toEqual([['3']])
+  })
+  it('offers the way back only once something was moved', async () => {
+    const w = mount(LabInputs, { props: { inputs: ALL } })
+    expect(w.find('[data-test="lab-inputs-reset"]').exists()).toBe(false)
+    await w.setProps({ inputs: [{ ...ALL[0]!, value: 3 }, ...ALL.slice(1)] })
+    await w.get('[data-test="lab-inputs-reset"]').trigger('click')
+    expect(w.emitted('reset')).toHaveLength(1)
+  })
+  it('can be folded away over the full screen, and only there', async () => {
+    const w = mount(LabInputs, { props: { inputs: ALL } })
+    expect(w.find('[data-test="lab-inputs-fold"]').exists()).toBe(false)
+    await w.setProps({ full: true })
+    await w.get('[data-test="lab-inputs-fold"]').trigger('click')
+    expect(w.find('output').exists()).toBe(false)
+  })
+})

@@ -3,8 +3,10 @@ package app
 import (
 	"cmp"
 	"context"
+	"encoding/base64"
 	"errors"
 	"fmt"
+	"net/http"
 	"sync"
 	"time"
 
@@ -88,6 +90,8 @@ type oneShotLimits struct {
 	watch func(answer string) error
 	// thinking is the most characters it may think before it answers, 0 for no limit (chat.Completer.MaxThinking).
 	thinking int
+	// picture is shown to the model with the question: a JPEG, nil for none.
+	picture []byte
 	// progress, when set, is told when a local model is being loaded and then how much of the answer has been written (counts only).
 	progress scriptbuild.Progress
 }
@@ -139,7 +143,7 @@ func (s *AppServices) oneShotAsk(ctx context.Context, system, user string, lim o
 	if starting && lim.progress != nil {
 		lim.progress(scriptbuild.Update{Loaded: true})
 	}
-	allowance, err := s.stackModelAllowance(model, len(system)+len(user), lim)
+	allowance, err := s.stackModelAllowance(model, len(system)+len(user)+pictureBytes(lim.picture), lim)
 	if err != nil {
 		return failed, modelCallFailed(model, err)
 	}
@@ -147,7 +151,7 @@ func (s *AppServices) oneShotAsk(ctx context.Context, system, user string, lim o
 	callCtx, cancel := context.WithTimeout(ctx, lim.timeout)
 	defer cancel()
 	completer := chat.Completer{Client: client, Model: model, MaxTokens: allowance, Temperature: cmp.Or(lim.temperature, stackModelTemperature), RejectCutOff: true, Stream: true,
-		JSON: lim.json, Watch: lim.watch, MaxThinking: lim.thinking}
+		JSON: lim.json, Watch: lim.watch, MaxThinking: lim.thinking, Picture: pictureAddress(lim.picture)}
 	if lim.progress != nil {
 		completer.Progress = func(reasoning, answer int) {
 			lim.progress(scriptbuild.Update{Reasoning: reasoning, Answer: answer})
@@ -248,11 +252,47 @@ func (s *AppServices) scriptBuildAsk(ctx context.Context, system, user string) (
 	progress := scriptbuild.ProgressFrom(ctx)
 	progress(scriptbuild.Update{Model: model})
 	ans, err := s.oneShotAsk(ctx, system, user, oneShotLimits{model: model, timeout: call.Limit(), minOutput: max(scriptBuildOutput, call.Output), progress: progress,
-		answerBytes: call.AnswerBytes, temperature: call.Temperature, watch: call.Watch, thinking: call.Thinking})
+		answerBytes: call.AnswerBytes, temperature: call.Temperature, watch: call.Watch, thinking: call.Thinking, picture: call.Picture})
+	if call.Picture != nil && refusesPicture(err) {
+		return "", scriptbuild.ErrPicture
+	}
 	if err != nil {
 		return "", scriptBuildError(err)
 	}
 	return ans.Text, nil
+}
+
+// pictureRoom is what a picture takes of the model's window, in bytes of text: up to some 1,600 tokens.
+const pictureRoom = 1600 * models.BytesPerToken
+
+// pictureBytes is what a picture counts for in the size of a question.
+func pictureBytes(picture []byte) int {
+	if picture == nil {
+		return 0
+	}
+	return pictureRoom
+}
+
+func pictureAddress(picture []byte) string {
+	if picture == nil {
+		return ""
+	}
+	return "data:image/jpeg;base64," + base64.StdEncoding.EncodeToString(picture)
+}
+
+// refusesPicture says whether a call that came with a picture failed because of it. No provider names that in one way: a request it cannot read, a model that
+// is not there for pictures, and llama.cpp, which answers 500 without its vision part. A window that is too small is another matter.
+func refusesPicture(err error) bool {
+	var overflow *providers.ContextOverflowError
+	var httpErr *proxy.LLMHTTPError
+	if errors.As(err, &overflow) || !errors.As(err, &httpErr) {
+		return false
+	}
+	switch httpErr.StatusCode {
+	case http.StatusBadRequest, http.StatusNotFound, http.StatusRequestEntityTooLarge, http.StatusUnsupportedMediaType, http.StatusUnprocessableEntity, http.StatusInternalServerError, http.StatusNotImplemented:
+		return true
+	}
+	return false
 }
 
 // buildErrors is what a cause of the model call is to a build, the first match winning: a broken connection is a cut-off answer to the port too.

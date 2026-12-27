@@ -43,4 +43,6 @@ func registerLabRoutes(router *api.Router, h *handlers.LabHandlers, notAllowed a
 	router.Post(one+"/retry", h.Retry, notAllowed)
 	router.Post(one+"/stop", h.Stop, notAllowed)
 	router.Get(one+"/versions/{"+handlers.LabVersionParam+"}", h.Code, notAllowed)
+	router.Get(one+"/versions/{"+handlers.LabVersionParam+"}/picture", h.Picture, notAllowed)
+	router.Post(one+"/versions/{"+handlers.LabVersionParam+"}/picture", h.SavePicture, notAllowed)
 }

@@ -68,6 +68,8 @@ type Completer struct {
 	// MaxThinking ends a streamed call that has thought for so many characters and answered nothing, as one that spent its allowance thinking (ErrOutOfRoom);
 	// 0 for no limit but the allowance.
 	MaxThinking int
+	// Picture is shown to the model with the question, as a data: address; "" for none.
+	Picture string
 }
 
 // Complete returns the model's answer. An empty answer is an error: a thinking model can spend the whole allowance reasoning.
@@ -77,6 +79,7 @@ func (c Completer) Complete(ctx context.Context, system, user string) (string, e
 		Messages:    []proxy.Message{{Role: proxy.SystemRole, Content: system}, {Role: proxy.UserRole, Content: user}},
 		MaxTokens:   c.MaxTokens,
 		Temperature: c.Temperature,
+		Picture:     c.Picture,
 	}
 	// A one-shot question needs no thinking; a local thinking model would spend the whole allowance on it and answer nothing.
 	if c.Client.ReasoningField() == proxy.ReasoningFieldThinkTokens {

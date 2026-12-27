@@ -18,7 +18,8 @@ const tipped = computed(() => !!props.hint && props.hint.length > INLINE_HINT_MA
 </script>
 
 <template>
-  <div class="flex min-w-0 flex-col gap-0.5">
+  <!-- relative: holds the hint that only a screen reader is given, which would else hang below what scrolls (as in BaseToggle). -->
+  <div class="relative flex min-w-0 flex-col gap-0.5">
     <div class="flex min-h-11 items-center gap-1 sm:min-h-8">
       <BaseToggle
         :model-value="modelValue"

@@ -79,6 +79,6 @@ L1 was tried on a separate copy of the service (own data folder and port) in Chr
 saved before the Lab. A cloud model built the eight examples through it: seven looked right at the first try, in one picture each. Not tried: Firefox, Safari, a real phone, their sliders, and the final prompt with a local model.
 
 1. **The owner:** try L1e; read ADR-0188 with its amendments and make it `accepted`; say whether the thinking may be shown too (the code is, since 2026-12-25).
-2. **L2, the model sees more.** Start at `frontend/src/components/panels/WidgetFrame.vue` (`look`), which measures a widget's drawing and is not switched on in `components/lab/LabFrame.vue`. A picture needs a message that can hold one. A blank canvas, as the
+2. **L2, the model sees more: built 2026-12-27** (ADR-0206, [`lab-improvements.md`](lab-improvements.md)); not tried with a real model. Before that: Start at `frontend/src/components/panels/WidgetFrame.vue` (`look`), which measures a widget's drawing and is not switched on in `components/lab/LabFrame.vue`. A picture needs a message that can hold one. A blank canvas, as the
    waves example had, is the first case.
 3. **L3, Python runs**, then **L4**. Both need their own design first; L3 changes what "none of your data" means for the frame (ADR-0160).
