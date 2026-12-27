@@ -1,4 +1,5 @@
 import { clockOf } from './clock'
+import { answerPictures } from './picture'
 import type { LabClock, LabPlayerOrder } from '../types/lab'
 
 // The frame's end of the Lab's player (ADR-0188; the page's end is composables/lab/usePlayer.ts). It is the first part of the library to run: it takes the
@@ -15,6 +16,8 @@ const movesByStyle = () => document.getAnimations().filter((a) => !(a instanceof
 const clock = clockOf(window, () => movesByStyle().length > 0)
 // A page says with onRestart how it starts again, so that what was set on it stays.
 Object.assign(globalThis, { labClock: clock, onRestart: clock.onRestart })
+
+answerPictures()
 
 let again: HTMLButtonElement | null = null
 let settled = false

@@ -81,6 +81,13 @@ Scripts and widgets already share `core/scriptbuild`. The first plan made an exp
 37. **Tokens are counted for each version and summed when the list is read** (`models.BuildUse`, `backend/internal/core/lab/totals.go`): the provider's own count, or one worked out from the characters and marked so, as a stopped call gets none. The sums cover the experiments that are kept; the whole service's use by model stays with Models.
 38. **A mesh does what its thing does** (`lend`, `frontend/src/lab/physics/world.ts`): models keep the mesh and call `mesh.force(...)`, which stopped a page before its lightning was set up. A rule in the prompt was not taken, as it would not mend saved pages. A name three.js already has is never replaced.
 
+**Amended 2026-12-27**, with the owner's yes to both decisions of `docs/PLANS/cross-cutting/lab-improvements.md`:
+
+39. **The page is told the inputs of an experiment and lays them out** (ADR-0200; the alternative turned down under 23 was about setting them in a fresh frame, and stays turned down).
+40. **An experiment has its picture in the list, can be saved as one and compared with another version, and is shown to the model at the owner's press** (ADR-0206).
+41. **On the full screen an experiment has the real width of the screen**, its picture the height that is left.
+42. **The camera, the flat stage, space, beams and lightning, the check of names and changes as edits** have records of their own: ADR-0199, ADR-0201 to ADR-0205.
+
 ## Consequences
 - Opening an experiment now runs its code before any press. The frame is as closed as before; one whose code never returns is taken away by the frame's own start limit where the browser runs the frame apart from the page.
 - A page that uses chance does not come back exactly the same after going to an earlier place.

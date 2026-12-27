@@ -1,5 +1,5 @@
 import { describe, it, expect } from 'vitest'
-import { formatContrastRatio, formatCost, formatMegabytes, formatMemoryUsage, formatPercent, formatTokenCount, formatTokenRate } from '../../../utils/format/units'
+import { formatContrastRatio, formatCost, formatMegabytes, formatMemoryUsage, formatPercent, formatTokenCount, formatTokenRate, formatFigure } from '../../../utils/format/units'
 import { asUtc, formatAbsoluteTime, formatDuration, formatElapsedSeconds, formatRelativeTime } from '../../../utils/format/time'
 
 describe('D24 formatters', () => {
@@ -98,5 +98,15 @@ describe('formatMegabytes', () => {
     [20480, '20.0 GB'],
   ])('%d MB → %s', (mb, out) => {
     expect(formatMegabytes(mb)).toBe(out)
+  })
+})
+
+describe('formatFigure', () => {
+  it('has as many decimals as the steps of the value', () => {
+    expect(formatFigure(12, 1)).toBe('12')
+    expect(formatFigure(0.3, 0.05)).toBe('0.30')
+    expect(formatFigure(0.1 + 0.2, 0.1)).toBe('0.3')
+    expect(formatFigure(0.0000012, 1e-7)).toBe('0.000001')
+    expect(formatFigure(250, 50)).toBe('250')
   })
 })

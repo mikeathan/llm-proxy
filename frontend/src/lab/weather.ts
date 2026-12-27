@@ -1,4 +1,5 @@
 import { BufferAttribute, BufferGeometry, Color, DepthTexture, LineSegments, type Material, Mesh, MeshStandardMaterial, type Object3D, OrthographicCamera, Points, ShaderMaterial, UnsignedIntType, Vector2, Vector3, WebGLRenderTarget } from 'three'
+import { lightning } from './lightning'
 import { vec } from './vec'
 import type { LabSceneShares, LabStage, LabWeatherOptions } from '../types/lab'
 import type { LabPoint } from '../types/labPhysics'
@@ -79,8 +80,8 @@ export function weather(stage: LabStage, options: LabWeatherOptions = {}) {
   const shares = scene.userData as LabSceneShares
   const wind = (shares.wind ??= new Vector3())
   if (options.wind) vec(options.wind, wind)
-  const first = { rain: share(options.rain), snow: share(options.snow), dust: share(options.dust), wind: wind.clone() }
-  const now = { rain: first.rain, snow: first.snow, dust: first.dust }
+  const first = { rain: share(options.rain), snow: share(options.snow), dust: share(options.dust), wind: wind.clone(), lightning: share(options.lightning) }
+  const now = { rain: first.rain, snow: first.snow, dust: first.dust, lightning: first.lightning }
   const laid = new Vector2()
 
   // Two, by turns: what is drawn into one reads the other.
@@ -192,6 +193,10 @@ export function weather(stage: LabStage, options: LabWeatherOptions = {}) {
     ;[target, spare] = [spare, target]
   }
 
+  /** Made when it is first asked for: its light costs every surface of the scene a little. */
+  let bolts = first.lightning ? lightning(stage) : null
+  const struck = () => (bolts ??= lightning(stage))
+
   const buffered = new Vector2()
   let since = Infinity
   /** The first look is taken whatever the weather: it makes every surface ready, which would hold up the picture in which it begins to rain. */
@@ -215,6 +220,8 @@ export function weather(stage: LabStage, options: LabWeatherOptions = {}) {
     shared.time.value = time
     shared.tall.value = renderer.getDrawingBufferSize(buffered).y
     shares.rain = now.rain
+    shares.murk = Math.max(now.rain, now.snow, now.dust)
+    bolts?.step(dt, now.lightning)
     laid.x = Math.max(0, Math.min(1, laid.x + (now.snow / COVERS - now.rain / MELTS) * dt))
     laid.y = Math.max(0, Math.min(1, laid.y + (now.rain > 0 ? now.rain / WETS : -1 / DRIES) * dt))
     aim()
@@ -227,7 +234,8 @@ export function weather(stage: LabStage, options: LabWeatherOptions = {}) {
   }
   stage.onFrame(step)
   const reset = () => {
-    Object.assign(now, { rain: first.rain, snow: first.snow, dust: first.dust })
+    Object.assign(now, { rain: first.rain, snow: first.snow, dust: first.dust, lightning: first.lightning })
+    bolts?.reset()
     wind.copy(first.wind)
     laid.set(0, 0)
     time = 0
@@ -238,6 +246,10 @@ export function weather(stage: LabStage, options: LabWeatherOptions = {}) {
     get rain() { return now.rain }, set rain(v: number) { now.rain = share(v) },
     get snow() { return now.snow }, set snow(v: number) { now.snow = share(v) },
     get dust() { return now.dust }, set dust(v: number) { now.dust = share(v) },
+    /** How often lightning strikes by itself, 0 to 1. */
+    get lightning() { return now.lightning }, set lightning(v: number) { now.lightning = share(v); if (now.lightning) struck() },
+    /** One bolt now, at a place or where it finds something high; says where it struck. */
+    strike(at?: LabPoint) { return struck().strike(at) },
     /** Metres a second. */
     get wind() { return wind }, set wind(v: LabPoint) { vec(v, wind) },
     /** How much snow lies and how wet it is, 0 to 1. */

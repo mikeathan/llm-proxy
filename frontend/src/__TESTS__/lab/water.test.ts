@@ -81,6 +81,12 @@ describe('water that flows', () => {
     expect(water.depth[water.indexOf(0, 0)]).toBe(0)
   })
 
+  // At 60 the depth of the floor is no number that 32 bits hold.
+  it.each([SIZE, 60])('leaves no line of shallows where the land goes down from such a floor, in a sea of %d', (size) => {
+    const water = shallowWater(size, CELLS, 0, (x, z) => (Math.abs(x) > 12 ? -Math.min(1.2, (Math.abs(x) - 12) * 0.5) : Math.max(0, 3 - Math.hypot(x, z))))
+    for (let x = -19; x <= 19; x += 0.5) if (Math.abs(x) > 6) expect(water.depth[water.indexOf(x, 0)], `${x}`).toBeGreaterThan(1)
+  })
+
   it('leaves no film on land that a wave has washed over', () => {
     const water = shallowWater(SIZE, CELLS, 0, (x, z) => 2 - Math.hypot(x, z) / 3)
     water.wave('left', 3, 5)

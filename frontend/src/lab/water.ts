@@ -60,7 +60,19 @@ export function shallowWater(size: number, n: number, level: number, ground: Non
   }
   // Where the floor goes down into a sea elsewhere, what lies flat above the water is land: a town on a coast, a few metres up.
   const hasSea = land.some((h) => h < level - AT_LEVEL * size)
-  for (const i of atLevel) if (!hasSea || land[i]! <= level) land[i] = level - SHELF * size
+  const dug = atLevel.filter((i) => !hasSea || land[i]! <= level)
+  // As the array holds it: a cell already dug must not look a little higher than the bottom.
+  const bottom = Math.fround(level - SHELF * size)
+  for (const i of dug) land[i] = bottom
+  // What goes down from such a floor begins at its depth: left as it was, its slope showed as a line of shallows round the floor.
+  for (let i = dug.pop(); i !== undefined; i = dug.pop()) {
+    const x = i % n
+    for (const j of [x > 0 ? i - 1 : -1, x < n - 1 ? i + 1 : -1, i - n, i + n]) {
+      if (j < 0 || j >= land.length || land[j]! > level || land[j]! <= bottom) continue
+      land[j] = bottom
+      dug.push(j)
+    }
+  }
   for (let i = 0; i < land.length; i++) rest[i] = depth[i] = Math.max(0, level - land[i]!)
   let film = filmOf(size)
   /** Cells a house or a wall stands on: no water goes in. */

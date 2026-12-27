@@ -8,6 +8,8 @@ import { BEINGS } from '../../lab/life/bodies'
 import { BURSTS } from '../../lab/burst/kinds'
 import { KINDS } from '../../lab/liquid/kinds'
 import { PLACES, STUFF } from '../../lab/physics/materials'
+import { HEAT_NAMES } from '../../lab/flat/scale'
+import { LOOKS } from '../../lab/space/looks'
 import { SURFACES } from '../../lab/surfaces'
 import { buildFrameLibrary } from '../../../vite/frameLibrary'
 
@@ -33,7 +35,10 @@ describe('the library of the Lab frame', () => {
     frame = { document: { createElement: () => ({ getContext: pen }) }, console, TextDecoder, TextEncoder, WebAssembly, atob }
     frame.globalThis = frame
     runInNewContext(text, frame)
-    for (const part of ['effects', 'land', 'city', 'physics', 'code'] as const) runInNewContext(await buildFrameLibrary(part), frame)
+    for (const part of ['effects', 'land', 'space', 'city', 'physics'] as const) runInNewContext(await buildFrameLibrary(part), frame)
+    // These listen to the page round the frame as they start.
+    frame.window = { addEventListener: () => {}, parent: {} }
+    for (const part of ['code', 'flat', 'inputs'] as const) runInNewContext(await buildFrameLibrary(part), frame)
   }, 60_000)
 
   it('gives the frame every name the builder is told of', () => {
@@ -46,7 +51,7 @@ describe('the library of the Lab frame', () => {
     expect(prompt).toContain('onRestart(')
     expect(frame.onRestart).toBeTypeOf('function')
     const effects = [...prompt.matchAll(/\bfx\.([a-z]\w+)\(/g)].map((m) => m[1]!)
-    expect(new Set(effects)).toEqual(new Set(['sky', 'water', 'particles', 'texture', 'noise', 'surface', 'box', 'fit', 'city', 'world', 'weather', 'land', 'life', 'liquid', 'burst']))
+    expect(new Set(effects)).toEqual(new Set(['sky', 'water', 'particles', 'texture', 'noise', 'surface', 'box', 'fit', 'city', 'world', 'weather', 'land', 'life', 'liquid', 'burst', 'space', 'beam']))
     for (const name of effects) expect(frame.fx[name], name).toBeTypeOf('function')
   })
 
@@ -80,12 +85,22 @@ describe('the library of the Lab frame', () => {
     expect(told(/follows from the request: (.*?)\. Optional/)).toEqual(Object.keys(PLACES).sort())
   })
 
+  it('has every world and flat colour the builder is told of, and no other', () => {
+    const prompt = readFileSync(PROMPT, 'utf8')
+    const told = (start: RegExp) => start.exec(prompt)![1]!.replace('for a world of another sun ', '').split(/,| or /).map((w) => w.trim()).filter(Boolean).sort()
+    expect(told(/The name is (mercury, .*?)\. It goes round/)).toEqual(Object.keys(LOOKS).sort())
+    const colors = /colors: (heat, .*?)\. It measures/.exec(prompt)![1]!.replace(/\(.*?\)/g, '').split(/,| or /).map((w) => w.trim())
+    expect(colors.sort()).toEqual([...HEAT_NAMES].sort())
+    for (const name of ['stage2d', 'plot2d', 'inputs']) expect(frame[name], name).toBeDefined()
+  })
+
   it('is the release the builder is told of', () => {
     expect(readFileSync(PROMPT, 'utf8')).toContain(`release ${frame.THREE.REVISION}`)
   })
 
   it('has one three.js, which the effects share with the scene', async () => {
-    expect((await buildFrameLibrary('effects')).length).toBeLessThan(120_000)
+    // three.js alone is several times as large.
+    expect((await buildFrameLibrary('effects')).length).toBeLessThan(140_000)
     expect(frame.fx.texture(() => 1, { width: 2, height: 2 })).toBeInstanceOf(frame.THREE.DataTexture)
   }, 60_000)
 

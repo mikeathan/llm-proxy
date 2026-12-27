@@ -110,6 +110,8 @@ export interface SessionBrief {
   failed?: boolean
   // source is supplied by the backend ("webhook-<platform>" or "manual").
   source?: string
+  /** The address of a small picture of it. */
+  picture?: string
 }
 
 export interface AssistantSession {

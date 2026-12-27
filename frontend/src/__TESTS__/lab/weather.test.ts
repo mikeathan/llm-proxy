@@ -80,6 +80,19 @@ describe('fx.weather', () => {
       expect(own.material).toBe(mine)
     })
   })
+  it('says how much light is seen in the air, and has lightning when it is asked for', () => {
+    const { w, run, shares, scene } = sky({ dust: 0.4 })
+    run(0.1)
+    expect(shares.murk).toBe(0.4)
+    expect(scene.children.some((o) => o.name === 'bolt')).toBe(false)
+    expect(w.strike([1, 0, 2]).toArray()).toEqual([1, 0, 2])
+    run(0.1)
+    expect(shares.flash!.value).toBeGreaterThan(0)
+    w.lightning = 3
+    expect(w.lightning).toBe(1)
+    w.reset()
+    expect([w.lightning, shares.flash!.value]).toEqual([0, 0])
+  })
   it('takes a wind that is a vector', () => {
     const { shares } = sky({ wind: new Vector3(4, 0, 2) })
     expect(shares.wind!.toArray()).toEqual([4, 0, 2])

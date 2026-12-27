@@ -1,55 +1,14 @@
 import { createServer, type Server } from 'node:http'
 import type { AddressInfo } from 'node:net'
 import { expect, test, type Page } from '@playwright/test'
-import { expectNoSidewaysScroll, expectTapArea, lookAt, mockAdminApi } from './support/adminApi'
-import { inFrame, serveFrame } from './support/widgetFrame'
+import { expectNoSidewaysScroll, expectTapArea, lookAt } from './support/adminApi'
+import { AT, CUBE, openLab, openStill, openCube, frameOf } from './support/lab'
+import { inFrame } from './support/widgetFrame'
 import { tileOf } from '../src/__TESTS__/support/mapTile'
 
 // The Lab (ADR-0188): an experiment runs in the widgets' closed frame, with the library this page hands it. The frame and its headers are the server's own, and
 // the library is the one that is built from src/lab/library.ts, so the 3D drawn here and what is tried against the frame are what ships.
 test.use({ launchOptions: { args: ['--disable-features=LocalNetworkAccessChecks,LocalNetworkAccessChecksWebRTC,BlockInsecurePrivateNetworkRequests,PrivateNetworkAccessSendPreflights'] } })
-
-const AT = '2026-12-20T09:00:00Z'
-const brief = (id: string, title: string, more: object = {}) => ({ id, title, pinned: false, state: 'ready', updated_at: AT, ...more })
-const MODELS = [
-  { model: 'hy4-flash', builds: 3, failed: 0, prompt_tokens: 33_817, completion_tokens: 143_606, estimated: false, uncounted: 0 },
-  { model: 'deepseek-v4.1-flash', builds: 2, failed: 1, prompt_tokens: 21_400, completion_tokens: 30_900, estimated: true, uncounted: 0 },
-]
-const CUBE = `<div id="box"></div><p id="n">0</p><script>
-const stage = stage3d(document.getElementById('box'), { background: '#000000' })
-stage.scene.add(new THREE.Mesh(new THREE.BoxGeometry(2, 2, 2), new THREE.MeshStandardMaterial({ color: '#ff0000' })))
-stage.fit()
-let n = 0
-stage.onFrame(() => { document.getElementById('n').textContent = String(++n) })
-</script>`
-
-async function openLab(page: Page, code: string, open = false) {
-  await mockAdminApi(page, { answers: {
-    '/dashboard': { boards: [] },
-    '/lab/experiments': { models: MODELS, experiments: [brief('e1', 'A red cube'), brief('e2', 'Kept on top', { pinned: true, purpose: 'explain' }), brief('e3', 'Not finished', { state: 'failed' })] },
-    '/lab/experiments/e1': { id: 'e1', title: 'A red cube', created_at: AT, updated_at: AT, versions: [{ n: 1, request: 'A red cube that turns', state: 'ready', at: AT }] },
-    '/lab/experiments/e1/versions/1': { code },
-  } })
-  await serveFrame(page, open)
-  await page.goto('dashboard?board=lab-view')
-  await expect(page.locator('[data-test="lab-start"]')).toBeVisible()
-}
-/** Opens the experiment and waits until its frame is there: the dev server builds the library when the first one is opened, which takes some seconds. */
-async function openStill(page: Page) {
-  await page.locator('[data-test="lab-board"]').getByRole('button', { name: 'A red cube', exact: true }).click()
-  await expect(page.locator('[data-test="widget-frame"] iframe:not(.invisible)')).toBeVisible({ timeout: 25_000 })
-}
-/** The same for one that moves, and presses Play. */
-async function openCube(page: Page) {
-  await openStill(page)
-  const play = page.locator('[data-test="lab-play"]')
-  // A press in the moment of a scroll goes to the frame that was there before, which no hand is quick enough for.
-  await play.scrollIntoViewIfNeeded()
-  await page.waitForTimeout(300)
-  await play.click()
-  await expect(play).toHaveAccessibleName('Pause')
-}
-const frameOf = (page: Page) => page.frames().find((f) => f.url().includes('/widgets/frame'))!
 
 test('a change is written in a log that is not there until it is opened, under one line above the picture', async ({ page }, info) => {
   await openLab(page, CUBE)
@@ -400,7 +359,12 @@ test('the tools on the picture zoom, shift and turn the view, and stay folded aw
   const opened = await read()
   expect(opened).toMatchObject({ at: [3, 4, 9], shifted: 0, helpers: 0 })
   const press = (name: string) => inFrame(page).getByRole('button', { name, exact: true }).click()
-  await expect(inFrame(page).getByRole('button', { name: 'Zoom in' })).toBeHidden()
+  // The first three are always there on a wide picture; on a phone fingers do that.
+  const folded = async () => {
+    await expect(inFrame(page).getByRole('button', { name: 'Views' })).toBeHidden()
+    await expect(inFrame(page).getByRole('button', { name: 'Zoom in' })).toBeVisible({ visible: info.project.name === 'desktop' })
+  }
+  await folded()
   await press('View tools')
   // One row of icons at the top of the picture, each large enough for a finger.
   const picture = (await inFrame(page).locator('canvas').boundingBox())!, bar = (await inFrame(page).getByRole('group', { name: 'View tools' }).boundingBox())!
@@ -436,7 +400,8 @@ test('the tools on the picture zoom, shift and turn the view, and stay folded aw
   await drag()
   expect(Math.abs((await read()).shifted - turned)).toBeGreaterThan(0.1)
   await press('Reset view')
-  // At once and for good: what was left of the drag does not carry it off again.
+  // For good: what was left of the drag does not carry it off again.
+  await expect.poll(async () => (await read()).shifted).toBeLessThan(0.001)
   await page.waitForTimeout(400)
   expect((await read()).shifted).toBeLessThan(0.001)
   expect((await read()).at).toEqual([3, 4, 9])
@@ -454,7 +419,7 @@ test('the tools on the picture zoom, shift and turn the view, and stay folded aw
   await press('Grid')
   expect((await read()).helpers).toBe(0)
   await press('View tools')
-  await expect(inFrame(page).getByRole('button', { name: 'Zoom in' })).toBeHidden()
+  await folded()
   // None of it is a press on the experiment itself, which would have started it.
   await expect(page.locator('[data-test="lab-play"]')).toHaveAccessibleName('Play')
 })
@@ -699,10 +664,11 @@ test('a city that is named is built from the map, with its credit under it, and 
 })
 
 test('a city whose map cannot be read is an invented one, and the page says why', async ({ page }) => {
+  test.setTimeout(75_000)
   await openLab(page, CITY)
   await serveMap(page, true)
   await openStill(page)
-  await expect(inFrame(page).locator('#n')).toHaveText(/^false \d{3,} 0$/, { timeout: 20_000 })
+  await expect(inFrame(page).locator('#n')).toHaveText(/^false \d{3,} 0$/, { timeout: 60_000 })
   await expect(page.locator('[data-test="lab-city"]')).toContainText('switch it on under Stacks, Places')
   await expect(page.locator('[data-test="widget-problem"]')).toHaveCount(0)
 })

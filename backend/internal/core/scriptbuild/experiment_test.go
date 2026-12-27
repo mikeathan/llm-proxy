@@ -123,3 +123,82 @@ func TestExperiment_MayBeLongerThanAWidget(t *testing.T) {
 		t.Errorf("state = %s, %d bytes", v.State, len(v.Code))
 	}
 }
+
+func edits(old, next string) string {
+	return "```edit\n<<<<<<< SEARCH\n" + old + "\n=======\n" + next + "\n>>>>>>> REPLACE\n```\n"
+}
+
+// A change is answered with the places that change; what does not fit is asked for as the whole page, once (ADR-0205).
+func TestExperiment_AChangeIsTakenAsEdits(t *testing.T) {
+	const page, wanted = "<p>one</p>\n<p>two</p>\n<p>two</p>", "<p>red</p>\n<p>two</p>\n<p>two</p>"
+	for name, c := range map[string]struct {
+		texts []string
+		code  string
+	}{
+		"edits that fit":        {[]string{edits("<p>one</p>", "<p>red</p>")}, wanted},
+		"edits that do not fit": {[]string{edits("<p>two</p>", "<p>red</p>"), fenced(wanted)}, wanted + "\n"},
+		"a whole page":          {[]string{fenced(wanted)}, wanted + "\n"},
+	} {
+		t.Run(name, func(t *testing.T) {
+			var sent []string
+			s, id := startExperiment(t, replies(&sent, c.texts...), Request{Text: "make it red", Previous: page})
+			if v, _ := s.Wait(context.Background(), id); v.State != StateReady || v.Code != c.code || len(sent) != len(c.texts) {
+				t.Fatalf("view = %+v after %d asks", v, len(sent))
+			}
+			if len(sent) > 1 && !strings.Contains(sent[1], "Write no edits this time") {
+				t.Errorf("not told why: %q", sent[1])
+			}
+		})
+	}
+}
+
+func TestExperiment_EditsOfAReplyThatWasCutOffAreNotTaken(t *testing.T) {
+	var needs []int
+	const page = "<p>one</p>\n<p>two</p>"
+	s, id := startExperiment(t, func(ctx context.Context, _, _ string) (string, error) {
+		if needs = append(needs, CallFrom(ctx).AnswerBytes); len(needs) == 1 {
+			return "", &Unfinished{Why: ErrCutOff, Answer: edits("<p>one</p>", "<p>red</p>")}
+		}
+		return fenced("<p>whole</p>"), nil
+	}, Request{Text: "red", Previous: page})
+	if v, _ := s.Wait(context.Background(), id); v.Code != "<p>whole</p>\n" {
+		t.Errorf("view = %+v", v)
+	}
+	if len(needs) != 2 || needs[0] != 0 || needs[1] != len(page) {
+		t.Errorf("room asked for = %v", needs)
+	}
+}
+
+// What the check finds is mended by edits of the page that was just written, and edits that miss cost no more than one ask for the whole.
+func TestExperiment_AFaultIsMendedByEdits(t *testing.T) {
+	const bad = "<div id=\"v\"></div>\n<script>\nconst stage = stage3d(v)\nstage.resize()\n</script>"
+	fix, good := edits("stage.resize()", "stage.fit()"), strings.Replace(bad, "resize", "fit", 1)
+	for name, texts := range map[string][]string{
+		"at once":      {fenced(bad), fix},
+		"after a miss": {fenced(bad), edits("nowhere", "x"), fenced(good)},
+		"as a whole":   {fenced(bad), fenced(good)},
+	} {
+		t.Run(name, func(t *testing.T) {
+			var sent []string
+			s, id := startExperiment(t, replies(&sent, texts...), Request{Text: "a stage"})
+			if v, _ := s.Wait(context.Background(), id); strings.TrimSpace(v.Code) != good || v.Detail != "" || len(sent) != len(texts) {
+				t.Errorf("view = %+v after %d asks", v, len(sent))
+			}
+		})
+	}
+}
+
+func TestExperiment_APictureTheModelDoesNotTake(t *testing.T) {
+	asks := 0
+	s, id := startExperiment(t, func(context.Context, string, string) (string, error) { asks++; return "", ErrPicture }, Request{Text: "red", Previous: "<p>x</p>", Picture: []byte("jpg")})
+	v, _ := s.Wait(context.Background(), id)
+	if v.Failure != FailurePicture || asks != 1 || !strings.Contains(v.Sentence, "choose a model that reads pictures") {
+		t.Errorf("view = %+v after %d asks", v, asks)
+	}
+	if s.builds[id].picture != nil {
+		t.Error("the picture is kept with the finished build")
+	}
+	if _, err := s.StartWith(Request{Kind: KindWidget, Text: "x", Picture: []byte("jpg")}); !errors.Is(err, ErrInvalid) {
+		t.Errorf("a widget with a picture: %v", err)
+	}
+}

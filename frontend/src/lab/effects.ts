@@ -1,6 +1,7 @@
 import { BackSide, BufferAttribute, Color, DoubleSide, Mesh, type PerspectiveCamera, PlaneGeometry, type Scene, ShaderMaterial, SphereGeometry, Vector3, type WebGLRenderer } from 'three'
 import { makeRig } from '../utils/canvas/sceneEffects'
 import { noise, noisePicture, texture } from './noise'
+import { beam } from './beam'
 import { burst } from './burst'
 import { liquid } from './liquid'
 import { particles } from './particles'
@@ -24,7 +25,7 @@ const SKY_VERTEX = `
 varying vec3 way;
 void main() { way = position; vec4 at = projectionMatrix * vec4(mat3(viewMatrix) * position, 1.0); gl_Position = at.xyww; }`
 const SKY_FRAGMENT = `
-uniform sampler2D grain; uniform vec3 top; uniform vec3 horizon; uniform vec3 sun; uniform vec3 sunColor; uniform float clouds; uniform float stars; uniform float time; uniform float disc;
+uniform sampler2D grain; uniform vec3 top; uniform vec3 horizon; uniform vec3 sun; uniform vec3 sunColor; uniform float clouds; uniform float stars; uniform float time; uniform float disc; uniform float flash; uniform vec3 flashFrom;
 varying vec3 way;
 float speck(vec3 p) { p = fract(p * vec3(0.1031, 0.1030, 0.0973)); p += dot(p, p.yxz + 33.33); return fract((p.x + p.y) * p.z); }
 void main() {
@@ -42,7 +43,10 @@ void main() {
     float full = smoothstep(1.02 - clouds * 0.75, 1.32 - clouds * 0.6, a.r * 1.05 + b.g * 0.42);
     float lit = 0.62 + 0.5 * clamp(dot(normalize(vec3(a.b - 0.5, 0.35, a.a - 0.5)), sun), 0.0, 1.0);
     colour = mix(colour, mix(horizon, vec3(1.0), 0.45) * lit * (0.45 + sunColor * 0.65), full * smoothstep(0.015, 0.16, d.y) * 0.92);
+    // Lightning lights the clouds from inside, most round where it strikes.
+    colour += vec3(0.72, 0.78, 1.0) * flash * full * smoothstep(0.015, 0.16, d.y) * (0.06 + 0.7 * pow(max(0.0, dot(d, flashFrom)), 9.0)) * (0.4 + a.r);
   }
+  colour += vec3(0.5, 0.56, 0.8) * flash * 0.05;
   // As a light it is paler than it looks, and the ground throws some of it back (skyLight.ts).
   if (disc < 0.5) { colour = mix(vec3(dot(colour, vec3(0.3, 0.5, 0.2))), colour, 0.3); if (d.y < 0.0) colour = mix(colour, vec3(dot(horizon, vec3(0.33))) * vec3(0.62, 0.56, 0.46), min(1.0, -d.y * 5.0)); }
   gl_FragColor = vec4(colour, 1.0);${FINISH}
@@ -65,12 +69,19 @@ function sky(stage: LabStage, options: LabSkyOptions = {}) {
   }
   const material = new ShaderMaterial({
     vertexShader: SKY_VERTEX, fragmentShader: SKY_FRAGMENT, side: BackSide, depthWrite: false,
-    uniforms: { grain: { value: noisePicture() }, top: { value: air.top }, horizon: { value: air.horizon }, sun: { value: air.sun }, sunColor: { value: air.sunColor }, clouds: { value: clouds }, stars: { value: stars }, time: { value: 0 }, disc: { value: 1 } },
+    uniforms: { grain: { value: noisePicture() }, top: { value: air.top }, horizon: { value: air.horizon }, sun: { value: air.sun }, sunColor: { value: air.sunColor }, clouds: { value: clouds }, stars: { value: stars }, time: { value: 0 }, disc: { value: 1 }, flash: { value: 0 }, flashFrom: { value: new Vector3(0, 1, 0) } },
   })
   const mesh = new Mesh(new SphereGeometry(1, 32, 20), material)
   mesh.frustumCulled = false
   mesh.renderOrder = -1
   mesh.userData.backdrop = true
+  mesh.onBeforeRender = (_gl, scene) => {
+    const { flash } = scene.userData as LabSceneShares
+    if (!flash || (flash.value === 0 && material.uniforms.flash!.value === 0)) return
+    material.uniforms.flash!.value = flash.value
+    ;(material.uniforms.flashFrom!.value as Vector3).copy(flash.from).sub(stage.camera.position).normalize()
+    material.uniformsNeedUpdate = true
+  }
   stage.scene.add(mesh)
   const { uniforms } = material
   if (clouds > 0) stage.onFrame((_dt, time) => { uniforms.time!.value = time })
@@ -126,6 +137,8 @@ void main() {
 
 const WATER_CELLS = 128
 const MOST_CELLS = 200
+/** Waves of the page's own go down to the still sea over this share of the square's side: ending at its edge they left a gap to see the floor through. */
+const CALMS = 0.1
 
 /** The sea, a lake or a flood: a square of moving water with a still sea round it to the horizon. */
 function water(stage: LabStage, options: LabWaterOptions = {}) {
@@ -184,6 +197,7 @@ function water(stage: LabStage, options: LabWaterOptions = {}) {
   stage.scene.add(mesh, sea)
 
   const cell = size / (n - 1)
+  const calm = Float32Array.from(tops, (_v, i) => { const t = Math.min(1, (size / 2 - Math.max(Math.abs(at.getX(i)), Math.abs(at.getZ(i)))) / (size * CALMS)); return t * t * (3 - 2 * t) })
   // A dry cell beside water carries that water's level on under the land, so the land itself cuts the edge of the water and not the grid. It is as muddy and as
   // white as that water, or a flood would have a clear rim.
   const runAshore = (depth: Float32Array) => {
@@ -228,7 +242,7 @@ function water(stage: LabStage, options: LabWaterOptions = {}) {
       if (flow) {
         tops[i] = flow.land[i]! + flow.depth[i]!
         deepness.setX(i, flow.depth[i]!)
-      } else tops[i] = level + (height ? height(at.getX(i), at.getZ(i), time) : 0)
+      } else tops[i] = level + (height ? height(at.getX(i), at.getZ(i), time) * calm[i]! : 0)
     }
     carried?.update(dt)
     if (flow) runAshore(flow.depth)
@@ -267,4 +281,4 @@ function water(stage: LabStage, options: LabWaterOptions = {}) {
 
 const glow = (gl: WebGLRenderer, scene: Scene, camera: PerspectiveCamera, width: number, height: number) => makeRig(gl, scene, camera, { bloom: true, occlusion: false }, width, height)
 
-Object.assign(globalThis, { fx: { sky, water, liquid, particles, burst, texture, noise, glow, surface, box, fit, weather } })
+Object.assign(globalThis, { fx: { sky, water, liquid, particles, burst, texture, noise, glow, surface, box, fit, weather, beam } })

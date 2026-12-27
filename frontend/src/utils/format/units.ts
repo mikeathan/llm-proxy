@@ -52,3 +52,11 @@ export function formatMegabytes(mb: number): string {
 export function formatMemoryUsage(usedMb: number, totalMb: number): string {
   return `${(usedMb / MB_PER_GB).toFixed(FIGURE_DECIMALS)} / ${(totalMb / MB_PER_GB).toFixed(FIGURE_DECIMALS)} GB`
 }
+
+const MOST_DECIMALS = 6
+/** A value with as many decimals as its steps have, so that it does not jump about while it is moved: 0.3 of a step of 0.05 is "0.30". */
+export function formatFigure(value: number, step = 1): string {
+  const [mantissa = '', power = '0'] = String(step).split('e')
+  const decimals = Math.max(0, (mantissa.split('.')[1]?.length ?? 0) - Number(power))
+  return value.toFixed(Math.min(MOST_DECIMALS, decimals))
+}

@@ -55,3 +55,25 @@ func TestStackModelCause_ATimeoutLogsWhatTheModelWrote(t *testing.T) {
 		t.Errorf("log = %v, want the character counts", w.lines)
 	}
 }
+
+func TestRefusesPicture(t *testing.T) {
+	for _, c := range []struct {
+		err  error
+		want bool
+	}{
+		{&proxy.LLMHTTPError{StatusCode: 400}, true},
+		{modelCallFailed("m", &proxy.LLMHTTPError{StatusCode: 500}), true},
+		{&proxy.LLMHTTPError{StatusCode: 401}, false},
+		{&proxy.LLMHTTPError{StatusCode: 429}, false},
+		{&proxy.LLMHTTPError{StatusCode: 503}, false},
+		{context.DeadlineExceeded, false},
+		{nil, false},
+	} {
+		if got := refusesPicture(c.err); got != c.want {
+			t.Errorf("%v: %v, want %v", c.err, got, c.want)
+		}
+	}
+	if pictureAddress(nil) != "" || pictureAddress([]byte{0}) != "data:image/jpeg;base64,AA==" {
+		t.Error("a picture's address")
+	}
+}

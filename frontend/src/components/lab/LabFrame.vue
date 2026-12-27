@@ -1,23 +1,28 @@
 <script setup lang="ts">
-import { onMounted, ref, shallowRef } from "vue"
+import { onBeforeUnmount, onMounted, ref, shallowRef } from "vue"
 import BaseButton from "../common/buttons/BaseButton.vue"
 import LoadingState from "../common/feedback/LoadingState.vue"
 import WidgetFrame from "../panels/WidgetFrame.vue"
+import LabInputs from "./LabInputs.vue"
 import LabPlayer from "./LabPlayer.vue"
+import { useLabPicture } from "../../composables/lab/useLabPicture"
 import { usePlayer } from "../../composables/lab/usePlayer"
+import { hasStage } from "../../domain/labCode"
 import { loadFrameLibrary } from "../../services/lab/frameLibrary"
 import { loadCity } from "../../services/lab/cityMap"
 import { errorMessage } from "../../utils/errors"
 import { MAP_CREDITS } from "../../constants/places"
-import { CITY_OF, LAB_AGAIN, LAB_LOADING, LAB_NOT_READ } from "../../constants/lab"
+import { CITY_OF, LAB_AGAIN, LAB_LOADING, LAB_NOT_READ, LAB_PICTURE_AFTER_MS } from "../../constants/lab"
 import type { LabClock } from "../../types/lab"
+import type { LabFrameMessage, LabInput } from "../../types/labFrame"
 import type { CityFound } from "../../types/labCity"
 import type { WidgetFault } from "../../types/widgets"
 
 // One finished version, in the widgets' closed frame with the parts of the Lab's library it needs (ADR-0188). It opens on its first picture and stands still
 // until the owner presses Play. One that does not move by itself, or is code with a Start of its own, has no player and only starts again.
-const props = defineProps<{ code: string; title: string }>()
-const emit = defineEmits<{ fault: [WidgetFault | null] }>()
+// `pictured` says that the list has a picture of it; one that has none hands its first picture over by itself, once.
+const props = defineProps<{ code: string; title: string; pictured?: boolean }>()
+const emit = defineEmits<{ fault: [WidgetFault | null]; picture: [Blob] }>()
 
 const library = ref("")
 /** The map of the place its city is to be, looked up here since the frame can ask for nothing (ADR-0192). */
@@ -31,15 +36,37 @@ const player = usePlayer(() => frame.value && { order: frame.value.order, restar
 const { clock, speed, furthest, span } = player
 /** Whether there is a player, as the last frame that spoke said: it does not go away while the frame is made afresh. */
 const moves = ref(false)
+/** The inputs the experiment says it has (ADR-0200). */
+const inputs = ref<LabInput[]>([])
 
 function restart() {
   keep.value = box.value?.offsetHeight ?? 0
   frame.value?.restart()
 }
 function heard(said: LabClock) {
-  if (said.fresh) moves.value = said.moves
+  if (said.fresh) {
+    moves.value = said.moves
+    if (!props.pictured && !first) first = setTimeout(sendFirst, LAB_PICTURE_AFTER_MS)
+  }
   keep.value = 0
   player.heard(said)
+}
+const picture = useLabPicture((message) => frame.value?.tell(message))
+let first: ReturnType<typeof setTimeout> | undefined
+async function sendFirst() {
+  const taken = await picture.take("list")
+  if (taken) emit("picture", taken)
+}
+onBeforeUnmount(() => clearTimeout(first))
+defineExpose({ take: picture.take })
+function said(message: LabFrameMessage) {
+  if (message.type === "inputs") inputs.value = message.inputs
+  else picture.heard(message.ask, message.url)
+}
+/** Shown moved at once: the experiment tells its values back a picture later. */
+function setInput(id: string, value: number | string | boolean) {
+  inputs.value = inputs.value.map((i) => (i.id === id ? { ...i, value } : i))
+  frame.value?.tell({ type: "lab-input", id, value })
 }
 onMounted(async () => {
   try {
@@ -58,7 +85,10 @@ onMounted(async () => {
     <LoadingState v-else-if="!library" :label="LAB_LOADING" />
     <template v-else>
       <div ref="box" :style="keep ? { minHeight: `${keep}px` } : undefined">
-        <WidgetFrame ref="frame" :code="code" :title="title" :library="library" :city="city?.plan ?? null" @fault="emit('fault', $event)" @clock="heard">
+        <WidgetFrame ref="frame" :code="code" :title="title" :library="library" :fills="hasStage(code)" :city="city?.plan ?? null" @lab="said" @fault="emit('fault', $event)" @clock="heard">
+          <template v-if="inputs.length" #beside="{ full }">
+            <LabInputs :inputs="inputs" :full="full" @set="setInput" @press="frame?.tell({ type: 'lab-input', id: $event })" @reset="frame?.tell({ type: 'lab-inputs-reset' })" />
+          </template>
           <template v-if="moves" #player="{ canFill, fill, full }">
             <LabPlayer
               :time="clock?.time ?? 0" :furthest="furthest" :span="span" :playing="!!clock?.playing" :seeking="!clock || clock.seeking" :speed="speed" :can-fill="canFill" :full="full"

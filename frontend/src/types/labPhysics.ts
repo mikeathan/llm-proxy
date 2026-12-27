@@ -159,6 +159,8 @@ export interface LabStanding { x: number; z: number; width: number; depth: numbe
 export interface LabCityShare {
   /** `dug` counts its craters; with one, its ground is no longer flat (`heightAt`). */
   ground: { half: number; open: boolean; readonly dug: number; heightAt(x: number, z: number): number }
+  /** The height of what stands there, or else of the ground. */
+  topAt(x: number, z: number): number
   standing: readonly LabStanding[]
   /** Those that have another height since the world last asked; one that comes down is in it when it lies. */
   changed: Set<number>

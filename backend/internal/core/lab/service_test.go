@@ -20,12 +20,13 @@ type memStore struct {
 	mu       sync.Mutex
 	saved    map[string]Experiment
 	code     map[string]string
+	pictures map[string][]byte
 	failSave error
 	failCode error
 }
 
 func newStore() *memStore {
-	return &memStore{saved: map[string]Experiment{}, code: map[string]string{}}
+	return &memStore{saved: map[string]Experiment{}, code: map[string]string{}, pictures: map[string][]byte{}}
 }
 func key(id string, n int) string { return fmt.Sprintf("%s/%d", id, n) }
 
@@ -63,6 +64,18 @@ func (m *memStore) DeleteCode(id string, n int) error {
 	m.mu.Lock()
 	defer m.mu.Unlock()
 	delete(m.code, key(id, n))
+	delete(m.pictures, key(id, n))
+	return nil
+}
+func (m *memStore) Picture(id string, n int) ([]byte, error) {
+	m.mu.Lock()
+	defer m.mu.Unlock()
+	return m.pictures[key(id, n)], nil
+}
+func (m *memStore) SavePicture(id string, n int, picture []byte) error {
+	m.mu.Lock()
+	defer m.mu.Unlock()
+	m.pictures[key(id, n)] = picture
 	return nil
 }
 func (m *memStore) Delete(id string) error {
@@ -93,6 +106,8 @@ type labBench struct {
 	mu      sync.Mutex
 	asked   []string
 	told    []string
+	// look, when set, is told of the picture of each question.
+	look func(picture []byte)
 }
 
 func bench(t *testing.T, store *memStore) *labBench {
@@ -101,6 +116,9 @@ func bench(t *testing.T, store *memStore) *labBench {
 	b.builds = scriptbuild.New(scriptbuild.Config{Ask: func(ctx context.Context, system, user string) (string, error) {
 		b.mu.Lock()
 		b.asked, b.told = append(b.asked, user), append(b.told, system)
+		if b.look != nil {
+			b.look(scriptbuild.CallFrom(ctx).Picture)
+		}
 		b.mu.Unlock()
 		select {
 		case a := <-b.answers:
@@ -210,7 +228,7 @@ func TestChange_StartsFromTheVersionItNames(t *testing.T) {
 	b := bench(t, newStore())
 	e := b.made(t, "a cube")
 	b.says("<p>red</p>")
-	if _, err := b.Change(e.ID, 1, "make it red"); err != nil {
+	if _, err := b.Change(e.ID, 1, "make it red", nil); err != nil {
 		t.Fatal(err)
 	}
 	e = b.settled(t, e.ID)
@@ -220,10 +238,10 @@ func TestChange_StartsFromTheVersionItNames(t *testing.T) {
 	if asked := b.asked[1]; !strings.Contains(asked, page) || !strings.Contains(asked, "Change it: make it red") {
 		t.Errorf("asked %q", asked)
 	}
-	if _, err := b.Change(e.ID, 9, "x"); !errors.Is(err, ErrVersion) {
+	if _, err := b.Change(e.ID, 9, "x", nil); !errors.Is(err, ErrVersion) {
 		t.Errorf("a version that is not there: %v", err)
 	}
-	if _, err := b.Change("none", 1, "x"); !errors.Is(err, ErrNotFound) {
+	if _, err := b.Change("none", 1, "x", nil); !errors.Is(err, ErrNotFound) {
 		t.Errorf("an experiment that is not there: %v", err)
 	}
 }
@@ -386,7 +404,7 @@ func TestPurpose_StaysWithTheExperimentUntilTheOwnerChangesIt(t *testing.T) {
 		}
 		b.settled(t, e.ID)
 	}
-	step(func() (Experiment, error) { return b.Change(e.ID, 1, "slower") })
+	step(func() (Experiment, error) { return b.Change(e.ID, 1, "slower", nil) })
 	step(func() (Experiment, error) { return b.Fix(e.ID, 1, Fault{Name: "TypeError"}) })
 	scene, wrong := models.LabScene, models.LabPurpose("poem")
 	if _, err := b.Update(e.ID, Edit{Purpose: &wrong}); !errors.Is(err, ErrPurpose) {
@@ -395,7 +413,7 @@ func TestPurpose_StaysWithTheExperimentUntilTheOwnerChangesIt(t *testing.T) {
 	if e, err := b.Update(e.ID, Edit{Purpose: &scene}); err != nil || e.Purpose != scene || b.store.saved[e.ID].Purpose != scene {
 		t.Errorf("%+v, %v", e, err)
 	}
-	step(func() (Experiment, error) { return b.Change(e.ID, 1, "richer") })
+	step(func() (Experiment, error) { return b.Change(e.ID, 1, "richer", nil) })
 	for i, want := range []models.LabPurpose{models.LabExplain, models.LabExplain, models.LabExplain, models.LabScene} {
 		if b.told[i] != widgetsource.ExperimentPrompt(want) {
 			t.Errorf("build %d was not told of %q", i+1, want)

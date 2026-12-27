@@ -141,3 +141,9 @@ export interface OverflowMenuItem {
   separated?: boolean
   dataTest?: string
 }
+
+/**
+ * How what is shown takes the screen. `card`: laid out as in a card and drawn larger, all of it in view. `page`: laid out as wide as it was and drawn no smaller;
+ * what is taller scrolls inside. `room`: given the whole screen, at the size it has, for a picture that can be of any size.
+ */
+export type FullLayout = 'card' | 'page' | 'room'

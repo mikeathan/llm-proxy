@@ -11,8 +11,8 @@ type purposeRules struct {
 }
 
 const (
-	scenePicture   = "Use the stage for anything with depth and a 2D canvas for what is flat."
-	explainPicture = "Use a 2D canvas or inline SVG, also for a thing that has depth: a house is a floor plan or a section. Use the stage only when the depth itself is what is explained, or the request asks for 3D."
+	scenePicture   = "Use the 3D stage for anything with depth and the flat stage for what is flat."
+	explainPicture = "Use the flat stage (stage2d, plot2d), also for a thing that has depth: a house is a floor plan or a section. Use the 3D stage only when the depth itself is what is explained, or the request asks for 3D."
 	codePicture    = "What the code draws goes on its own picture, as said at the codepad below."
 	autoPicture    = "What to use is said below for each purpose."
 
@@ -50,15 +50,15 @@ The page is code to read, change and run: use the codepad below for it. When the
 	explainAims = `What to aim for:
 - What is explained is the strongest thing in the picture: the brightest colours, the largest share of the room, and movement. All that is only there for the setting is thin, quiet outlines or see-through shapes, and nothing covers what is explained. Waves in a house are the waves, with the walls as lines.
 - Draw quantities so that they can be read: strength as brightness or colour, a direction as an arrow, a value as a length. No textures, sky, weather, smoke, props or furniture, unless they are what is explained.
-- You cannot see the picture, so never guess how strong a thing will come out. Work the start out before the first picture, measure the values that are drawn (take the level that nine in ten of them stay under, without the source itself), and set the scale by that, so that the picture uses its whole range of brightness. Measure again as it runs and after an input changed, and move the scale slowly. A field, a wave or a heat map has a dark ground of its own (#0b1020) in every theme, on which strong is bright.
-- Points and curves fill their picture: fit the axes to the values. Labels that would meet are moved apart.
+- You cannot see the picture, so never guess how strong a thing will come out. Work the start out before the first picture. A field, a wave or a heat map is g.heat, which measures its own scale; lengths and widths that stand for a value are measured by you, so that the largest one fills its room. A field that glows has a dark ground of its own (background: '#0b1020') in every theme.
+- Points and curves fill their picture: fit x and y of the stage to the values.
 - Made-up values are chosen so that the point is seen: what wins has at least twice the share of the next, groups lie apart, and each input makes a difference that nobody can miss from one end to the other.
 - Follow the real rules, worked out from the inputs at each step, never a fixed show. Real values where they are known; made-up ones, such as the numbers of a small model, are said to be made up.
-- Give it the 2 to 5 inputs that matter most to it, and every one the request names: sliders, choices, a text field, or things to drag in the picture. Start them where the effect is plain to see. Each shows its value and names its units, and changes the picture at once.
-- What has steps or stages shows every one of them in its order as a part of its own, large enough to read, with a short heading in plain words, what goes in and what comes out, and lets one be chosen to look at closely. Each part is only as tall as what is in it needs, and the inputs stand above the parts they change, so that both are seen together.
-- Beside or under the picture: a legend for the colours and signs, the one or two figures worth watching, and two or three short sentences on what to look for, which follow the inputs when the answer changes.
+- Give it the 2 to 5 inputs that matter most to it, and every one the request names: inputs.slider and its like, a text field, or things to drag in the picture (flat.drag). Start them where the effect is plain to see. Each names its units and changes the picture at once.
+- What has steps or stages shows every one of them in its order as a part of its own, large enough to read, with a short heading in plain words, what goes in and what comes out, and lets one be chosen to look at closely. Each part is only as tall as what is in it needs.
+- Beside or under the picture: a legend for the colours and signs that the stage's own does not name, the one or two figures worth watching, and two or three short sentences on what to look for, which follow the inputs when the answer changes.
 - Every word on the picture is at least 12 pixels tall on a phone too, lies inside it and covers nothing. A sentence is HTML text outside the picture.
-- It is finished and good to look at: even spacing, few colours that each mean one thing, smooth lines, and a canvas drawn at the pixel ratio of the screen.
+- It is finished and good to look at: even spacing, few colours that each mean one thing, and smooth lines.
 `
 )
 

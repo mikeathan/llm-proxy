@@ -22,6 +22,8 @@ type Parsed struct {
 	Kind   ReplyKind
 	Code   string
 	Reason string
+	// Edits says that the reply held edits of a page and not the whole of it (widgetsource.ParseChange).
+	Edits bool
 }
 
 // ParseReply reads a model's reply: a fenced script, or a line saying it cannot. A script wins when both are present, so a reply that

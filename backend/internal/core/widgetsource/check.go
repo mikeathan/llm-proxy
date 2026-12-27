@@ -69,6 +69,10 @@ func (a Ask) Check(code string) Doubt {
 		said, shown := fault.doubt(code)
 		words, quoted = append(words, said), append(quoted, shown)
 	}
+	if a.Experiment {
+		said, shown := unknownNames(code)
+		words, quoted = append(words, said...), append(quoted, shown...)
+	}
 	doubt(readsEmptyMemory, emptyMemory(live))
 	doubt(textPastDrawing, cutText(live))
 	if len(a.Readings) > 0 && !strings.Contains(live, "readings") {
@@ -119,11 +123,22 @@ type commentScanner struct {
 	out  []byte
 	at   int
 	part int
+	// texts says that what stands in quotes in a script is blanked too.
+	texts bool
 }
 
 // blankComments is the code with every comment turned into spaces: each line and each byte stays where it was.
 func blankComments(code string) string {
-	s := &commentScanner{code: code, out: []byte(code)}
+	return (&commentScanner{code: code, out: []byte(code)}).blanked()
+}
+
+// blankTexts is the code without its comments and without what stands in quotes in its scripts, the quotes aside.
+func blankTexts(code string) string {
+	return (&commentScanner{code: code, out: []byte(code), texts: true}).blanked()
+}
+
+func (s *commentScanner) blanked() string {
+	code := s.code
 	for s.at < len(code) {
 		switch {
 		case s.part == inMarkup:
@@ -187,6 +202,10 @@ func (s *commentScanner) inside() {
 
 // skipString moves past a string. A quote that is not closed on its line was none (an apostrophe in a pattern); only a template goes on over lines.
 func (s *commentScanner) skipString(quote byte) {
+	from := s.at + 1
+	if s.texts && s.part == inScript {
+		defer func() { s.blank(from, min(s.at, len(s.code))-1) }()
+	}
 	for s.at++; s.at < len(s.code) && !s.closes(); s.at++ {
 		switch c := s.code[s.at]; {
 		case c == '\\':
@@ -210,7 +229,12 @@ func (s *commentScanner) blankUntil(end string) {
 		}
 		s.at++
 	}
-	for i := from; i < s.at; i++ {
+	s.blank(from, s.at)
+}
+
+// blank turns the bytes from one place to another into spaces. Line ends stay.
+func (s *commentScanner) blank(from, to int) {
+	for i := from; i < to; i++ {
 		if s.out[i] != '\n' {
 			s.out[i] = ' '
 		}

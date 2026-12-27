@@ -29,6 +29,8 @@ var (
 	ErrRefused = errors.New("the provider refused the request")
 	// ErrRateLimited: the provider asks to wait.
 	ErrRateLimited = errors.New("the provider limits requests")
+	// ErrPicture: the model did not take the picture that came with the question.
+	ErrPicture = errors.New("the model did not take the picture")
 )
 
 // Unfinished is what an Ask returns for a reply that did not end by itself: why, what had been written, and how many characters of thinking came with it.
@@ -56,6 +58,8 @@ type Call struct {
 	Thinking int
 	// Watch is shown the answer as it grows and ends the call with the error it returns.
 	Watch func(answer string) error
+	// Picture is shown to the model with the question: a JPEG, nil for none.
+	Picture []byte
 }
 
 // Limit is how long the call may take.
@@ -103,6 +107,9 @@ type format struct {
 	noCode, form, smaller string
 	// brief asks a model that spent its whole reply thinking to think less.
 	brief string
+	// misfit is told to a model whose edits do not fit the code they are for; wholeBytes is the least length of the answer that is then asked for.
+	misfit     string
+	wholeBytes int
 }
 
 // question is one thing to ask for: the two texts, the least length of its answer, which try of the build it belongs to and how often it may be asked.
@@ -110,11 +117,12 @@ type question struct {
 	system, user string
 	answerBytes  int
 	try, asks    int
+	picture      []byte
 }
 
 // ask puts a question until its reply holds code or a "cannot", at most q.asks times. A failure is what stopped the last ask; its view carries the detail.
 func (s *Service) ask(ctx context.Context, b *build, f format, q question) (scriptsource.Parsed, View, Failure) {
-	call, told := Call{AnswerBytes: q.answerBytes, Output: f.output, Timeout: f.timeout, Thinking: f.thinking, Temperature: firstTemperature}, ""
+	call, told := Call{AnswerBytes: q.answerBytes, Output: f.output, Timeout: f.timeout, Thinking: f.thinking, Temperature: firstTemperature, Picture: q.picture}, ""
 	for n := 1; ; n++ {
 		b.asked++ // read and changed by the build's own goroutine only
 		reply, watch := b.asked, watchFor(f)
@@ -133,12 +141,14 @@ func (s *Service) ask(ctx context.Context, b *build, f format, q question) (scri
 		if end.failure == "" {
 			return parsed, View{}, ""
 		}
-		if n >= q.asks || !end.again || ctx.Err() != nil {
+		// Edits that do not fit are no fault of the code: the whole of it is asked for once, also where nothing else is asked again.
+		more := n < q.asks || (n == 1 && end.misfit)
+		if !more || !end.again || ctx.Err() != nil {
 			return scriptsource.Parsed{}, View{Detail: end.detail()}, end.failure
 		}
 		s.setStage(b, StageAgain)
 		// Told to be brief, it may think as long as it needs: a second end by the same limit would leave nothing at all.
-		told, call.Temperature, call.Thinking = "", againTemperature, 0
+		told, call.Temperature, call.Thinking, call.AnswerBytes = "", againTemperature, 0, max(q.answerBytes, f.wholeBytes)
 		if end.tell != "" {
 			told = "\n\n" + end.tell
 		}
@@ -154,13 +164,19 @@ type ending struct {
 	failure  Failure
 	again    bool
 	tell     string
+	// misfit says that it held edits that do not fit.
+	misfit bool
 }
 
-// read is what a reply holds and how it ended. Code that is whole (scriptsource.EndsWhole) counts however the reply ended; a "cannot" only from a model that was done.
+// read is what a reply holds and how it ended. Code that is whole (scriptsource.EndsWhole) counts however the reply ended; a "cannot" only from a model that was done, and
+// so do edits: nothing in one that was cut off says that more were to come.
 func (f format) read(text string, err error) (scriptsource.Parsed, ending) {
 	if err == nil {
 		text = scriptsource.CloseLastBlock(text)
 		parsed := f.parse(text)
+		if parsed.Kind == scriptsource.ReplyMalformed && parsed.Edits {
+			return parsed, ending{text: text, failure: FailureNoScript, again: true, misfit: true, tell: f.misfit + " " + f.form}
+		}
 		if parsed.Kind == scriptsource.ReplyMalformed {
 			return parsed, ending{text: text, failure: FailureNoScript, again: true, tell: f.noCode + " " + f.form}
 		}
@@ -170,7 +186,7 @@ func (f format) read(text string, err error) (scriptsource.Parsed, ending) {
 	var unfinished *Unfinished
 	if errors.As(err, &unfinished) {
 		end.text, end.thinking = unfinished.Answer, unfinished.Thinking
-		if parsed := f.parse(unfinished.Answer); parsed.Kind == scriptsource.ReplyCode && scriptsource.EndsWhole(unfinished.Answer) {
+		if parsed := f.parse(unfinished.Answer); parsed.Kind == scriptsource.ReplyCode && !parsed.Edits && scriptsource.EndsWhole(unfinished.Answer) {
 			return parsed, end
 		}
 	}
@@ -192,6 +208,8 @@ func (f format) failed(err error) (failure Failure, again bool, tell string) {
 		return FailureRefused, false, ""
 	case errors.Is(err, ErrRateLimited):
 		return FailureRateLimited, false, ""
+	case errors.Is(err, ErrPicture):
+		return FailurePicture, false, ""
 	case errors.Is(err, errRepeats):
 		return FailureUnfinished, true, never("repeated the same text over and over and never finished")
 	case errors.Is(err, errOversize), errors.Is(err, ErrCutOff):
@@ -244,7 +262,7 @@ func (s *Service) traceReply(f format, try int, reasked bool, parsed scriptsourc
 
 // endedBy names what ended a reply, for the log. A cause outside the known ones is only called that: a provider's words may hold anything.
 func endedBy(err error) string {
-	for _, known := range []error{errRepeats, errOversize, ErrSlow, ErrCutOff, ErrThought, ErrBroken, ErrRefused, ErrRateLimited, ErrNoModel, ErrTooLong,
+	for _, known := range []error{errRepeats, errOversize, ErrSlow, ErrCutOff, ErrThought, ErrBroken, ErrRefused, ErrRateLimited, ErrPicture, ErrNoModel, ErrTooLong,
 		context.Canceled, context.DeadlineExceeded} {
 		if errors.Is(err, known) {
 			return known.Error()

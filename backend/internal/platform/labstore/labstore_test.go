@@ -44,6 +44,18 @@ func TestStore_WhatIsSavedIsReadBack(t *testing.T) {
 	if _, err := s.Code(id, 2); err == nil {
 		t.Error("a page that is not there was read")
 	}
+	if err := s.SavePicture(id, 1, []byte("jpg")); err != nil {
+		t.Fatal(err)
+	}
+	if data, err := s.Picture(id, 1); err != nil || string(data) != "jpg" {
+		t.Errorf("%q, %v", data, err)
+	}
+	if err := s.DeleteCode(id, 1); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := s.Picture(id, 1); err == nil {
+		t.Error("the picture of a version that was deleted is still there")
+	}
 	if err := s.DeleteCode(id, 2); err != nil {
 		t.Errorf("a page that is not there: %v", err)
 	}

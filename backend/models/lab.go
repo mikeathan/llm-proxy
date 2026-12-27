@@ -39,7 +39,9 @@ type LabVersion struct {
 	// Fix is the error this version was asked to mend.
 	Fix *LabFault `json:"fix,omitempty"`
 	// From is the version it changes, 0 for one written from nothing.
-	From  int       `json:"from,omitempty"`
+	From int `json:"from,omitempty"`
+	// Seen says that the model was shown a picture of the version it changes. The picture itself is not kept.
+	Seen  bool      `json:"seen,omitempty"`
 	State LabState  `json:"state"`
 	At    time.Time `json:"at"`
 	// Build is the id of the build while it runs.
@@ -51,6 +53,8 @@ type LabVersion struct {
 	Detail   string `json:"detail,omitempty"`
 	// Use is what it took of its model; none while it is built, when no model answered, and for one from before this was counted (2026-12-27).
 	Use *BuildUse `json:"use,omitempty"`
+	// Picture says that there is a small picture of it, which the owner's browser took when it first showed it.
+	Picture bool `json:"picture,omitempty"`
 }
 
 // LabFault is where the page of an experiment stopped, as the browser reports it: the kind of error and the line of its script, never the error's own words.

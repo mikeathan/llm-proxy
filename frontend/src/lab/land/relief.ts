@@ -14,6 +14,11 @@ const FROM = 0.15
 const FULL = 2.6
 /** The sea floor goes down by this share of the way out. */
 const SINKS = 0.09
+/** How near the sea's level, in sizes, a floor still counts as drawn at it. */
+const AT_LEVEL = 1e-3
+/** Beyond such a floor the sea is at once this deep, in sizes: as deep as water.ts takes the floor itself to be. And how far in that is looked for on both sides. */
+const SHELF = 0.03
+const BESIDE = 0.01
 /** The land of a page that gave no height: level to here, in sizes, and then so uneven. */
 const LEVEL = 0.18
 const UNEVEN = 0.018
@@ -54,13 +59,20 @@ export function reliefOf(options: ReliefOptions): (x: number, z: number) => numb
   const inside = height ? (x: number, z: number) => known(height(x, z)) : ownHeight(options)
   const e = size / 2
   const { rolls, peaks } = RISES[around]
+  const atLevel = (h: number) => level !== null && Math.abs(h - level) < AT_LEVEL * size
+  /** A floor drawn flat at the sea's level, and not a beach that passes it here. */
+  const drawnFlat = (x: number, z: number, h: number) => {
+    const step = BESIDE * size
+    return atLevel(h) && atLevel(inside(x > 0 ? x - step : x + step, z)) && atLevel(inside(x, z > 0 ? z - step : z + step))
+  }
   return (x, z) => {
     const [ex, ez] = [clamp(x, -e, e), clamp(z, -e, e)]
     const edge = inside(ex, ez)
     const off = Math.hypot(x - ex, z - ez) / size
     if (!off) return edge
     const dry = level === null ? 1 : smooth(level, level + 0.02 * size, edge)
-    const sinks = around === 'sea' || (level !== null && edge < level) ? off * SINKS * size : 0
+    // A floor drawn at the very level of the sea is its floor (water.ts holds it for one as well): left there, it showed as a sandbar out to the horizon.
+    const sinks = around === 'sea' || (level !== null && edge < level + AT_LEVEL * size) ? (off * SINKS + (drawnFlat(ex, ez, edge) ? SHELF : 0)) * size : 0
     const [u, v] = [x / size, z / size]
     const roll = 0.5 + 0.5 * noise(u * 0.8 + seed * 1.7, 2.5, v * 0.8, 4)
     let up = rolls * roll * smooth(FROM, FULL, off)

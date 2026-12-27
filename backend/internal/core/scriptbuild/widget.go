@@ -29,6 +29,7 @@ const (
 	// explainAgain is for an explanation, which is not to be made richer by effects.
 	explainAgain            = "Keep everything the request asks for. Plan in a few sentences only, write no comments, and build anything that repeats in a loop."
 	changeExperimentSmaller = "Write the experiment once, no longer than it is now plus the change."
+	editsMisfit             = "The edits in your last reply do not fit the experiment: the lines under SEARCH must stand in it to the letter, and only once. Write no edits this time."
 )
 
 // experimentOutput is the room an experiment is given, thinking included: detailed scenes took 36,000 to 112,000 tokens of a cloud model that thinks first,
@@ -73,26 +74,35 @@ func experimentFormat(b *build) format {
 	if b.previous != "" {
 		f.smaller = changeExperimentSmaller
 	}
+	return f.changing(b.previous)
+}
+
+// changing is the format of an answer that may be edits of the code there is (widgetsource.ParseChange); with none it stays as it is.
+func (f format) changing(base string) format {
+	if base != "" {
+		f.parse, f.misfit, f.wholeBytes = widgetsource.ParseChange(base), editsMisfit, len(base)
+	}
 	return f
 }
 
 // composePage writes a widget or an experiment: the builder call, a static check, and one repair told what the check found. Nothing is run here: the owner's own browser
 // runs it, in the widget frame, when they look at it.
 func (s *Service) composePage(ctx context.Context, b *build) (View, Failure) {
-	ask := widgetsource.Ask{Request: b.view.Request, Previous: b.previous, Readings: b.readings, Experiment: b.view.Kind == KindExperiment, Purpose: b.purpose}
+	ask := widgetsource.Ask{Request: b.view.Request, Previous: b.previous, Readings: b.readings, Experiment: b.view.Kind == KindExperiment, Purpose: b.purpose, Picture: b.picture != nil}
 	system, user := ask.Prompt()
-	f := widgetFormat(b)
+	f, least := widgetFormat(b), len(ask.Previous)
 	if ask.Experiment {
-		f = experimentFormat(b)
+		f, least = experimentFormat(b), 0 // a change may be a few lines (format.wholeBytes)
 	}
 	// kept is a first widget that only the check doubted: it is the build if the repair fails.
 	var kept *View
 	for try := 1; ; try++ {
-		q := question{system: system, user: user, answerBytes: len(ask.Previous), try: try, asks: maxAsks}
+		q := question{system: system, user: user, answerBytes: least, try: try, asks: maxAsks, picture: b.picture}
 		if try > 1 {
-			q.asks = 1
+			q.asks, q.picture = 1, nil // what is mended is a fault of the code, which no picture shows
 		}
 		parsed, view, failure := s.ask(ctx, b, f, q)
+		b.picture = nil // asked with: a finished build is kept for a while, and the owner's picture is not (ADR-0206)
 		if failure != "" {
 			return s.orKept(ctx, b, kept, view, failure)
 		}
@@ -112,6 +122,9 @@ func (s *Service) composePage(ctx context.Context, b *build) (View, Failure) {
 		}
 		s.setTry(b, try+1)
 		system, user = ask.Repair(parsed.Code, problem.Quoted)
+		if ask.Experiment {
+			f = f.changing(parsed.Code)
+		}
 	}
 }
 

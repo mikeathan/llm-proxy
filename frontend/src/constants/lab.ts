@@ -58,6 +58,37 @@ export const LAB_SPANS = [30, 60, 120, 300, 600, 1800, 3600] as const
 /** The marks under the timeline, as shares of it. Every span above divides by three into whole seconds. */
 export const LAB_MARKS = [0, 1 / 3, 2 / 3, 1] as const
 export const labPlace = (at: string, of: string) => `${at} of ${of}`
+
+/** The bounds of what an experiment may say of its inputs and its picture (domain/labMessages.ts). */
+export const LAB_INPUTS_MAX = 24
+export const LAB_OPTIONS_MAX = 12
+export const LAB_INPUT_WORDS_MAX = 60
+export const LAB_UNIT_MAX = 12
+/** Characters of a data: address: some 9 MB of picture, which a whole screen of a sharp display stays under. */
+export const LAB_PICTURE_MAX = 12_000_000
+/** How long an experiment may take to hand over its picture, and how long it is left alone before the one for the list is taken. */
+export const LAB_PICTURE_MS = 6000
+export const LAB_PICTURE_AFTER_MS = 1500
+/** The three uses of a picture: the longest side in pixels (0: as it is). The server takes no larger one (core/lab, picture.go). */
+export const LAB_PICTURE_SIZES = {
+  list: { side: 320, type: 'image/jpeg', quality: 0.8 },
+  model: { side: 1024, type: 'image/jpeg', quality: 0.75 },
+  file: { side: 0, type: 'image/png', quality: undefined },
+} as const
+export const LAB_SAVE_PICTURE = 'Save picture'
+export const LAB_NO_PICTURE = 'This experiment has no picture to take: it draws on no canvas, or nothing is drawn yet.'
+export const LAB_SEND_PICTURE = 'Show the model the picture'
+export const LAB_SEND_PICTURE_NOTE = 'Sends what you see now along with this one change, to the model that writes the page. It needs a model that reads pictures.'
+export const LAB_SEEN = 'with its picture'
+export const LAB_COMPARE = 'Compare'
+export const LAB_COMPARE_END = 'Stop comparing'
+export const labVersionName = (n: number) => `Version ${n}`
+export const labPictureFile = (title: string, n: number) => `${title.toLowerCase().replace(/[^\p{L}\p{N}]+/gu, '-').replace(/^-|-$/g, '').slice(0, 60) || 'experiment'}-v${n}.png`
+export const LAB_INPUTS = 'Inputs'
+export const LAB_INPUTS_RESET = 'Reset the inputs'
+export const LAB_INPUTS_SHOW = 'Show the inputs'
+export const LAB_INPUTS_HIDE = 'Hide the inputs'
+
 export const LAB_CHANGE_LABEL = 'What to change'
 export const LAB_CHANGE = 'Change it'
 export const LAB_FIX = 'Fix it'

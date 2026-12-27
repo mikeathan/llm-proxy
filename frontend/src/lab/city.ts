@@ -330,7 +330,8 @@ function city(stage: LabStage, options: LabCityOptions = {}) {
   }
 
   const ground = { half: size / 2, open, get dug() { return soil.dug }, heightAt: (x: number, z: number) => soil.heightAt(x / metre, z / metre) * metre }
-  shares.city = { ground, standing, changed, hit }
+  const highest = (x: number, z: number) => (topAt(x / metre, z / metre) || soil.heightAt(x / metre, z / metre)) * metre
+  shares.city = { ground, topAt: highest, standing, changed, hit }
 
   const long = (r: { line: number[] }) => {
     const l = r.line
@@ -346,7 +347,7 @@ function city(stage: LabStage, options: LabCityOptions = {}) {
     set night(v: number) { look.night.value = share(v, 0) },
     /** How far what is 100 metres high is moved just now, in the scene's units: for a quake or a storm, at every step. */
     sway(x: number, z: number) { look.sway.value.set((Number(x) || 0) / metre, (Number(z) || 0) / metre) },
-    heightAt: (x: number, z: number) => (topAt(x / metre, z / metre) || soil.heightAt(x / metre, z / metre)) * metre,
+    heightAt: highest,
     /** Stands the camera so that the city fills the picture, whatever its width, with room for what rises `above` units over its middle. */
     view(above = 0) {
       const seen = new Group()

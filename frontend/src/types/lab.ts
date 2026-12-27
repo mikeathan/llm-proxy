@@ -19,6 +19,8 @@ export interface LabBrief {
   purpose?: LabPurpose
   state: LabState
   updated_at: string
+  /** The version whose picture stands for it. */
+  picture?: number
 }
 
 /** One request and what came of it. The code is read apart. */
@@ -36,6 +38,9 @@ export interface LabVersion {
   detail?: string
   /** What it took of its model; none while it is built, when no model answered, and for one from before this was counted. */
   use?: LabUse
+  /** Whether the model was shown a picture of the version it changes, and whether a small picture of this one is kept. */
+  seen?: boolean
+  picture?: boolean
 }
 
 /** Tokens in and out, as the provider counted them or, when `estimated`, in part worked out from the length of the texts. */
@@ -63,8 +68,8 @@ export interface LabBuildStep { stage: ScriptBuildStage; attempt: number; at: nu
 /** What the model has written of a running build after a place in it: another `reply` is another text, from its start. */
 export interface LabWritten { reply: number; from: number; next: number; text: string }
 
-/** What a change asks for: something in the owner's words, or the place the page stopped at. */
-export type LabChange = { request: string } | { error: WidgetFault }
+/** What a change asks for: something in the owner's words, with the picture they chose to send (a JPEG in base64), or the place the page stopped at. */
+export type LabChange = { request: string; picture?: string } | { error: WidgetFault }
 
 /** What is changed of an experiment without a build. */
 export interface LabEdit { title?: string; pinned?: boolean; purpose?: LabPurpose }
@@ -77,6 +82,7 @@ export interface LabExample {
 }
 
 export type LabAxis = 'x' | 'y' | 'z'
+export type LabIcon = 'tools' | 'close' | 'closer' | 'farther' | 'pan' | 'reset' | 'views' | 'inspect'
 
 /** The light a stage is seen in; none leaves the lights to the experiment. */
 export type LabLight = 'studio' | 'sunset' | 'night' | 'space' | 'none'
@@ -87,6 +93,8 @@ export interface LabStageOptions {
   light?: LabLight
   /** What is brighter than white shines past its edge. */
   glow?: boolean
+  /** Lets the camera go under the ground and the water: only for a scene that is to be seen from there. */
+  below?: boolean
   /** Only where the request itself says low or high poly: the look is then the page's, and there is no switch for it. */
   poly?: 'low' | 'high'
 }
@@ -153,7 +161,7 @@ export interface LabClock { time: number; playing: boolean; seeking: boolean; mo
 export interface LabPlayerOrder { playing?: boolean; speed?: number; seek?: number; again?: boolean }
 
 /** The parts of the frame's library: an experiment is handed only those its code names. */
-export type LabLibraryPart = 'clock' | 'scene' | 'effects' | 'land' | 'code' | 'city' | 'physics'
+export type LabLibraryPart = 'clock' | 'scene' | 'effects' | 'land' | 'space' | 'flat' | 'code' | 'city' | 'physics' | 'inputs'
 
 export type LabParticleKind = 'smoke' | 'fire' | 'spray' | 'sparks'
 export interface LabParticleOptions { kind?: LabParticleKind; max?: number; gravity?: number | (() => number); drag?: number; turbulence?: number; flow?: LabFlow }
@@ -178,7 +186,23 @@ export interface LabAir { top: Color; horizon: Color; sun: Vector3; sunColor: Co
 /** What a sky may turn into (lab/skyChange.ts). `light` is the share of the stage's own light that is left. */
 export interface LabSkyChange extends LabSkyOptions { light?: number }
 /** Rain, snow and dust from 0 to 1, and the wind in metres a second (lab/weather.ts). */
-export interface LabWeatherOptions { rain?: number; snow?: number; dust?: number; wind?: [number, number, number] | Vector3 }
+export interface LabWeatherOptions { rain?: number; snow?: number; dust?: number; wind?: [number, number, number] | Vector3; lightning?: number }
+/** A soft cone of light seen in the air (lab/beam.ts): from a place, towards one or in a direction. */
+export interface LabBeamOptions {
+  at?: [number, number, number] | Vector3
+  to?: [number, number, number] | Vector3
+  direction?: [number, number, number] | Vector3
+  length?: number
+  /** Degrees from side to side, and the radius of the lamp it comes out of. */
+  angle?: number
+  width?: number
+  color?: ColorRepresentation
+  power?: number
+  /** Seconds for once round, over 0 against the clock seen from above. */
+  turns?: number
+  /** Whether it lights what it falls on. */
+  lights?: boolean
+}
 export type LabWaterSide = 'left' | 'right' | 'front' | 'back'
 /** A wave on its way in over a side: how long its front and its back are, and since when, in seconds, it has been coming. */
 export interface LabIncomingWave { side: LabWaterSide; height: number; front: number; back: number; time: number }
@@ -208,6 +232,12 @@ export interface LabSceneShares {
   wind?: Vector3
   /** How hard it rains, 0 to 1. */
   rain?: number
+  /** How much hangs in the air for light to be seen in: rain, snow or dust, 0 to 1. */
+  murk?: number
+  /** Lightning just now: how bright, and where from; `last` is when it last struck, in real milliseconds. The sky shows it (lab/effects.ts). */
+  flash?: { value: number; from: Vector3; last?: number }
+  /** The top of the ground or the water at a place, as the camera knows it (lab/cameraFloor.ts). */
+  topAt?: (x: number, z: number) => number | null
   /** The light the page chose for its stage, and whether it left the background as it was. */
   setting?: LabSceneSetting
   /** The colours of the sky, where there is one. */
