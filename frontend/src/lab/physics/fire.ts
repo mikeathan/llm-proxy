@@ -1,5 +1,6 @@
 import { Color, Vector3 } from 'three'
 import type { LabPuff, LabStage } from '../../types/lab'
+import type { LabBurst, LabBurstOptions } from '../../types/labBurst'
 import type { LabAround as Around } from '../../types/labPhysics'
 import type { Thing } from './thing'
 
@@ -22,14 +23,17 @@ const SMOKES = 0.2
 
 interface Cloud { emit(puff: LabPuff): void; clear(): void }
 type Particles = (stage: LabStage, options: { kind: string; max: number }) => Cloud
+type Burst = (stage: LabStage, options: LabBurstOptions) => LabBurst
+/** How high the pieces of a blast fly, as a share of how far it reaches. */
+const THROWN = 0.8
 
 export function firesOf(stage: LabStage, over: (thing: Thing) => void) {
-  let clouds: { fire: Cloud; smoke: Cloud } | null = null
+  let clouds: { fire: Cloud; smoke: Cloud; boom: LabBurst | null } | null = null
   let since = 0
   const [gap, at, up] = [new Vector3(), new Vector3(), new Vector3()]
   const draw = () => {
-    const particles = (globalThis as { fx?: { particles?: Particles } }).fx?.particles
-    return (clouds ??= particles ? { fire: particles(stage, { kind: 'fire', max: 1500 }), smoke: particles(stage, { kind: 'smoke', max: 900 }) } : null)
+    const { particles, burst } = (globalThis as { fx?: { particles?: Particles; burst?: Burst } }).fx ?? {}
+    return (clouds ??= particles ? { fire: particles(stage, { kind: 'fire', max: 1500 }), smoke: particles(stage, { kind: 'smoke', max: 900 }), boom: burst?.(stage, { kind: 'fire' }) ?? null } : null)
   }
   const breathes = (around: Around) => !around.submerged && around.air > BREATHES
   function light(thing: Thing, around: Around) {
@@ -91,9 +95,14 @@ export function firesOf(stage: LabStage, over: (thing: Thing) => void) {
       const cloud = draw()
       if (!cloud) return
       const wide = reach * 0.22
+      if (fire && cloud.boom) {
+        cloud.boom.height = reach * THROWN
+        cloud.boom.go(1, place)
+        return
+      }
       if (fire) cloud.fire.emit({ position: place, count: 60, spread: wide * 0.5, scatter: wide * 2.2, size: wide * 0.6, life: 0.6, heat: 1.6 })
       cloud.smoke.emit({ position: place, count: 26, spread: wide * 0.7, scatter: wide * 0.9, size: wide * 0.5, velocity: new Vector3(0, wide * 1.1, 0), life: 1.9, color: new Color('#8a837b'), opacity: 0.4 })
     },
-    clear() { since = 0; clouds?.fire.clear(); clouds?.smoke.clear() },
+    clear() { since = 0; clouds?.fire.clear(); clouds?.smoke.clear(); clouds?.boom?.reset() },
   }
 }

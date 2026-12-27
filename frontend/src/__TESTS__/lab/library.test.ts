@@ -5,6 +5,7 @@ import { beforeAll, describe, expect, it } from 'vitest'
 import { AROUND } from '../../lab/land'
 import { CLIMATES } from '../../lab/land/climates'
 import { BEINGS } from '../../lab/life/bodies'
+import { BURSTS } from '../../lab/burst/kinds'
 import { KINDS } from '../../lab/liquid/kinds'
 import { PLACES, STUFF } from '../../lab/physics/materials'
 import { SURFACES } from '../../lab/surfaces'
@@ -45,7 +46,7 @@ describe('the library of the Lab frame', () => {
     expect(prompt).toContain('onRestart(')
     expect(frame.onRestart).toBeTypeOf('function')
     const effects = [...prompt.matchAll(/\bfx\.([a-z]\w+)\(/g)].map((m) => m[1]!)
-    expect(new Set(effects)).toEqual(new Set(['sky', 'water', 'particles', 'texture', 'noise', 'surface', 'box', 'fit', 'city', 'world', 'weather', 'land', 'life', 'liquid']))
+    expect(new Set(effects)).toEqual(new Set(['sky', 'water', 'particles', 'texture', 'noise', 'surface', 'box', 'fit', 'city', 'world', 'weather', 'land', 'life', 'liquid', 'burst']))
     for (const name of effects) expect(frame.fx[name], name).toBeTypeOf('function')
   })
 
@@ -57,6 +58,11 @@ describe('the library of the Lab frame', () => {
   it('has every thick liquid the builder is told of, and no other', () => {
     const told = /fx\.liquid\(stage, \{ kind: 'lava'[\s\S]*?kind: (lava, .*?)\. /.exec(readFileSync(PROMPT, 'utf8'))![1]!.replace(/\(.*?\)/g, '').split(/,| or /).map((w) => w.trim())
     expect(told.sort()).toEqual(Object.keys(KINDS).sort())
+  })
+
+  it('has every kind of burst the builder is told of, and no other', () => {
+    const told = /of your own, which come out .*? kind: (lava .*?)\. height is/.exec(readFileSync(PROMPT, 'utf8'))![1]!.replace(/\(.*?\)/g, '').split(/,| or /).map((w) => w.trim())
+    expect(told.sort()).toEqual(Object.keys(BURSTS).sort())
   })
 
   it('has every climate, setting and being the builder is told of, and no other', () => {

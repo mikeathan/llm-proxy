@@ -148,7 +148,7 @@ export interface LabPlayerOrder { playing?: boolean; speed?: number; seek?: numb
 export type LabLibraryPart = 'clock' | 'scene' | 'effects' | 'land' | 'code' | 'city' | 'physics'
 
 export type LabParticleKind = 'smoke' | 'fire' | 'spray' | 'sparks'
-export interface LabParticleOptions { kind?: LabParticleKind; max?: number; gravity?: number; drag?: number; turbulence?: number; flow?: LabFlow }
+export interface LabParticleOptions { kind?: LabParticleKind; max?: number; gravity?: number | (() => number); drag?: number; turbulence?: number; flow?: LabFlow }
 /** The air at a place: the speed it carries a puff with. */
 export type LabFlow = (x: number, y: number, z: number, time: number) => readonly [number, number, number]
 export interface LabPuff {
