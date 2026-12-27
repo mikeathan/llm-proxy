@@ -17,7 +17,7 @@ export const LAB_REQUEST_MAX = 2000
 export const LAB_VERSIONS_KEPT = 30
 
 export const LAB_TITLE = 'What do you want to try?'
-export const LAB_CAN = 'Describe something to see, simulate or play with. The model writes one page that runs here, in 3D or flat, with inputs to try things, or code with a small editor and terminal. Then say what to change, as often as you like.'
+export const LAB_CAN = 'Describe something to see, simulate or play with. The model writes one page that runs here, in 3D or flat, with inputs to try things, or code with a small editor, a terminal and a picture to draw on. Then say what to change, as often as you like.'
 export const LAB_CANNOT = 'It runs in your browser with no internet and none of your data. Code runs as JavaScript: it cannot run Python or use your files.'
 export const LAB_REQUEST_LABEL = 'Your experiment'
 export const LAB_REQUEST_HINT = 'Name what moves, the rules it follows and the controls you want.'
@@ -37,7 +37,7 @@ export const LAB_PURPOSE_HELP: Record<LabPurpose, string> = {
   '': 'The model reads your request and picks a scene, an explanation or code.',
   scene: 'Something to look at, in rich 3D. Say how it should look, or it aims for high quality.',
   explain: 'Something to understand: a clear picture, mostly flat, with inputs that change it at once.',
-  code: 'A program to read, change and run, in an editor with a terminal.',
+  code: 'A program to read, change and run, in an editor. Text goes to a terminal, and what is to be seen, such as a fractal or a plot, is drawn beside it with sliders for its values.',
 }
 export const LAB_MAKE = 'Make it'
 export const LAB_STARTING = 'Starting…'
@@ -83,11 +83,11 @@ export const LAB_STAGES: Record<ScriptBuildStage, string> = {
 }
 /** The most is the server's (core/scriptbuild, TotalTimeout). */
 export const LAB_BUILD_LENGTH = 'Usually 5 to 10 min, 25 min at most. It runs on the server, so you can leave this page.'
-/** How much the model has written in this stage. The server counts characters, not tokens. */
-export const labWritten = (count: string) => `${count} chars`
-export const labRate = (rate: string) => `${rate} chars/s`
+/** How much the model has written in this stage: about, since a provider tells its own count only when the reply has ended. */
+export const labWritten = (count: string) => `~${count} tokens`
+export const labRate = (rate: string) => `${rate} tokens/s`
 export const LAB_SPEED = 'Output rate'
-export const LAB_SPEED_UNIT = 'characters per second'
+export const LAB_SPEED_UNIT = 'tokens per second'
 export const LAB_LOG = 'Build log'
 export const LAB_LOG_TEXT = 'Steps and code'
 export const LAB_LOG_SHOW = 'Show the build log'
@@ -95,6 +95,17 @@ export const LAB_LOG_HIDE = 'Hide the build log'
 export const LAB_FOLLOW = 'Follow'
 export const labAttempt = (n: number) => `attempt ${n}`
 export const labQuiet = (since: string) => `No output from the model for ${since}. The request may have stalled: stop it and try again.`
+
+export const LAB_MODELS = 'Models and tokens'
+export const LAB_MODELS_COLUMNS = { model: 'Model', builds: 'Builds', in: 'Tokens in', out: 'Tokens out' } as const
+export const LAB_MODELS_NOTE = 'For the experiments kept here, all their versions together. Deleting an experiment takes its share away.'
+export const LAB_MODELS_ABOUT = '~ is in part an estimate from the length of the text: a build that was stopped early gets no count from its provider.'
+export const labUncounted = (n: number) => `${n === 1 ? '1 build has' : `${n} builds have`} no count: made before the Lab counted tokens, or no model answered.`
+export const LAB_MODEL_UNKNOWN = 'Not noted'
+export const LAB_NO_COUNT = '—'
+export const labBuilds = (builds: number, failed: number) => (failed ? `${builds} (${failed} failed)` : String(builds))
+export const labAbout = (count: string, estimated?: boolean) => (estimated ? `~${count}` : count)
+export const labTook = (model: string, tokens: string) => `${model} · ${tokens} tokens`
 
 export const LAB_LIST_WORDS: ChatListWords = {
   heading: 'Experiments',
@@ -136,6 +147,7 @@ export const LAB_EXAMPLE_LIST: readonly LabExample[] = [
   { purpose: 'explain', title: 'Sorting, side by side', request: 'Bubble sort, insertion sort, merge sort and quicksort run side by side on the same shuffled bars, one step at a time, with the number of comparisons under each. A Shuffle again button.' },
   { purpose: 'explain', title: 'Surface of a formula', request: 'A 3D surface of z = sin(a·x)·cos(b·y) over x and y from -5 to 5, coloured by height. Sliders for a and b change it at once.' },
   { purpose: 'explain', title: 'Molecules', request: 'A 3D ball-and-stick model of a molecule. A dropdown chooses water, methane, ammonia or benzene, with the right angles between the bonds. Colour the atoms by element and show which colour is which.' },
+  { purpose: 'code', title: 'Fractal', request: 'A function that draws the Mandelbrot set as a picture, coloured by how fast each point escapes. Sliders for the zoom, the place it looks at and the number of steps, which draw it again at once.' },
   { purpose: 'code', title: 'Prime numbers', request: 'Code that finds the prime numbers up to a limit with a sieve, and prints how many there are, the last ten and the time it took. In an editor, so that I can change it and run it again.' },
   { purpose: 'code', title: 'Guess the number', request: 'A small game in the terminal: the program thinks of a number from 1 to 100, asks me for a guess, says higher or lower, and counts my tries. It asks at the end whether to play again.' },
   { purpose: 'code', title: 'Game of life', request: 'Conway\'s Game of Life printed in the terminal, one generation after another with a short wait between them, on a small board that starts with a glider. The size, the wait and the start are easy to change at the top of the code.' },

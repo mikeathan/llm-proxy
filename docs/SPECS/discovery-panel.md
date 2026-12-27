@@ -1,7 +1,7 @@
 ---
 id: SPEC-003
 title: Admin UI (formerly Discovery Panel)
-version: "2.177"
+version: "2.178"
 status: stable
 last_updated: 2026-12-27
 constitution_references: []
@@ -13,6 +13,9 @@ supersedes:
 
 ## Changelog
 
+- **2.178 (2026-12-27)** — **Code in the Lab can draw and has sliders, and the Lab says which model took how many tokens (ADR-0188, 35 to 38).** (a) *Code.* `picture(width, height)` gives a program a canvas under its text, and `slider(label, start, { min, max, step })` a value that runs the program again when it is moved. A result in words stays in the terminal only.
+  (b) *Thinking.* An experiment for code that is thought about for 60,000 characters with nothing written is asked once more, told to be brief. (c) *Progress.* A build shows about how many tokens the model has written, and tokens a second, in place of characters. (d) *Models.* The Lab's start page has a table of the models used: builds, failed ones, tokens in and out; each version names its model and tokens. `~` marks a number worked out here because the provider gave none; a version from before this shows none, and a model with no counted build has "—" in the table.
+  (e) *Things.* A mesh given to `world.add` can be told what its thing can (`force`, `kick`, `hold`, `burn`, `putOut`, `break`, `move`), in saved scenes too.
 - **2.177 (2026-12-27)** — **What goes off in a scene of the Lab is seen to (ADR-0198).** (a) *Burst.* `fx.burst` is an eruption, an explosion, a geyser or thrown soil (`kind`: lava, fire, water, earth): a flash, burning gas, pieces that fly in arcs, land and cool, and a cloud that billows and drifts with the wind. A page gives the height it reaches; `every` lets it go off by itself with uneven pauses, `go` at a moment and place, `power` its strength. Start again puts it back.
   (b) *Blast.* `world.blast` draws with it, in saved scenes too. (c) *Puffs.* Spray and sparks fall by the gravity of the scene's world unless the page names one. (d) *Builder.* No eruption or explosion out of puffs and stones of its own; the first burst comes within two seconds, and the subject fills the picture together with the height of what happens to it.
 - **2.176 (2026-12-27)** — **Thick liquids for any scene of the Lab, and hot things that look hot (ADR-0197).** (a) *Liquid.* `fx.liquid` lets lava, molten metal, mud, oil, honey or slime run over any ground from places that can be moved, opened and shut (`source`, `rate`) or as a heap (`pour`); lava and metal cool and harden, burn `fx.land` and steam in water. `run` lets it flow ahead for the opening picture. A source with `from` pours from that height as a falling strand. By itself it carries, floats or sinks the things of `fx.world`, lights what burns when it is hot, fells trees when it is mud, stops cars, goes round the houses of `fx.city` and brings them down where it is deep and heavy.

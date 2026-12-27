@@ -34,7 +34,15 @@ export interface LabVersion {
   sentence?: string
   reason?: string
   detail?: string
+  /** What it took of its model; none while it is built, when no model answered, and for one from before this was counted. */
+  use?: LabUse
 }
+
+/** Tokens in and out, as the provider counted them or, when `estimated`, in part worked out from the length of the texts. */
+export interface LabUse { model: string; prompt_tokens: number; completion_tokens: number; estimated?: boolean }
+
+/** What one model did for all the experiments that are kept; nothing is known of the `uncounted` builds. The model is '' where none was noted. */
+export interface LabModelTotal extends Required<LabUse> { builds: number; failed: number; uncounted: number }
 
 /** An open experiment, with how far its build has got while one runs. */
 export interface LabExperiment {
@@ -257,4 +265,5 @@ export type LabSurface = 'brick' | 'concrete' | 'stone' | 'wood' | 'metal' | 'ru
 /** Its two colours, how often it repeats on a shape that keeps its own texture places, and anything else a MeshStandardMaterial takes. */
 export interface LabSurfaceOptions extends Omit<MeshStandardMaterialParameters, 'color'> { color?: ColorRepresentation; color2?: ColorRepresentation; repeat?: number }
 
+export interface LabSliderOptions { min?: number; max?: number; step?: number }
 export interface LabCodepadOptions { code?: string; height?: number; terminal?: boolean }

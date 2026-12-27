@@ -4,6 +4,7 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"slices"
 	"strings"
 	"sync"
 	"testing"
@@ -402,5 +403,44 @@ func TestPurpose_StaysWithTheExperimentUntilTheOwnerChangesIt(t *testing.T) {
 	}
 	if _, err := b.Create("x", "", wrong); !errors.Is(err, ErrPurpose) {
 		t.Errorf("made with a purpose that is none: %v", err)
+	}
+}
+
+// What each version took is kept with it, and summed for each model over the experiments that are kept.
+func TestLab_KeepsWhatEachVersionTookAndSumsItByModel(t *testing.T) {
+	b := bench(t, newStore())
+	b.says(page)
+	e, err := b.Create("a globe", "m1", models.LabAuto)
+	if err != nil {
+		t.Fatal(err)
+	}
+	e = b.settled(t, e.ID)
+	if use := e.Versions[0].Use; use == nil || !use.Estimated || use.PromptTokens == 0 {
+		t.Fatalf("use = %+v", use)
+	}
+	if saved := b.store.saved[e.ID]; saved.Versions[0].Use == nil {
+		t.Error("it was not saved")
+	}
+}
+
+func TestModelTotals(t *testing.T) {
+	use := func(model string, in, out int, guessed bool) *models.BuildUse {
+		return &models.BuildUse{Model: model, PromptTokens: in, CompletionTokens: out, Estimated: guessed}
+	}
+	got := ModelTotals([]Experiment{
+		{Model: "old", Versions: []Version{{State: StateReady}, {State: StateFailed, Use: use("a", 10, 5, true)}, {State: StateBuilding}}},
+		{Versions: []Version{{State: StateReady, Use: use("b", 100, 900, false)}, {State: StateReady, Use: use("a", 10, 5, false)}, {State: StateFailed}}},
+	})
+	want := []ModelTotal{
+		{Model: "b", Builds: 1, PromptTokens: 100, CompletionTokens: 900},
+		{Model: "a", Builds: 2, Failed: 1, PromptTokens: 20, CompletionTokens: 10, Estimated: true},
+		{Model: "", Builds: 1, Failed: 1, Uncounted: 1},
+		{Model: "old", Builds: 1, Uncounted: 1},
+	}
+	if !slices.Equal(got, want) {
+		t.Errorf("got  %+v\nwant %+v", got, want)
+	}
+	if none := ModelTotals(nil); none == nil || len(none) != 0 {
+		t.Errorf("none = %#v", none)
 	}
 }

@@ -99,13 +99,14 @@ func readLabBody(w http.ResponseWriter, r *http.Request, into any) bool {
 	return true
 }
 
-// List answers with every experiment, the last changed first, without their versions.
+// List answers with every experiment, the last changed first, without their versions, and with what each model took for all of them.
 func (h *LabHandlers) List(w http.ResponseWriter, _ *http.Request) {
 	briefs := []labBrief{}
-	for _, e := range h.experiments.List() {
+	all := h.experiments.List()
+	for _, e := range all {
 		briefs = append(briefs, labBrief{ID: e.ID, Title: e.Title, Pinned: e.Pinned, Purpose: e.Purpose, State: e.State(), UpdatedAt: e.UpdatedAt})
 	}
-	respondJSON(w, map[string]any{"experiments": briefs})
+	respondJSON(w, map[string]any{"experiments": briefs, "models": lab.ModelTotals(all)})
 }
 
 // Get answers with one experiment and its versions, without code.

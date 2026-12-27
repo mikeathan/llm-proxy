@@ -56,6 +56,9 @@ const BURSTS = 0.12
 const PARTS = 0.12
 const ASIDE = 0.5
 
+/** What a thing does that its mesh does for it as well. */
+const LENT = ['kick', 'force', 'hold', 'burn', 'putOut', 'break', 'move'] as const satisfies readonly (keyof LabThing)[]
+
 type Host = Pick<Window, 'reportError'>
 interface Plan { half: Vector3; at: Vector3; turn: Quaternion }
 
@@ -576,6 +579,15 @@ export function worldOf(starting: Promise<Engine>, stage: LabStage, options: Lab
     things.push(thing)
     return thing
   }
+  /** A page that keeps its mesh and not what add gave it means the thing all the same: `mesh.force(…)` ended a whole scene (2026-12-27). What three.js has under
+   * the same name (remove, position), or the page has put there itself, stays. */
+  function lend(mesh: Object3D) {
+    for (const name of LENT) {
+      if (name in mesh) continue
+      const run = (...given: unknown[]) => { const thing = known1(mesh); if (thing) (thing[name] as (...given: unknown[]) => void).apply(thing, given) }
+      Object.defineProperty(mesh, name, { value: run, configurable: true, writable: true })
+    }
+  }
   function add(what: Object3D, given: LabThingOptions = {}): Thing | Thing[] {
     const before = known.get(what)
     if (Array.isArray(before) && before.some((t) => !t.gone)) return before
@@ -587,7 +599,10 @@ export function worldOf(starting: Promise<Engine>, stage: LabStage, options: Lab
     const made = copies.isInstancedMesh
       ? Array.from({ length: copies.count }, (_v, i) => i).filter((i) => { copies.getMatrixAt(i, m); return Math.abs(m.determinant()) > none }).map((i) => enter(copyOf(copies, i), given))
       : enter(partOf(what), given)
-    if (!Array.isArray(made) && !made.gone) glowing.add(made, given.hot)
+    if (!Array.isArray(made)) {
+      lend(what)
+      if (!made.gone) glowing.add(made, given.hot)
+    }
     if (copies.isInstancedMesh) copies.frustumCulled = false
     known.set(what, made)
     return made

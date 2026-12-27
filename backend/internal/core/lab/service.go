@@ -270,11 +270,12 @@ func (s *Service) follow(id string, version int, build string) {
 	if ok && view.State == scriptbuild.StateReady {
 		if err := s.cfg.Store.SaveCode(id, version, view.Code); err != nil {
 			s.cfg.Warn("an experiment's page could not be saved", err)
-			view = scriptbuild.View{State: scriptbuild.StateFailed, Sentence: "The page could not be saved on this computer. Look at the free space, then try again."}
+			view = scriptbuild.View{State: scriptbuild.StateFailed, Use: view.Use, Sentence: "The page could not be saved on this computer. Look at the free space, then try again."}
 		}
 	}
 	settle(e, version, s.cfg.Now(), func(v *Version) {
 		v.State, v.Sentence, v.Reason, v.Detail = StateFailed, view.Sentence, view.Reason, view.Detail
+		v.Use = view.Use
 		if ok && view.State == scriptbuild.StateReady {
 			v.State = StateReady
 		}

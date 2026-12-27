@@ -1,6 +1,6 @@
 ---
 subsystem: mcp
-last_updated: 2026-12-25
+last_updated: 2026-12-27
 ---
 
 # Learnings — MCP integration (SPEC-008)
@@ -321,3 +321,5 @@ _None recorded yet._
 - 2026-12-26 (the Lab's purposes, ADR-0188 21; cloud DeepSeek v4.1 Flash, one build each, looked at on the real graphics card): "how radiation waves bounce inside a house" on Auto came out as a flat plan with four inputs, but **the waves could hardly be seen: a model cannot see its picture and guesses the scale** (`GAIN = 1 / 0.30`, thousands of words of thinking about it, and a light ground).
   Told to measure the values it draws and set the scale by them, on a dark ground, the same request showed them plainly. The rule "always on the same scale while an input moves" had pushed it to the fixed guess; it is gone. A volcano and a tsunami with the scene's old rules were as rich as before.
 - 2026-12-26 (same): a made-up model gave chances of 5.5, 5.4 and 5.3 %, and after "what wins wins clearly" still 12, 12 and 12 %. The rule now names a number (twice the next); **that wording, and inputs above the parts they change, were not tried with a build.**
+- 2026-12-27 (owner: "a function to create fractals with 2d output", cloud DeepSeek v4.1 Flash, purpose Code): stopped by the owner after 5 min 31 s, with 116,699 characters of thinking and nothing written. **Whether it went in circles is not known, as the thinking is not kept.** Likely (not shown): the prompt gave code no way to draw. Outcome: `picture` and `slider` in the prompt, and a limit for thinking (ADR-0188, 35 and 36). **Not tried with a model yet.**
+- 2026-12-27 (tokens for each build, ADR-0188 37): **a provider's count comes with the last chunk of a stream, often one without `choices`**, which the reader skipped; and a stopped call gets no count at all. So the count is read before that skip (`backend/internal/core/chat/completer.go`), and else worked out at 4 bytes a token, 3 for code (`backend/models/build_use.go`).

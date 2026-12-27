@@ -9,7 +9,7 @@ import (
 
 func TestExperiment_IsToldOfTheLibraryAndNotToProjectByHand(t *testing.T) {
 	system, user := Ask{Request: "a turning 3D globe", Experiment: true}.Prompt()
-	for _, want := range []string{"stage3d(", "THREE", "EdgesGeometry", "no network at all", "addEventListener", "var(--accent)", "fx.water(", "fx.land(", "fx.life(", "villages", "People walk its streets by themselves", "lay no ground, hills, trees or sky dome", "sea.block(", "fx.liquid(", "thick.source(", "Never draw such a flow as balls", "With from: y it is poured from that height", "carries the things of fx.world along", "hot: seconds it glows", "a slider for the wind sets air.wind", "needs metre", "is no steady jet", "fx.city(", "city.view(", "stall, float, drift", "sky.change(", "a clear, sunny day", "haze: 0 to 1", "no reason to answer CANNOT", "poly: 'low'", "never starting over by itself", "fx.particles(", "codepad(", "low poly or high poly", "make it high quality", "a player that is not yours", "standing still on its first picture", "fx.surface(", "fx.box(", "a geometry and not a mesh", "city.crater(", "city.burn(", "stage.fly(", "stage.follow(", "What an event leaves behind", "These are looks only", "When the request asks for detail", "onRestart(", "fx.world(", "gets no fx.world", "fx.weather(", "add nothing again"} {
+	for _, want := range []string{"stage3d(", "THREE", "EdgesGeometry", "no network at all", "addEventListener", "var(--accent)", "fx.water(", "fx.land(", "fx.life(", "villages", "People walk its streets by themselves", "lay no ground, hills, trees or sky dome", "sea.block(", "fx.liquid(", "thick.source(", "Never draw such a flow as balls", "With from: y it is poured from that height", "carries the things of fx.world along", "hot: seconds it glows", "a slider for the wind sets air.wind", "needs metre", "is no steady jet", "fx.city(", "city.view(", "stall, float, drift", "sky.change(", "a clear, sunny day", "haze: 0 to 1", "no reason to answer CANNOT", "poly: 'low'", "never starting over by itself", "fx.particles(", "codepad(", "= picture(", "= slider(", "low poly or high poly", "make it high quality", "a player that is not yours", "standing still on its first picture", "fx.surface(", "fx.box(", "a geometry and not a mesh", "city.crater(", "city.burn(", "stage.fly(", "stage.follow(", "What an event leaves behind", "These are looks only", "When the request asks for detail", "onRestart(", "fx.world(", "gets no fx.world", "fx.weather(", "add nothing again"} {
 		if !strings.Contains(system, want) {
 			t.Errorf("the system prompt lacks %q", want)
 		}
@@ -80,7 +80,7 @@ func TestExperiment_EachPurposeIsHeldToItsOwnRules(t *testing.T) {
 		{models.LabAuto, []string{choose, rich, clear, noControl}, nil},
 		{models.LabScene, []string{rich, noControl, "Use the stage for anything with depth", "to the horizon: a scene in the open"}, []string{choose, clear, "What is far off needs less"}},
 		{models.LabExplain, []string{clear, "2 to 5 inputs", "names its units", "never guess how strong"}, []string{choose, rich, noControl, "Use the stage for anything with depth", "15 to 60 of them"}},
-		{models.LabCode, []string{"codepad(", noControl}, []string{choose, rich, clear}},
+		{models.LabCode, []string{"codepad(", noControl, "the terminal is all it needs", "draws it itself with picture("}, []string{choose, rich, clear, "Use the stage for anything with depth"}},
 	} {
 		first, _ := Ask{Request: "a house", Experiment: true, Purpose: c.purpose}.Prompt()
 		change := Ask{Request: "red", Previous: "<p>x</p>", Experiment: true, Purpose: c.purpose}

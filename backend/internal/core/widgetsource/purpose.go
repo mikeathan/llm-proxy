@@ -13,6 +13,7 @@ type purposeRules struct {
 const (
 	scenePicture   = "Use the stage for anything with depth and a 2D canvas for what is flat."
 	explainPicture = "Use a 2D canvas or inline SVG, also for a thing that has depth: a house is a floor plan or a section. Use the stage only when the depth itself is what is explained, or the request asks for 3D."
+	codePicture    = "What the code draws goes on its own picture, as said at the codepad below."
 	autoPicture    = "What to use is said below for each purpose."
 
 	sceneLength   = "Take the length it needs: a detailed scene is often 200 to 600 lines. Add no control the request does not call for."
@@ -32,7 +33,7 @@ A change keeps the purpose the page has, unless it asks for another.
 The page is an explanation: someone wants to understand something, and to see what changes when they change a quantity.
 `
 	codeFirst = `
-The page is code to read, change and run: use the codepad below for it. Add a picture only when the request asks for one.
+The page is code to read, change and run: use the codepad below for it. When the result is text or numbers the terminal is all it needs. When the result is something to see (a fractal, a plot, a pattern, a drawing) the code draws it itself with picture(...). What one would want to vary gets a slider(...) in the code. Add nothing else to the page.
 `
 
 	sceneAims = `What to aim for:
@@ -69,12 +70,12 @@ func rulesOf(p models.LabPurpose) purposeRules {
 	case models.LabExplain:
 		return purposeRules{first: explainFirst, picture: explainPicture, aims: explainAims + "\n", length: explainLength, tall: explainTall}
 	case models.LabCode:
-		return purposeRules{first: codeFirst, picture: scenePicture, length: "Take the length it needs. Add no control the request does not call for.", tall: usualTall}
+		return purposeRules{first: codeFirst, picture: codePicture, length: "Take the length it needs. Add no control the request does not call for.", tall: usualTall}
 	default:
 		return purposeRules{
 			first: chooseFirst, picture: autoPicture,
 			aims: "For a scene. " + scenePicture + "\n" + sceneAims + "- " + sceneLength + "\n\nFor an explanation. " + explainPicture + "\n" + explainAims +
-				"\nFor code, use the codepad above, and add a picture only when the request asks for one.\n\n",
+				"\nFor code, use the codepad above: text goes to its terminal, and what is to be seen is drawn by the code itself with picture(...).\n\n",
 			length: "Take the length it needs.",
 			tall:   usualTall + ", and an explanation " + explainTall,
 		}

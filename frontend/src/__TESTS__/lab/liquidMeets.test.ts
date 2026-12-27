@@ -100,7 +100,7 @@ describe('a thick liquid and what stands in its way', () => {
     })
     expect(power[0]).toBeGreaterThan(0.6)
     expect(power.slice(1)).toEqual([0, 0])
-  })
+  }, 30_000) // thirty-six simulated seconds: half a second on a developer machine, 4 to 6 s on a CI runner, where the default is 5
   it('tells the rest of the scene where it is, how fast and how heavy', () => {
     const { made, run, shares } = setting({ kind: 'mud', ground: slope })
     made.source(-14, 0)

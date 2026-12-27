@@ -1,12 +1,12 @@
 import { API_ENDPOINTS } from '../../constants/api'
-import type { LabBrief, LabChange, LabEdit, LabExperiment, LabPurpose, LabWritten } from '../../types/lab'
+import type { LabBrief, LabChange, LabEdit, LabExperiment, LabModelTotal, LabPurpose, LabWritten } from '../../types/lab'
 import { del, get, patch, post } from '../httpClient'
 
 const at = (id: string) => `${API_ENDPOINTS.labExperiments}/${encodeURIComponent(id)}`
 
 // The Lab's experiments (ADR-0188). The server keeps them and writes their pages; code is only ever read here.
 export const LabService = {
-  list: async (): Promise<LabBrief[]> => (await get<{ experiments: LabBrief[] }>(API_ENDPOINTS.labExperiments)).experiments,
+  list: (): Promise<{ experiments: LabBrief[]; models: LabModelTotal[] }> => get(API_ENDPOINTS.labExperiments),
   open: (id: string): Promise<LabExperiment> => get(at(id)),
   code: async (id: string, version: number): Promise<string> => (await get<{ code: string }>(`${at(id)}/versions/${version}`)).code,
   written: (id: string, reply: number, from: number): Promise<LabWritten> => get(`${at(id)}/written?reply=${reply}&from=${from}`),

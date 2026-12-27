@@ -49,6 +49,8 @@ type LabVersion struct {
 	Sentence string `json:"sentence,omitempty"`
 	Reason   string `json:"reason,omitempty"`
 	Detail   string `json:"detail,omitempty"`
+	// Use is what it took of its model; none while it is built, when no model answered, and for one from before this was counted (2026-12-27).
+	Use *BuildUse `json:"use,omitempty"`
 }
 
 // LabFault is where the page of an experiment stopped, as the browser reports it: the kind of error and the line of its script, never the error's own words.

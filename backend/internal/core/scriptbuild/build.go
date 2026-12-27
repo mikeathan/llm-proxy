@@ -174,6 +174,9 @@ type Update struct {
 	// Loaded says the model that was loading is ready and the question is on its way: the stage goes back to asking until it starts to answer.
 	Loaded            bool
 	Reasoning, Answer int
+	// Model names the model that is asked, and Used is what the provider counted for the question, once it said so. Neither changes the stage.
+	Model string
+	Used  *models.TokenUsage
 }
 
 // Progress receives the Updates of a model call. It is called from the call's own goroutine, often, and must be quick.
@@ -239,16 +242,20 @@ type View struct {
 	Request string `json:"request"`
 	// Stage, Chars, IdleSeconds and Try say what a running build is doing: its stage, how many characters the model has written in it (thinking, then
 	// answer), how long since anything changed, and which script it is on (1, or 2 after a crash on the real data).
-	Stage          Stage `json:"stage,omitempty"`
-	Chars          int   `json:"chars,omitempty"`
-	IdleSeconds    int   `json:"idle_seconds,omitempty"`
-	Try            int   `json:"try,omitempty"`
-	ElapsedSeconds int   `json:"elapsed_seconds"`
+	Stage Stage `json:"stage,omitempty"`
+	Chars int   `json:"chars,omitempty"`
+	// Tokens is about how many tokens Chars are.
+	Tokens         int `json:"tokens,omitempty"`
+	IdleSeconds    int `json:"idle_seconds,omitempty"`
+	Try            int `json:"try,omitempty"`
+	ElapsedSeconds int `json:"elapsed_seconds"`
 	// ExpiresInSeconds is how long a finished build is still kept at the most; newer builds can push it out sooner.
 	ExpiresInSeconds int                `json:"expires_in_seconds,omitempty"`
 	Code             string             `json:"code,omitempty"`
 	Result           json.RawMessage    `json:"result,omitempty"`
 	Paths            scriptsource.Paths `json:"paths,omitempty"`
+	// Use is what a build that has ended took of its model; nil when no model answered.
+	Use *models.BuildUse `json:"use,omitempty"`
 }
 
 // Taken is a ready build handed to a save.
@@ -286,6 +293,9 @@ type build struct {
 	// asked counts the questions put to the model; written is the text of reply number `reply`, held while an experiment is built (written.go).
 	asked, reply int
 	written      string
+	// call is the question under way, and use the sum of those before it (use.go).
+	call call
+	use  *models.BuildUse
 }
 
 // Service runs builds one at a time and remembers a few.
@@ -436,6 +446,7 @@ func (s *Service) run(ctx context.Context, b *build) {
 	} else {
 		view.State = StateReady
 	}
+	view.Use = b.use
 	b.finished = s.cfg.Now()
 	b.input, b.written = nil, ""
 	b.view = view
@@ -824,6 +835,7 @@ func (s *Service) progress(b *build, u Update) {
 	if !b.running() {
 		return
 	}
+	b.call.note(u)
 	switch {
 	case u.Loading:
 		b.view.Stage, b.view.Chars = StageLoading, 0
@@ -876,7 +888,7 @@ func (s *Service) Get(id string) (View, bool) {
 	if b.running() {
 		end = s.cfg.Now()
 	}
-	v.ElapsedSeconds = int(end.Sub(b.started) / time.Second)
+	v.ElapsedSeconds, v.Tokens = int(end.Sub(b.started)/time.Second), tokensOf(v.Stage, v.Chars)
 	if b.running() {
 		v.IdleSeconds = max(0, int(end.Sub(b.active)/time.Second))
 	} else {

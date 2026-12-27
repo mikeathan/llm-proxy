@@ -5,6 +5,7 @@ import LoadingState from "../common/feedback/LoadingState.vue"
 import SegmentedControl from "../common/forms/SegmentedControl.vue"
 import ChatSessionList from "../AgentIde/assistant/ChatSessionList.vue"
 import LabExperiment from "./LabExperiment.vue"
+import LabModels from "./LabModels.vue"
 import LabStart from "./LabStart.vue"
 import { useLab } from "../../composables/lab/useLab"
 import { useConfirm } from "../../composables/ui/useConfirm"
@@ -58,7 +59,10 @@ const events = {
     </aside>
     <main :class="['min-w-0 flex-1 bg-surface', filled ? '' : 'rounded-[var(--radius-md)] border border-default']">
       <div v-if="isMobile && isOpen && !(filled && lab.experiment.value)"><BaseButton variant="ghost" icon="chevron-left" data-test="lab-back" @click="lab.close">{{ LAB_ALL }}</BaseButton></div>
-      <LabStart v-if="!isOpen" :busy="lab.busy.value" :problem="lab.problem.value" @create="lab.create" />
+      <template v-if="!isOpen">
+        <LabStart :busy="lab.busy.value" :problem="lab.problem.value" @create="lab.create" />
+        <LabModels v-if="lab.models.value.length" :models="lab.models.value" />
+      </template>
       <LabExperiment
         v-else-if="lab.experiment.value && lab.last.value" :key="lab.experiment.value.id" :experiment="lab.experiment.value" :shown="lab.shown.value" :last="lab.last.value" :code="lab.code.value"
         :busy="lab.busy.value" :problem="lab.problem.value" @change="lab.change" @retry="lab.retry" @stop="lab.stop(lab.openId.value)" @pick="lab.pick" @purpose="lab.update(lab.openId.value, { purpose: $event })"
