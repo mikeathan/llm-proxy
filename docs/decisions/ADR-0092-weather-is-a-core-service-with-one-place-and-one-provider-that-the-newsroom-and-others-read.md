@@ -65,3 +65,7 @@ The owner merged the opt-in flag, ran a new brief and saw no weather: nothing sa
 
 ## Amendment 2026-12-07: the art knows the dark
 Each hour carries `night`, taken from the service's own day/night word (never computed from sunrise and sunset, which the Met Office answer does not carry and the owner uses), so the moon appears only when a service said so. Port contract: one optional `night` field on `WeatherHour` (SPEC-013 1.44).
+
+## Amendment 2026-12-27: the screens take the dark from the sun times
+This replaces "never computed from sunrise and sunset" in the amendment above, for the drawing only. The Met Office says night only in its codes for clear and partly cloudy hours, so a shower or cloud after dark was drawn as day. The days now carry sunrise and sunset for every service (worked out for the place where the service gives none, `sun.go`), so the screens call an hour dark when its middle falls outside them, and use the service's `night` word only where no day is near (`darkAt` in `frontend/src/utils/weather/outlook.ts`). Done in the screens so that briefs already written are drawn right too. The port and the `night` field are unchanged.
+

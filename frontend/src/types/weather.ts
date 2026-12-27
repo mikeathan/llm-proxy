@@ -33,30 +33,34 @@ export interface WeatherFact {
   note?: string
 }
 
-export interface SkyCloud {
+/** Where one shape of the weather art goes in its box. */
+export interface ArtPlace {
   x: number
   y: number
   scale: number
-  heavy: boolean
 }
 
-/** Everything the sky drawing needs, already placed: x and y are pixels of the box it was planned for. */
-export interface SkyScene {
-  width: number
-  step: number
-  stops: { offset: number; light: 'night' | 'edge' | 'day' }[]
-  stars: { x: number; y: number }[]
-  sun?: { x: number; y: number }
-  arc?: string
-  moon?: { x: number; y: number }
-  clouds: SkyCloud[]
-  drops: { x: number; y: number }[]
-  flakes: { x: number; y: number }[]
-  fog: { x: number; width: number }[]
-  bolts: { x: number }[]
-  /** The temperature line, broken where a value is missing. */
-  line: string
-  points: { x: number; y: number; label: string }[]
-  bars: { x: number; width: number; height: number; label: string }[]
-  hours: { x: number; label: string }[]
+/** The shapes one condition is drawn with; an absent one is not drawn. */
+export interface WeatherArtParts {
+  sun?: ArtPlace
+  moon?: ArtPlace
+  stars?: boolean
+  cloud?: ArtPlace
+  behind?: ArtPlace
+  rain?: string
+  snow?: string
+  bolt?: string
+  fog?: string
+}
+
+/** One hour of the strip, its words ready: empty where there is nothing to write. */
+export interface WeatherColumn {
+  time: string
+  condition: string
+  night: boolean
+  rain?: number
+  clock: string
+  temperature: string
+  word: string
+  chance: string
 }

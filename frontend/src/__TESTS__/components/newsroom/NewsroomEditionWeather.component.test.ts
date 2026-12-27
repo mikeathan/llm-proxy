@@ -36,11 +36,13 @@ describe('NewsroomEditionWeather', () => {
     expect(links[1]!.props('to')).toMatchObject({ query: { kind: 'brief' } })
   })
 
-  it('says the hours in a sentence and draws them as one sky with what each hour brings', () => {
+  it('says the hours in a sentence and draws them over one horizon with what each hour brings', () => {
     const w = mountW({ view: { place: 'Leeds', attribution: '', hours: [hour(), hour({ time: '2026-11-29T10:00:00Z', condition: 'clear', rain_chance: 0 })] } })
     const sky = w.get('[data-test="weather-sky"]')
     expect(sky.find('[data-test="cloud"]').exists()).toBe(true)
-    expect(sky.find('[data-test="rain-bar"]').exists()).toBe(true)
+    expect(sky.findAll('[data-test="weather-column"]')).toHaveLength(2)
+    expect(sky.findAll('[data-test="horizon"]')).toHaveLength(1)
+    expect(sky.get('[data-test="weather-column"]').text()).toContain('60%')
     expect(w.text()).toContain('Rain until')
   })
 
@@ -48,6 +50,14 @@ describe('NewsroomEditionWeather', () => {
     const at = (night: boolean) => mountW({ view: { place: 'Leeds', attribution: '', hours: [hour({ condition: 'clear', night })] } }).find('[data-test="moon"]').exists()
     expect(at(true)).toBe(true)
     expect(at(false)).toBe(false)
+  })
+
+  it('draws the first hour large beside the sentence, with a dark sky after sunset whatever the service flag says', () => {
+    const days = [{ date: '2026-11-29', condition: 'showers', sunrise: '2026-11-29T07:40:00Z', sunset: '2026-11-29T15:55:00Z' }]
+    const w = mountW({ view: { place: 'Leeds', attribution: '', days, hours: [hour({ time: '2026-11-29T20:00:00Z', condition: 'showers' })] } })
+    const now = w.get('[data-test="weather-now"]')
+    expect(now.find('[data-test="moon"]').exists()).toBe(true)
+    expect(now.find('[data-test="sun"]').exists()).toBe(false)
   })
 
   it('shows the whole place, which wraps on a phone and is never cut', () => {
