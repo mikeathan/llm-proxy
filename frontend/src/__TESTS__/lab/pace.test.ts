@@ -40,4 +40,18 @@ describe('the pixels a stage draws', () => {
   })
   it('do not take a page that was away now and then for a slow one', () => { let n = 0; expect(through(() => (++n % 3 ? 16.7 : 900))).toEqual([2]) })
   it('do not count the time a page was away', () => { expect(through(() => 5000)).toEqual([2]) })
+  it('are tried again and again after a slow spell, ever more seldom where it does not work', () => {
+    const pace = paceOf(2)
+    let ratio = 2
+    const rises: number[] = []
+    for (let i = 0; i < 20_000; i++) {
+      const next = pace(ratio > 1.2 ? 33.3 : 16.7)
+      if (next > ratio) rises.push(i)
+      ratio = next
+    }
+    expect(rises.length).toBeGreaterThan(2)
+    expect(rises.length).toBeLessThan(9)
+    const waits = rises.slice(1).map((at, i) => at - rises[i]!)
+    expect(waits[1]!).toBeGreaterThan(waits[0]!)
+  })
 })

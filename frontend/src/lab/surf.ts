@@ -73,18 +73,22 @@ export function carriedBy(flow: LabFlowingWater, n: number, tops: Float32Array) 
 /** Water runs no faster than this many times the speed of its own waves: in the thinnest of it the sums give more. */
 const FASTEST = 2
 
+/** A value of a square field of `n` by `n` at a place given in cells: between the cells, as it is drawn, or all that floats would jump from one to the next. A
+ * place beyond the field takes its edge. */
+export function between(field: Float32Array, n: number, a: number, b: number, wide = 1, off = 0): number {
+  const [x, y] = [Math.max(0, Math.min(n - 1, a || 0)), Math.max(0, Math.min(n - 1, b || 0))]
+  const [i, k] = [Math.min(n - 2, Math.floor(x)), Math.min(n - 2, Math.floor(y))]
+  const [u, v, j] = [x - i, y - k, k * n + i]
+  const at = (c: number) => field[c * wide + off]!
+  return (at(j) * (1 - u) + at(j + 1) * u) * (1 - v) + (at(j + n) * (1 - u) + at(j + n + 1) * u) * v
+}
+
 /** What the water is like at a place of its square, for what stands or floats there; null beyond it. `tops` is its surface and `runs` its speed. */
 export function feltIn(flow: LabFlowingWater, size: number, n: number, tops: Float32Array, runs: Float32Array) {
   return (x: number, z: number): LabWaterFelt | null => {
     const [a, b] = [(x + size / 2) / flow.cell, (z + size / 2) / flow.cell]
     if (!(a >= 0 && b >= 0 && a <= n - 1 && b <= n - 1)) return null
-    const [i, k] = [Math.min(n - 2, Math.floor(a)), Math.min(n - 2, Math.floor(b))]
-    const [u, v, j] = [a - i, b - k, k * n + i]
-    // Between the cells, as it is drawn: from one cell to the next all that floats would jump.
-    const mix = (field: Float32Array, wide = 1, off = 0) => {
-      const at = (c: number) => field[c * wide + off]!
-      return (at(j) * (1 - u) + at(j + 1) * u) * (1 - v) + (at(j + n) * (1 - u) + at(j + n + 1) * u) * v
-    }
+    const mix = (field: Float32Array, wide = 1, off = 0) => between(field, n, a, b, wide, off)
     const deep = mix(flow.depth)
     const depth = deep > DRY ? deep : 0
     const [runX, runZ] = [mix(runs, 2), mix(runs, 2, 1)]

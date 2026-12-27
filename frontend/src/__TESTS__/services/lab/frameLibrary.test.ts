@@ -22,5 +22,9 @@ describe('the parts of the library an experiment is handed', () => {
     ["inputs.slider('a')", ['clock', 'inputs']],
     ["const ui = typeof inputs !== 'undefined' ? inputs : window.inputs; ui.slider('a')", ['clock', 'inputs']],
     ['const myInputs = []', ['clock']],
+    ['fx.ship(stage, {})', ['clock', 'scene', 'effects', 'craft']],
+    ['fx.vehicle (stage, {})', ['clock', 'scene', 'effects', 'craft']],
+    ['const { water, vehicle } = fx', ['clock', 'scene', 'effects', 'craft']],
+    ['fx.sky(stage); const ship = new THREE.Group()', ['clock', 'scene', 'effects']],
   ])('%s', (code, parts) => { expect(partsFor(code)).toEqual(parts) })
 })

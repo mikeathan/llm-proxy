@@ -44,8 +44,6 @@ export function zoomToThings({ scene, camera, controls, renderer }: LabStage, op
   const middle = new Vector2()
   /** Looks the same way as before, at the depth of what is there: the picture does not move, and each step of a zoom is a share of the way to it. */
   const aim = (at: Vector2) => {
-    // Without perspective (stageView.ts) the distance is the size of the picture and has to stay.
-    if (!controls.zoomToCursor) return
     const depth = depthAt(scene, camera, at)
     if (!depth || depth < controls.minDistance || depth > controls.maxDistance || depth > opened() * FARTHEST) return
     controls.target.copy(camera.position).addScaledVector(camera.getWorldDirection(new Vector3()), depth)

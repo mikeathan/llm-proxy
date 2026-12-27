@@ -10,9 +10,11 @@ const LEAST_RATIO = 0.5
 /** When even the fewest pixels save less than this share of the time, they were not what was slow, as on a screen of 30 pictures a second: they are given back.
  * One step alone proves nothing, since a screen shows a picture only at its own beat. */
 const SAVED = 0.1
-/** Pictures this quick, for so many timed lots, say that what was slow is over (a blast, a city that fell): some pixels are given back, once. */
+/** Pictures this quick, for so many timed lots, say that what was slow may be over (a blast, a city that fell): some pixels are given back. Each time that
+ * turns out wrong, it waits twice as long before the next try, so that the picture does not swing. */
 const QUICK_MS = 20
 const CALM = 8
+const LONGEST_WAIT = 128
 /** A gap this long is a page that was away, not a slow picture, unless another follows it at once; the longest always is. */
 const AWAY_MS = 400
 const GONE_MS = 2500
@@ -22,7 +24,8 @@ export function paceOf(start: number): (ms: number) => number {
   let ratio = start
   let took: number[] = []
   let calm = 0
-  let raised = false
+  let wait = CALM
+  let tried = false
   let first = 0
   let settled = false
   let long = false
@@ -39,11 +42,17 @@ export function paceOf(start: number): (ms: number) => number {
     took = []
     sum = 0
     calm = each <= QUICK_MS ? calm + 1 : 0
-    if (calm >= CALM && ratio < start && !raised) {
-      raised = true
-      ratio = Math.min(start, ratio / FEWER)
+    if (calm >= wait && ratio < start) {
+      calm = 0
+      tried = true
+      return (ratio = Math.min(start, ratio / FEWER))
     }
-    if (each <= SLOW_MS) return ratio
+    if (each <= SLOW_MS) {
+      tried = false
+      return ratio
+    }
+    if (tried) wait = Math.min(LONGEST_WAIT, wait * 2)
+    tried = false
     first ||= each
     if (ratio > LEAST_RATIO) ratio = Math.max(LEAST_RATIO, ratio * FEWER)
     else {

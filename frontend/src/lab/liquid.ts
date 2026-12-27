@@ -112,7 +112,7 @@ export function liquid(stage: LabStage, given: LabLiquidOptions = {}): LabLiquid
   const material = new MeshStandardMaterial({
     color: new Color(options.color ?? kind.color), roughness: kind.roughness, metalness: 0, transparent: kind.opacity < 1, opacity: kind.opacity,
     // It lies on a ground that is drawn with other squares than its own.
-    polygonOffset: true, polygonOffsetFactor: -2, polygonOffsetUnits: -4,
+    polygonOffset: true, polygonOffsetFactor: -2, polygonOffsetUnits: -24,
   })
   material.onBeforeCompile = (s) => {
     Object.assign(s.uniforms, uniforms)

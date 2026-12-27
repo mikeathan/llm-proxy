@@ -1,16 +1,15 @@
-import { AxesHelper, type Box3, BufferGeometry, GridHelper, Line, LineBasicMaterial, type Mesh, MOUSE, type Object3D, TOUCH, Vector2, Vector3 } from 'three'
-import { edgesOf, flatten, hit, insides, sectionPlane, seeThrough, sizeOf } from './inspect'
+import { type Box3, BufferGeometry, Line, LineBasicMaterial, MOUSE, TOUCH, Vector2, Vector3 } from 'three'
+import { hit, insides, sectionPlane, seeThrough, sizeOf, wireframe } from './inspect'
 import { quietly } from './ownerMoves'
 import { isSmall } from './small'
-import { box, button, colour, draw, iconButton, row, show, TAP } from './viewButtons'
-import type { LabAxis, LabIcon, LabStage } from '../types/lab'
+import { box, button, colour, draw, iconButton, labelled, row, show, TAP } from './viewButtons'
+import type { LabAxis, LabStage, LabUndo } from '../types/lab'
 
 // The tools on the picture of a stage: what the one who looks at it may do with the view, whatever the experiment itself offers, as in a program for drawing
-// solids (inspect.ts does the work). One button in the corner opens one row of icons over the top of the picture, which is in view first on a phone: zoom, pan, back to the start, and two lists,
-// of which one is open at a time: where to look from, and what to see and measure. It is the same at every width, and made for a finger. The page's own
-// styles for buttons apply, since they stand in the experiment's page, so what matters is set on each.
+// solids (inspect.ts does the work). Closed, they are one button in the corner, so the picture is left alone. Open, they stand in three kinds, one at a time:
+// how to move, where to look from, and what to see into and measure. It is the same at every width, and made for a finger. The page's own styles for buttons
+// apply, since they stand in the experiment's page, so what matters is set on each.
 
-const LINES = 20
 const LINE_COLOUR = '#ff6a3d'
 /** A press that moved further than this, in pixels, turned the view and measured nothing. */
 const STILL = 4
@@ -32,8 +31,6 @@ const WIDE = 'min(350px,calc(100% - 16px))'
 export const figure = (n: number) => String(Number(n.toPrecision(3)))
 
 interface Doing {
-  /** How large what is shown is, asked when a helper is first wanted. */
-  size: () => number
   /** Puts the view back as the picture opened. */
   reset: () => void
   /** Looks at the whole scene from a direction. */
@@ -45,14 +42,12 @@ interface Doing {
   aim: () => void
   /** What holds the camera over the ground and the water, until it is set free. */
   floor: { free: boolean; setFree(on: boolean): void }
-  /** Told when the view is without perspective. */
-  flat: (on: boolean) => void
   /** Draws with few, flat faces or as it was made; not there where the page fixed its look. */
   lower?: (on: boolean) => void
 }
 
-/** Puts the tools over the canvas, and gives back what is to be done before each picture is drawn. */
-export function addViewTools(host: HTMLElement, stage: LabStage, { size, reset, look, wake, take, aim, floor, flat: flattened, lower }: Doing): () => void {
+/** Puts the tools over the canvas. Gives back what puts the switches that are on upon what the page has added since. */
+export function addViewTools(host: HTMLElement, stage: LabStage, { reset, look, wake, take, aim, floor, lower }: Doing): () => void {
   const { scene, camera, controls, renderer } = stage
   const said = box('position:absolute;left:8px;bottom:8px;max-width:calc(100% - 16px);box-sizing:border-box;display:none;padding:4px 8px;font-size:12px;pointer-events:none', 'card')
   said.setAttribute('role', 'status')
@@ -62,21 +57,36 @@ export function addViewTools(host: HTMLElement, stage: LabStage, { size, reset, 
   all.dataset.labOwn = ''
   all.setAttribute('role', 'group')
   all.setAttribute('aria-label', 'View tools')
-  const bar = box('display:flex;gap:2px')
-  // Nearer, farther and back to the start are always there where the picture is wide enough; on a phone fingers do that, and the picture is small.
-  const basics = box(`display:${isSmall() ? 'none' : 'flex'};flex:3 1 0;min-width:0;gap:2px`)
-  const icons = box('display:none;flex:3 1 0;min-width:0;gap:2px')
-  const open = iconButton('tools', 'View tools', 'Zoom, pan, views and measuring')
-  open.style.minWidth = TAP
+  const bar = box('display:flex;justify-content:flex-end;gap:2px')
+  const kinds = box('display:none;flex:1 1 0;min-width:0;gap:2px')
+  const open = iconButton('tools', 'View tools', 'Zoom, views and measuring')
+  open.style.flex = '0 0 ' + TAP
   open.setAttribute('aria-expanded', 'false')
-  bar.append(basics, icons, open)
-  all.append(bar)
+  open.style.position = 'relative'
+  const mark = box('position:absolute;right:6px;top:6px;width:8px;height:8px;border-radius:50%;background:var(--accent);display:none;pointer-events:none')
+  mark.dataset.labMark = ''
+  open.append(mark)
+  /** The switches that are not as they were when the picture opened: the closed button says so. */
+  const changed = new Set<HTMLElement>()
+  const say = (b: HTMLElement, differs: boolean) => {
+    if (differs) changed.add(b)
+    else changed.delete(b)
+    show(mark, changed.size > 0, 'block')
+    const names = [...changed].map((one) => one.getAttribute('aria-label') ?? one.textContent).join(', ')
+    open.title = names ? `On: ${names}` : 'Zoom, views and measuring'
+    if (names) open.setAttribute('aria-description', `On: ${names}`)
+    else open.removeAttribute('aria-description')
+  }
+  bar.append(kinds, open)
+  const sheets = box('display:none;border-top:1px solid var(--line)')
+  all.append(bar, sheets)
 
   const press = (into: HTMLElement, b: HTMLButtonElement, act: () => void) => {
     b.addEventListener('click', () => { act(); wake() })
     into.append(b)
   }
   const toggle = (into: HTMLElement, b: HTMLButtonElement, set: (on: boolean) => void, on = false) => {
+    const first = on
     b.setAttribute('aria-pressed', String(on))
     colour(b, on)
     press(into, b, () => {
@@ -84,29 +94,46 @@ export function addViewTools(host: HTMLElement, stage: LabStage, { size, reset, 
       b.setAttribute('aria-pressed', String(on))
       colour(b, on)
       set(on)
+      say(b, on !== first)
     })
   }
   /** A switch whose work gives back how it is undone. */
-  const undone = (act: () => () => void) => {
-    let undo: (() => void) | null = null
-    return (on: boolean) => {
-      undo?.()
-      undo = on ? act() : null
-    }
-  }
-  const added = (o: Object3D) => {
-    o.userData.backdrop = true
-    scene.add(o)
-    return () => {
-      o.removeFromParent()
-      ;(o as Mesh).geometry?.dispose()
-      for (const m of [(o as Mesh).material ?? []].flat()) m.dispose()
+  const on = new Set<Partial<LabUndo>>()
+  const undone = (act: () => (() => void) & { more?: () => void }) => {
+    let undo: ReturnType<typeof act> | null = null
+    return (wanted: boolean) => {
+      if (undo) { undo(); on.delete(undo) }
+      undo = wanted ? act() : null
+      if (undo) on.add(undo)
     }
   }
 
-  press(basics, iconButton('closer', 'Zoom in'), () => { take(); aim(); controls.dollyIn(CLOSER) })
-  press(basics, iconButton('farther', 'Zoom out'), () => { take(); controls.dollyOut(CLOSER) })
-  toggle(icons, iconButton('pan', 'Pan', 'Drag to shift the view instead of turning it'), undone(() => {
+  const tabs: { sheet: HTMLElement; tab: HTMLButtonElement }[] = []
+  /** Shows one kind of tools and hides the others. */
+  const unfold = (which: HTMLElement) => {
+    for (const { sheet, tab } of tabs) {
+      show(sheet, sheet === which, 'block')
+      tab.setAttribute('aria-expanded', String(sheet === which))
+      tab.style.boxShadow = sheet === which ? 'inset 0 -2px 0 var(--accent)' : 'none'
+    }
+  }
+  const kind = (name: string, title: string) => {
+    const sheet = box('display:none')
+    const line = row(name)
+    show(line, true)
+    sheet.append(line)
+    const tab = button(name, title)
+    tab.addEventListener('click', () => unfold(sheet))
+    kinds.append(tab)
+    tabs.push({ sheet, tab })
+    sheets.append(sheet)
+    return { sheet, line }
+  }
+
+  const { sheet: moving, line: move } = kind('Move', 'Zoom, shift and go about')
+  press(move, labelled('closer', 'Zoom in', 'Zoom in'), () => { take(); aim(); controls.dollyIn(CLOSER) })
+  press(move, labelled('farther', 'Zoom out', 'Zoom out'), () => { take(); controls.dollyOut(CLOSER) })
+  toggle(move, labelled('pan', 'Pan', 'Pan', 'Drag to shift the view instead of turning it'), undone(() => {
     const were = { finger: controls.touches.ONE, mouse: controls.mouseButtons.LEFT, may: controls.enablePan }
     controls.touches.ONE = TOUCH.PAN
     controls.mouseButtons.LEFT = MOUSE.PAN
@@ -117,77 +144,29 @@ export function addViewTools(host: HTMLElement, stage: LabStage, { size, reset, 
       controls.enablePan = were.may
     }
   }))
-  press(basics, iconButton('reset', 'Reset view', 'Back to how it opened'), reset)
-  for (const b of basics.children) (b as HTMLElement).style.minWidth = TAP
-
-  const lists: { list: HTMLElement; by: HTMLButtonElement }[] = []
-  /** Opens one list and closes the other; none closes both. */
-  const unfold = (which: HTMLElement | null) => {
-    for (const { list, by } of lists) {
-      show(list, list === which, 'block')
-      by.setAttribute('aria-expanded', String(list === which))
-      by.style.boxShadow = list === which ? 'inset 0 -2px 0 var(--accent)' : 'none'
-    }
-  }
-  const listOf = (icon: LabIcon, name: string, title: string) => {
-    const list = box('display:none;border-top:1px solid var(--line)')
-    const line = row(name)
-    show(line, true)
-    list.append(line)
-    const by = iconButton(icon, name, title)
-    by.setAttribute('aria-expanded', 'false')
-    by.addEventListener('click', () => unfold(list.style.display === 'none' ? list : null))
-    icons.append(by)
-    lists.push({ list, by })
-    all.append(list)
-    return { list, line }
-  }
-
-  const { list: views, line: from } = listOf('views', 'Views', 'Where to look from')
-  for (const [name, title, way] of VIEWS) press(from, button(name, title), () => look(new Vector3(...way)))
-  let flat = false
-  toggle(from, button('Flat', 'Without perspective, as a plan: what is far away keeps its size'), (on) => {
-    flat = on
-    flattened(on)
-    // A pointer is not found in a plan by the camera's own place.
-    controls.zoomToCursor = !on
-    if (!on) camera.updateProjectionMatrix()
-  })
-  // Free is in the list by name, and in the corner as a small icon while the tools are closed: one state, shown by both.
-  const frees = [button('Free', FREE), iconButton('free', 'Free camera', FREE)]
-  const markFree = () => {
-    for (const b of frees) {
-      colour(b, floor.free)
-      b.setAttribute('aria-pressed', String(floor.free))
-    }
-  }
-  for (const b of frees) b.addEventListener('click', () => { floor.setFree(!floor.free); markFree(); wake() })
-  const [named, small] = frees
-  from.append(named!)
-  small!.style.minWidth = TAP
-  bar.insertBefore(small!, open)
-  markFree()
+  press(move, labelled('reset', 'Reset view', 'Reset', 'Back to how it opened'), reset)
+  toggle(move, labelled('free', 'Free camera', 'Free', FREE), (on) => floor.setFree(on), floor.free)
   const how = box('padding:6px 10px 8px;font-size:12px;line-height:1.4;color:var(--muted)')
   how.textContent = HOW
-  views.append(how)
+  // A phone has neither the keys nor the mouse they speak of, and its picture is small.
+  if (!isSmall()) moving.append(how)
 
-  const { list: tools, line: see } = listOf('inspect', 'Tools', 'See into it, cut it and measure it')
-  toggle(see, button('Edges', 'The edges of the solids'), undone(() => edgesOf(scene)))
+  const { line: from } = kind('Views', 'Where to look from')
+  for (const [name, title, way] of VIEWS) press(from, button(name, title), () => look(new Vector3(...way)))
+  if (lower) toggle(from, button('Low poly', 'Few, flat faces and plain colours'), lower)
+
+  const { sheet: inspecting, line: see } = kind('Inspect', 'See into it, cut it and measure it')
+  toggle(see, button('Wireframe', 'The solids as the wires they are made of'), undone(() => wireframe(scene)))
   toggle(see, button('X-ray', 'See through the solids'), undone(() => seeThrough(scene)))
-  toggle(see, button('Grid', 'A grid on the ground, and the axes: x is red, y (up) is green, z is blue'), undone(() => {
-    const off = [added(new GridHelper(size() * 2, LINES)), added(new AxesHelper(size()))]
-    return () => { for (const undo of off) undo() }
-  }))
 
   open.addEventListener('click', () => {
-    const on = icons.style.display === 'none'
-    show(icons, on)
-    if (isSmall()) show(basics, on)
-    // The open row is full: the list of views has it by name.
-    show(small!, !on)
-    if (!on) unfold(null)
+    const on = kinds.style.display === 'none'
+    show(kinds, on)
+    show(sheets, on, 'block')
+    if (on) unfold(moving)
     all.style.width = on ? WIDE : 'auto'
     draw(open, on ? 'close' : 'tools')
+    open.append(mark)
     open.setAttribute('aria-expanded', String(on))
   })
 
@@ -218,13 +197,24 @@ export function addViewTools(host: HTMLElement, stage: LabStage, { size, reset, 
     whole = sizeOf(scene)
     show(cut, true)
     section()
-    return () => {
+    return Object.assign(() => {
       close()
       whole = null
       show(cut, false)
       section()
-    }
+    }, { more: close.more })
   }))
+  /** A line between two places, over all else, and how it is taken away. */
+  const ruled = (a: Vector3, b: Vector3) => {
+    const drawn = Object.assign(new Line(new BufferGeometry().setFromPoints([a, b]), new LineBasicMaterial({ color: LINE_COLOUR, depthTest: false })), { renderOrder: 9 })
+    drawn.userData.backdrop = true
+    scene.add(drawn)
+    return () => {
+      drawn.removeFromParent()
+      drawn.geometry.dispose()
+      drawn.material.dispose()
+    }
+  }
   toggle(see, button('Measure', 'The size of all of it, and how far apart two places are'), undone(() => {
     const canvas = renderer.domElement
     let first: Vector3 | null = null
@@ -243,7 +233,7 @@ export function addViewTools(host: HTMLElement, stage: LabStage, { size, reset, 
         return tell('Now press the second place')
       }
       tell(`${figure(first.distanceTo(place))} apart`)
-      line = added(Object.assign(new Line(new BufferGeometry().setFromPoints([first, place]), new LineBasicMaterial({ color: LINE_COLOUR, depthTest: false })), { renderOrder: 9 }))
+      line = ruled(first, place)
       first = null
       wake()
     }
@@ -258,19 +248,7 @@ export function addViewTools(host: HTMLElement, stage: LabStage, { size, reset, 
       tell('')
     }
   }))
-  tools.append(cut)
-  if (lower) {
-    const detail = row('Detail')
-    show(detail, true)
-    const both = ([['Normal', 'As it was made', false], ['Low poly', 'Few, flat faces and plain colours', true]] as const).map(([name, title, on]) => {
-      const b = button(name, title)
-      press(detail, b, () => { lower(on); mark(on) })
-      return { b, on }
-    })
-    const mark = (now: boolean) => { for (const { b, on } of both) { colour(b, on === now); b.setAttribute('aria-pressed', String(on === now)) } }
-    mark(false)
-    tools.append(detail)
-  }
+  inspecting.append(cut)
   host.append(said, all)
-  return () => { if (flat) flatten(camera, camera.position.distanceTo(controls.target)) }
+  return () => { for (const undo of on) undo.more?.() }
 }

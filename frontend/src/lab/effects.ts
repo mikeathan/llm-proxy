@@ -1,14 +1,17 @@
-import { BackSide, BufferAttribute, Color, DoubleSide, Mesh, type PerspectiveCamera, PlaneGeometry, type Scene, ShaderMaterial, SphereGeometry, Vector3, type WebGLRenderer } from 'three'
+import { BackSide, BufferAttribute, Color, DoubleSide, Mesh, type PerspectiveCamera, PlaneGeometry, type Scene, ShaderMaterial, SphereGeometry, Vector3, Vector4, type WebGLRenderer } from 'three'
 import { makeRig } from '../utils/canvas/sceneEffects'
 import { noise, noisePicture, texture } from './noise'
 import { beam } from './beam'
+import { floatsOn } from './float'
+import { CALMS, calmAt, MOST_WAVES, WAVES_GLSL, waveAt, wavesOf } from './waves'
 import { burst } from './burst'
 import { liquid } from './liquid'
 import { particles } from './particles'
-import { carriedBy, feltIn, FOAM_KEPT, MOST_FOAM, seaRound, STEEP } from './surf'
+import { between, carriedBy, feltIn, FOAM_KEPT, MOST_FOAM, seaRound, STEEP } from './surf'
 import { changingSky } from './skyChange'
 import { lightBySky } from './skyLight'
 import { box, fit, surface } from './surfaces'
+import { shade } from './shade'
 import { vec } from './vec'
 import { DRY, filmOf, shallowWater } from './water'
 import { weather } from './weather'
@@ -91,7 +94,20 @@ function sky(stage: LabStage, options: LabSkyOptions = {}) {
 
 const WATER_VERTEX = `
 attribute float foam; attribute float mud; attribute vec2 runs; attribute float deepness; varying vec3 place; varying vec3 facing; varying float vFoam; varying float vMud; varying vec2 vRuns; varying float vDeep;
-void main() { vFoam = foam; vMud = mud; vRuns = runs; vDeep = deepness; facing = normalize(mat3(modelMatrix) * normal); vec4 w = modelMatrix * vec4(position, 1.0); place = w.xyz; gl_Position = projectionMatrix * viewMatrix * w; }`
+uniform float time; uniform float crest;
+${WAVES_GLSL}
+void main() {
+  vFoam = foam; vMud = mud; vRuns = runs; vDeep = deepness;
+  vec4 w = modelMatrix * vec4(position, 1.0); vec3 n = normal;
+  if (side > 0.0) {
+    // The square's edge is calm, and the still sea round it lies beyond: both are level there.
+    float h = waveAt(w.xz), e = side / 512.0;
+    n = vec3(h - waveAt(w.xz + vec2(e, 0.0)), e, h - waveAt(w.xz + vec2(0.0, e)));
+    w.y += h;
+    vFoam = max(foam, clamp((length(n.xz) / e - crest) / crest, 0.0, 0.6));
+  }
+  facing = normalize(mat3(modelMatrix) * n); place = w.xyz; gl_Position = projectionMatrix * viewMatrix * w;
+}`
 const WATER_FRAGMENT = `
 uniform sampler2D grain; uniform vec3 deep; uniform vec3 shallow; uniform vec3 silt; uniform vec3 top; uniform vec3 horizon; uniform vec3 sun; uniform vec3 sunColor; uniform float time; uniform float unit; uniform float fathom; uniform float film; uniform float ripples;
 varying vec3 place; varying vec3 facing; varying float vFoam; varying float vMud; varying vec2 vRuns; varying float vDeep;
@@ -137,8 +153,6 @@ void main() {
 
 const WATER_CELLS = 128
 const MOST_CELLS = 200
-/** Waves of the page's own go down to the still sea over this share of the square's side: ending at its edge they left a gap to see the floor through. */
-const CALMS = 0.1
 
 /** The sea, a lake or a flood: a square of moving water with a still sea round it to the horizon. */
 function water(stage: LabStage, options: LabWaterOptions = {}) {
@@ -149,13 +163,16 @@ function water(stage: LabStage, options: LabWaterOptions = {}) {
   const fathom = flow ? flow.depth.reduce((most, d) => Math.max(most, d), DRY) : size
   const air = airs.get(stage.scene)
   const haze = options.sky === undefined && air ? air.horizon : new Color(options.sky ?? '#bcd6e8')
+  // A ground or a height of the page's own says where the surface is; only without them are there waves of the card's.
+  const swell = flow || height ? [] : wavesOf(options.waves, stage.scene.userData.metre)
   const material = new ShaderMaterial({
     vertexShader: WATER_VERTEX, fragmentShader: WATER_FRAGMENT, transparent: true, side: DoubleSide,
     // A floor drawn at the very level of the sea lies under it.
-    polygonOffset: true, polygonOffsetFactor: -1, polygonOffsetUnits: -4,
+    polygonOffset: true, polygonOffsetFactor: -1, polygonOffsetUnits: -24,
     uniforms: {
       grain: { value: noisePicture() }, deep: { value: new Color(options.deep ?? '#06304a') }, shallow: { value: new Color(options.shallow ?? '#2fa39c') }, silt: { value: new Color(options.mud ?? '#6b5a3f') }, top: { value: air?.top ?? haze }, horizon: { value: haze },
       sun: { value: air?.sun ?? new Vector3(0.5, 0.6, 0.4).normalize() }, sunColor: { value: air?.sunColor ?? new Color('#ffffff') }, time: { value: 0 }, unit: { value: size / 2 }, fathom: { value: fathom }, film: { value: flow?.film ?? DRY }, ripples: { value: ripples },
+      waves: { value: Array.from({ length: MOST_WAVES }, (_w, i) => new Vector4(...(swell[i] ?? [0, 0, 0, 0]))) }, side: { value: swell.length ? size : 0 }, crest: { value: STEEP },
     },
   })
   const tops = new Float32Array(n * n)
@@ -172,9 +189,7 @@ function water(stage: LabStage, options: LabWaterOptions = {}) {
     const c = (v: number) => (v + size / 2) / (size / (n - 1))
     const [a, b] = [c(x), c(z)]
     const inside = !flow && a >= 0 && b >= 0 && a < n - 1 && b < n - 1
-    const [i, k] = [Math.floor(a), Math.floor(b)]
-    const [u, v, j] = [a - i, b - k, k * n + i]
-    const top = inside ? (tops[j]! * (1 - u) + tops[j + 1]! * u) * (1 - v) + (tops[j + n]! * (1 - u) + tops[j + n + 1]! * u) * v : level
+    const top = swell.length ? level + waveAt(swell, x, z, now) * calmAt(size, x, z) : inside ? between(tops, n, a, b) : level
     return { top, depth: fathom, land: top - fathom, runX: 0, runZ: 0, flood: false }
   }
   const geometry = new PlaneGeometry(size, size, n - 1, n - 1).rotateX(-Math.PI / 2)
@@ -191,6 +206,7 @@ function water(stage: LabStage, options: LabWaterOptions = {}) {
   mesh.renderOrder = 1
 
   const round = seaRound(size, n, level, fathom, flow)
+  mesh.userData.water = true
   const sea = new Mesh(round.geometry, material)
   sea.frustumCulled = false
   sea.userData.backdrop = true
@@ -258,18 +274,19 @@ function water(stage: LabStage, options: LabWaterOptions = {}) {
       normal.setXYZ(i, -dx * long, long, -dz * long)
       if (!carried) own.foam.setX(i, Math.min(MOST_FOAM, Math.max(own.foam.getX(i) * FOAM_KEPT ** dt, (Math.hypot(dx, dz) - STEEP) / STEEP)))
     }
-    for (const a of [at, normal, ...Object.values(own)]) a.needsUpdate = true
+    // Without a ground that it flows over, nothing but the surface and its foam ever changes: the rest is not sent to the card again.
+    for (const a of flow ? [at, normal, ...Object.values(own)] : [at, normal, own.foam]) a.needsUpdate = true
     if (carried) round.update(tops, carried)
   }
   update(0, 0)
   stage.onFrame(update)
+  const heightAt = (x: number, z: number) => (swell.length ? level + waveAt(swell, x, z, now) * calmAt(size, x, z) : between(tops, n, (x + e) / cell, (z + e) / cell))
   return {
     mesh, uniforms: material.uniforms,
     /** The height of the surface at a place, for what floats. */
-    heightAt(x: number, z: number) {
-      const c = (v: number) => Math.max(0, Math.min(n - 1, Math.round((v + e) / cell)))
-      return tops[c(z) * n + c(x)]!
-    },
+    heightAt,
+    /** Makes an object ride the surface: it rises, tips and rolls with it, and leaves white water behind where it moves. */
+    float: floatsOn(stage, heightAt, level),
     depthAt: (x: number, z: number) => (flow ? flow.depth[flow.indexOf(x, z)]! : size),
     push: (x: number, z: number, radius: number, amount: number) => flow?.push(x, z, radius, amount),
     wave: (side: LabWaterSide, tall: number, width?: number) => flow?.wave(side, tall, width),
@@ -282,3 +299,5 @@ function water(stage: LabStage, options: LabWaterOptions = {}) {
 const glow = (gl: WebGLRenderer, scene: Scene, camera: PerspectiveCamera, width: number, height: number) => makeRig(gl, scene, camera, { bloom: true, occlusion: false }, width, height)
 
 Object.assign(globalThis, { fx: { sky, water, liquid, particles, burst, texture, noise, glow, surface, box, fit, weather, beam } })
+// The stage's own, and no name for a page.
+Object.assign(globalThis, { labShade: shade })

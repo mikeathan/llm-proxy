@@ -17,8 +17,6 @@ interface Doing {
   /** The owner takes hold of the view: a flight of the page gives way. */
   take: () => void
   wake: () => void
-  /** Whether the view is without perspective: there a drag along the ground would show nothing. */
-  flat: () => boolean
   reset: () => void
   /** Nearer (under 1) or farther off. */
   dolly: (by: number) => void
@@ -67,7 +65,7 @@ const pageHears = (at: HTMLElement, what: 'keys' | 'presses') => {
   return all.some((t) => heard[what].has(t) || handlers.some((h) => !!(t as unknown as Record<string, unknown>)[h]))
 }
 
-export function ownerMoves({ scene, camera, controls, canvas }: Eye, { floor, take, wake, flat, reset, dolly }: Doing) {
+export function ownerMoves({ scene, camera, controls, canvas }: Eye, { floor, take, wake, reset, dolly }: Doing) {
   const held = new Set<Way>()
   let fast = false
   let way: { from: { offset: Vector3; target: Vector3 }; to: { offset: Vector3; target: Vector3 }; age: number } | null = null
@@ -139,7 +137,7 @@ export function ownerMoves({ scene, camera, controls, canvas }: Eye, { floor, ta
     })
     canvas.addEventListener('blur', () => held.clear())
     canvas.addEventListener('dblclick', (e) => {
-      if (e.defaultPrevented || !controls.enabled || flat() || pageHears(canvas, 'presses')) return
+      if (e.defaultPrevented || !controls.enabled || pageHears(canvas, 'presses')) return
       const r = canvas.getBoundingClientRect()
       const at = new Vector2(((e.clientX - r.left) / r.width) * 2 - 1, 1 - ((e.clientY - r.top) / r.height) * 2)
       const depth = depthAt(scene, camera, at)
@@ -154,7 +152,7 @@ export function ownerMoves({ scene, camera, controls, canvas }: Eye, { floor, ta
       way = null
       if (e.pointerType === 'touch' && !e.isPrimary) return void (controls.screenSpacePanning = true)
       const down = -camera.getWorldDirection(ahead).y
-      controls.screenSpacePanning = floor.free || flat() || down < STEEP || floor.topAt(controls.target.x, controls.target.z) === null
+      controls.screenSpacePanning = floor.free || down < STEEP || floor.topAt(controls.target.x, controls.target.z) === null
     }, true)
     canvas.addEventListener('wheel', () => { way = null; controls.screenSpacePanning = true }, { capture: true, passive: true })
     for (const name of ['pointerup', 'pointercancel']) window.addEventListener(name, () => { controls.screenSpacePanning = true }, true)

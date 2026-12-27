@@ -17,6 +17,18 @@ export function pointsOf(root: Object3D): Vector3[] {
   const points = outlineOf(root, (o) => !isBackdrop(o))
   return points.length ? points : outlineOf(root, (o) => !isBackdrop(o) || !!o.userData.frames)
 }
+/** A water this many times as wide as what stands in it is the setting of those things. */
+const WIDE_WATER = 2
+const spanOf = (points: Vector3[]) => {
+  const size = new Box3().setFromPoints(points).getSize(new Vector3())
+  return Math.max(size.x, size.z)
+}
+/** The points of the things of a scene, for a view or a measure asked for by hand: without a water that is far wider than they are, or those would be specks. */
+export function thingsOf(root: Object3D): Vector3[] {
+  const all = pointsOf(root)
+  const dry = outlineOf(root, (o) => !isBackdrop(o) && !o.userData.water)
+  return dry.length && spanOf(dry) * WIDE_WATER < spanOf(all) ? dry : all
+}
 function outlineOf(root: Object3D, counts: (o: Object3D) => boolean): Vector3[] {
   const points: Vector3[] = []
   const place = new Matrix4()

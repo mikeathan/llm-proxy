@@ -7,13 +7,14 @@ const LOAD: Record<LabLibraryPart, () => Promise<{ default: string }>> = {
   land: () => import('virtual:frame-library/land'),
   space: () => import('virtual:frame-library/space'),
   city: () => import('virtual:frame-library/city'),
+  craft: () => import('virtual:frame-library/craft'),
   physics: () => import('virtual:frame-library/physics'),
   flat: () => import('virtual:frame-library/flat'),
   code: () => import('virtual:frame-library/code'),
   inputs: () => import('virtual:frame-library/inputs'),
 }
 const CODEPAD = /\bcodepad\s*\(/
-/** What in an experiment's code asks for a part. The effects draw with the scene's part, so they bring it, and the land, space, the city and the physics are put among the effects; a city stands on the land. Their order is the order they run in. The clock,
+/** What in an experiment's code asks for a part. The effects draw with the scene's part, so they bring it, and the land, space, the city, the ships and vehicles and the physics are put among the effects; a city stands on the land. Their order is the order they run in. The clock,
  * which takes over the time of all that follows, is for every one but a code pad: that has its own Start and Stop, and its programs keep the real time. */
 const ASKED: readonly [LabLibraryPart, Pick<RegExp, 'test'>][] = [
   ['clock', { test: (code) => !CODEPAD.test(code) }],
@@ -22,6 +23,7 @@ const ASKED: readonly [LabLibraryPart, Pick<RegExp, 'test'>][] = [
   ['land', /\bfx\s*\.\s*(?:land|life|city)\b|\{[^}]*\b(?:land|life|city)\b[^}]*\}\s*=\s*fx\b/],
   ['space', /\bfx\s*\.\s*space\b|\{[^}]*\bspace\b[^}]*\}\s*=\s*fx\b/],
   ['city', /\bfx\s*\.\s*city\b|\{[^}]*\bcity\b[^}]*\}\s*=\s*fx\b/],
+  ['craft', /\bfx\s*\.\s*(?:ship|vehicle)\b|\{[^}]*\b(?:ship|vehicle)\b[^}]*\}\s*=\s*fx\b/],
   ['physics', /\bfx\s*\.\s*world\b|\{[^}]*\bworld\b[^}]*\}\s*=\s*fx\b/],
   ['flat', /\b(?:stage2d|plot2d)\s*\(/],
   ['code', CODEPAD],

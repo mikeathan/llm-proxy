@@ -6,6 +6,7 @@ import WidgetFrame from "../panels/WidgetFrame.vue"
 import LabInputs from "./LabInputs.vue"
 import LabPlayer from "./LabPlayer.vue"
 import { useLabPicture } from "../../composables/lab/useLabPicture"
+import { usePictureMost } from "../../composables/lab/usePictureMost"
 import { usePlayer } from "../../composables/lab/usePlayer"
 import { hasStage } from "../../domain/labCode"
 import { loadFrameLibrary } from "../../services/lab/frameLibrary"
@@ -38,6 +39,11 @@ const { clock, speed, furthest, span } = player
 const moves = ref(false)
 /** The inputs the experiment says it has (ADR-0200). */
 const inputs = ref<LabInput[]>([])
+/** What the experiment writes of itself, shown under the controls and as text. */
+const notes = ref<string[]>([])
+const beside = ref<InstanceType<typeof LabInputs> | null>(null)
+const playerBar = ref<InstanceType<typeof LabPlayer> | null>(null)
+const most = usePictureMost(() => [beside.value?.$el, playerBar.value?.$el], () => inputs.value.length)
 
 function restart() {
   keep.value = box.value?.offsetHeight ?? 0
@@ -61,6 +67,7 @@ onBeforeUnmount(() => clearTimeout(first))
 defineExpose({ take: picture.take })
 function said(message: LabFrameMessage) {
   if (message.type === "inputs") inputs.value = message.inputs
+  else if (message.type === "notes") notes.value = message.notes
   else picture.heard(message.ask, message.url)
 }
 /** Shown moved at once: the experiment tells its values back a picture later. */
@@ -85,18 +92,20 @@ onMounted(async () => {
     <LoadingState v-else-if="!library" :label="LAB_LOADING" />
     <template v-else>
       <div ref="box" :style="keep ? { minHeight: `${keep}px` } : undefined">
-        <WidgetFrame ref="frame" :code="code" :title="title" :library="library" :fills="hasStage(code)" :city="city?.plan ?? null" @lab="said" @fault="emit('fault', $event)" @clock="heard">
+        <WidgetFrame ref="frame" :code="code" :title="title" :library="library" :fills="hasStage(code)" :city="city?.plan ?? null" :most="most" @lab="said" @fault="emit('fault', $event)" @clock="heard">
           <template v-if="inputs.length" #beside="{ full }">
-            <LabInputs :inputs="inputs" :full="full" @set="setInput" @press="frame?.tell({ type: 'lab-input', id: $event })" @reset="frame?.tell({ type: 'lab-inputs-reset' })" />
+            <LabInputs ref="beside" :inputs="inputs" :full="full" @set="setInput" @press="frame?.tell({ type: 'lab-input', id: $event })" @reset="frame?.tell({ type: 'lab-inputs-reset' })" />
           </template>
           <template v-if="moves" #player="{ canFill, fill, full }">
             <LabPlayer
+              ref="playerBar"
               :time="clock?.time ?? 0" :furthest="furthest" :span="span" :playing="!!clock?.playing" :seeking="!clock || clock.seeking" :speed="speed" :can-fill="canFill" :full="full"
               @toggle="player.toggle" @again="player.again" @seek="player.goTo" @speed="player.setSpeed" @fill="fill"
             />
           </template>
         </WidgetFrame>
       </div>
+      <p v-for="(note, i) in notes" :key="i" class="m-0 break-words text-[length:var(--text-small)] text-secondary max-sm:px-3" data-test="lab-note">{{ note }}</p>
       <p v-if="city" class="m-0 break-words text-[length:var(--text-small)] text-secondary" data-test="lab-city">
         {{ city.plan ? CITY_OF(city.label) : city.note }}
         <template v-if="city.plan"><a v-for="c in MAP_CREDITS" :key="c.href" :href="c.href" target="_blank" rel="noopener noreferrer" class="mr-2 underline">{{ c.label }}</a></template>

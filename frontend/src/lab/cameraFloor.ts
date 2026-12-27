@@ -1,5 +1,6 @@
-import { Box3, type Material, type Mesh, type Object3D, type PerspectiveCamera, Raycaster, type Scene, Vector3 } from 'three'
+import { Box3, type Material, type Mesh, type Object3D, type PerspectiveCamera, type Scene, Vector3 } from 'three'
 import { isBackdrop } from './framing'
+import { topsOf } from './groundIndex'
 import type { LabSceneShares } from '../types/lab'
 
 // What the camera of a stage cannot go through (ADR-0199): the ground and the water. From under them a scene is seen to be a sheet. It is lifted just over
@@ -47,9 +48,8 @@ function ownGround(scene: Scene, eye: Vector3): Mesh | null {
 
 export function floorOf({ scene, camera, controls }: Eye, free = false) {
   const shares = scene.userData as LabSceneShares
-  const ray = new Raycaster()
-  const down = new Vector3(0, -1, 0)
-  const [from, box, middle] = [new Vector3(), new Box3(), new Vector3()]
+  const topOf = topsOf()
+  const [box, middle] = [new Box3(), new Vector3()]
   /** Looked for at the first picture, when the page has put its things in place. */
   let own: Mesh | null | undefined
   /** How many things the scene had then: a page may make its ground later, or anew. */
@@ -74,12 +74,8 @@ export function floorOf({ scene, camera, controls }: Eye, free = false) {
     box.getCenter(middle)
     let top: number | null = null
     for (const part of INWARD) {
-      from.set(middle.x + (Math.max(box.min.x, Math.min(box.max.x, x)) - middle.x) * part, box.max.y + 1, middle.z + (Math.max(box.min.z, Math.min(box.max.z, z)) - middle.z) * part)
-      ray.set(from, down)
-      const [first] = ray.intersectObject(own, false)
-      if (!first) continue
-      top = first.point.y
-      break
+      top = topOf(own, middle.x + (Math.max(box.min.x, Math.min(box.max.x, x)) - middle.x) * part, middle.z + (Math.max(box.min.z, Math.min(box.max.z, z)) - middle.z) * part)
+      if (top !== null) break
     }
     looked = { x, z, top }
     return top

@@ -1,7 +1,6 @@
 import { beforeEach, describe, expect, it } from 'vitest'
-import { BoxGeometry, DoubleSide, FrontSide, InstancedMesh, type LineSegments, Matrix4, Mesh, MeshStandardMaterial, PerspectiveCamera, Scene, SphereGeometry, Vector3 } from 'three'
-import { pointsOf } from '../../lab/framing'
-import { edgesOf, flatten, hit, insides, seeThrough, sectionPlane, sizeOf } from '../../lab/inspect'
+import { BoxGeometry, DoubleSide, FrontSide, InstancedMesh, Mesh, MeshStandardMaterial, PerspectiveCamera, Scene, ShaderMaterial, SphereGeometry, Vector3 } from 'three'
+import { hit, insides, seeThrough, sectionPlane, sizeOf, wireframe } from '../../lab/inspect'
 
 describe('looking into a scene', () => {
   let scene: Scene
@@ -26,18 +25,36 @@ describe('looking into a scene', () => {
     expect(sizeOf(new Scene())).toBeNull()
   })
 
-  it('draws the twelve edges of a box, of each copy too, and does not count them as part of the scene', () => {
+  it('measures the things on a wide water and not the water; a tank they fill is measured with it', () => {
+    const water = new Mesh(new BoxGeometry(400, 0.1, 400), new MeshStandardMaterial())
+    water.userData.water = true
+    scene.add(water)
+    expect(sizeOf(scene)!.getSize(new Vector3()).toArray()).toEqual([4, 2, 6])
+    water.scale.set(0.02, 1, 0.02)
+    expect(sizeOf(scene)!.getSize(new Vector3()).x).toBe(8)
+    scene.remove(solid)
+    expect(sizeOf(scene)!.getSize(new Vector3()).x).toBe(8)
+  })
+
+  it('draws the solids as their wires and puts them back, copies too', () => {
     const many = new InstancedMesh(new BoxGeometry(1, 1, 1), new MeshStandardMaterial(), 3)
-    for (let i = 0; i < 3; i++) many.setMatrixAt(i, new Matrix4().makeTranslation(i * 10, 0, 0))
     scene.add(many)
-    const before = pointsOf(scene).length
-    const off = edgesOf(scene)
-    const lines = (of: Mesh) => (of.children[0] as LineSegments).geometry.attributes.position!.count / 2
-    expect(lines(solid)).toBe(12)
-    expect(lines(many)).toBe(36)
-    expect(pointsOf(scene)).toHaveLength(before)
+    const off = wireframe(scene)
+    expect([solid.material.wireframe, (many.material as MeshStandardMaterial).wireframe]).toEqual([true, true])
     off()
-    expect(solid.children).toHaveLength(0)
+    expect([solid.material.wireframe, (many.material as MeshStandardMaterial).wireframe]).toEqual([false, false])
+  })
+
+  it('draws what it sees through after the water, which would paint over it, and only while it does', () => {
+    const water = new Mesh(new BoxGeometry(400, 0.1, 400), new ShaderMaterial())
+    water.renderOrder = 1
+    scene.add(water)
+    solid.renderOrder = 2
+    const off = seeThrough(scene)
+    expect(solid.renderOrder).toBeGreaterThan(2)
+    expect(water.renderOrder).toBe(1)
+    off()
+    expect(solid.renderOrder).toBe(2)
   })
 
   it('makes solids see-through and puts them back as they were', () => {
@@ -63,13 +80,32 @@ describe('looking into a scene', () => {
     expect([kept(1, 1.9), kept(0.5, 1), kept(0.5, -1), kept(0, -1.9)]).toEqual([true, false, true, false])
   })
 
-  it('finds the place under a press, in the drawn and in the flat view, and never the backdrop', () => {
+  it('finds the place under a press, and never the backdrop', () => {
     const camera = cameraAt(0, 0, 20)
     expect(hit(scene, camera, 0, 0)!.z).toBeCloseTo(3)
     expect(hit(scene, camera, 0.95, 0.95)).toBeNull()
-    flatten(camera, 20)
-    expect(hit(scene, camera, 0, 0)!.z).toBeCloseTo(3)
-    const [near, far] = [new Vector3(2, 0, 3).project(camera), new Vector3(2, 0, -3).project(camera)]
-    expect(near.x).toBeCloseTo(far.x)
+  })
+
+  it('reaches what the page adds after the switch, and a copy of what was changed is not changed twice', () => {
+    const off = seeThrough(scene), wires = wireframe(scene)
+    const later = new Mesh(new BoxGeometry(), new MeshStandardMaterial())
+    const copy = solid.clone()
+    copy.material = solid.material.clone()
+    scene.add(later, copy)
+    off.more()
+    wires.more()
+    expect([later.material.opacity, later.material.wireframe]).toEqual([solid.material.opacity, true])
+    expect(copy.material.opacity).toBe(solid.material.opacity)
+    off()
+    wires()
+    for (const mesh of [solid, later, copy]) expect([mesh.material.opacity, mesh.material.transparent, mesh.material.wireframe, mesh.renderOrder]).toEqual([1, false, false, 0])
+  })
+
+  it('leaves no copy changed that was made while the switch was on and not yet come upon', () => {
+    const off = seeThrough(scene)
+    const copy = new Mesh(solid.geometry, solid.material.clone())
+    scene.add(copy)
+    off()
+    expect([copy.material.opacity, copy.material.transparent]).toEqual([1, false])
   })
 })

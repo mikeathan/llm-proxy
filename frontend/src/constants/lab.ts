@@ -62,6 +62,15 @@ export const labPlace = (at: string, of: string) => `${at} of ${of}`
 /** The bounds of what an experiment may say of its inputs and its picture (domain/labMessages.ts). */
 export const LAB_INPUTS_MAX = 24
 export const LAB_OPTIONS_MAX = 12
+/** The paragraphs of an experiment's description that the page shows, and the most characters of each. */
+export const LAB_NOTES_MAX = 6
+export const LAB_NOTE_MAX = 1500
+/** From this width on, the inputs stand beside the picture (WidgetFrame.vue) and take none of its height. */
+export const LAB_BESIDE_FROM = 1400
+/** Under this width a window is a phone's, whose height changes by itself. */
+export const LAB_PHONE_BELOW = 640
+/** What stands over and between the picture, its inputs and its player: the top bar, the experiment's name and its status line. */
+export const LAB_AROUND_PICTURE = 130
 export const LAB_INPUT_WORDS_MAX = 60
 export const LAB_UNIT_MAX = 12
 /** Characters of a data: address: some 9 MB of picture, which a whole screen of a sharp display stays under. */

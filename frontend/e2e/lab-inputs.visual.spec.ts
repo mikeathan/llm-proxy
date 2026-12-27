@@ -29,8 +29,24 @@ test('the inputs of an experiment stand beside its picture, move it while it sta
     await one.evaluate((e) => e.scrollIntoView({ block: 'center' }))
     await expectTapArea(one, 44)
   }
+  // On a phone the picture makes room for the inputs as they appear. After that it holds still: a first change brings a Reset row, and nothing may move under the finger.
+  const tall = async () => (await page.locator('[data-test="widget-frame"] iframe').boundingBox())!.height
+  if (info.project.name === 'mobile') await expect.poll(tall).toBeLessThan(picture.height + 1)
+  await page.waitForTimeout(600)
+  const before = await tall()
   await panel.getByRole('slider', { name: 'Wind speed' }).fill('30')
   await expect(panel.locator('output')).toHaveText('30 m/s')
+  await expect(panel.locator('[data-test="lab-inputs-reset"]')).toBeVisible()
+  await page.waitForTimeout(600)
+  expect(await tall()).toBe(before)
+  // A phone's address bar coming or going changes the window's height, and nothing may move then either.
+  if (info.project.name === 'mobile') {
+    const size = page.viewportSize()!
+    await page.setViewportSize({ width: size.width, height: size.height - 60 })
+    await page.waitForTimeout(600)
+    expect(await tall()).toBe(before)
+    await page.setViewportSize(size)
+  }
   await expect.poll(() => seen(page)).toMatchObject({ wind: 30 })
   await expect(page.locator('[data-test="lab-play"]')).toHaveAccessibleName('Play')
   await panel.getByRole('combobox', { name: 'Weather' }).selectOption('calm')
