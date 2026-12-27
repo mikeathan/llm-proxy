@@ -62,7 +62,7 @@ const point = (v: LabPuff['position'] | undefined, into: Vector3) => (Array.isAr
 export function particles(stage: LabStage, options: LabParticleOptions = {}) {
   const kind = KINDS[options.kind ?? 'smoke'] ?? KINDS.smoke
   const max = Math.min(MOST, options.max ?? DEFAULT_MAX)
-  const { gravity = kind.gravity, drag = kind.drag, turbulence = kind.turbulence, flow } = options
+  const { gravity, drag = kind.drag, turbulence = kind.turbulence, flow } = options
   const [at, speed, colour] = [new Float32Array(max * 3), new Float32Array(max * 3), new Float32Array(max * 3)]
   const [age, life, wide, grow, dense, seed, heat] = Array.from({ length: 7 }, () => new Float32Array(max)) as [Float32Array, Float32Array, Float32Array, Float32Array, Float32Array, Float32Array, Float32Array]
   const depth = new Float32Array(max)
@@ -145,7 +145,9 @@ export function particles(stage: LabStage, options: LabParticleOptions = {}) {
     const { wind, metre = 1 } = shares
     const blows = !flow && wind?.lengthSq() ? 1 - Math.exp(-kind.blown * dt) : 0
     const slow = flow ? 1 : Math.exp(-drag * dt)
-    const fall = flow ? 0 : gravity * dt
+    // What falls does so as fast as all else in the scene; what rises has a pace of its own.
+    const pull = typeof gravity === 'function' ? gravity() : (gravity ?? (kind.gravity > 0 ? (shares.gravity ?? kind.gravity) : kind.gravity))
+    const fall = flow ? 0 : pull * dt
     const taken = 1 - Math.exp(-CARRIED * dt)
     const eye = stage.camera.position
     const ahead = stage.camera.getWorldDirection(going)

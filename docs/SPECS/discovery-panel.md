@@ -1,7 +1,7 @@
 ---
 id: SPEC-003
 title: Admin UI (formerly Discovery Panel)
-version: "2.176"
+version: "2.177"
 status: stable
 last_updated: 2026-12-27
 constitution_references: []
@@ -13,6 +13,8 @@ supersedes:
 
 ## Changelog
 
+- **2.177 (2026-12-27)** — **What goes off in a scene of the Lab is seen to (ADR-0198).** (a) *Burst.* `fx.burst` is an eruption, an explosion, a geyser or thrown soil (`kind`: lava, fire, water, earth): a flash, burning gas, pieces that fly in arcs, land and cool, and a cloud that billows and drifts with the wind. A page gives the height it reaches; `every` lets it go off by itself with uneven pauses, `go` at a moment and place, `power` its strength. Start again puts it back.
+  (b) *Blast.* `world.blast` draws with it, in saved scenes too. (c) *Puffs.* Spray and sparks fall by the gravity of the scene's world unless the page names one. (d) *Builder.* No eruption or explosion out of puffs and stones of its own; the first burst comes within two seconds, and the subject fills the picture together with the height of what happens to it.
 - **2.176 (2026-12-27)** — **Thick liquids for any scene of the Lab, and hot things that look hot (ADR-0197).** (a) *Liquid.* `fx.liquid` lets lava, molten metal, mud, oil, honey or slime run over any ground from places that can be moved, opened and shut (`source`, `rate`) or as a heap (`pour`); lava and metal cool and harden, burn `fx.land` and steam in water. `run` lets it flow ahead for the opening picture. A source with `from` pours from that height as a falling strand. By itself it carries, floats or sinks the things of `fx.world`, lights what burns when it is hot, fells trees when it is mud, stops cars, goes round the houses of `fx.city` and brings them down where it is deep and heavy.
   (b) *Colour.* On the Lab's stage a colour brighter than white keeps its hue: orange stays orange. (c) *Smoke.* Puffs a page sets up before it plays are seen in its first picture. (d) *Physics.* `hot` in `world.add` makes a thing glow and cool, its pieces too, sooner in water. (e) *Builder.* No flow out of balls; events by bursts; `metre` for what is large in life; a slider for the wind sets `fx.weather`, with a direction. Saved scenes get (b) and (c) without being built again.
 - **2.175 (2026-12-26)** — **A scene of the Lab goes on to the horizon, and people and animals live in it (ADR-0195, ADR-0196; amends 2.165).** (a) *Land.* `fx.land` lays ground, woods, stones, hills, mountains or sea round any scene in nine climates, with villages where the page asks for them. Water, physics and weather meet it, and `crater`, `burn` and `reset` change it and put it back. It loads only for a page that names a land, a city or living things.

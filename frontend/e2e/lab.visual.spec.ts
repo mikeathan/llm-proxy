@@ -562,6 +562,40 @@ stage.onFrame(say)
   await expect(page.locator('[data-test="widget-problem"]')).toHaveCount(0)
 })
 
+test('a burst throws its pieces up, leaves them on the ground, and starts again empty', async ({ page }, info) => {
+  test.setTimeout(75_000)
+  const errors: string[] = []
+  page.on('console', (m) => { if (m.type() === 'error' && /shader|WebGL|THREE/i.test(m.text())) errors.push(m.text()) })
+  await openLab(page, `<div id="box"></div><p id="n"></p><script>
+const stage = stage3d(document.getElementById('box'), { height: 360, glow: true })
+fx.sky(stage)
+fx.land(stage, { size: 40, height: (x, z) => 9 * Math.exp(-(x * x + z * z) / 90), climate: 'volcanic' })
+const vent = fx.burst(stage, { kind: 'lava', at: [0, 9, 0], height: 14 })
+stage.camera.position.set(0, 16, 42)
+stage.controls.target.set(0, 12, 0)
+vent.go()
+const say = () => { document.getElementById('n').textContent = [vent.going, vent.mesh.count > 100].join(' ') }
+stage.onFrame(say)
+// Without it the player opens the page anew, and the burst would not have to put itself back.
+onRestart(say)
+</script>`)
+  await openStill(page)
+  const said = inFrame(page).locator('#n')
+  await expect(said).toHaveText('true false', { timeout: 20_000 })
+  await goTo(page, 1)
+  await expect(said).toHaveText('true true', { timeout: 30_000 })
+  await lookAt(page, info, 'lab-burst')
+  await goTo(page, 6)
+  await expect(said).toHaveText('false true', { timeout: 30_000 })
+  const frame = frameOf(page)
+  await frame.evaluate(() => { Object.assign(globalThis, { stillHere: true }) })
+  await page.getByRole('button', { name: 'Start again' }).first().click()
+  await expect(said).toHaveText('true false', { timeout: 20_000 })
+  expect(await frameOf(page).evaluate(() => 'stillHere' in globalThis)).toBe(true)
+  await expect(page.locator('[data-test="widget-problem"]')).toHaveCount(0)
+  expect(errors).toEqual([])
+})
+
 test('mud is poured from a height, carries what lies in its way, and all of it starts again', async ({ page }, info) => {
   test.setTimeout(75_000)
   await openLab(page, `<div id="box"></div><p id="n"></p><script>
