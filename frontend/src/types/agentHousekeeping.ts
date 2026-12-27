@@ -125,6 +125,8 @@ export interface ScriptBuildView {
   /** What happened to a script that crashed on the data: the error name and the model's own line of code, as text only. */
   detail?: string
   request: string
+  /** The model that was asked, on a running build. */
+  model?: string
   /** What a running build is doing, how many characters the model has written in that stage, and how long since anything changed. */
   stage?: ScriptBuildStage
   chars?: number

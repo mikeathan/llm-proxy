@@ -84,3 +84,15 @@ func TestExperiment_CodeIsNotThoughtAboutForEver(t *testing.T) {
 		}
 	}
 }
+
+// The model that answers is on the running build's view, and stays between two questions.
+func TestARunningBuildSaysWhichModelWritesIt(t *testing.T) {
+	s := New(Config{Ask: func(context.Context, string, string) (string, error) { return "", nil }, Runner: runnerFake{}})
+	b := &build{view: View{ID: "b", State: StateBuilding}}
+	s.builds["b"] = b
+	s.progress(b, Update{Model: "glm"})
+	s.addUse(b, 0, "", nil)
+	if v, _ := s.Get("b"); v.Model != "glm" {
+		t.Fatalf("model = %q", v.Model)
+	}
+}

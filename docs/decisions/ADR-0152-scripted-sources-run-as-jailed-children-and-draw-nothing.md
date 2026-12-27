@@ -94,9 +94,9 @@ The chat model must not write the code: it has seen the source's values and any 
 - **It is asynchronous**: a build takes one to four minutes on a local model, longer than a chat tool call may wait. The chat gets a build id and a card in
   a building state; the state is read from the core by id, so it survives a reload. One build at a time. A build is kept 30 minutes; `TakeBuild` hands the
   code to a save once and forgets it.
-- **It is background work that yields to the owner's chat**: for a model on this computer it is a preemptible job of the run lane (`admitLocalLane`), so it
+- **It is background work that yields to the owner's chat**: for a model on this computer it is a preemptible job of the run lane (`admitLane`), so it
   waits while a chat or a job runs (state `waiting`), never starts under a chat, and is stopped, with its own fixed sentence, when a chat needs the model.
-  The model's time (10 minutes a call since ADR-0167) starts after the lane is won. A model that is not on this computer needs no lane.
+  The model's time (10 minutes a call since ADR-0167) starts after the lane is won. A cloud model holds a cloud-lane slot (amendment below).
 - **Which model builds (amends R2, R2a):** the owner's chosen assistant model (`SelectModels`, the mechanism the Model port already uses), not a separate
   Models-page role: no model swap, the resident local model, and it never falls back to a model the owner did not choose. Cost: if the owner switches the
   assistant to a model D0 never measured, that model builds scripts. Qwen3.6 35B A3B (resident) and LFM2.5-24B-A2B both passed D0. A configurable role stays
@@ -171,6 +171,11 @@ order later, and the saved panel would then show a value under another's name.
 Replaces "Which model builds" above. `SelectModels` was chosen so no model is swapped, but a chat may run on another model than the assistant's: the build of
 `conv_20261221214235` unloaded the chat's model, loaded the other for 30 s, waited for 7,174 tokens of it, and left the next message to swap back.
 The build is now asked of the model of the chat that asked (the run's context names it, `scriptBuildModel`), and of the owner's assistant model when the
-chat named none or its model has left the catalogue. Both are the owner's choice; a cloud chat builds in the cloud, with no lane to wait for, and still sends
+chat named none or its model has left the catalogue. Both are the owner's choice; a cloud chat builds in the cloud and still sends
 only the request and the data's shape. Cost: a chat on a model the D0 eval never measured builds with it; the dry run and the one repair are the guard.
 A reply whose reasoning ends in a `</think>` with no opening tag is read after it, so a draft script in the reasoning is never the one that runs.
+
+## Amendment 2026-12-27: a cloud build takes a cloud-lane slot
+A build on a cloud model took no lane, so the run pill and the dashboard showed the cloud lane at 0 while the Lab was generating. Every build now holds
+its model's lane (`scriptBuildAdmit`), and a cloud one is labelled with its model and provider. Cost: it counts against the cloud limit, so it can wait
+when that lane is full, and a chat that finds the lane full takes its slot, after which the build goes back to the queue like a local one.

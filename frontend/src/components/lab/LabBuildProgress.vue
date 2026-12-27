@@ -27,9 +27,12 @@ const stage = computed(() => (props.build ? LAB_STAGES[props.build.stage ?? "wai
 const attempt = computed(() => props.build?.try ?? 1)
 const elapsed = computed(() => formatElapsedSeconds(props.build?.elapsed_seconds ?? 0))
 const written = computed(() => {
-  if (!props.build?.tokens) return ""
-  const rate = speed.value === null ? "" : ` · ${labRate(formatShortCount(speed.value))}`
-  return `${labWritten(formatShortCount(props.build.tokens))}${rate}`
+  const tokens = props.build?.tokens
+  return [
+    props.build?.model,
+    tokens && labWritten(formatShortCount(tokens)),
+    tokens && speed.value !== null && labRate(formatShortCount(speed.value)),
+  ].filter(Boolean).join(" · ")
 })
 </script>
 
@@ -42,7 +45,7 @@ const written = computed(() => {
           <p class="m-0 text-primary" role="status">{{ stage }}<template v-if="attempt > 1"> · {{ labAttempt(attempt) }}</template></p>
           <span class="font-mono text-[length:var(--text-small)] tabular-nums text-muted">{{ elapsed }}</span>
         </div>
-        <p v-if="written" class="m-0 text-[length:var(--text-small)] tabular-nums text-muted" data-test="lab-written">{{ written }}</p>
+        <p v-if="written" class="m-0 break-words text-[length:var(--text-small)] tabular-nums text-muted" data-test="lab-written">{{ written }}</p>
       </div>
       <div class="flex flex-none">
         <BaseButton variant="ghost" size="sm" icon-only icon="terminal" :label="logOpen ? LAB_LOG_HIDE : LAB_LOG_SHOW" :aria-expanded="logOpen" :class-name="logOpen ? 'text-primary' : ''" data-test="lab-log-toggle" @click="logOpen = !logOpen" />

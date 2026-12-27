@@ -1,7 +1,7 @@
 ---
 id: SPEC-003
 title: Admin UI (formerly Discovery Panel)
-version: "2.178"
+version: "2.179"
 status: stable
 last_updated: 2026-12-27
 constitution_references: []
@@ -13,6 +13,7 @@ supersedes:
 
 ## Changelog
 
+- **2.179 (2026-12-27)** — **A running Lab build says which model writes it, and a cloud build shows in the cloud lane.** The strip of a running build (`LabBuildProgress.vue`) names the model beside its tokens. A build on a cloud model holds a cloud-lane slot, labelled with its model and provider (ADR-0152, amendment 2026-12-27).
 - **2.178 (2026-12-27)** — **Code in the Lab can draw and has sliders, and the Lab says which model took how many tokens (ADR-0188, 35 to 38).** (a) *Code.* `picture(width, height)` gives a program a canvas under its text, and `slider(label, start, { min, max, step })` a value that runs the program again when it is moved. A result in words stays in the terminal only.
   (b) *Thinking.* An experiment for code that is thought about for 60,000 characters with nothing written is asked once more, told to be brief. (c) *Progress.* A build shows about how many tokens the model has written, and tokens a second, in place of characters. (d) *Models.* The Lab's start page has a table of the models used: builds, failed ones, tokens in and out; each version names its model and tokens. `~` marks a number worked out here because the provider gave none; a version from before this shows none, and a model with no counted build has "—" in the table.
   (e) *Things.* A mesh given to `world.add` can be told what its thing can (`force`, `kick`, `hold`, `burn`, `putOut`, `break`, `move`), in saved scenes too.
