@@ -5,7 +5,7 @@ import { HttpError } from '../../services/httpClient'
 import { errorMessage } from '../../utils/errors'
 import { usePersistedState } from '../ui/usePersistedState'
 import { usePolling } from '../ui/usePolling'
-import type { LabBrief, LabChange, LabEdit, LabExperiment, LabPurpose, LabVersion } from '../../types/lab'
+import type { LabBrief, LabChange, LabEdit, LabExperiment, LabModelTotal, LabPurpose, LabVersion } from '../../types/lab'
 
 const NOT_THERE = 404
 const newest = (versions: readonly LabVersion[]): LabVersion | null => versions[versions.length - 1] ?? null
@@ -17,6 +17,8 @@ const newest = (versions: readonly LabVersion[]): LabVersion | null => versions[
  */
 export function useLab() {
   const list = ref<LabBrief[]>([])
+  /** What each model took for all of them. */
+  const models = ref<LabModelTotal[]>([])
   const loading = ref(true)
   /** Why the last read failed, gone with the next that works, and why the last thing the owner asked for was refused, which stays until they ask again. */
   const unread = ref('')
@@ -52,8 +54,9 @@ export function useLab() {
   async function refresh(): Promise<void> {
     try {
       const id = openId.value
-      const [briefs, open] = await Promise.all([LabService.list(), id ? LabService.open(id).catch(goneOr) : null])
-      list.value = briefs
+      const [kept, open] = await Promise.all([LabService.list(), id ? LabService.open(id).catch(goneOr) : null])
+      list.value = kept.experiments
+      models.value = kept.models
       if (open) take(open)
       else if (id && id === openId.value) close()
       unread.value = ''
@@ -124,5 +127,5 @@ export function useLab() {
   usePolling(() => { if (anyBuilding.value || unread.value) void refresh() }, LAB_POLL_MS)
   onMounted(refresh)
 
-  return { list, loading, problem, busy, openId, experiment, last, building, shown, code, open, close, create, change, retry, stop, update, remove, removeAll, pick, refresh }
+  return { list, models, loading, problem, busy, openId, experiment, last, building, shown, code, open, close, create, change, retry, stop, update, remove, removeAll, pick, refresh }
 }

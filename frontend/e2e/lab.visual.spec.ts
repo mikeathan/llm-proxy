@@ -11,6 +11,10 @@ test.use({ launchOptions: { args: ['--disable-features=LocalNetworkAccessChecks,
 
 const AT = '2026-12-20T09:00:00Z'
 const brief = (id: string, title: string, more: object = {}) => ({ id, title, pinned: false, state: 'ready', updated_at: AT, ...more })
+const MODELS = [
+  { model: 'hy4-flash', builds: 3, failed: 0, prompt_tokens: 33_817, completion_tokens: 143_606, estimated: false, uncounted: 0 },
+  { model: 'deepseek-v4.1-flash', builds: 2, failed: 1, prompt_tokens: 21_400, completion_tokens: 30_900, estimated: true, uncounted: 0 },
+]
 const CUBE = `<div id="box"></div><p id="n">0</p><script>
 const stage = stage3d(document.getElementById('box'), { background: '#000000' })
 stage.scene.add(new THREE.Mesh(new THREE.BoxGeometry(2, 2, 2), new THREE.MeshStandardMaterial({ color: '#ff0000' })))
@@ -22,7 +26,7 @@ stage.onFrame(() => { document.getElementById('n').textContent = String(++n) })
 async function openLab(page: Page, code: string, open = false) {
   await mockAdminApi(page, { answers: {
     '/dashboard': { boards: [] },
-    '/lab/experiments': { experiments: [brief('e1', 'A red cube'), brief('e2', 'Kept on top', { pinned: true, purpose: 'explain' }), brief('e3', 'Not finished', { state: 'failed' })] },
+    '/lab/experiments': { models: MODELS, experiments: [brief('e1', 'A red cube'), brief('e2', 'Kept on top', { pinned: true, purpose: 'explain' }), brief('e3', 'Not finished', { state: 'failed' })] },
     '/lab/experiments/e1': { id: 'e1', title: 'A red cube', created_at: AT, updated_at: AT, versions: [{ n: 1, request: 'A red cube that turns', state: 'ready', at: AT }] },
     '/lab/experiments/e1/versions/1': { code },
   } })
@@ -52,7 +56,7 @@ test('a change is written in a log that is not there until it is opened, under o
   const line = (i: number) => `const part${i} = new THREE.Mesh(new THREE.BoxGeometry(1, 1, ${i}), new THREE.MeshStandardMaterial({ color: '#b04a2f' }))\n`
   let lines = 0
   await page.route('**/admin/api/lab/experiments/e1', (route) => {
-    const build = { id: 'b1', kind: 'experiment', state: 'building', stage: 'writing', chars: lines * 100, request: 'Red', try: 1, elapsed_seconds: 65 }
+    const build = { id: 'b1', kind: 'experiment', state: 'building', stage: 'writing', tokens: lines * 30, request: 'Red', try: 1, elapsed_seconds: 65 }
     return route.fulfill({ json: { id: 'e1', title: 'A red cube', created_at: AT, updated_at: AT, versions: [{ n: 1, request: 'A red cube that turns', state: 'ready', at: AT }, { n: 2, from: 1, request: 'More parts', state: 'building', at: AT }], build } })
   })
   await page.route('**/admin/api/lab/experiments/e1/written?*', (route) => {
@@ -64,7 +68,7 @@ test('a change is written in a log that is not there until it is opened, under o
   await openStill(page)
   const text = page.locator('[data-test="lab-terminal-text"]'), log = page.locator('[data-test="lab-log-toggle"]')
   const fromEnd = () => text.evaluate((e) => e.scrollHeight - e.scrollTop - e.clientHeight)
-  await expect(page.locator('[data-test="lab-written"]')).toContainText('chars/s', { timeout: 15_000 })
+  await expect(page.locator('[data-test="lab-written"]')).toContainText('tokens/s', { timeout: 15_000 })
   await expect(page.locator('[data-test="lab-terminal"]')).toHaveCount(0)
   // The picture comes first, with one line above it that says a build runs.
   const seen = (await page.locator('[data-test="widget-frame"] iframe').boundingBox())!, stop = (await page.locator('[data-test="lab-stop"]').boundingBox())!
@@ -110,6 +114,7 @@ test('the Lab starts with a box, examples and the list of experiments', async ({
   for (const choice of await filter.getByRole('radio').all()) await expectTapArea(choice, info.project.name === 'mobile' ? 44 : 26)
   await filter.getByRole('radio', { name: 'Explain' }).click()
   await expect(page.locator('.session-row')).toHaveCount(1)
+  await expect(page.locator('[data-test="lab-models"]')).toContainText('143.6K')
   await expectNoSidewaysScroll(page)
   await lookAt(page, info, 'lab-start', true)
 })
@@ -119,11 +124,11 @@ test('a running build shows what the model writes and how fast', async ({ page }
   let polls = 0
   await page.route('**/admin/api/lab/experiments/e1', (route) => {
     polls++
-    const build = { id: 'b1', kind: 'experiment', state: 'building', request: 'A town', try: 1, elapsed_seconds: 2 * polls, ...(polls < 2 ? { stage: 'asking' } : { stage: 'thinking', chars: polls * 800 + (polls % 3) * 200 }) }
+    const build = { id: 'b1', kind: 'experiment', state: 'building', request: 'A town', try: 1, elapsed_seconds: 2 * polls, ...(polls < 2 ? { stage: 'asking' } : { stage: 'thinking', tokens: polls * 200 + (polls % 3) * 50 }) }
     return route.fulfill({ json: { id: 'e1', title: 'A red cube', created_at: AT, updated_at: AT, versions: [{ n: 1, request: 'A town', state: 'building', at: AT }], build } })
   })
   await page.locator('[data-test="lab-board"]').getByRole('button', { name: 'A red cube', exact: true }).click()
-  await expect(page.locator('[data-test="lab-written"]')).toContainText('chars/s', { timeout: 15_000 })
+  await expect(page.locator('[data-test="lab-written"]')).toContainText('tokens/s', { timeout: 15_000 })
   await page.locator('[data-test="lab-log-toggle"]').click()
   await expect(page.locator('[data-test="lab-step"]')).toHaveCount(2)
   await expect(page.locator('[data-test="lab-speed"]')).toBeVisible({ timeout: 25_000 })
@@ -1033,7 +1038,8 @@ test('a view that follows something can be zoomed, and goes on following from th
   })
   await expect.poll(async () => (await read()).ball, { timeout: 15_000 }).toBeGreaterThan(-9)
   const before = await read()
-  expect([before.beside, before.y, before.z].map((v) => Number(v.toFixed(1)))).toEqual([0, 5.1, 14])
+  // The 0 turns a -0 into 0, which toEqual tells apart.
+  expect([before.beside, before.y, before.z].map((v) => Number(v.toFixed(1)) + 0)).toEqual([0, 5.1, 14])
   await inFrame(page).getByRole('button', { name: 'View tools' }).click()
   await inFrame(page).getByRole('button', { name: 'Zoom in' }).click()
   await expect.poll(async () => (await read()).z).toBeLessThan(12.5)
@@ -1069,3 +1075,50 @@ for (const [name, move, end] of [['a flight', 'stage.fly([20, 8, 0], [0, 0, 0], 
     await arrives()
   })
 }
+
+const FRACTAL = `<div id="code"></div><script>
+codepad(document.getElementById('code'), { height: 300, code: [
+  'const zoom = slider("Zoom", 1, { min: 1, max: 60, step: 0.5 })',
+  'const steps = slider("Steps", 120, { min: 20, max: 400 })',
+  '',
+  '// How many steps a point takes to escape; steps when it never does.',
+  'function escapes(cx, cy) {',
+  '  let x = 0, y = 0, n = 0',
+  '  while (x * x + y * y < 4 && n < steps) { [x, y] = [x * x - y * y + cx, 2 * x * y + cy]; n++ }',
+  '  return n',
+  '}',
+  'const g = picture(640, 400)',
+  'const image = g.createImageData(640, 400)',
+  'for (let py = 0; py < 400; py++) for (let px = 0; px < 640; px++) {',
+  '  const n = escapes(-0.7436 + (px - 320) / (200 * zoom), 0.1318 + (py - 200) / (200 * zoom))',
+  '  const t = n === steps ? 0 : Math.sqrt(n / steps)',
+  '  image.data.set([255 * t, 180 * t * t, 90 + 120 * t, 255], (py * 640 + px) * 4)',
+  '}',
+  'g.putImageData(image, 0, 0)',
+  'print("zoom", zoom)',
+].join('\\n') })
+</script>`
+
+test('code draws a picture in the closed frame, and a slider of the program draws it again', async ({ page }, info) => {
+  await openLab(page, FRACTAL)
+  await openStill(page)
+  const frame = inFrame(page), canvas = frame.locator('canvas')
+  await expect(canvas).toHaveCount(0)
+  await frame.getByRole('button', { name: 'Start' }).click()
+  await expect(frame.getByRole('log')).toHaveText('zoom 1')
+  const sum = () => canvas.evaluate((c: HTMLCanvasElement) => c.getContext('2d')!.getImageData(0, 0, c.width, c.height).data.reduce((n, v) => n + v, 0))
+  const first = await sum()
+  const zoom = frame.getByRole('slider', { name: 'Zoom' })
+  await zoom.focus()
+  for (let i = 0; i < 6; i++) await zoom.press('PageUp')
+  await expect(frame.getByRole('log')).not.toHaveText('zoom 1')
+  await expect.poll(sum).not.toBe(first)
+  await expect(zoom).toBeFocused()
+  // It fits the page, whose frame has grown with it.
+  const [seen, all] = [(await canvas.boundingBox())!, (await page.locator('[data-test="widget-frame"] iframe').boundingBox())!]
+  expect(seen.x + seen.width).toBeLessThanOrEqual(all.x + all.width)
+  expect(seen.y + seen.height).toBeLessThanOrEqual(all.y + all.height)
+  await expectNoSidewaysScroll(page)
+  await canvas.scrollIntoViewIfNeeded()
+  await lookAt(page, info, 'lab-fractal')
+})

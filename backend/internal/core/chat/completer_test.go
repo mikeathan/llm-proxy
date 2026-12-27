@@ -332,3 +332,42 @@ func TestCompleter_ARefusedLimitIsLoweredOnce(t *testing.T) {
 		})
 	}
 }
+
+// What a call took is told as the provider counted it: many send the count in a last chunk that holds no choice, and a call that is ended still tells what came.
+func TestCompleter_TellsWhatTheProviderCounted(t *testing.T) {
+	count := &proxy.ChatResponse{Usage: &proxy.TokenUsage{PromptTokens: 900, CompletionTokens: 40}}
+	for name, tc := range map[string]struct {
+		chunks []*proxy.ChatResponse
+		watch  func(string) error
+		want   []proxy.TokenUsage
+	}{
+		"in a chunk of its own": {chunks: []*proxy.ChatResponse{delta("[1]", "stop"), count}, want: []proxy.TokenUsage{*count.Usage}},
+		"not at all":            {chunks: []*proxy.ChatResponse{delta("[1]", "stop")}},
+		"as zeros":              {chunks: []*proxy.ChatResponse{delta("[1]", "stop"), {Usage: &proxy.TokenUsage{}}}},
+		"before it was ended": {chunks: []*proxy.ChatResponse{count, delta(strings.Repeat("a", 2*watchStep), "")}, watch: func(string) error { return errors.New("enough") },
+			want: []proxy.TokenUsage{*count.Usage}},
+	} {
+		var got []proxy.TokenUsage
+		c := Completer{Client: streamClient{chunks: tc.chunks}, Model: "m", Stream: true, Watch: tc.watch, Used: func(u proxy.TokenUsage) { got = append(got, u) }}
+		if _, err := c.Complete(context.Background(), "sys", "user"); (err != nil) != (tc.watch != nil) {
+			t.Errorf("%s: %v", name, err)
+		}
+		if !slices.Equal(got, tc.want) {
+			t.Errorf("%s: told %v, want %v", name, got, tc.want)
+		}
+	}
+}
+
+// A model that only thinks is ended at the most it may think; one that has begun to answer is left alone.
+func TestCompleter_EndsThinkingThatGoesOnTooLong(t *testing.T) {
+	think := &proxy.ChatResponse{Choices: []proxy.Choice{{Delta: proxy.Message{ReasoningContent: strings.Repeat("a", 60)}}}}
+	c := Completer{Client: streamClient{chunks: []*proxy.ChatResponse{think, think, delta("[1]", "stop")}}, Model: "m", Stream: true, MaxThinking: 100}
+	var unfinished *UnfinishedError
+	if _, err := c.Complete(context.Background(), "sys", "user"); !errors.Is(err, ErrOutOfRoom) || !errors.As(err, &unfinished) || unfinished.ReasoningChars != 120 {
+		t.Errorf("err = %v, %+v", err, unfinished)
+	}
+	c.Client = streamClient{chunks: []*proxy.ChatResponse{think, delta("[1", ""), think, delta("]", "stop")}}
+	if got, err := c.Complete(context.Background(), "sys", "user"); err != nil || got != "[1]" {
+		t.Errorf("an answer under way: %q, %v", got, err)
+	}
+}

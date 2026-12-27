@@ -1,6 +1,10 @@
 package chat
 
-import "errors"
+import (
+	"errors"
+
+	"llm-proxy/models"
+)
 
 // How much a one-shot call may ask the model to write, sized from the model's own window and not a fixed number: a small local window leaves little
 // room after a long prompt, and a capable model must not be held to that.
@@ -11,9 +15,9 @@ const (
 	allowanceCeiling = 8192
 	// allowanceMargin covers the chat template and the tokens the estimate misses.
 	allowanceMargin = 256
-	bytesPerToken   = 4
+	bytesPerToken   = models.BytesPerToken
 	// codeBytesPerToken is for markup and script; see TokensToRepeat.
-	codeBytesPerToken = 3
+	codeBytesPerToken = models.CodeBytesPerToken
 )
 
 // ErrTooLong is a question that leaves the model's window too little room to answer.

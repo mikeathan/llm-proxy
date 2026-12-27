@@ -69,6 +69,7 @@ func TestLabHandlers_PassOnWhatWasAsked(t *testing.T) {
 		body, said, holds string
 	}{
 		{h.List, "", "list", `"experiments":[{"id":"e1","title":"A globe","pinned":false,"purpose":"explain","state":"building"`},
+		{h.List, "", "list", `"models":[]`},
 		{h.Get, "", "get e1", `"stage":"thinking"`},
 		{h.Code, "", "code e1", `"code":`},
 		{h.Written, "", "written e1 2 30", `"reply":1,"from":0,"next":0,"text":`},

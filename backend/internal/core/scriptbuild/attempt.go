@@ -52,6 +52,8 @@ type Call struct {
 	Timeout time.Duration
 	// Temperature is how freely the model may write. A question asked again is asked at a higher one: at the first, a model that looped loops again.
 	Temperature float64
+	// Thinking is the most characters the model may think before it answers, 0 for no limit of its own: past it the Ask returns ErrThought.
+	Thinking int
 	// Watch is shown the answer as it grows and ends the call with the error it returns.
 	Watch func(answer string) error
 }
@@ -91,6 +93,8 @@ type format struct {
 	// output is the room to write (Call.Output), and timeout the time for it (Call.Timeout).
 	output  int
 	timeout time.Duration
+	// thinking is the most it may think at the first question (Call.Thinking); one asked again has no such limit.
+	thinking int
 	// trace opens the reply's line in the log.
 	trace   string
 	parse   func(text string) scriptsource.Parsed
@@ -110,7 +114,7 @@ type question struct {
 
 // ask puts a question until its reply holds code or a "cannot", at most q.asks times. A failure is what stopped the last ask; its view carries the detail.
 func (s *Service) ask(ctx context.Context, b *build, f format, q question) (scriptsource.Parsed, View, Failure) {
-	call, told := Call{AnswerBytes: q.answerBytes, Output: f.output, Timeout: f.timeout, Temperature: firstTemperature}, ""
+	call, told := Call{AnswerBytes: q.answerBytes, Output: f.output, Timeout: f.timeout, Thinking: f.thinking, Temperature: firstTemperature}, ""
 	for n := 1; ; n++ {
 		b.asked++ // read and changed by the build's own goroutine only
 		reply, watch := b.asked, watchFor(f)
@@ -119,6 +123,7 @@ func (s *Service) ask(ctx context.Context, b *build, f format, q question) (scri
 			return watch(answer)
 		}
 		text, err := s.cfg.Ask(withCall(ctx, call), q.system, q.user+told)
+		s.addUse(b, len(q.system)+len(q.user)+len(told), text, err)
 		parsed, end := f.read(text, err)
 		s.keepWritten(b, reply, end.text)
 		s.traceReply(f, q.try, n > 1, parsed, end)
@@ -132,7 +137,8 @@ func (s *Service) ask(ctx context.Context, b *build, f format, q question) (scri
 			return scriptsource.Parsed{}, View{Detail: end.detail()}, end.failure
 		}
 		s.setStage(b, StageAgain)
-		told, call.Temperature = "", againTemperature
+		// Told to be brief, it may think as long as it needs: a second end by the same limit would leave nothing at all.
+		told, call.Temperature, call.Thinking = "", againTemperature, 0
 		if end.tell != "" {
 			told = "\n\n" + end.tell
 		}

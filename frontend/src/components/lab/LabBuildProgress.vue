@@ -27,9 +27,9 @@ const stage = computed(() => (props.build ? LAB_STAGES[props.build.stage ?? "wai
 const attempt = computed(() => props.build?.try ?? 1)
 const elapsed = computed(() => formatElapsedSeconds(props.build?.elapsed_seconds ?? 0))
 const written = computed(() => {
-  if (!props.build?.chars) return ""
+  if (!props.build?.tokens) return ""
   const rate = speed.value === null ? "" : ` · ${labRate(formatShortCount(speed.value))}`
-  return `${labWritten(formatShortCount(props.build.chars))}${rate}`
+  return `${labWritten(formatShortCount(props.build.tokens))}${rate}`
 })
 </script>
 

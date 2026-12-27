@@ -85,6 +85,8 @@ type oneShotLimits struct {
 	temperature float64
 	// watch, when set, is shown the answer as it grows and may end it (chat.Completer.Watch).
 	watch func(answer string) error
+	// thinking is the most characters it may think before it answers, 0 for no limit (chat.Completer.MaxThinking).
+	thinking int
 	// progress, when set, is told when a local model is being loaded and then how much of the answer has been written (counts only).
 	progress scriptbuild.Progress
 }
@@ -144,11 +146,12 @@ func (s *AppServices) oneShotAsk(ctx context.Context, system, user string, lim o
 	callCtx, cancel := context.WithTimeout(ctx, lim.timeout)
 	defer cancel()
 	completer := chat.Completer{Client: client, Model: model, MaxTokens: allowance, Temperature: cmp.Or(lim.temperature, stackModelTemperature), RejectCutOff: true, Stream: true,
-		JSON: lim.json, Watch: lim.watch}
+		JSON: lim.json, Watch: lim.watch, MaxThinking: lim.thinking}
 	if lim.progress != nil {
 		completer.Progress = func(reasoning, answer int) {
 			lim.progress(scriptbuild.Update{Reasoning: reasoning, Answer: answer})
 		}
+		completer.Used = func(u models.TokenUsage) { lim.progress(scriptbuild.Update{Used: &u}) }
 	}
 	text, err := completer.Complete(callCtx, system, user)
 	if err != nil {
@@ -241,8 +244,10 @@ func (s *AppServices) scriptBuildModel(ctx context.Context) string {
 func (s *AppServices) scriptBuildAsk(ctx context.Context, system, user string) (string, error) {
 	model, call := s.scriptBuildModel(ctx), scriptbuild.CallFrom(ctx)
 	logging.Info("script build asks the model", "model", model, "chat_model", models.GetModelOverride(ctx))
-	ans, err := s.oneShotAsk(ctx, system, user, oneShotLimits{model: model, timeout: call.Limit(), minOutput: max(scriptBuildOutput, call.Output), progress: scriptbuild.ProgressFrom(ctx),
-		answerBytes: call.AnswerBytes, temperature: call.Temperature, watch: call.Watch})
+	progress := scriptbuild.ProgressFrom(ctx)
+	progress(scriptbuild.Update{Model: model})
+	ans, err := s.oneShotAsk(ctx, system, user, oneShotLimits{model: model, timeout: call.Limit(), minOutput: max(scriptBuildOutput, call.Output), progress: progress,
+		answerBytes: call.AnswerBytes, temperature: call.Temperature, watch: call.Watch, thinking: call.Thinking})
 	if err != nil {
 		return "", scriptBuildError(err)
 	}

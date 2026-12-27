@@ -29,6 +29,8 @@ type modelServer struct {
 type modelReply struct {
 	status             int
 	text, loop, finish string
+	// used is the count sent after the finish, in a chunk without choices as many providers do.
+	used *models.TokenUsage
 }
 
 func (m *modelServer) next(req proxy.ChatRequest) modelReply {
@@ -69,6 +71,10 @@ func (m *modelServer) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 	}
 	if reply.finish != "" {
 		send("", reply.finish)
+		if reply.used != nil {
+			b, _ := json.Marshal(map[string]any{"choices": []any{}, "usage": reply.used})
+			fmt.Fprintf(w, "data: %s\n\n", b)
+		}
 		fmt.Fprint(w, "data: [DONE]\n\n")
 	}
 }
@@ -162,5 +168,18 @@ func TestScriptBuild_SurvivesHowModelsReallyReply(t *testing.T) {
 				}
 			}
 		})
+	}
+}
+
+// What a build took is the provider's count, read from the socket on; where a reply of it came without one, the sum says that it is worked out.
+func TestScriptBuild_CountsWhatItsModelTook(t *testing.T) {
+	good := modelReply{text: inFence(globe), finish: "stop", used: &models.TokenUsage{PromptTokens: 700, CompletionTokens: 30}}
+	v, _ := buildOver(t, good)
+	if want := (models.BuildUse{Model: "m", PromptTokens: 700, CompletionTokens: 30}); v.Use == nil || *v.Use != want {
+		t.Errorf("use = %+v, want %+v", v.Use, want)
+	}
+	v, _ = buildOver(t, modelReply{text: "Gladly!", finish: "stop"}, good)
+	if v.Use == nil || !v.Use.Estimated || v.Use.PromptTokens <= 700 || v.Use.CompletionTokens <= 30 {
+		t.Errorf("use with a reply that was not counted = %+v", v.Use)
 	}
 }

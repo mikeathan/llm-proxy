@@ -11,7 +11,7 @@ const SPEEDS_SAID = 5
 const MIN_GAP_MS = 1000
 const MS_PER_SECOND = 1000
 
-interface Mark { part: string; chars: number; at: number }
+interface Mark { part: string; tokens: number; at: number }
 
 /**
  * What a running build has done, worked out from the counts each poll brings (the text itself is read by useBuildWritten): the steps this page saw it
@@ -34,16 +34,16 @@ export function useBuildProgress(build: () => ScriptBuildView | undefined) {
     return now?.state === 'building' && (now.idle_seconds ?? 0) >= BUILD_QUIET_SECONDS
   })
 
-  function measure(part: string, chars: number): void {
+  function measure(part: string, tokens: number): void {
     const at = Date.now()
-    if (mark?.part !== part || chars < mark.chars) {
-      mark = { part, chars, at }
+    if (mark?.part !== part || tokens < mark.tokens) {
+      mark = { part, tokens, at }
       return
     }
     const gap = at - mark.at
     if (gap < MIN_GAP_MS) return
-    speeds.value = [...speeds.value, Math.round(((chars - mark.chars) * MS_PER_SECOND) / gap)].slice(-SPEEDS_KEPT)
-    mark = { part, chars, at }
+    speeds.value = [...speeds.value, Math.round(((tokens - mark.tokens) * MS_PER_SECOND) / gap)].slice(-SPEEDS_KEPT)
+    mark = { part, tokens, at }
   }
 
   watch(build, (now) => {
@@ -62,7 +62,7 @@ export function useBuildProgress(build: () => ScriptBuildView | undefined) {
       lastPart = part
       steps.value = [...steps.value, { stage, attempt, at: now.elapsed_seconds }]
     }
-    measure(part, now.chars ?? 0)
+    measure(part, now.tokens ?? 0)
   }, { immediate: true })
 
   return { steps, speeds, speed, quiet }

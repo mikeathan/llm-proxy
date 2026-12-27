@@ -62,6 +62,12 @@ type Completer struct {
 	// Watch, when set on a streamed call, is shown the answer so far each time it has grown by about a kilobyte. An error it returns stops the model and
 	// ends the call with an UnfinishedError that wraps it: a model that never stops is caught by what it writes, not by the clock.
 	Watch func(answer string) error
+	// Used, when set, is told once per call what it took, as the provider counted it. A call whose provider said nothing, which one that was ended early mostly
+	// is, tells nothing.
+	Used func(proxy.TokenUsage)
+	// MaxThinking ends a streamed call that has thought for so many characters and answered nothing, as one that spent its allowance thinking (ErrOutOfRoom);
+	// 0 for no limit but the allowance.
+	MaxThinking int
 }
 
 // Complete returns the model's answer. An empty answer is an error: a thinking model can spend the whole allowance reasoning.
@@ -133,10 +139,33 @@ func (c Completer) ask(ctx context.Context, req proxy.ChatRequest) (reply, error
 	if err != nil {
 		return reply{}, err
 	}
+	c.tellUsed(resp.ReportedUsage())
 	if len(resp.Choices) == 0 {
 		return reply{}, errNoChoices
 	}
 	return reply{content: resp.Choices[0].Message.Content, finish: resp.Choices[0].FinishReason}, nil
+}
+
+// tellUsed passes on what the provider counted, when it counted anything.
+func (c Completer) tellUsed(u *proxy.TokenUsage) {
+	if c.Used != nil && u != nil && u.PromptTokens+u.CompletionTokens > 0 {
+		c.Used(*u)
+	}
+}
+
+// enough says why a streamed call is to end now, nil when it may go on. watched is how long the answer was when the watcher last saw it.
+func (c Completer) enough(got reply, answer *strings.Builder, watched *int) error {
+	if c.MaxThinking > 0 && got.reasoning > c.MaxThinking && answer.Len() == 0 {
+		return ErrOutOfRoom
+	}
+	if c.Watch == nil || got.finish != "" || answer.Len()-*watched < watchStep {
+		return nil
+	}
+	*watched = answer.Len()
+	if why := c.Watch(answer.String()); why != nil {
+		return fmt.Errorf("%w: %w", ErrStopped, why)
+	}
+	return nil
 }
 
 // stream joins a streamed answer, and stops the model when the watcher has seen enough.
@@ -150,7 +179,13 @@ func (c Completer) stream(ctx context.Context, req proxy.ChatRequest) (reply, er
 	var b strings.Builder
 	var got reply
 	watched := 0
+	var used *proxy.TokenUsage
+	defer func() { c.tellUsed(used) }()
 	for chunk := range ch {
+		// Before the choices: many providers send the count in a last chunk that has none.
+		if u := chunk.ReportedUsage(); u != nil {
+			used = u
+		}
 		if len(chunk.Choices) == 0 {
 			continue
 		}
@@ -162,13 +197,9 @@ func (c Completer) stream(ctx context.Context, req proxy.ChatRequest) (reply, er
 		if f := chunk.Choices[0].FinishReason; f != "" {
 			got.finish = f
 		}
-		if c.Watch == nil || got.finish != "" || b.Len()-watched < watchStep {
-			continue
-		}
-		watched = b.Len()
-		if why := c.Watch(b.String()); why != nil {
+		if why := c.enough(got, &b, &watched); why != nil {
 			got.content = b.String()
-			return reply{}, got.unfinished(fmt.Errorf("%w: %w", ErrStopped, why))
+			return reply{}, got.unfinished(why)
 		}
 	}
 	got.content = b.String()

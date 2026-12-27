@@ -128,6 +128,8 @@ export interface ScriptBuildView {
   /** What a running build is doing, how many characters the model has written in that stage, and how long since anything changed. */
   stage?: ScriptBuildStage
   chars?: number
+  /** About how many tokens those are: the provider's own count comes only at the end. */
+  tokens?: number
   idle_seconds?: number
   /** 1, or 2 once the first script crashed and the model was asked again. */
   try?: number

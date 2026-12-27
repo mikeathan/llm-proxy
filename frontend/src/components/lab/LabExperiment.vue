@@ -5,7 +5,8 @@ import SelectInput from "../common/forms/SelectInput.vue"
 import ScriptCodeBlock from "../agents/ScriptCodeBlock.vue"
 import LabBuildProgress from "./LabBuildProgress.vue"
 import LabFrame from "./LabFrame.vue"
-import { LAB_BUILDING, LAB_CHANGE, LAB_CHANGE_LABEL, LAB_FIX, LAB_FIXED, LAB_FIX_NOTE, LAB_HISTORY, LAB_PURPOSE, LAB_PURPOSES, LAB_PURPOSE_NOTE, LAB_REQUEST_MAX, LAB_RETRY, LAB_STARTING } from "../../constants/lab"
+import { LAB_BUILDING, LAB_CHANGE, LAB_CHANGE_LABEL, LAB_FIX, LAB_FIXED, LAB_FIX_NOTE, LAB_HISTORY, LAB_PURPOSE, LAB_PURPOSES, LAB_PURPOSE_NOTE, LAB_REQUEST_MAX, LAB_RETRY, LAB_STARTING, labAbout, labTook } from "../../constants/lab"
+import { formatShortCount } from "../../utils/format/units"
 import type { LabChange, LabExperiment, LabPurpose, LabVersion } from "../../types/lab"
 import type { WidgetFault } from "../../types/widgets"
 
@@ -19,6 +20,7 @@ const fault = ref<WidgetFault | null>(null)
 const showCode = ref(false)
 const building = computed(() => props.last.state === "building")
 const saidOf = (v: LabVersion) => v.request || LAB_FIXED
+const tookOf = (v: LabVersion) => v.use && labTook(v.use.model, labAbout(formatShortCount(v.use.prompt_tokens + v.use.completion_tokens), v.use.estimated))
 const history = computed(() => [...props.experiment.versions].reverse())
 const blocked = computed(() => props.busy || building.value)
 
@@ -72,7 +74,7 @@ function change() {
       <ol class="m-0 flex list-none flex-col p-0">
         <li v-for="v in history" :key="v.n" class="flex min-w-0 items-start gap-2 rounded-[var(--radius-md)] px-2 py-1" :class="v.n === shown?.n ? 'bg-surface-active' : ''" data-test="lab-version">
           <span class="flex-none text-[length:var(--text-small)] text-muted">{{ v.n }}</span>
-          <span class="min-w-0 flex-1 break-words text-secondary">{{ saidOf(v) }}</span>
+          <span class="min-w-0 flex-1 break-words text-secondary">{{ saidOf(v) }}<span v-if="v.use" class="block text-[length:var(--text-small)] text-muted" data-test="lab-took">{{ tookOf(v) }}</span></span>
           <BaseButton v-if="v.state === 'ready' && v.n !== shown?.n" variant="ghost" size="sm" :label="`Show version ${v.n}`" data-test="lab-show" @click="emit('pick', v.n)">Show</BaseButton>
           <span v-else class="flex-none text-[length:var(--text-small)]" :class="v.state === 'failed' ? 'text-state-error' : 'text-muted'">{{ v.state === "ready" ? "Shown" : v.state === "failed" ? "Failed" : LAB_BUILDING }}</span>
         </li>

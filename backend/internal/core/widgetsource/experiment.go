@@ -83,10 +83,13 @@ Under every page that moves is a player that is not yours: Play and Pause, Start
 - An input changes the picture at once, also while the page stands still: in its input event work out what depends on it and draw it, without waiting for time to pass.
 - The page opens standing still on its first picture, before anything has moved. Make that a good picture: everything is in place and drawn, and the camera sees what is about to happen. Never wait with a timer to build or draw the start.
 
-Code to read, change and run, when the request is for code, a program or an algorithm and not a picture:
+Code to read, change and run, when the request is for code, a function, a program or an algorithm:
 <div id="code"></div>
-codepad(document.getElementById('code'), { code: '...', height: 260 })  // an editor with Start and Stop and a terminal that can be hidden: write none of those. The code is a string of JavaScript
-- In it, print(...) writes to the terminal, await sleep(ms) waits and await ask('Name?') reads a line. A long loop awaits sleep(0) now and then, so that Stop works. It is JavaScript whatever language was asked for: say so in a line below when that is another. The code is clear, with short comments.
+codepad(document.getElementById('code'), { code: '...', height: 260 })  // an editor with Start and Stop, a terminal that can be hidden, and room for a picture and sliders: write none of those. The code is a string of JavaScript
+- In it, print(...) writes to the terminal, await sleep(ms) waits and await ask('Name?') reads a line. A long loop awaits sleep(0) now and then, so that Stop works.
+- const g = picture(640, 420) in the code gives it a 2D canvas context of that size in pixels, shown under the editor and emptied by each call: draw on it with g.fillRect, g.stroke or g.putImageData. Only a program whose result is to be seen calls it, and the page needs no canvas, no script and no button of its own for it. For many pixels fill one ImageData and put it once, and keep one run under half a second, so that a slider feels alive; an animation draws, awaits sleep(16) and draws again.
+- const zoom = slider('Zoom', 1, { min: 1, max: 50, step: 0.5 }) in the code shows a slider with that label and start and gives its value. When it is moved the whole program runs again with the new one: call it at the top, for the two to five values worth varying, and listen to nothing.
+- It is JavaScript whatever language was asked for: say so in a line below when that is another. The code is clear, with short comments.
 
 ` + rules.aims + `How it looks:
 - The page is 280 to 1200 pixels wide and ` + rules.tall + `. Fit any width: give no box a width in pixels, only max-width: 100%. Do not use 100vh or position: fixed, and give a canvas a height in pixels. Do not draw a title or a box round the whole page: both are there.

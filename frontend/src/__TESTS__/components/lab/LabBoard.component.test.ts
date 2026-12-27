@@ -5,7 +5,7 @@ import LabBoard from '../../../components/lab/LabBoard.vue'
 import { LabService } from '../../../services/lab/labService'
 import { HttpError } from '../../../services/httpClient'
 import { LAB_EXAMPLES_EACH, LAB_EXAMPLE_LIST, LAB_POLL_MS, LAB_REQUEST_MAX } from '../../../constants/lab'
-import type { LabClock, LabExperiment, LabVersion } from '../../../types/lab'
+import type { LabClock, LabExperiment, LabModelTotal, LabVersion } from '../../../types/lab'
 
 const confirm = vi.hoisted(() => vi.fn())
 vi.mock('../../../composables/ui/useConfirm', () => ({ useConfirm: () => ({ confirm }) }))
@@ -37,6 +37,7 @@ const version = (n: number, state: LabVersion['state'], more: Partial<LabVersion
 const experiment = (versions: LabVersion[], more: Partial<LabExperiment> = {}): LabExperiment => ({ id: 'e1', title: 'A globe', created_at: at, updated_at: at, versions, ...more })
 
 let kept: LabExperiment[]
+let totals: LabModelTotal[]
 let w: VueWrapper
 const show = async (...experiments: LabExperiment[]) => {
   kept = experiments
@@ -55,7 +56,8 @@ describe('the Lab', () => {
     vi.resetAllMocks()
     localStorage.clear()
     library.mockResolvedValue('the library')
-    service.list.mockImplementation(async () => kept.map((e) => ({ id: e.id, title: e.title, pinned: !!e.pinned, purpose: e.purpose, state: e.versions[e.versions.length - 1]!.state, updated_at: e.updated_at })))
+    totals = []
+    service.list.mockImplementation(async () => ({ models: totals, experiments: kept.map((e) => ({ id: e.id, title: e.title, pinned: !!e.pinned, purpose: e.purpose, state: e.versions[e.versions.length - 1]!.state, updated_at: e.updated_at })) }))
     service.open.mockImplementation(async (id) => {
       const e = kept.find((k) => k.id === id)
       if (!e) throw new HttpError('gone', '', 404)
@@ -72,6 +74,26 @@ describe('the Lab', () => {
     expect((has('lab-request').element as HTMLTextAreaElement).value).toBe(LAB_EXAMPLE_LIST[0]!.request)
     expect(service.create).not.toHaveBeenCalled()
     for (const e of LAB_EXAMPLE_LIST) expect(e.request.length).toBeLessThanOrEqual(LAB_REQUEST_MAX)
+  })
+
+  it('says which models wrote the experiments and what each took, and never shows a build without a count as nothing', async () => {
+    totals = [
+      { model: 'hy4-flash', builds: 3, failed: 1, prompt_tokens: 33_800, completion_tokens: 143_600, estimated: true, uncounted: 1 },
+      { model: '', builds: 2, failed: 0, prompt_tokens: 0, completion_tokens: 0, estimated: false, uncounted: 2 },
+    ]
+    await show(experiment([version(1, 'ready')]))
+    const rows = has('lab-models').findAll('tbody tr').map((r) => r.findAll('td, th').map((c) => c.text()))
+    expect(rows[0]!.join('|')).toMatch(/hy4-flash.*3 \(1 failed\).*~33\.8K.*~143\.6K/)
+    expect(rows[1]!.join('|')).toMatch(/Not noted.*2.*—.*—/)
+    expect(has('lab-models').text()).toContain('3 builds have no count')
+    await openFirst()
+    expect(has('lab-models').exists()).toBe(false)
+  })
+
+  it('says beside each request what it took', async () => {
+    await show(experiment([version(1, 'ready'), version(2, 'ready', { use: { model: 'hy4-flash', prompt_tokens: 11_000, completion_tokens: 30_000 } })]))
+    await openFirst()
+    expect(w.findAll('[data-test="lab-took"]').map((t) => t.text())).toEqual(['hy4-flash · 41K tokens'])
   })
 
   it('shows a few examples of every category, or all of the chosen one, and builds for that one', async () => {
@@ -156,20 +178,20 @@ describe('the Lab', () => {
   })
 
   it('shows how much a running build has written, how fast, and when it has gone quiet', async () => {
-    const running = (chars: number, more: object = {}) => experiment([version(1, 'building')], { build: { id: 'b1', state: 'building', request: 'r', stage: 'thinking', chars, try: 1, elapsed_seconds: 650, ...more } })
+    const running = (tokens: number, more: object = {}) => experiment([version(1, 'building')], { build: { id: 'b1', state: 'building', request: 'r', stage: 'thinking', tokens, try: 1, elapsed_seconds: 650, ...more } })
     await show(running(263_000))
     await openFirst()
-    expect(has('lab-written').text()).toBe('263K chars')
+    expect(has('lab-written').text()).toBe('~263K tokens')
     for (let i = 1; i <= 5; i++) {
       kept = [running(263_000 + i * 800)]
       await vi.advanceTimersByTimeAsync(LAB_POLL_MS)
     }
-    expect(has('lab-written').text()).toBe('267K chars · 400 chars/s')
+    expect(has('lab-written').text()).toBe('~267K tokens · 400 tokens/s')
     expect(has('lab-building').get('[role="status"]').text()).not.toContain('267')
     expect(has('lab-quiet').exists()).toBe(false)
     kept = [running(1200, { stage: 'writing', try: 2, idle_seconds: 95 })]
     await vi.advanceTimersByTimeAsync(LAB_POLL_MS)
-    expect(has('lab-written').text()).toContain('1.2K chars')
+    expect(has('lab-written').text()).toContain('~1.2K tokens')
     expect(has('lab-building').text()).toContain('attempt 2')
     // How fast it went is drawn in the log, which is closed until it is asked for.
     expect(has('lab-speed').exists()).toBe(false)

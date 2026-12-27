@@ -38,6 +38,10 @@ const experimentOutput = 131072
 // experimentTimeout is the time for that room: a local model that writes 30 to 40 tokens a second gets 36,000 to 48,000 written in it. It leaves TotalTimeout some.
 const experimentTimeout = 20 * time.Minute
 
+// codeThinking is the most characters a model may think about an experiment that is code. One sieve and its page took 26 seconds in all; a fractal was thought about
+// for 116,699 characters, over five minutes, with nothing written (2026-12-27). Scenes think longer than that and end well (263,000 characters for a town, 2026-12-25), so they have no such limit.
+const codeThinking = 60_000
+
 // widgetFormat is a widget's.
 func widgetFormat(b *build) format {
 	f := format{
@@ -62,6 +66,9 @@ func experimentFormat(b *build) format {
 	f.form = "Reply with the whole experiment in one fenced code block marked html. Start with the block and write nothing after it."
 	if b.purpose == models.LabExplain || b.purpose == models.LabCode {
 		f.smaller = explainAgain
+	}
+	if b.purpose == models.LabCode {
+		f.thinking = codeThinking
 	}
 	if b.previous != "" {
 		f.smaller = changeExperimentSmaller
