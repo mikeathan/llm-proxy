@@ -1,6 +1,6 @@
 import { Quaternion, Vector3 } from 'three'
 import type RAPIER from '@dimforge/rapier3d-compat'
-import type { LabEngine as Engine, LabPoint, LabSolid } from '../../types/labPhysics'
+import type { LabEngine as Engine, LabSolid } from '../../types/labPhysics'
 
 // The shapes things have for the engine (ADR-0193): the simple form where a mesh has one, the smallest solid without hollows for a loose thing, and every
 // triangle for one that stays where it is.
@@ -11,8 +11,6 @@ const FLAT = 1e-3
 const FLOOR = 1
 const SHEET = 0.02
 const MOST_HULL = 1200
-
-export const vec = (v: LabPoint | undefined, into = new Vector3()) => (!v ? into.set(0, 0, 0) : 'x' in v ? into.copy(v) : into.set(Number(v[0]) || 0, Number(v[1]) || 0, Number(v[2]) || 0))
 
 /** The box round shapes in the frame of their body. */
 export function boxOf(solids: readonly LabSolid[]): { half: Vector3; middle: Vector3 } {

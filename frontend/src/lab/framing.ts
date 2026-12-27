@@ -12,13 +12,17 @@ const COPY_POINTS = 8
 /** Whether an object is part of the setting (a sky, stars, the stage's own helpers) and not of what is framed. */
 export const isBackdrop = (o: Object3D) => !!o.userData.backdrop
 
-/** Points on the outline of what is to be seen, in the world. */
+/** Points on the outline of what is to be seen, in the world; of what a setting is framed by where there is nothing else. */
 export function pointsOf(root: Object3D): Vector3[] {
+  const points = outlineOf(root, (o) => !isBackdrop(o))
+  return points.length ? points : outlineOf(root, (o) => !isBackdrop(o) || !!o.userData.frames)
+}
+function outlineOf(root: Object3D, counts: (o: Object3D) => boolean): Vector3[] {
   const points: Vector3[] = []
   const place = new Matrix4()
   root.updateWorldMatrix(true, true)
   const visit = (o: Object3D) => {
-    if (!o.visible || isBackdrop(o)) return
+    if (!o.visible || !counts(o)) return
     const at = (o as { geometry?: InstancedMesh['geometry'] } & Object3D).geometry?.attributes?.position
     if (at) {
       const many = (o as InstancedMesh).isInstancedMesh ? (o as InstancedMesh) : null

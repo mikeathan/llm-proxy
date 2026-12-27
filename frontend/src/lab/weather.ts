@@ -1,5 +1,7 @@
 import { BufferAttribute, BufferGeometry, Color, DepthTexture, LineSegments, type Material, Mesh, MeshStandardMaterial, type Object3D, OrthographicCamera, Points, ShaderMaterial, UnsignedIntType, Vector2, Vector3, WebGLRenderTarget } from 'three'
+import { vec } from './vec'
 import type { LabSceneShares, LabStage, LabWeatherOptions } from '../types/lab'
+import type { LabPoint } from '../types/labPhysics'
 
 // Rain, snow, dust and wind for any scene of the Lab (ADR-0193): fx.weather(stage, options). It falls round what is looked at, in shaders alone. A picture of the
 // scene from above, taken a few times a second, says what lies under a roof: there nothing falls, nothing gets wet and no snow lies.
@@ -76,7 +78,7 @@ export function weather(stage: LabStage, options: LabWeatherOptions = {}) {
   const { scene, renderer } = stage
   const shares = scene.userData as LabSceneShares
   const wind = (shares.wind ??= new Vector3())
-  if (options.wind) wind.set(...options.wind)
+  if (options.wind) vec(options.wind, wind)
   const first = { rain: share(options.rain), snow: share(options.snow), dust: share(options.dust), wind: wind.clone() }
   const now = { rain: first.rain, snow: first.snow, dust: first.dust }
   const laid = new Vector2()
@@ -128,6 +130,8 @@ export function weather(stage: LabStage, options: LabWeatherOptions = {}) {
   function lay(material: Material) {
     if (taken.has(material) || !(material instanceof MeshStandardMaterial) || material.transparent) return
     taken.add(material)
+    // Nothing but the weather is laid on it: it can still be drawn low (lowPoly.ts).
+    if (!Object.prototype.hasOwnProperty.call(material, 'onBeforeCompile')) material.userData.weather = true
     const [before, key] = [material.onBeforeCompile.bind(material), material.customProgramCacheKey.bind(material)]
     material.onBeforeCompile = (shader, gl) => {
       before(shader, gl)
@@ -168,7 +172,7 @@ export function weather(stage: LabStage, options: LabWeatherOptions = {}) {
       if (!o.visible) return
       const [material] = [(o as Mesh).material].flat() as (Material | undefined)[]
       if (!material) return
-      if (now.snow > 0 || now.rain > 0 || laid.lengthSq() > 0) for (const m of [(o as Mesh).material].flat()) lay(m)
+      for (const m of [(o as Mesh).material].flat()) lay(m)
       // Water, smoke, the sky and the like are no roof.
       if (material.transparent || !material.depthWrite) hidden.push(o)
     })
@@ -190,6 +194,8 @@ export function weather(stage: LabStage, options: LabWeatherOptions = {}) {
 
   const buffered = new Vector2()
   let since = Infinity
+  /** The first look is taken whatever the weather: it makes every surface ready, which would hold up the picture in which it begins to rain. */
+  let looked = false
   let time = 0
   /** How far each kind has gone, so that a change of the wind bends its way and does not throw it. */
   function fall(kind: (typeof kinds)[number], amount: number) {
@@ -214,7 +220,8 @@ export function weather(stage: LabStage, options: LabWeatherOptions = {}) {
     aim()
     for (const kind of kinds) fall(kind, now[kind])
     since += dt
-    if (since < LOOKS_EVERY || !(now.rain || now.snow || now.dust || laid.lengthSq())) return
+    if (looked && (since < LOOKS_EVERY || !(now.rain || now.snow || now.dust || laid.lengthSq()))) return
+    looked = true
     since = 0
     lookDown()
   }
@@ -232,7 +239,7 @@ export function weather(stage: LabStage, options: LabWeatherOptions = {}) {
     get snow() { return now.snow }, set snow(v: number) { now.snow = share(v) },
     get dust() { return now.dust }, set dust(v: number) { now.dust = share(v) },
     /** Metres a second. */
-    get wind() { return wind }, set wind(v: Vector3 | [number, number, number]) { if (Array.isArray(v)) wind.set(...v); else wind.copy(v) },
+    get wind() { return wind }, set wind(v: LabPoint) { vec(v, wind) },
     /** How much snow lies and how wet it is, 0 to 1. */
     get lies() { return laid.x }, set lies(v: number) { laid.x = share(v) },
     get wet() { return laid.y }, set wet(v: number) { laid.y = share(v) },

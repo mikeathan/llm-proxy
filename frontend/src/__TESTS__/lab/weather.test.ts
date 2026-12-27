@@ -1,5 +1,6 @@
 import { Mesh, MeshStandardMaterial, BoxGeometry, PerspectiveCamera, Scene, Vector3 } from 'three'
 import { describe, expect, it, vi } from 'vitest'
+import { lowPoly } from '../../lab/lowPoly'
 import { weather } from '../../lab/weather'
 import type { LabSceneShares, LabStage, LabStep, LabWeatherOptions } from '../../types/lab'
 
@@ -19,7 +20,7 @@ function sky(options: LabWeatherOptions) {
   const stage = { scene, camera, renderer, controls: { target: new Vector3() }, onFrame: (s: LabStep) => { steps.push(s) } } as unknown as LabStage
   const w = weather(stage, options)
   const run = (seconds: number) => { for (let t = 0; t < seconds; t += 0.05) for (const s of steps) s(0.05, t) }
-  return { w, run, seen, glass, wall, renderer, shares: scene.userData as LabSceneShares }
+  return { w, run, seen, glass, wall, scene, renderer, shares: scene.userData as LabSceneShares }
 }
 
 describe('fx.weather', () => {
@@ -57,9 +58,35 @@ describe('fx.weather', () => {
     expect(glass.visible).toBe(true)
     expect(renderer.shadowMap.autoUpdate).toBe(true)
   })
-  it('costs no picture from above when nothing falls', () => {
+  it('makes the surfaces of a dry scene ready for rain before the first picture, not when it begins to rain', () => {
+    const { w, run, wall } = sky({})
+    run(0.05)
+    const { version } = wall.material
+    expect(version).toBeGreaterThan(0)
+    w.rain = 1
+    run(1)
+    expect(wall.material.version).toBe(version)
+  })
+  it('leaves a scene its low look, with the rain on it, but not a surface with a shader of the page', () => {
+    const { run, wall, scene } = sky({ rain: 1 })
+    const own = new Mesh(new BoxGeometry(), new MeshStandardMaterial())
+    own.material.onBeforeCompile = () => {}
+    scene.add(own)
+    run(1)
+    const [laid, mine] = [wall.material, own.material]
+    lowPoly()(scene, () => {
+      expect(wall.material).not.toBe(laid)
+      expect(wall.material).toMatchObject({ flatShading: true, onBeforeCompile: laid.onBeforeCompile, customProgramCacheKey: laid.customProgramCacheKey })
+      expect(own.material).toBe(mine)
+    })
+  })
+  it('takes a wind that is a vector', () => {
+    const { shares } = sky({ wind: new Vector3(4, 0, 2) })
+    expect(shares.wind!.toArray()).toEqual([4, 0, 2])
+  })
+  it('costs one picture from above, to be ready, when nothing falls', () => {
     const { run, seen } = sky({ wind: [9, 0, 0] })
     run(1)
-    expect(seen).toHaveLength(0)
+    expect(seen).toHaveLength(1)
   })
 })

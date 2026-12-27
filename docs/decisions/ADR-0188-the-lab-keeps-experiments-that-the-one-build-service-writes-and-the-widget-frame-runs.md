@@ -74,6 +74,8 @@ Scripts and widgets already share `core/scriptbuild`. The first plan made an exp
 31. **An open experiment has a phone's whole screen** (owner, 2026-12-26: "more canvas space but also being able to play"; amends 20 and 30), by the same means as Around me's map: no bottom tabs, no margins, and the player in one row without its scale of times.
     While the page itself is zoomed in, the player goes with the part that is seen. Not taken: forbidding that zoom, which some need to read.
 32. **Things obey one physics, and the weather is ours** (owner, 2026-12-26): `fx.world` and `fx.weather`, decided in ADR-0193. The engine is a part of the frame's library that only a page naming `fx.world` is handed; a request for only a scene comes without it.
+33. **The camera has ways of its own** (`stage.fly`, `stage.follow`; `frontend/src/lab/flight.ts`): a model that moves it step by step takes it in a straight line over the top of the subject, where the picture spins round, and fights the owner's hand. The helpers go round the subject and let go when it is turned.
+34. **Nothing a page does later may hold up the picture for what could be done before it** (owner, 2026-12-26: a meteor whose "animation seems to stop and rewind"): hidden things are drawn once, unseen, before the opening (`warm.ts`), and the number of lights stays the same when one is hidden (`lights.ts`). It costs one more picture at the start, and only where something is hidden.
 
 ## Consequences
 - Opening an experiment now runs its code before any press. The frame is as closed as before; one whose code never returns is taken away by the frame's own start limit where the browser runs the frame apart from the page.

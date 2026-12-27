@@ -56,6 +56,12 @@ describe('a sky that changes', () => {
     expect([steps.length, sun.intensity]).toEqual([0, 7])
   })
 
+  it('takes a sun that is a vector', () => {
+    const { sky, air } = made()
+    sky.change({ sun: new Vector3(2, 0, 0) })
+    expect(air.sun.toArray()).toEqual([1, 0, 0])
+  })
+
   it('bears what makes no sense', () => {
     const { sky, air, run } = made()
     sky.change({ sun: [0, 0, 0], clouds: NaN, light: -1 }, NaN)

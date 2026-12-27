@@ -53,7 +53,11 @@ export function makeRig(gl: WebGLRenderer, world: ThreeScene, camera: Perspectiv
     passes.push(new OutputPass())
     for (const pass of passes) composer.addPass(pass)
     const made = composer
-    return { render: () => made.render(), resize: (w, h) => made.setSize(w, h), dispose: free }
+    return { render: () => made.render(), resize: (w, h) => {
+      // Its targets are resized and none of its shaders made again, which would hold the picture up.
+      made.setPixelRatio(gl.getPixelRatio())
+      made.setSize(w, h)
+    }, dispose: free }
   } catch {
     free()
     return null

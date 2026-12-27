@@ -23,12 +23,13 @@ The owner said yes to a real place by name, or just a city, as a part that serve
 4. **The frame is handed numbers**: outlines in metres from the middle, heights, colours, widths. No name, no address, no coordinate, and never as a part of a script. This amends ADR-0159, Decision 2, for experiments of the Lab only.
 5. **An experiment never fails for its map.** Where the place is not found, the map cannot be read, is switched off or is nearly empty, the city is an invented one, and the page says so and why under the picture. Under a real one it gives the place it found and the credit of the map's makers.
 6. **Heights the map does not know are guessed** from those of the same city, and windows and most colours are made up; the page says that too.
+7. **The city shows its own harm** (2026-12-26): burnt ground, stumps, rubble and craters come from `hit` and `crater`, whatever the event was. The first meteor drew a red disc on clean streets, since its ground was flat and nothing could be dug into it. A crater is not made with `ground: false`, where the ground is the page's own.
 
 ## Consequences
 - Opening an experiment that names a city sends that name to Photon and the squares of the map to OpenFreeMap, as a search in Around me does. A model chose the words, from the request.
 - The frame learns nothing it did not know: the map is public, and the place is one its own code names. So a browser that does not keep the frame closed (ADR-0160) gives nothing of the owner's away.
 - Places must be switched on for real cities.
-- It is no photograph: no trees or roofs as they are, no hills, flat bridges. How good it is depends on the map of that town.
+- It is no photograph: no trees or roofs as they are, no hills in the town, flat bridges. What lies beyond the edge of the map (suburbs, fields, villages, hills) is invented (ADR-0195). How good it is depends on the map of that town.
 - `@mapbox/vector-tile` and `pbf`, which came with MapLibre already, are now named dependencies.
 - A message by which the frame asks for a place, or a plan with names or coordinates in it, undoes this decision.
 

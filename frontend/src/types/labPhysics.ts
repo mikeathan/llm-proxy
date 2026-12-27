@@ -154,9 +154,10 @@ export interface LabWorldShare {
 /** One building or another box that stands, in the scene's units. */
 export interface LabStanding { x: number; z: number; width: number; depth: number; height: number; turn: number }
 export interface LabCityShare {
-  ground: { half: number; open: boolean }
+  /** `dug` counts its craters; with one, its ground is no longer flat (`heightAt`). */
+  ground: { half: number; open: boolean; readonly dug: number; heightAt(x: number, z: number): number }
   standing: readonly LabStanding[]
-  /** Those whose height changed since the world last asked. */
+  /** Those that have another height since the world last asked; one that comes down is in it when it lies. */
   changed: Set<number>
   hit(x: number, z: number, radius: number, power: number): unknown[]
 }

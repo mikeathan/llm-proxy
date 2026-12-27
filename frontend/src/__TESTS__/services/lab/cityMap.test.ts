@@ -21,7 +21,7 @@ describe('the place an experiment names for its city', () => {
   ])('%s', (code, place) => expect(placeIn(code)).toBe(place))
 
   it('brings the part of the library with the city, after the effects it is put among', () => {
-    expect(partsFor("const stage = stage3d(a); fx.city(stage, {})")).toEqual(['clock', 'scene', 'effects', 'city'])
+    expect(partsFor("const stage = stage3d(a); fx.city(stage, {})")).toEqual(['clock', 'scene', 'effects', 'land', 'city'])
     expect(partsFor('fx.sky(stage); const city = 1')).toEqual(['clock', 'scene', 'effects'])
   })
 })

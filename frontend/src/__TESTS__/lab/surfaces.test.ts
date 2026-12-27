@@ -1,5 +1,6 @@
 import { describe, expect, it } from 'vitest'
 import { BoxGeometry, type DataTexture } from 'three'
+import { STUFF } from '../../lab/physics/materials'
 import { box, fit, surface, SURFACES } from '../../lab/surfaces'
 
 const bytes = (t: unknown) => (t as DataTexture).image.data as Uint8Array
@@ -37,8 +38,17 @@ describe('the ready surfaces', () => {
     expect(bytes(often.map)).toBe(bytes(once.map))
   })
 
-  it('says which there are when asked for one there is not', () => {
-    expect(() => surface('jelly' as 'brick')).toThrow(/brick/)
+  it.each([...Object.keys(STUFF), 'sand', 'constructor'])('draws %s, a surface or not, in the colour that was asked for', (name) => {
+    const m = surface(name as 'brick', { color: '#ff0000', repeat: 2 })
+    expect(m.map!.repeat.x).toBe(2)
+    expect(m.normalMap).toBeTruthy()
+    expect((m.userData.plain as { getHexString(): string }).getHexString()).toBe('ff0000')
+  })
+
+  it('gives one there is not a single colour, and cloth the look of fabric', () => {
+    const data = bytes(surface('snow' as 'brick', { color: '#ff0000' }).map)
+    expect(data.every((v, i) => i % 4 === 0 || i % 4 === 3 || v === 0)).toBe(true)
+    expect(surface('cloth' as 'brick').map).toBe(surface('fabric').map)
   })
 
   it('lays a texture in the same size on a large and a small face', () => {

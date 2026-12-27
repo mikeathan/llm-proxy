@@ -1,7 +1,8 @@
 import { Quaternion, Vector3 } from 'three'
 import type RAPIER from '@dimforge/rapier3d-compat'
 import type { LabEngine as Engine, LabJoined as Joined } from '../../types/labPhysics'
-import { alongX, vec } from './bodies'
+import { vec } from '../vec'
+import { alongX } from './bodies'
 import type { Thing } from './thing'
 
 // What holds things together (ADR-0193): a hinge, a ball in its cup, a rope, a spring, or no play at all.

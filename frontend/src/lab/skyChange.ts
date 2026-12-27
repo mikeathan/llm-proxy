@@ -1,4 +1,5 @@
 import { Color, type DirectionalLight, HemisphereLight, MathUtils, type Scene, Vector3 } from 'three'
+import { vec } from './vec'
 import type { LabAir, LabSkyChange, LabStep } from '../types/lab'
 
 // The sky of the Lab's stage as time goes on: one way from any weather and hour to any other, for whatever a request is about. The colours are changed in place,
@@ -10,12 +11,13 @@ const COLOURS = ['top', 'horizon', 'sunColor'] as const
 const AMOUNTS = ['clouds', 'stars', 'light'] as const
 
 interface Look { top: Color; horizon: Color; sunColor: Color; sun: Vector3; clouds: number; stars: number; light: number }
-interface Sky { air: LabAir; clouds: { value: number }; stars: { value: number } }
+/** `follow` is told that the sky is another, and whether it stays so now. */
+interface Sky { air: LabAir; clouds: { value: number }; stars: { value: number }; follow?: (dt: number, last: boolean) => void }
 interface Lit { scene: Scene; sun: DirectionalLight | null; onFrame(step: LabStep): void }
 
 const amount = (v: unknown, usual: number) => (typeof v === 'number' && Number.isFinite(v) ? Math.max(0, v) : usual)
 
-export function changingSky(stage: Lit, { air, clouds, stars }: Sky) {
+export function changingSky(stage: Lit, { air, clouds, stars, follow }: Sky) {
   const fill = stage.scene.children.find((o): o is HemisphereLight => o instanceof HemisphereLight)
   const lights = { sun: stage.sun?.intensity ?? 0, fill: fill?.intensity ?? 0, room: stage.scene.environmentIntensity }
   let light = 1
@@ -53,6 +55,7 @@ export function changingSky(stage: Lit, { air, clouds, stars }: Sky) {
     way.age += dt
     const t = Math.min(1, way.age / way.takes)
     show(way.from, way.to, t)
+    follow?.(dt, t >= 1)
     if (t >= 1) way = null
   }
   return {
@@ -63,12 +66,12 @@ export function changingSky(stage: Lit, { air, clouds, stars }: Sky) {
       for (const name of COLOURS) if (asked[name] !== undefined) to[name] = new Color(asked[name])
       for (const name of AMOUNTS) to[name] = amount(asked[name], to[name])
       if (asked.sun) {
-        const sun = new Vector3(...asked.sun)
+        const sun = vec(asked.sun)
         if (Number.isFinite(sun.lengthSq()) && sun.lengthSq() > 0) to.sun = sun.normalize()
       }
       const takes = amount(seconds, 0)
       way = null
-      if (!takes) return show(from, to, 1)
+      if (!takes) { show(from, to, 1); follow?.(0, true); return }
       way = { from, to, takes, age: 0 }
       // Only now: a page with a step of its own moves, and a still scene is not to be drawn all the time.
       if (!follows) stage.onFrame(step)
@@ -78,6 +81,7 @@ export function changingSky(stage: Lit, { air, clouds, stars }: Sky) {
     reset() {
       way = null
       show(look(), opened, 1)
+      follow?.(0, true)
     },
   }
 }

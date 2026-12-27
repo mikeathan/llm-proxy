@@ -23,6 +23,9 @@ evidence: Session of 2026-12-26 on the branch lab-categories; the checks named b
 
 - Now (2026-12-26, branch `lab-phone-room`, with a pull request): on a phone an open experiment has the whole screen, its player is one row, and Play stays in sight when the page itself is zoomed in (SPEC-003 2.170; ADR-0188, 31). In the same pull request: one physics for any scene, and weather (SPEC-003 2.171, ADR-0193, [`lab-physics.md`](lab-physics.md)). **Not run:** either in Brave on the phone; a page with `fx.world` written by a model.
 
+- Then (2026-12-26, branch `lab-scenes`, with a pull request, **not running**): bare earth as a surface and no stop for an unknown one; craters, burnt ground, ruins and fires in a city; `stage.fly` and `stage.follow`; no stall when something hidden appears (SPEC-003 2.173 and 2.174). Left for the owner, once the service is replaced: open "A tsunami that hits an island" and press **Fix it** (its page uses `fx.box` as a mesh; not before, or only the old error is sent), and have the meteor scene changed or built again, as a saved page keeps its own disc and camera. A review of the whole library followed (rain that began froze the picture for 583 ms; numbers left out that spoilt a sea or a city; zooming while the camera follows; low poly in a scene with weather). **Not run:** a build by a model with the new rules; a real phone.
+- In the same pull request: the land to the horizon, suburbs and villages, people and animals, light from the sky, and cities with more detail (SPEC-003 2.175; ADR-0195, ADR-0196). Saved scenes with a city get it by themselves; others when they are built again. **Not run:** a scene written by a model with the new rules; a real phone.
+
 ## Checks
 - Run: all Go tests, complexity, frontend unit tests, the build, the harness check, and all browser specs at desktop and phone width.
 - Six pages written by the owner's cloud model through the Lab's own prompt and played on the real graphics card: waves in a house and tokens to transformer (twice each, the second with better rules), a volcano, a tsunami.
@@ -36,6 +39,7 @@ evidence: Session of 2026-12-26 on the branch lab-categories; the checks named b
 4. The owner says whether the terminal (the build log) may show the thinking too, which is most of a long build. It shows the steps and the code.
 5. The owner makes ADR-0188 `accepted`. Then L2 to L4 of the plan, each with a design and the owner's word first.
 6. **Physics**: what is left is in [`lab-physics.md`](lab-physics.md), above all three pages by the owner's model, one of which must come without `fx.world`.
+7. **Backgrounds**: built (ADR-0195). Left: build two scenes with the owner's model, one in the open ("sheep on a hill above the sea") and one explanation, and look whether the first uses `fx.land` and `fx.life` and the second neither.
 
 ## Traps
 - A dev server on port 5199 is reused by the browser tests, also one of another session, and it keeps the frame's library it built first: a change in `frontend/src/lab/` is then not what is tested. Run the tests on a port of your own.

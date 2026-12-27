@@ -1,0 +1,55 @@
+import type { LabPuff, LabStage } from '../../types/lab'
+import type { LabCityBuilding } from '../../types/labCity'
+
+// Houses that burn (city.burn): flames at their foot and a column of smoke over them, for as long as they are told to, whatever set them alight.
+
+/** At most so many burn at once; more than this from one call are thinned out, so that they lie all over what was hit and not in one street. */
+const MOST = 44
+const A_CALL = 9
+const FLAMES_S = 0.12
+const SMOKE_S = 0.42
+const USUAL_S = 90
+
+interface Cloud { emit(puff: LabPuff): void; clear(): void }
+type Particles = (stage: LabStage, options: { kind: string; max: number }) => Cloud
+interface Fire { house: LabCityBuilding; left: number; flames: number; smoke: number; wide: number }
+
+export function cityFires(stage: LabStage, metre: number) {
+  const particles = (globalThis as { fx?: { particles?: Particles } }).fx?.particles
+  // Made with the city: the first of them would otherwise hold up the picture in which it starts.
+  const clouds = particles ? { fire: particles(stage, { kind: 'fire', max: 1400 }), smoke: particles(stage, { kind: 'smoke', max: 1100 }) } : null
+  let burning: Fire[] = []
+  return {
+    get burning() { return burning.length },
+    /** Sets some of these houses alight for so many seconds. */
+    light(houses: readonly LabCityBuilding[], seconds = USUAL_S) {
+      const fresh = houses.filter((b) => b && !burning.some((f) => f.house === b))
+      const some = Math.min(A_CALL, MOST - burning.length, Math.ceil(fresh.length / 6))
+      for (let n = 0; n < some; n++) {
+        const house = fresh[Math.floor(((n + 0.5) / some) * fresh.length)]!
+        const part = (house.index * 0.618034) % 1
+        burning.push({ house, left: seconds * (0.7 + 0.6 * part), flames: part * FLAMES_S, smoke: part * SMOKE_S, wide: Math.max(9, Math.min(20, (Math.min(house.width, house.depth) / metre) * 0.8)) * metre })
+      }
+    },
+    step(dt: number) {
+      if (!burning.length) return
+      for (const f of burning) {
+        f.left -= dt
+        const { house: b, wide } = f
+        const low = Math.min(1, f.left / 10)
+        f.flames -= dt
+        f.smoke -= dt
+        if (f.flames <= 0) {
+          f.flames = FLAMES_S
+          clouds?.fire.emit({ position: [b.x, b.stands * 0.5 + wide * 0.25, b.z], velocity: [0, wide * 1.3, 0], count: 1, spread: wide * 0.4, scatter: wide * 0.25, size: wide * 0.65 * low, life: 0.9, opacity: 0.6, heat: 1.3 })
+        }
+        if (f.smoke <= 0) {
+          f.smoke = SMOKE_S
+          clouds?.smoke.emit({ position: [b.x, b.stands * 0.6 + wide * 0.9, b.z], velocity: [wide * 0.4, wide * 1.7, wide * 0.15], count: 1, spread: wide * 0.25, scatter: wide * 0.12, size: wide * 0.6, grow: 3.4, life: 9, color: '#37332f', opacity: 0.55 * low })
+        }
+      }
+      burning = burning.filter((f) => f.left > 0)
+    },
+    reset() { burning = []; clouds?.fire.clear(); clouds?.smoke.clear() },
+  }
+}
