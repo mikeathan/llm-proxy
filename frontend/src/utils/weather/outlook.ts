@@ -6,24 +6,45 @@ import { WEATHER_FACTS, WET_CHANCE, WET_CONDITIONS, outlookWords, weatherWord } 
 const HOUR_MS = 3_600_000
 const known = (has: boolean | undefined, v: number | undefined): number | undefined => (has ? (v ?? 0) : undefined)
 
+/** Further than this from a day's solar noon, that day's sun times say nothing about an hour. */
+const NEAR_NOON_MS = 18 * HOUR_MS
+
+/**
+ * Whether the middle of an hour is dark: before the sunrise or after the sunset of the nearest day that has both. Only where no day is near does the service's
+ * own word decide; the Met Office gives that word for clear and partly cloudy hours only, so on its own a rainy night is drawn as day.
+ */
+function darkAt(time: string, days: readonly OutlookDay[], said: boolean): boolean {
+  const mid = Date.parse(time) + HOUR_MS / 2
+  let nearest: { off: number; dark: boolean } | undefined
+  for (const d of days) {
+    if (!d.sunrise || !d.sunset) continue
+    const [rise, set] = [Date.parse(d.sunrise), Date.parse(d.sunset)]
+    const off = Math.abs(mid - (rise + set) / 2)
+    if (off <= NEAR_NOON_MS && (!nearest || off < nearest.off)) nearest = { off, dark: mid < rise || mid > set }
+  }
+  return nearest ? nearest.dark : said
+}
+
 /** The hours and days of a written brief, whose values carry a flag for "known". */
 export function outlookOfBrief(view: NonNullable<BriefWeather['view']>): { hours: OutlookHour[]; days: OutlookDay[] } {
+  const days = (view.days ?? []).map((d) => ({
+    date: d.date, condition: d.condition, high: known(d.has_high, d.high), low: known(d.has_low, d.low), rain: known(d.has_rain_chance, d.rain_chance), sunrise: d.sunrise, sunset: d.sunset,
+  }))
   return {
     hours: view.hours.map((h) => ({
-      time: h.time, condition: h.condition, night: h.night === true, temperature: known(h.has_temperature, h.temperature), feelsLike: known(h.has_feels_like, h.feels_like),
+      time: h.time, condition: h.condition, night: darkAt(h.time, days, h.night === true), temperature: known(h.has_temperature, h.temperature), feelsLike: known(h.has_feels_like, h.feels_like),
       rain: known(h.has_rain_chance, h.rain_chance), wind: known(h.has_wind, h.wind_kmh),
     })),
-    days: (view.days ?? []).map((d) => ({
-      date: d.date, condition: d.condition, high: known(d.has_high, d.high), low: known(d.has_low, d.low), rain: known(d.has_rain_chance, d.rain_chance), sunrise: d.sunrise, sunset: d.sunset,
-    })),
+    days,
   }
 }
 
 /** The same for the live reading, which leaves an unknown value out. */
 export function outlookOfReading(r: WeatherReading): { hours: OutlookHour[]; days: OutlookDay[] } {
+  const days = (r.days ?? []).map((d) => ({ date: d.date, condition: d.condition, high: d.high, low: d.low, rain: d.rain_chance, sunrise: d.sunrise, sunset: d.sunset }))
   return {
-    hours: (r.hours ?? []).map((h) => ({ time: h.time, condition: h.condition, night: h.night === true, temperature: h.temperature, feelsLike: h.feels_like, rain: h.rain_chance, wind: h.wind_kmh })),
-    days: (r.days ?? []).map((d) => ({ date: d.date, condition: d.condition, high: d.high, low: d.low, rain: d.rain_chance, sunrise: d.sunrise, sunset: d.sunset })),
+    hours: (r.hours ?? []).map((h) => ({ time: h.time, condition: h.condition, night: darkAt(h.time, days, h.night === true), temperature: h.temperature, feelsLike: h.feels_like, rain: h.rain_chance, wind: h.wind_kmh })),
+    days,
   }
 }
 

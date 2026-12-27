@@ -11,8 +11,8 @@ import { WEATHER_CARD_CHECK, WEATHER_CARD_OFFLINE, WEATHER_CARD_READING, WEATHER
 import { toSettings } from "../../../router/routes"
 import { degrees, highLow, outlookOfReading, outlookSentence } from "../../../utils/weather/outlook"
 
-// Dashboard card · Weather: the next hour large with the outlook in a sentence, then the hours as one drawn sky, then what a day is planned by and the days
-// after (on a large card), from the service's own cache (ADR-0092; the card never forces a fetch). The sky and the facts are the brief's own, so the weather
+// Dashboard card · Weather: the next hour large with the outlook in a sentence, then the hours over one drawn horizon, then what a day is planned by and the days
+// after (on a large card), from the service's own cache (ADR-0092; the card never forces a fetch). The drawing and the facts are the brief's own, so the weather
 // looks the same in both. Not set up, a missing or refused key and an unreachable service are told apart in words with the one place to fix each, and a
 // forecast that cannot be had is never drawn as fine weather. A value the service did not give is left out, not shown as zero.
 const size = useCardSize()
@@ -49,7 +49,7 @@ const notSetUp = computed(() => reading.value?.state === "not_set_up")
         <p v-if="sentence" class="m-0 text-[length:var(--text-small)] text-secondary" data-test="weather-card-outlook">{{ sentence }}</p>
       </div>
       <p v-else class="m-0 text-muted" data-test="weather-card-none">No forecast hours are left; the next read will bring more.</p>
-      <WeatherSky v-if="first && size !== 'xs'" :hours="outlook.hours" :days="outlook.days" />
+      <WeatherSky v-if="first && size !== 'xs'" :hours="outlook.hours" />
       <WeatherFacts v-if="size === 'lg'" class="!px-0 !py-0" :hours="outlook.hours" :days="outlook.days" />
       <p v-if="ok.stale" class="m-0 text-[length:var(--text-small)] text-state-running" data-test="weather-card-old">{{ weatherCardOld(ok.age_minutes ?? 0) }}</p>
       <p v-if="ok.attribution && size !== 'xs'" class="m-0 text-[length:var(--text-small)] text-faint" data-test="weather-card-attribution">{{ ok.attribution }}</p>

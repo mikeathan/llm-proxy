@@ -177,7 +177,7 @@ const FULL_ISSUE = {
 // The page asks for the brief it shows by id.
 Object.assign(EDITION_ANSWERS, { '/briefs/issues/5': EDITION_ANSWERS['/briefs/issues'][0] })
 
-test('a full brief: the minute first, then the weather as one sky, then the news', async ({ page }, testInfo) => {
+test('a full brief: the minute first, then the weather over one horizon, then the news', async ({ page }, testInfo) => {
   await mockAdminApi(page, { answers: { ...EDITION_ANSWERS, '/briefs/issues': [FULL_ISSUE], '/briefs/issues/5': FULL_ISSUE } })
   await page.goto(READER)
   const [minute, sky, lead] = [page.locator('[data-test="minute"]'), page.locator('[data-test="weather-sky"]'), page.locator('[data-test="lead-story"]')]
@@ -232,11 +232,11 @@ test('the edition page: news beside Home and Your watches on a wide screen and a
   await lookAt(page, testInfo, 'edition', true)
 })
 
-// The sky at night: the dark hours are drawn dark with one moon among them, the light ones light, and rain falls in the hours that have it. The zone and locale are fixed so the clock labels do not move with the machine running the check.
+// The art after dark: the hours flagged dark carry a moon, the light ones a sun, and rain falls in the hours that have it. (The sun-time rule is unit-tested.) The zone and locale are fixed so the clock labels do not move with the machine running the check.
 test.describe('the weather band after dark', () => {
   test.use({ timezoneId: 'Europe/London', locale: 'en-GB' })
   const hour = (t: string, condition: string, over: Record<string, unknown> = {}) => ({ time: `2026-11-26T${t}:00Z`, condition, has_temperature: true, temperature: 6, has_rain_chance: true, rain_chance: 10, ...over })
-  test('draws one moon over the dark hours and rain in the hours that have it', async ({ page }) => {
+  test('draws a moon over the dark hours and rain in the hours that have it', async ({ page }) => {
     const issue = { ...(EDITION_ANSWERS['/briefs/issues'][0] as object), weather: { view: { place: 'Bristol, England, United Kingdom', attribution: 'Weather data by Open-Meteo', hours: [
       hour('22:00', 'clear', { night: true }), hour('23:00', 'partly_cloudy', { night: true }), hour('00:00', 'showers', { night: true, rain_chance: 50 }), hour('01:00', 'rain', { night: true, rain_chance: 80 }), hour('07:00', 'clear'), hour('08:00', 'partly_cloudy'),
     ] } } }
@@ -244,7 +244,8 @@ test.describe('the weather band after dark', () => {
     await page.goto(READER)
     const band = page.locator('[data-test="weather-block"]')
     await expect(band).toBeVisible()
-    await expect(band.locator('[data-test="moon"]')).toHaveCount(1)
+    await expect(band.locator('[data-test="weather-sky"] [data-test="moon"]')).toHaveCount(3) // clear, part cloud and showers; steady rain hides it
+    await expect(band.locator('[data-test="weather-now"] [data-test="moon"]')).toHaveCount(1)
     await expect(band.locator('[data-test="weather-hour"]')).toHaveCount(6)
     await page.evaluate(() => document.fonts.ready)
     await band.evaluate((el) => el.scrollIntoView({ block: 'center' })) // clear of the bar at the foot of a phone
@@ -346,7 +347,7 @@ test('the dashboard: Home carries a short Today card and the Newsroom tab a dot 
   await lookAt(page, testInfo, 'dashboard-reader', true)
 })
 
-test('the dashboard cards: the weather as one sky, the brief as a front page and the newest finds, side by side', async ({ page }, testInfo) => {
+test('the dashboard cards: the weather over one horizon, the brief as a front page and the newest finds, side by side', async ({ page }, testInfo) => {
   const reading = {
     state: 'ok', place: 'Bristol, England', attribution: 'Weather data by Open-Meteo',
     hours: HOURS.map((h) => ({ time: h.time, condition: h.condition, night: h.night, temperature: h.temperature, feels_like: h.feels_like, rain_chance: h.rain_chance, wind_kmh: h.wind_kmh })),
@@ -484,8 +485,8 @@ test('Following on a phone: the topic placeholder fits, and a watch holds Delete
 })
 
 const LIGHT = ['retro-paper', 'retro-paper-cool', 'retro-sand', 'porcelain', 'sage', 'dawn', 'lagoon', 'riso', 'butter', 'pool']
-// The drawing takes its colours from the theme in use: no two families of theme share a night, what is drawn on it is seen, and a chosen accent counts too.
-test('the sky is painted in the colours of every theme', async ({ page }, testInfo) => {
+// The line art takes its colours from the theme in use: its ink and its accent are seen on the panel in every theme, and a chosen accent counts too.
+test('the weather art is seen in the colours of every theme', async ({ page }, testInfo) => {
   test.skip(testInfo.project.name !== 'desktop', 'colours do not depend on the width')
   await mockAdminApi(page, { answers: { ...EDITION_ANSWERS, '/briefs/issues': [FULL_ISSUE], '/briefs/issues/5': FULL_ISSUE } })
   await page.goto(READER)
@@ -493,10 +494,9 @@ test('the sky is painted in the colours of every theme', async ({ page }, testIn
   const themes = [...PRESETS.map((id) => ({ name: id, id, dark: !LIGHT.includes(id), brand: '' })), { name: 'a green accent', id: 'retro-dark-soft', dark: true, brand: '90 200 120' }]
   const seen = await page.evaluate((list) => {
     const root = document.documentElement
-    const sky = document.querySelector('[data-test="weather-sky"]')!
     const brush = document.createElement('canvas').getContext('2d', { willReadFrequently: true })!
     const probe = document.createElement('i')
-    sky.append(probe)
+    document.querySelector('[data-test="weather-block"]')!.append(probe)
     const light = (colour: string): number => {
       probe.style.color = colour
       brush.fillStyle = getComputedStyle(probe).color
@@ -512,16 +512,12 @@ test('the sky is painted in the colours of every theme', async ({ page }, testIn
       root.dataset.theme = id
       root.classList.toggle('dark', dark)
       if (brand) root.style.setProperty('--accent-brand', brand)
-      probe.style.color = 'var(--night)'
-      const night = getComputedStyle(probe).color
-      return { name, night, moon: contrast('var(--pale)', 'var(--night)'), rainAtNight: contrast('var(--wet)', 'var(--night)'), rainByDay: contrast('var(--wet)', 'var(--day)'), dayAndNight: contrast('var(--day)', 'var(--night)') }
+      const panel = 'rgb(var(--surface-raised))'
+      return { name, ink: contrast('rgb(var(--text-secondary))', panel), accent: contrast('rgb(var(--accent-brand))', panel) }
     })
   }, themes)
   for (const s of seen) {
-    expect(s.moon, `${s.name}: the moon on the night`).toBeGreaterThan(7)
-    expect(s.rainAtNight, `${s.name}: rain at night`).toBeGreaterThan(2)
-    expect(s.rainByDay, `${s.name}: rain by day`).toBeGreaterThan(2)
-    expect(s.dayAndNight, `${s.name}: day against night`).toBeGreaterThan(1.3)
+    expect(s.ink, `${s.name}: the lines on the panel`).toBeGreaterThan(3)
+    expect(s.accent, `${s.name}: the moon and the rain on the panel`).toBeGreaterThan(2)
   }
-  expect(new Set(seen.map((s) => s.night)).size).toBe(seen.length)
 })
