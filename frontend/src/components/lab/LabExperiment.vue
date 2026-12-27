@@ -6,10 +6,11 @@ import SelectInput from "../common/forms/SelectInput.vue"
 import ScriptCodeBlock from "../agents/ScriptCodeBlock.vue"
 import LabBuildProgress from "./LabBuildProgress.vue"
 import LabFrame from "./LabFrame.vue"
+import { useServerVersion } from "../../composables/system/useServerVersion"
 import { LabService } from "../../services/lab/labService"
 import { downloadBlob } from "../../utils/download"
 import { blobToBase64 } from "../../utils/base64"
-import { LAB_BUILDING, LAB_CHANGE, LAB_CHANGE_LABEL, LAB_COMPARE, LAB_COMPARE_END, LAB_FIX, LAB_FIXED, LAB_FIX_NOTE, LAB_HISTORY, LAB_NO_PICTURE, LAB_PURPOSE, LAB_PURPOSES, LAB_PURPOSE_NOTE, LAB_REQUEST_MAX, LAB_RETRY, LAB_SAVE_PICTURE, LAB_SEEN, LAB_SEND_PICTURE, LAB_SEND_PICTURE_NOTE, LAB_STARTING, labAbout, labPictureFile, labTook, labVersionName } from "../../constants/lab"
+import { LAB_BUILDING, LAB_CHANGE, LAB_CHANGE_LABEL, LAB_COMPARE, LAB_COMPARE_END, LAB_FIX, LAB_FIXED, LAB_FIX_NOTE, LAB_HISTORY, LAB_NO_PICTURE, LAB_PURPOSE, LAB_PURPOSES, LAB_PURPOSE_NOTE, LAB_RELOAD, LAB_REQUEST_MAX, LAB_RETRY, LAB_SAVE_PICTURE, LAB_SEEN, LAB_SEND_PICTURE, LAB_SEND_PICTURE_NOTE, LAB_STALE, LAB_STARTING, labAbout, labPictureFile, labTook, labVersionName } from "../../constants/lab"
 import { formatShortCount } from "../../utils/format/units"
 import type { LabChange, LabExperiment, LabPurpose, LabVersion } from "../../types/lab"
 import type { WidgetFault } from "../../types/widgets"
@@ -17,7 +18,7 @@ import type { WidgetFault } from "../../types/widgets"
 // An open experiment: the version that is shown, running; what the last build is doing or why it failed; the box that asks for a change of the version shown;
 // and every request so far, each of which brings its version back. The words of a change stay in the box until the server has taken them.
 const props = defineProps<{ experiment: LabExperiment; shown: LabVersion | null; last: LabVersion; code: string; compared: number; comparedCode: string; busy: boolean; problem: string }>()
-const emit = defineEmits<{ change: [asked: LabChange]; retry: []; stop: []; pick: [n: number]; compare: [n: number]; picture: [n: number, picture: Blob]; purpose: [purpose: LabPurpose] }>()
+const emit = defineEmits<{ change: [asked: LabChange]; retry: []; stop: []; pick: [n: number]; compare: [n: number]; picture: [n: number, picture: Blob]; fault: [n: number, fault: WidgetFault]; purpose: [purpose: LabPurpose] }>()
 
 const words = ref("")
 const fault = ref<WidgetFault | null>(null)
@@ -31,6 +32,18 @@ const blocked = computed(() => props.busy || building.value)
 // A new version means the last request was taken: the box is for the next one.
 watch(() => props.last.n, () => { words.value = ""; send.value = false })
 watch(() => props.shown?.n, () => { fault.value = null; untaken.value = false })
+
+// A tab older than the server lacks parts of the library that new pages use, and a page may then do without them and raise nothing: so it is asked whenever a
+// version is shown, and again when one stops.
+const { stale, check: checkVersion } = useServerVersion()
+watch(() => props.shown?.n, () => void checkVersion(), { immediate: true })
+function stopped(found: WidgetFault | null) {
+  fault.value = found
+  if (!found || !props.shown) return
+  emit("fault", props.shown.n, found)
+  void checkVersion()
+}
+const reload = () => window.location.reload()
 
 const frame = ref<InstanceType<typeof LabFrame> | null>(null)
 /** Whether the picture goes to the model with the next change: asked for each time anew. */
@@ -78,7 +91,7 @@ async function change() {
       <div v-if="shown && code" :class="['grid min-w-0 gap-3', compared ? 'lg:grid-cols-2' : '']">
         <div class="flex min-w-0 flex-col gap-1">
           <p v-if="compared" class="m-0 flex min-h-9 items-center text-[length:var(--text-small)] text-muted max-sm:px-3">{{ labVersionName(shown.n) }}</p>
-          <LabFrame ref="frame" :key="`${experiment.id}/${shown.n}`" :code="code" :title="experiment.title" :pictured="shown.picture" @fault="fault = $event" @picture="emit('picture', shown.n, $event)" />
+          <LabFrame ref="frame" :key="`${experiment.id}/${shown.n}`" :code="code" :title="experiment.title" :pictured="shown.picture" @fault="stopped" @picture="emit('picture', shown.n, $event)" />
         </div>
         <div v-if="compared" class="flex min-w-0 flex-col gap-1" data-test="lab-compared">
           <p class="m-0 flex min-h-9 items-center justify-between text-[length:var(--text-small)] text-muted max-sm:px-3">{{ labVersionName(compared) }}
@@ -91,7 +104,11 @@ async function change() {
     </div>
     <template v-if="shown && code">
       <p v-if="shown.detail" class="m-0 break-words text-[length:var(--text-small)] text-state-running">{{ shown.detail }}</p>
-      <div v-if="fault" class="flex flex-wrap items-center gap-2" data-test="lab-fault">
+      <div v-if="stale" class="flex flex-wrap items-center gap-2" role="status" data-test="lab-stale">
+        <BaseButton variant="secondary" size="sm" icon="refresh" data-test="lab-reload" @click="reload">{{ LAB_RELOAD }}</BaseButton>
+        <span class="text-[length:var(--text-small)] text-state-running">{{ LAB_STALE }}</span>
+      </div>
+      <div v-else-if="fault" class="flex flex-wrap items-center gap-2" data-test="lab-fault">
         <BaseButton variant="secondary" size="sm" :disabled="blocked" data-test="lab-fix" @click="emit('change', { error: fault })">{{ LAB_FIX }}</BaseButton>
         <span class="text-[length:var(--text-small)] text-muted">{{ LAB_FIX_NOTE }}</span>
       </div>

@@ -23,6 +23,8 @@ Each page of the Lab built its own sliders, in its own way, under a tall picture
 - Saved experiments keep their own inputs where they are, until they are built again.
 - The names and values of the inputs leave the closed frame. An experiment is given none of the owner's data, so they hold none.
 
+- The inputs part of the library goes in for any mention of `inputs`. Matching only `inputs.slider(` and its like left a page that used another name without inputs and without an error (2026-12-27).
+
 ## Alternatives considered
 - **Laid out by the library inside the frame**: no message needed, but picture and inputs then share the size of the frame.
 - **Better rules for the builder**: it had them, and each page still came out differently.

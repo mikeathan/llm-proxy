@@ -5,7 +5,7 @@ import { ROUTE_NAMES, type NavId } from "../../types/routes"
 import { usePersistedState } from "../../composables/ui/usePersistedState"
 import { useSidebarChats } from "../../composables/ui/useSidebarChats"
 import { useShellNavigation } from "../../composables/ui/useShellNavigation"
-import { AdminApiService } from "../../services/admin/adminService"
+import { useServerVersion } from "../../composables/system/useServerVersion"
 import { PRODUCT_NAME } from "../../config/brand"
 import Icon from "../icons/Icon.vue"
 import BrandMark from "./BrandMark.vue"
@@ -51,14 +51,9 @@ const settings = computed(() => items.value.find((i) => i.id === "settings"))
 const menu = computed(() => (holdsChats.value && !isCollapsed.value ? entries.value.filter((e) => !(e.kind === "item" && e.item.id === "settings")) : entries.value))
 const isCollapsed = computed(() => collapsed.value)
 
-const version = ref<string | null>(null)
-onMounted(async () => {
-  try {
-    version.value = (await AdminApiService.fetchVersion()).version ?? null
-  } catch {
-    // Non-critical: the badge is omitted.
-  }
-})
+// Asked for as the app starts (App.vue); the badge is left out where the server did not answer.
+const { version, check: checkVersion } = useServerVersion()
+onMounted(() => { if (!version.value) void checkVersion() })
 </script>
 
 <template>

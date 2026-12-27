@@ -14,7 +14,8 @@ func (s *AppServices) wireLab() {
 		return
 	}
 	s.lab = lab.New(lab.Config{Store: labstore.New(s.AppCtx.RootDir()), Builds: s.scriptBuilds,
-		Warn: func(msg string, err error) { logging.Warn("lab: "+msg, "error", err.Error()) }})
+		Warn: func(msg string, err error) { logging.Warn("lab: "+msg, "error", err.Error()) },
+		Note: func(msg string, args ...any) { logging.Info(msg, args...) }})
 	s.AppCtx.AfterFactoryReset("Your experiments", s.lab.DeleteAll)
 }
 
@@ -43,6 +44,7 @@ func registerLabRoutes(router *api.Router, h *handlers.LabHandlers, notAllowed a
 	router.Post(one+"/retry", h.Retry, notAllowed)
 	router.Post(one+"/stop", h.Stop, notAllowed)
 	router.Get(one+"/versions/{"+handlers.LabVersionParam+"}", h.Code, notAllowed)
+	router.Post(one+"/versions/{"+handlers.LabVersionParam+"}/fault", h.Fault, notAllowed)
 	router.Get(one+"/versions/{"+handlers.LabVersionParam+"}/picture", h.Picture, notAllowed)
 	router.Post(one+"/versions/{"+handlers.LabVersionParam+"}/picture", h.SavePicture, notAllowed)
 }

@@ -162,13 +162,19 @@ func (a Ask) given() string {
 // errorKinds are the kinds of error a page may report of what it runs. Its own words about an error are never passed on (ADR-0160).
 var errorKinds = []string{"Error", "TypeError", "ReferenceError", "RangeError", "SyntaxError", "URIError", "EvalError"}
 
+// givenNames keeps a repair from hiding what the page is handed: the frame puts a part of its library in only where the code names it.
+const givenNames = "What your page was given (THREE, stage3d, fx, inputs and the rest) is there when it runs: use each by its own name, written as the rules show, and do not rename, guard or remove what uses it."
+
+// IsErrorKind says whether a page may report an error of this kind.
+func IsErrorKind(name string) bool { return slices.Contains(errorKinds, name) }
+
 // FixRequest asks for the code to be mended where the browser stopped: the kind of the error, and the line of the script as the frame counts it (0 when the
 // browser did not say). False when that is no kind of error.
 func FixRequest(code, name string, line int) (string, bool) {
-	if !slices.Contains(errorKinds, name) {
+	if !IsErrorKind(name) {
 		return "", false
 	}
-	request := "find and fix what stops it. When it runs, the browser raises a " + name
+	request := "find and fix what stops it. " + givenNames + " When it runs, the browser raises a " + name
 	script, _ := joinScripts(code, blankComments(code))
 	if line < 1 || line > 1+strings.Count(script, "\n") {
 		return request, true

@@ -48,6 +48,8 @@ type Config struct {
 	Now func() time.Time
 	// Warn is told of what could not be read or saved after the owner's own request was answered.
 	Warn func(msg string, err error)
+	// Note is told of what happened that is worth finding later.
+	Note func(msg string, args ...any)
 }
 
 // Service is the owner's experiments. It holds them without their code and writes each change through to the store.
@@ -67,6 +69,9 @@ func New(cfg Config) *Service {
 	}
 	if cfg.Warn == nil {
 		cfg.Warn = func(string, error) {}
+	}
+	if cfg.Note == nil {
+		cfg.Note = func(string, ...any) {}
 	}
 	ctx, stop := context.WithCancel(context.Background())
 	s := &Service{cfg: cfg, all: map[string]*Experiment{}, ctx: ctx, stop: stop}

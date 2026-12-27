@@ -52,6 +52,10 @@ func (f *fakeLab) Change(id string, _ int, request string, picture []byte) (lab.
 func (f *fakeLab) Fix(id string, _ int, fault lab.Fault) (lab.Experiment, error) {
 	return f.one("fix " + id + " " + fault.Name)
 }
+func (f *fakeLab) ReportFault(id string, version int, fault lab.Fault) error {
+	_, err := f.one(fmt.Sprintf("fault %s %d %s %d", id, version, fault.Name, fault.Line))
+	return err
+}
 func (f *fakeLab) Retry(id string) (lab.Experiment, error) { return f.one("retry " + id) }
 func (f *fakeLab) Stop(id string) error                    { _, err := f.one("stop " + id); return err }
 func (f *fakeLab) Update(id string, edit lab.Edit) (lab.Experiment, error) {
@@ -86,6 +90,7 @@ func TestLabHandlers_PassOnWhatWasAsked(t *testing.T) {
 		{h.Change, `{"from":1,"request":"red","picture":"anBn"}`, "change e1 red jpg", `"id":"e1"`},
 		{h.Change, `{"from":1,"error":{"name":"TypeError","line":3}}`, "fix e1 TypeError", `"id":"e1"`},
 		{h.Retry, "", "retry e1", `"id":"e1"`},
+		{h.Fault, `{"name":"TypeError","line":3}`, "fault e1 1 TypeError 3", "noted"},
 		{h.Stop, "", "stop e1", "stopped"},
 		{h.Picture, "", "picture e1 1", "jpg"},
 		{h.SavePicture, "JPG", "save picture e1 1 JPG", "saved"},

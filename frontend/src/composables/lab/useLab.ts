@@ -6,6 +6,7 @@ import { errorMessage } from '../../utils/errors'
 import { usePersistedState } from '../ui/usePersistedState'
 import { usePolling } from '../ui/usePolling'
 import type { LabBrief, LabChange, LabEdit, LabExperiment, LabModelTotal, LabPurpose, LabVersion } from '../../types/lab'
+import type { WidgetFault } from '../../types/widgets'
 
 const NOT_THERE = 404
 const newest = (versions: readonly LabVersion[]): LabVersion | null => versions[versions.length - 1] ?? null
@@ -111,6 +112,11 @@ export function useLab() {
     const page = n ? await pageOf(openId.value, n) : ''
     if (compared.value === n) comparedCode.value = page
   }
+  /** Only for the log: a report that does not arrive changes nothing on the screen. */
+  function reportFault(n: number, fault: WidgetFault): void {
+    void LabService.fault(openId.value, n, fault).catch(() => {})
+  }
+
   /** Keeps the small picture of a version for the list. The owner did not ask for it, so one that cannot be kept is no fault to tell of: the next time it is shown, it is taken again. */
   async function keepPicture(n: number, picture: Blob): Promise<void> {
     try {
@@ -156,5 +162,5 @@ export function useLab() {
   usePolling(() => { if (anyBuilding.value || unread.value) void refresh() }, LAB_POLL_MS)
   onMounted(refresh)
 
-  return { list, models, loading, problem, busy, openId, experiment, last, building, shown, code, compared, comparedCode, compare, keepPicture, open, close, create, change, retry, stop, update, remove, removeAll, pick, refresh }
+  return { list, models, loading, problem, busy, openId, experiment, last, building, shown, code, compared, comparedCode, compare, keepPicture, reportFault, open, close, create, change, retry, stop, update, remove, removeAll, pick, refresh }
 }

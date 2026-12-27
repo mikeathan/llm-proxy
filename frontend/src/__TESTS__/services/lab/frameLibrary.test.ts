@@ -19,5 +19,8 @@ describe('the parts of the library an experiment is handed', () => {
     ['const { sky, life } = fx', ['clock', 'scene', 'effects', 'land']],
     ['codepad(box, { code: "1" })', ['code']],
     ['stage3d(box); codepad (box, {})', ['scene', 'code']],
+    ["inputs.slider('a')", ['clock', 'inputs']],
+    ["const ui = typeof inputs !== 'undefined' ? inputs : window.inputs; ui.slider('a')", ['clock', 'inputs']],
+    ['const myInputs = []', ['clock']],
   ])('%s', (code, parts) => { expect(partsFor(code)).toEqual(parts) })
 })

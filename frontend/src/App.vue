@@ -3,6 +3,7 @@ import { computed, onMounted, provide, ref, watch } from 'vue'
 import { useRoute, type RouteLocationNormalizedLoaded } from 'vue-router'
 import SkipLink from './components/layout/SkipLink.vue'
 import AppSidebar from './components/layout/AppSidebar.vue'
+import { useServerVersion } from './composables/system/useServerVersion'
 import BottomTabs from './components/layout/BottomTabs.vue'
 import AdminHeader from './components/layout/AdminHeader.vue'
 import AskField from './components/layout/AskField.vue'
@@ -87,6 +88,7 @@ const contentClass = computed(() => filled.value ? 'flex min-h-0 w-full flex-1 f
 const { state, refresh: refreshModels } = useModels()
 const { refresh: refreshWorkspaces } = useActiveWorkspace()
 const { load: loadStacks } = useEnabledStacks()
+const { check: checkVersion } = useServerVersion()
 
 // The model warning logic lives in useModelBanner, which registers its
 // state/transient watchers once at module load (no per-component startup
@@ -96,6 +98,8 @@ const { load: loadStacks } = useEnabledStacks()
 function loadStartupData() {
   Promise.all([refreshModels(), refreshWorkspaces()]).then(recomputeModelBanner)
   void loadStacks()
+  // The build this tab came with: what is asked later is held to it. Here, so that it is asked at every width, and again once signed in.
+  void checkVersion()
 }
 onMounted(loadStartupData)
 // The app may have mounted on the sign-in page, where those reads were refused: read them again once signed in.

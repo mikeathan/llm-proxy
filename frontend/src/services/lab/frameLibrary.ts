@@ -25,7 +25,8 @@ const ASKED: readonly [LabLibraryPart, Pick<RegExp, 'test'>][] = [
   ['physics', /\bfx\s*\.\s*world\b|\{[^}]*\bworld\b[^}]*\}\s*=\s*fx\b/],
   ['flat', /\b(?:stage2d|plot2d)\s*\(/],
   ['code', CODEPAD],
-  ['inputs', /\binputs\s*\.\s*(?:slider|choice|switch|button)\s*\(|\{[^}]*\b(?:slider|choice|button)\b[^}]*\}\s*=\s*inputs\b/],
+  // Any mention: a page that took the inputs under another name, or asks first whether they are there, was left without them.
+  ['inputs', /\binputs\b/],
 ]
 
 export const partsFor = (code: string): LabLibraryPart[] => ASKED.filter(([, asks]) => asks.test(code)).map(([part]) => part)
