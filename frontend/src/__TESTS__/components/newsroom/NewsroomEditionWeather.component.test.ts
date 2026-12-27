@@ -68,4 +68,23 @@ describe('NewsroomEditionWeather', () => {
   it('marks an old forecast', () => {
     expect(mountW({ view: { place: 'x', attribution: '', stale: true, age_minutes: 95, hours: [hour()] } }).get('[data-test="weather-old"]').text()).toContain('95 minutes')
   })
+
+  it('keeps the full forecast folded away on a phone until it is asked for', async () => {
+    const w = mountW({ view: { place: 'Leeds', attribution: 'Weather data by Open-Meteo', hours: [hour()] } })
+    const full = w.get('[data-test="weather-full"]')
+    const toggle = w.get('[data-test="weather-toggle"]')
+    expect(full.classes()).toContain('max-sm:hidden')
+    expect(full.find('[data-test="weather-sky"]').exists()).toBe(true)
+    expect(full.find('[data-test="weather-attribution"]').exists()).toBe(false)
+    expect(toggle.attributes('aria-expanded')).toBe('false')
+    expect(toggle.attributes('aria-controls')).toBe(full.attributes('id'))
+    await toggle.trigger('click')
+    expect(full.classes()).not.toContain('max-sm:hidden')
+    expect(toggle.attributes('aria-expanded')).toBe('true')
+    expect(toggle.attributes('aria-label')).toBe('Hide forecast')
+  })
+
+  it('offers nothing to open when there are no hours or facts', () => {
+    expect(mountW({ view: { place: 'x', attribution: '', hours: [] } }).find('[data-test="weather-toggle"]').exists()).toBe(false)
+  })
 })
