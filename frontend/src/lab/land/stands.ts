@@ -1,4 +1,4 @@
-import { type BufferGeometry, type Color, DynamicDrawUsage, Group, InstancedBufferAttribute, InstancedMesh, type Matrix4, MeshStandardMaterial, type Object3D, type PerspectiveCamera, Vector3 } from 'three'
+import { type BufferGeometry, type Color, DynamicDrawUsage, Group, InstancedBufferAttribute, InstancedMesh, Matrix4, MeshStandardMaterial, type Object3D, type PerspectiveCamera, Vector3 } from 'three'
 import type { LabPlantShapes, LabStand } from '../../types/labLand'
 import { noisePicture } from '../noise'
 
@@ -9,7 +9,10 @@ import { noisePicture } from '../noise'
 const MOVED = 0.04
 /** As the cosine of the angle from where the camera looks: beyond this nothing is seen, with room for a turn of it before the next sorting. */
 const BESIDE = 0.35
-export const WHOLE = 0, CHARRED = 1, GONE = 2, FALLEN = 3
+export const WHOLE = 0, CHARRED = 1, GONE = 2, FALLEN = 3, FELLED = 4
+/** A felled tree lies down in so many seconds, not quite flat. */
+const LIES_IN = 1.3
+const LIES = 1.42
 /** What is left of the height of a house that was hit hard. */
 const STUMP = 0.28
 
@@ -94,6 +97,10 @@ export function standsOf<K extends string>(size: number, clears: boolean) {
     color.toArray(stand.colors, i * 3)
   }
 
+  /** Those that were knocked over: which way, and since when. */
+  const felled = new Map<LabStand<K>, Map<number, { axis: Vector3; since: number }>>()
+  let settles = -Infinity
+  const [turn, lies] = [new Matrix4(), new Matrix4()]
   const sorted = { eye: new Vector3(Infinity, 0, 0), aim: new Vector3(), quality: 1 }
   const [eye, aim, off, way] = [uniforms.eye.value, uniforms.aim.value, new Vector3(), new Vector3()]
   const anew = () => { sorted.eye.set(Infinity, 0, 0) }
@@ -128,8 +135,14 @@ export function standsOf<K extends string>(size: number, clears: boolean) {
       const mesh = isNear ? near : far
       const k = isNear ? n++ : f++
       for (let e = 0; e < 16; e++) mesh.instanceMatrix.array[k * 16 + e] = matrices[i * 16 + e]!
+      const fell = state[i] === FELLED ? felled.get(stand)?.get(i) : undefined
+      if (fell) {
+        const t = Math.max(0, Math.min(1, (uniforms.time.value - fell.since) / LIES_IN))
+        lies.fromArray(matrices, i * 16).setPosition(0, 0, 0).premultiply(turn.makeRotationAxis(fell.axis, LIES * t * t))
+        for (let e = 0; e < 12; e++) mesh.instanceMatrix.array[k * 16 + e] = lies.elements[e]!
+      }
       if (state[i] === FALLEN) mesh.instanceMatrix.array[k * 16 + 5]! *= STUMP
-      const dark = state[i] ? 0.09 : 1
+      const dark = state[i] && state[i] !== FELLED ? 0.09 : 1
       for (let e = 0; e < 3; e++) mesh.instanceColor!.array[k * 3 + e] = colors[i * 3 + e]! * dark
     }
     for (const [mesh, drawn] of [[near, n], [far, f]] as const) {
@@ -156,6 +169,7 @@ export function standsOf<K extends string>(size: number, clears: boolean) {
     /** Lets time pass, with a wind in metres a second. */
     blow(time: number, wind: { x: number; z: number } | undefined) {
       uniforms.time.value = time
+      if (time <= settles) anew()
       const speed = wind ? Math.hypot(wind.x, wind.z) : 0
       const k = speed ? Math.min(0.32, speed * 0.011) / speed : 0
       Object.assign(uniforms.sway.value, { x: (wind?.x ?? 0) * k, y: (wind?.z ?? 0) * k })
@@ -164,10 +178,24 @@ export function standsOf<K extends string>(size: number, clears: boolean) {
     mark(to: (kind: K, x: number, z: number) => number) {
       for (const stand of all) for (let i = 0; i < stand.count; i++) {
         const next = to(stand.kind, stand.matrices[i * 16 + 12]!, stand.matrices[i * 16 + 14]!)
-        if (next > stand.state[i]!) stand.state[i] = next
+        // One that lies already burns away.
+        if (stand.state[i] === FELLED) { if (next > WHOLE) stand.state[i] = GONE } else if (next > stand.state[i]!) stand.state[i] = next
       }
       anew()
     },
-    reset() { for (const stand of all) stand.state.fill(WHOLE); anew() },
+    /** Knocks over what still stands within a distance of a place, the way something goes. */
+    fell(which: (kind: K) => boolean, x: number, z: number, radius: number, goesX: number, goesZ: number) {
+      const long = Math.hypot(goesX, goesZ)
+      if (!(long > 0) || !Number.isFinite(long)) return
+      for (const stand of all) if (which(stand.kind)) for (let i = 0; i < stand.count; i++) {
+        if (stand.state[i] !== WHOLE || Math.hypot(stand.matrices[i * 16 + 12]! - x, stand.matrices[i * 16 + 14]! - z) > radius) continue
+        stand.state[i] = FELLED
+        if (!felled.has(stand)) felled.set(stand, new Map())
+        felled.get(stand)!.set(i, { axis: new Vector3(goesZ / long, 0, -goesX / long), since: uniforms.time.value })
+        settles = uniforms.time.value + LIES_IN + 0.1
+      }
+      anew()
+    },
+    reset() { for (const stand of all) stand.state.fill(WHOLE); felled.clear(); settles = -Infinity; anew() },
   }
 }

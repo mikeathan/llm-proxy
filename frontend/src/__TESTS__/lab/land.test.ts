@@ -199,3 +199,25 @@ describe('a land in a world', () => {
     expect(ready).toBeLessThan(floor + 1)
   })
 })
+
+describe('trees that are knocked over', () => {
+  it('lie down the way they were pushed, only near the place, and stand again after a reset', () => {
+    const { made, shares, draw, copies, steps } = setting({ size: 40, trees: 1, rocks: 0, grass: 0, height: () => 0 })
+    const upright = () => copies().flatMap((mesh) => Array.from({ length: mesh.count }, (_v, i) => { const a = mesh.instanceMatrix.array; return { x: a[i * 16 + 12]!, z: a[i * 16 + 14]!, up: a[i * 16 + 5]! / Math.hypot(a[i * 16 + 4]!, a[i * 16 + 5]!, a[i * 16 + 6]!), goes: a[i * 16 + 4]! } }))
+    const run = (from: number, to: number) => { for (let t = from; t < to; t += 0.05) for (const s of steps) s(0.05, t); draw() }
+    run(0, 0.1)
+    const before = upright().filter((t) => t.up < 0.5).length
+    shares.land!.fell!(0, 0, 12, 1, 0)
+    run(0.1, 3)
+    const lying = upright().filter((t) => t.up < 0.5)
+    expect(lying.length).toBeGreaterThan(before)
+    for (const t of lying) { expect(Math.hypot(t.x, t.z)).toBeLessThanOrEqual(12.001); expect(t.goes).toBeGreaterThan(0) }
+    // What is felled can still be burnt, or lose its ground to a crater.
+    made.crater(0, 0, 13)
+    run(3, 3.1)
+    expect(upright().filter((t) => t.up < 0.5 && Math.hypot(t.x, t.z) < 12)).toHaveLength(0)
+    made.reset()
+    run(3.1, 3.2)
+    expect(upright().filter((t) => t.up < 0.5)).toHaveLength(before)
+  })
+})

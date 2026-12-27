@@ -114,5 +114,7 @@ export function plantsOf(plan: LabLandPlan, few: boolean, woods: (x: number, z: 
       return kind !== 'rock' && (hard > 0.55 || kind === 'tuft') ? GONE : CHARRED
     })
   }
-  return { stands, plant, burn }
+  /** Knocks over the trees within a distance of a place. */
+  const fell = (x: number, z: number, radius: number, goesX: number, goesZ: number) => stands.fell((kind) => !HOUSES.includes(kind) && kind !== 'rock' && kind !== 'tuft', x, z, radius, goesX, goesZ)
+  return { stands, plant, burn, fell }
 }

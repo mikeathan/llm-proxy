@@ -594,3 +594,77 @@ describe('meshes as pages make them', () => {
     expect((piece.material as MeshStandardMaterial).color.getHexString()).toBe('ff0000')
   })
 })
+
+describe('a hot thing', () => {
+  const glow = (mesh: Mesh) => (mesh.material as MeshStandardMaterial).emissive.r
+  it('glows, cools, and is hot again after a reset, and leaves the material of the page alone', async () => {
+    const { world, run } = await scene({ place: 'space' })
+    const mesh = box()
+    const first = mesh.material as MeshStandardMaterial
+    world.add(mesh, { material: 'stone', hot: 2 })
+    const start = glow(mesh)
+    expect(start).toBeGreaterThan(1)
+    expect((mesh.material as MeshStandardMaterial).color.r).toBeLessThan(0.2)
+    run(1)
+    expect(glow(mesh)).toBeLessThan(start)
+    run(1.2)
+    expect(glow(mesh)).toBe(0)
+    expect((mesh.material as MeshStandardMaterial).color.r).toBe(first.color.r)
+    world.reset()
+    expect(glow(mesh)).toBeCloseTo(start)
+    expect(first.emissive.r).toBe(0)
+  })
+  it('has pieces that go on cooling, and is quenched by water', async () => {
+    const { world, run } = await scene({ place: 'space' })
+    const thing = world.add(box(), { material: 'stone', hot: 2 })
+    let pieces: LabThing[] = []
+    world.onBreak((_t, all) => { pieces = all })
+    run(0.1)
+    thing.break()
+    run(0.1)
+    const mesh = pieces[0]!.mesh as Mesh
+    expect(glow(mesh)).toBeGreaterThan(1)
+    run(2)
+    expect(glow(mesh)).toBe(0)
+    const sea = await scene({}, still(10))
+    const wet = box(1, 0, -5, 0)
+    sea.world.add(wet, { material: 'stone', hot: 2 })
+    sea.run(0.5)
+    expect(glow(wet)).toBe(0)
+  })
+})
+
+describe('a thick liquid and what lies in it', () => {
+  const thick = (dense: number, heat = 0, runX = 1) => (shares: LabSceneShares) => { shares.liquids = [(x) => (Math.abs(x) < 50 ? { top: 1, floor: 0, depth: 1, runX, runZ: 0, heat, dense } : null)] }
+  it('carries things along, floats the light ones and lets the heavy ones sink', async () => {
+    const { world, run } = await scene({}, thick(1700))
+    world.floor(0)
+    const [wood, metal] = [world.add(box(0.5, 0, 1.5, 0), { material: 'wood' }), world.add(box(0.5, 0, 1.5, 5), { material: 'metal' })]
+    run(6)
+    expect(wood.position.x).toBeGreaterThan(3)
+    expect(wood.position.x).toBeLessThan(6.5)
+    expect(wood.position.y).toBeGreaterThan(0.6)
+    expect(metal.position.y).toBeLessThan(0.35)
+  })
+  it('takes along what lay at rest when it came', async () => {
+    let comes = false
+    const { world, run } = await scene({}, (shares) => { shares.liquids = [() => (comes ? { top: 1, floor: 0, depth: 1, runX: 1, runZ: 0, heat: 0, dense: 1700 } : null)] })
+    world.floor(0)
+    const wood = world.add(box(0.5, 0, 0.3, 0), { material: 'wood' })
+    run(3)
+    expect(wood.resting).toBe(true)
+    comes = true
+    run(3)
+    expect(wood.position.x).toBeGreaterThan(1)
+  })
+  it('lights what burns when it is hot, and only then', async () => {
+    const lit = await Promise.all([0, 1].map(async (heat) => {
+      const { world, run } = await scene({}, thick(2600, heat, 0))
+      world.floor(0)
+      const wood = world.add(box(0.5, 0, 0.5, 0), { material: 'wood' })
+      run(1)
+      return wood.burning
+    }))
+    expect(lit).toEqual([false, true])
+  })
+})

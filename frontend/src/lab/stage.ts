@@ -8,6 +8,7 @@ import { lowPoly } from './lowPoly'
 import { paceOf } from './pace'
 import { LOWEST_SUN } from './skyChange'
 import { addViewTools } from './stageView'
+import { keepHues } from './tones'
 import { showHidden } from './warm'
 import { zoomToThings } from './zoom'
 import type { SceneRig } from '../types/canvas'
@@ -99,6 +100,7 @@ export function stage3d(host: Element, options: LabStageOptions = {}): LabStage 
   host.appendChild(box)
   const renderer = new three.WebGLRenderer({ canvas, antialias: true })
   configureRenderer(renderer)
+  keepHues(renderer)
   let ratio = Math.min(MAX_PIXEL_RATIO, window.devicePixelRatio || 1)
   const sharpest = ratio
   renderer.setPixelRatio(ratio)

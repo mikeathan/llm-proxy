@@ -538,6 +538,57 @@ stage.onFrame(() => { smoke.emit({ position: [0, 3, 0], velocity: [0, 2, 0] }); 
   await lookAt(page, info, 'lab-effects')
 })
 
+test('lava runs down a hill, burns it, hardens, and starts again from the same picture', async ({ page }, info) => {
+  test.setTimeout(75_000)
+  await openLab(page, `<div id="box"></div><p id="n"></p><script>
+const stage = stage3d(document.getElementById('box'), { height: 360, glow: true })
+const land = fx.land(stage, { size: 40, height: (x, z) => 9 * Math.exp(-(x * x + z * z) / 90), trees: 0.3 })
+const lava = fx.liquid(stage, { kind: 'lava', size: 40, cells: 96 })
+lava.source(1, 1, { rate: 1.5 })
+const say = () => { document.getElementById('n').textContent = [lava.depthAt(1, 1) > 0, lava.heatAt(1, 1) > 0.8, lava.depthAt(6, 6) > 0].join(' ') }
+const begin = () => { lava.run(2); say() }
+begin()
+onRestart(() => { land.reset(); lava.reset(); begin() })
+stage.onFrame(say)
+</script>`)
+  await openStill(page)
+  const said = inFrame(page).locator('#n')
+  await expect(said).toHaveText('true true false', { timeout: 20_000 })
+  await goTo(page, 15)
+  await expect(said).toHaveText('true true true', { timeout: 30_000 })
+  await lookAt(page, info, 'lab-liquid')
+  await page.getByRole('button', { name: 'Start again' }).first().click()
+  await expect(said).toHaveText('true true false')
+  await expect(page.locator('[data-test="widget-problem"]')).toHaveCount(0)
+})
+
+test('mud is poured from a height, carries what lies in its way, and all of it starts again', async ({ page }, info) => {
+  test.setTimeout(75_000)
+  await openLab(page, `<div id="box"></div><p id="n"></p><script>
+const stage = stage3d(document.getElementById('box'), { height: 360 })
+const land = fx.land(stage, { size: 40, height: (x, z) => 6 - x * 0.25 + z * z * 0.02, trees: 0.4 })
+const world = fx.world(stage, { metre: 0.5 })
+const crate = new THREE.Mesh(new THREE.BoxGeometry(1, 1, 1), new THREE.MeshStandardMaterial({ color: '#d9822b' }))
+crate.position.set(-3, 7.5, 0); stage.scene.add(crate)
+const wood = world.add(crate, { material: 'wood' })
+const mud = fx.liquid(stage, { kind: 'mud', size: 40, cells: 96, speed: 3 })
+mud.source(-8, 0, { from: 14, radius: 1, rate: 6 })
+const say = () => { document.getElementById('n').textContent = [mud.depthAt(-8, 0) > 0, crate.position.x > -1, wood.burning].join(' ') }
+say()
+onRestart(() => { land.reset(); world.reset(); mud.reset(); say() })
+stage.onFrame(say)
+</script>`)
+  await openStill(page)
+  const said = inFrame(page).locator('#n')
+  await expect(said).toHaveText('false false false', { timeout: 20_000 })
+  await goTo(page, 12)
+  await expect(said).toHaveText('true true false', { timeout: 30_000 })
+  await lookAt(page, info, 'lab-liquid-poured')
+  await page.getByRole('button', { name: 'Start again' }).first().click()
+  await expect(said).toHaveText('false false false')
+  await expect(page.locator('[data-test="widget-problem"]')).toHaveCount(0)
+})
+
 test('a wheel zooms right up to the thing it points at, also one at the side, and not through it', async ({ page }) => {
   const small = "const small = new THREE.Mesh(new THREE.BoxGeometry(1, 1, 1), new THREE.MeshStandardMaterial({ color: '#00ff00' })); small.position.set(1.5, 0, 0); stage.scene.add(small); globalThis.stage = stage; stage.camera.position.set(0, 0, 12)"
   await openLab(page, CUBE.replace("'#ff0000' })))", "'#ff0000' }))).children.at(-1).position.set(-3, 0, 0)").replace('stage.fit()', small))

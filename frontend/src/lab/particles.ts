@@ -68,6 +68,8 @@ export function particles(stage: LabStage, options: LabParticleOptions = {}) {
   const depth = new Float32Array(max)
   let order: number[] = []
   let next = 0
+  /** Nothing has moved since the page was built, or since all was taken away. */
+  let still = true
 
   const geometry = new BufferGeometry()
   const buffer = (name: string, n: number) => {
@@ -111,8 +113,9 @@ export function particles(stage: LabStage, options: LabParticleOptions = {}) {
       speed.set([going.x + off(p.scatter), going.y + off(p.scatter), going.z + off(p.scatter)], i * 3)
       const tone = 1 + (Math.random() * 2 - 1) * vary
       colour.set([shade.r * tone, shade.g * tone, shade.b * tone], i * 3)
-      age[i] = 0
       life[i] = p.life * (0.7 + Math.random() * 0.6)
+      // What is there before time passes belongs to the first picture, and is seen in it: it does not begin to appear only then.
+      age[i] = still && Number.isFinite(life[i]!) ? life[i]! * FADE_IN : 0
       wide[i] = p.size * (0.7 + Math.random() * 0.6)
       grow[i] = p.grow
       dense[i] = p.opacity
@@ -147,6 +150,7 @@ export function particles(stage: LabStage, options: LabParticleOptions = {}) {
     const eye = stage.camera.position
     const ahead = stage.camera.getWorldDirection(going)
     order = []
+    still = false
     for (let i = 0; i < max; i++) {
       if (!(life[i]! > 0)) continue
       age[i]! += dt
@@ -191,5 +195,5 @@ export function particles(stage: LabStage, options: LabParticleOptions = {}) {
     }
   }
   stage.onFrame(move)
-  return { emit, mesh: points, clear: () => { life.fill(0); order = []; geometry.setDrawRange(0, 0) }, get alive() { return order.length } }
+  return { emit, mesh: points, clear: () => { still = true; life.fill(0); order = []; geometry.setDrawRange(0, 0) }, get alive() { return order.length } }
 }
