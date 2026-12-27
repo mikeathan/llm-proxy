@@ -120,5 +120,5 @@ describe('fx.city after something hit it', () => {
     const again = drop(0)
     run(4)
     expect(again.position.y).toBeGreaterThan(-0.1)
-  })
+  }, 30_000) // eight simulated seconds: 1 s on a developer machine, 4 to 6 s on a CI runner, where the default is 5
 })
