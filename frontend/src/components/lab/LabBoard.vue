@@ -66,7 +66,7 @@ const events = {
       </template>
       <LabExperiment
         v-else-if="lab.experiment.value && lab.last.value" :key="lab.experiment.value.id" :experiment="lab.experiment.value" :shown="lab.shown.value" :last="lab.last.value" :code="lab.code.value" :compared="lab.compared.value" :compared-code="lab.comparedCode.value"
-        :busy="lab.busy.value" :problem="lab.problem.value" @change="lab.change" @retry="lab.retry" @stop="lab.stop(lab.openId.value)" @pick="lab.pick" @compare="lab.compare" @picture="lab.keepPicture" @purpose="lab.update(lab.openId.value, { purpose: $event })"
+        :busy="lab.busy.value" :problem="lab.problem.value" @change="lab.change" @retry="lab.retry" @stop="lab.stop(lab.openId.value)" @pick="lab.pick" @compare="lab.compare" @picture="lab.keepPicture" @fault="lab.reportFault" @purpose="lab.update(lab.openId.value, { purpose: $event })"
       >
         <!-- One line with the title, so that the picture begins at once. -->
         <template v-if="filled" #back><BaseButton variant="ghost" icon="chevron-left" icon-only :label="LAB_ALL" class-name="-ml-3 flex-none" data-test="lab-back" @click="lab.close" /></template>

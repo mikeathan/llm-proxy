@@ -82,7 +82,7 @@ export interface LabExample {
 }
 
 export type LabAxis = 'x' | 'y' | 'z'
-export type LabIcon = 'tools' | 'close' | 'closer' | 'farther' | 'pan' | 'reset' | 'views' | 'inspect'
+export type LabIcon = 'tools' | 'close' | 'closer' | 'farther' | 'pan' | 'reset' | 'views' | 'inspect' | 'free'
 
 /** The light a stage is seen in; none leaves the lights to the experiment. */
 export type LabLight = 'studio' | 'sunset' | 'night' | 'space' | 'none'

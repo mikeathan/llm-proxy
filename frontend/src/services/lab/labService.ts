@@ -1,5 +1,6 @@
 import { API_ENDPOINTS } from '../../constants/api'
 import type { LabBrief, LabChange, LabEdit, LabExperiment, LabModelTotal, LabPurpose, LabWritten } from '../../types/lab'
+import type { WidgetFault } from '../../types/widgets'
 import { del, get, patch, post, postFile } from '../httpClient'
 
 const at = (id: string) => `${API_ENDPOINTS.labExperiments}/${encodeURIComponent(id)}`
@@ -12,6 +13,8 @@ export const LabService = {
   /** The address of a version's small picture, for an image. */
   picture: (id: string, version: number): string => `${at(id)}/versions/${version}/picture`,
   savePicture: (id: string, version: number, picture: Blob): Promise<unknown> => postFile(`${at(id)}/versions/${version}/picture`, picture),
+  /** Tells the server that a finished page stopped with an error, so that it is in its log. */
+  fault: (id: string, version: number, fault: WidgetFault): Promise<unknown> => post(`${at(id)}/versions/${version}/fault`, fault),
   written: (id: string, reply: number, from: number): Promise<LabWritten> => get(`${at(id)}/written?reply=${reply}&from=${from}`),
   create: (request: string, model: string, purpose: LabPurpose): Promise<LabExperiment> => post(API_ENDPOINTS.labExperiments, { request, model, purpose }),
   change: (id: string, from: number, change: LabChange): Promise<LabExperiment> => post(`${at(id)}/change`, { from, ...change }),

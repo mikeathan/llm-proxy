@@ -1,7 +1,7 @@
 ---
 id: SPEC-003
 title: Admin UI (formerly Discovery Panel)
-version: "2.180"
+version: "2.181"
 status: stable
 last_updated: 2026-12-27
 constitution_references: []
@@ -13,6 +13,7 @@ supersedes:
 
 ## Changelog
 
+- **2.181 (2026-12-27)** — **Inputs that went missing, and what helps to see why (ADR-0199, ADR-0200).** (a) The frame is given the inputs library for any mention of `inputs`, so a page that takes it under another name or asks first whether it is there has its inputs. (b) A request to fix says that what the page is given exists, and not to rename, guard or remove what uses it. (c) A finished page's error is noted in the server's log as it happens, kind and line only: `POST /admin/api/lab/experiments/{id}/versions/{version}/fault`. (d) In a tab older than the server the Lab offers **Reload** in place of **Fix it**. (e) *Free* also has a small icon in the corner of the picture, shown while the view tools are closed. It lets go of the ground and the water; the camera passes through everything else either way.
 - **2.180 (2026-12-27)** — **The Lab is easier to get about in, has a flat stage, space and storms, and its picture can leave the frame (ADR-0199 to ADR-0206; amends ADR-0159, ADR-0188).** (a) *Camera.* It stays over the ground and the water of any scene, whatever moves it; *Free* in Views lets it go anywhere, and brings it up again when switched off. The arrow keys or W, A, S, D walk, Q and E go down and up, Shift is faster, a double press goes to a place, and views are gone to and not jumped to.
   (b) *Inputs.* `inputs.slider`, `choice`, `switch` and `button` are laid out by our page (`LabInputs.vue`): beside the picture where there is room, over it on the full screen, with one Reset. (c) *Full screen.* An experiment has the real width of the screen; a widget keeps its card layout. (d) *Flat stage.* `stage2d` and `plot2d`: units of the page's own, axes, legend, labels that do not meet, heat maps with a measured scale, things to drag, zoom, the player. (e) *Scenes.* `fx.space`, `fx.beam`, and lightning in `fx.weather`, never more than three flashes a second. An island whose floor was drawn at the level of the sea has no square of sand round it, in saved scenes too.
   (f) *Builder.* A name the library does not have is mended in the same build. A change may be answered with the places that change; what is not named stays the same to the letter. (g) *Picture.* The list and the versions show small pictures; *Save picture* gives a PNG; *Compare* puts two versions side by side; *Show the model the picture* sends what is seen now with one change, off each time. `GET` and `POST /admin/api/lab/experiments/{id}/versions/{version}/picture`; `picture` (base64) in the body of a change. The server keeps a JPEG it wrote itself, at most 640 pixels on a side.

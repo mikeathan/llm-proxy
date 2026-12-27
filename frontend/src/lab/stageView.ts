@@ -23,6 +23,7 @@ const VIEWS: readonly [string, string, readonly [number, number, number]][] = [
   ['3D', 'From a corner', [1, 0.8, 1]], ['Top', 'From above', [0, 1, DOWN]], ['Front', 'Along z', [0, 0, 1]], ['Side', 'Along x', [1, 0, 0]],
 ]
 const AXES: readonly LabAxis[] = ['x', 'y', 'z']
+const FREE = 'Free camera: go below the ground and the water. It passes through everything else either way.'
 /** How the view is moved without these tools. */
 const HOW = 'Drag to turn, right-drag or two fingers to move, press twice to go there. Click the picture, then the arrow keys or W A S D walk, Q and E go down and up, Shift is faster.'
 const WIDE = 'min(350px,calc(100% - 16px))'
@@ -152,7 +153,20 @@ export function addViewTools(host: HTMLElement, stage: LabStage, { size, reset, 
     controls.zoomToCursor = !on
     if (!on) camera.updateProjectionMatrix()
   })
-  toggle(from, button('Free', 'Fly anywhere: through the ground, the water and whatever stands there'), (on) => floor.setFree(on), floor.free)
+  // Free is in the list by name, and in the corner as a small icon while the tools are closed: one state, shown by both.
+  const frees = [button('Free', FREE), iconButton('free', 'Free camera', FREE)]
+  const markFree = () => {
+    for (const b of frees) {
+      colour(b, floor.free)
+      b.setAttribute('aria-pressed', String(floor.free))
+    }
+  }
+  for (const b of frees) b.addEventListener('click', () => { floor.setFree(!floor.free); markFree(); wake() })
+  const [named, small] = frees
+  from.append(named!)
+  small!.style.minWidth = TAP
+  bar.insertBefore(small!, open)
+  markFree()
   const how = box('padding:6px 10px 8px;font-size:12px;line-height:1.4;color:var(--muted)')
   how.textContent = HOW
   views.append(how)
@@ -169,6 +183,8 @@ export function addViewTools(host: HTMLElement, stage: LabStage, { size, reset, 
     const on = icons.style.display === 'none'
     show(icons, on)
     if (isSmall()) show(basics, on)
+    // The open row is full: the list of views has it by name.
+    show(small!, !on)
     if (!on) unfold(null)
     all.style.width = on ? WIDE : 'auto'
     draw(open, on ? 'close' : 'tools')

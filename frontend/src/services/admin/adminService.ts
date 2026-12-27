@@ -25,8 +25,8 @@ const HTTP_UNAUTHORIZED = 401
 const BACKUP_FALLBACK_NAME = `${PRODUCT_NAME}-backup.tar.gz`
 
 export const AdminApiService = {
-  fetchVersion: (): Promise<{ version?: string }> =>
-    get<{ version?: string }>(API_ENDPOINTS.version),
+  fetchVersion: (): Promise<{ version?: string; commit?: string; build_date?: string }> =>
+    get(API_ENDPOINTS.version),
 
   fetchState: (): Promise<AdminState> =>
     get<AdminState>(`${API_ENDPOINTS.state}?available=1`),

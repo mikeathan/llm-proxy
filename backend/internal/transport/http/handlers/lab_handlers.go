@@ -33,6 +33,7 @@ type Experiments interface {
 	Create(request, model string, purpose lab.Purpose) (lab.Experiment, error)
 	Change(id string, from int, request string, picture []byte) (lab.Experiment, error)
 	Fix(id string, from int, fault lab.Fault) (lab.Experiment, error)
+	ReportFault(id string, version int, fault lab.Fault) error
 	Retry(id string) (lab.Experiment, error)
 	Stop(id string) error
 	Update(id string, edit lab.Edit) (lab.Experiment, error)
@@ -137,6 +138,16 @@ func (h *LabHandlers) Code(w http.ResponseWriter, r *http.Request) {
 	}
 	code, err := h.experiments.Code(r.PathValue(LabIDParam), n)
 	labAnswer(w, map[string]string{"code": code}, err)
+}
+
+// Fault notes the error a finished page stopped with: {"name", "line"}.
+func (h *LabHandlers) Fault(w http.ResponseWriter, r *http.Request) {
+	var fault lab.Fault
+	if !readLabBody(w, r, &fault) {
+		return
+	}
+	n, _ := strconv.Atoi(r.PathValue(LabVersionParam))
+	labAnswer(w, map[string]bool{"noted": true}, h.experiments.ReportFault(r.PathValue(LabIDParam), n, fault))
 }
 
 // Picture answers with the small picture of a version. A version never changes once it is finished, so a browser may keep it.

@@ -72,6 +72,27 @@ test('set free, the camera goes through the ground, and is lifted out again when
   await expect.poll(() => over(page)).toBeGreaterThan(0)
 })
 
+test('the small icon in the corner frees the camera too, and both say the same', async ({ page }) => {
+  // A sea is drawn without a graphics card here.
+  test.setTimeout(75_000)
+  await openLab(page, page3d(SEA))
+  await openStill(page)
+  const icon = inFrame(page).getByRole('button', { name: 'Free camera', exact: true })
+  await icon.click()
+  await expect(icon).toHaveAttribute('aria-pressed', 'true')
+  for (let i = 0; i < 3; i++) await drag(page, [10, -150])
+  expect(await over(page)).toBeLessThan(0)
+  await press(page, 'View tools')
+  await expect(icon).toBeHidden()
+  await press(page, 'Views')
+  const named = inFrame(page).getByRole('button', { name: 'Free', exact: true })
+  await expect(named).toHaveAttribute('aria-pressed', 'true')
+  await named.click()
+  await expect.poll(() => over(page)).toBeGreaterThan(0)
+  await press(page, 'View tools')
+  await expect(icon).toHaveAttribute('aria-pressed', 'false')
+})
+
 test('a thing without a ground can be seen from below', async ({ page }) => {
   await openLab(page, page3d(BOX))
   await openStill(page)

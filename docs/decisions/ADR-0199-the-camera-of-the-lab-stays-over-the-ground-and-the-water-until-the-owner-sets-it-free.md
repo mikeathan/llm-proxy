@@ -16,7 +16,7 @@ The owner asked (2026-12-27) for camera controls that make it easier to get abou
 ## Decision
 1. **The stage holds the camera, not the controls.** Before each picture it is lifted just over what is under it, whatever moved it: the owner's hand, a flight, the page's own code, or a wave that comes by. It goes on looking at the same thing.
 2. **The parts of the library say how high theirs is** (land, city, water, liquids). In a page that made its own ground, that is the widest level thing with the scene standing on it. A thing without a ground can be seen from below.
-3. **Free**, in the Views on the picture, lets go. Switched off again, a camera that is under the ground comes up as high as it was below, so that it has a view. `below: true` on the stage starts free, for a request about what lies under the ground or the water.
+3. **Free**, in the Views on the picture and as a small icon beside the closed view tools, lets go. It is not a setting of the app or an input of the experiment: the frame keeps nothing, inputs are the experiment's own, and a second place would need the frame and the page to tell each other its state. Switched off again, a camera that is under the ground comes up as high as it was below, so that it has a view. `below: true` on the stage starts free, for a request about what lies under the ground or the water.
 4. **More ways to get about**: the arrow keys or W, A, S and D walk over the ground, Q and E go down and up, Shift is faster; a double press goes to a place; a drag to shift takes hold of the ground; the standard views are gone to, not jumped to. All go by real time, so they work while the scene stands still.
 
 ## Consequences

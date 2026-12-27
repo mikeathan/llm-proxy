@@ -1,6 +1,7 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { flushPromises, mount, type VueWrapper } from '@vue/test-utils'
 import { defineComponent, h } from 'vue'
+import { resetServerVersion, useServerVersion } from '../../../composables/system/useServerVersion'
 import LabBoard from '../../../components/lab/LabBoard.vue'
 import { LabService } from '../../../services/lab/labService'
 import { HttpError } from '../../../services/httpClient'
@@ -8,9 +9,11 @@ import { LAB_EXAMPLES_EACH, LAB_EXAMPLE_LIST, LAB_POLL_MS, LAB_REQUEST_MAX } fro
 import type { LabClock, LabExperiment, LabModelTotal, LabVersion } from '../../../types/lab'
 
 const confirm = vi.hoisted(() => vi.fn())
+const fetchVersion = vi.hoisted(() => vi.fn())
+vi.mock('../../../services/admin/adminService', () => ({ AdminApiService: { fetchVersion } }))
 vi.mock('../../../composables/ui/useConfirm', () => ({ useConfirm: () => ({ confirm }) }))
 vi.mock('../../../services/lab/labService', () => ({
-  LabService: { list: vi.fn(), open: vi.fn(), code: vi.fn(), written: vi.fn(), create: vi.fn(), change: vi.fn(), retry: vi.fn(), stop: vi.fn(), update: vi.fn(), remove: vi.fn(), removeAll: vi.fn(), savePicture: vi.fn(), picture: (id: string, n: number) => `/pictures/${id}/${n}` },
+  LabService: { list: vi.fn(), open: vi.fn(), code: vi.fn(), written: vi.fn(), create: vi.fn(), change: vi.fn(), retry: vi.fn(), stop: vi.fn(), update: vi.fn(), remove: vi.fn(), removeAll: vi.fn(), savePicture: vi.fn(), fault: vi.fn(), picture: (id: string, n: number) => `/pictures/${id}/${n}` },
 }))
 const library = vi.hoisted(() => vi.fn())
 vi.mock('../../../services/lab/frameLibrary', () => ({ loadFrameLibrary: library }))
@@ -61,6 +64,9 @@ describe('the Lab', () => {
     vi.useFakeTimers()
     vi.resetAllMocks()
     localStorage.clear()
+    resetServerVersion()
+    fetchVersion.mockResolvedValue({ version: 'v1' })
+    service.fault.mockResolvedValue({})
     library.mockResolvedValue('the library')
     totals = []
     service.list.mockImplementation(async () => ({ models: totals, experiments: kept.map((e) => ({ id: e.id, title: e.title, pinned: !!e.pinned, purpose: e.purpose, state: e.versions[e.versions.length - 1]!.state, updated_at: e.updated_at, picture: e.versions.find((v) => v.picture)?.n })) }))
@@ -266,6 +272,29 @@ describe('the Lab', () => {
     service.change.mockResolvedValue(experiment([version(1, 'ready'), version(2, 'building')]))
     await has('lab-fix').trigger('click')
     expect(service.change).toHaveBeenCalledWith('e1', 1, { error: { name: 'TypeError', line: 3 } })
+  })
+
+  it('has an error noted on the server as it happens, and works on when that fails', async () => {
+    service.fault.mockRejectedValue(new Error('down'))
+    await show(experiment([version(1, 'ready')]))
+    await openFirst()
+    w.getComponent(Frame).vm.$emit('fault', null)
+    w.getComponent(Frame).vm.$emit('fault', { name: 'TypeError', line: 3 })
+    await flushPromises()
+    expect(service.fault.mock.calls).toEqual([['e1', 1, { name: 'TypeError', line: 3 }]])
+    expect(has('lab-fix').exists()).toBe(true)
+  })
+
+  it('offers a reload in place of a fix in a tab that is older than the server', async () => {
+    await useServerVersion().check()
+    fetchVersion.mockResolvedValue({ version: 'v2' })
+    await show(experiment([version(1, 'ready')]))
+    await openFirst()
+    expect(has('lab-stale').exists()).toBe(true)
+    w.getComponent(Frame).vm.$emit('fault', { name: 'ReferenceError', line: 456 })
+    await flushPromises()
+    expect(has('lab-fix').exists()).toBe(false)
+    expect(has('lab-reload').exists()).toBe(true)
   })
 
   it('opens on the first picture, standing still, and plays, waits and hurries when asked', async () => {
