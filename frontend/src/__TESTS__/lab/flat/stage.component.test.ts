@@ -64,6 +64,24 @@ describe('stage2d', () => {
     picture()
     expect(b.style.display).toBe('none')
   })
+  it('never lets a thing be dragged out of the picture, where nobody could take hold of it again', () => {
+    const stage = stage2d(host(), { height: 100, x: [0, 10], y: [0, 10], stretch: true, axes: true }, clock())
+    const grip = stage.drag({ x: 5, y: 5, name: 'Ball' })
+    picture()
+    const b = host().querySelector<HTMLButtonElement>('button[aria-label^="Ball"]')!
+    const at = (x: number, y: number) => ({ clientX: stage.view.px(x), clientY: stage.view.py(y) })
+    b.dispatchEvent(new MouseEvent('pointerdown', at(5, 5)))
+    b.dispatchEvent(new MouseEvent('pointermove', at(-3, 40)))
+    expect([grip.x, grip.y, b.style.display]).toEqual([0, 10, 'flex'])
+  })
+  it('works a field out in no more rows than can be seen, however thin its strip', () => {
+    const stage = stage2d(host(), { height: 100, x: [0, 10], y: [0, 10], stretch: true }, clock())
+    let asked = 0
+    stage.draw((g) => { g.heat(() => { asked++; return 1 }, { x: [0, 0.01] }) })
+    picture()
+    expect(asked).toBeGreaterThan(0)
+    expect(asked).toBeLessThanOrEqual(120 * 400)
+  })
   it('keeps going where one of its drawings fails, and says so', () => {
     const report = vi.fn()
     vi.stubGlobal('reportError', report)

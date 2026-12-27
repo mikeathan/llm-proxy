@@ -15,6 +15,8 @@ const DOT = 4
 const DASH = [6, 5]
 const HEAD = 9
 const COLS = 120
+/** A thin strip that goes all the way up would else ask for tens of thousands. */
+const MOST_ROWS = 400
 /** A measured scale goes to its next level by this share a picture, so that it does not flicker. */
 const FOLLOWS = 0.06
 const STRAIGHT: LabTurn = [1, 0, 0, 1, 0, 0]
@@ -109,7 +111,7 @@ export function penOf(ctx: CanvasRenderingContext2D, view: LabFlatView, colors: 
       return { cols, rows: Math.max(1, Math.floor(values.length / cols)), field: values }
     }
     const cols = Math.max(2, Math.round(known(o.cols, COLS)))
-    const rows = Math.max(2, Math.round(known(o.rows, (cols * (y[1] - y[0]) * view.box.height * (view.x[1] - view.x[0])) / ((x[1] - x[0]) * view.box.width * (view.y[1] - view.y[0])))))
+    const rows = Math.max(2, Math.round(known(o.rows, Math.min(MOST_ROWS, (cols * (y[1] - y[0]) * view.box.height * (view.x[1] - view.x[0])) / ((x[1] - x[0]) * view.box.width * (view.y[1] - view.y[0]))))))
     const field = new Float32Array(cols * rows)
     for (let r = 0; r < rows; r++) for (let c = 0; c < cols; c++) field[r * cols + c] = values(x[0] + ((c + 0.5) / cols) * (x[1] - x[0]), y[0] + ((r + 0.5) / rows) * (y[1] - y[0]))
     return { cols, rows, field }

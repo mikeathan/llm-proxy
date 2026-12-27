@@ -26,8 +26,9 @@ export function gripsOn(box: HTMLElement, view: LabFlatView, colorOf: (name: str
     box.append(b)
     const to = (x: number, y: number) => {
       const clamp = (v: number, r?: readonly [number, number]) => (r ? Math.min(Math.max(...r), Math.max(Math.min(...r), v)) : v)
-      grip.x = clamp(x, o.within?.x)
-      grip.y = clamp(y, o.within?.y)
+      // Out of the picture nobody could take hold of it again.
+      grip.x = clamp(clamp(x, view.x), o.within?.x)
+      grip.y = clamp(clamp(y, view.y), o.within?.y)
       put()
       o.move?.(grip.x, grip.y)
       moved()
