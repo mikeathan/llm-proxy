@@ -2,6 +2,7 @@ import type { Color, ColorRepresentation, DirectionalLight, MeshStandardMaterial
 import type { OrbitControls } from 'three/examples/jsm/controls/OrbitControls.js'
 import type { ScriptBuildStage, ScriptBuildView } from './agentHousekeeping'
 import type { LabLandShare } from './labLand'
+import type { LabThickFelt } from './labLiquid'
 import type { LabCityShare, LabWorldShare } from './labPhysics'
 import type { WidgetFault } from './widgets'
 
@@ -187,6 +188,8 @@ export interface LabSceneShares {
   metre?: number
   /** Water of any kind at a place, and beyond the square of what flows. */
   sea?: (x: number, z: number) => LabWaterFelt
+  /** The thick liquids of the scene (fx.liquid): what each has at a place, or null. */
+  liquids?: ((x: number, z: number) => LabThickFelt | null)[]
   /** Puts so much water, in cubic units, round a place, or takes it away: what a thing pushes aside. */
   displace?: (x: number, z: number, radius: number, volume: number) => void
   /** The land under the flowing water: its heights on a square grid, row by row along z. */

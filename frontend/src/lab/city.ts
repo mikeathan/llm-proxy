@@ -96,10 +96,14 @@ function city(stage: LabStage, options: LabCityOptions = {}) {
   stage.scene.add(root)
   const shares = stage.scene.userData as LabSceneShares
   shares.metre = metre
-  /** The water of the scene (fx.water), which may be made after the city, in metres from its middle and from its street. */
+  /** The water of the scene (fx.water), or what is thick (fx.liquid), which may be made after the city, in metres from its middle and from its street. */
   const waterAt = (x: number, z: number): LabWaterFelt | null => {
     const at = root.position
     const felt = shares.water?.(x * metre + at.x, z * metre + at.z)
+    for (const liquid of shares.liquids ?? []) {
+      const thick = liquid(x * metre + at.x, z * metre + at.z)
+      if (thick && thick.depth > (felt?.depth ?? 0)) return { top: (thick.top - at.y) / metre, land: (thick.floor - at.y) / metre, depth: thick.depth / metre, runX: thick.runX / metre, runZ: thick.runZ / metre, flood: true }
+    }
     return felt ? { top: (felt.top - at.y) / metre, land: (felt.land - at.y) / metre, depth: felt.depth / metre, runX: felt.runX / metre, runZ: felt.runZ / metre, flood: felt.flood } : null
   }
 

@@ -2,6 +2,7 @@ import type { BufferGeometry, InstancedMesh, Material, Mesh, Object3D, Quaternio
 import type RAPIER from '@dimforge/rapier3d-compat'
 import type { Thing } from '../lab/physics/thing'
 import type { LabWaterFelt } from './lab'
+import type { LabThickFelt } from './labLiquid'
 
 // The physics of the Lab's scenes (ADR-0193): what a page writes with fx.world, and what the parts of the library hand each other for it.
 
@@ -27,6 +28,8 @@ export interface LabThingOptions {
   fixed?: boolean
   /** Kilograms, in place of what its size and material come to. */
   weight?: number
+  /** Seconds it glows with heat until it has cooled, its pieces as well; not for an InstancedMesh, whose copies have one material. */
+  hot?: number
   /** The first speed, in the scene's units a second, and the first turning, in radians a second. */
   speed?: LabPoint
   spin?: LabPoint
@@ -186,6 +189,7 @@ export interface LabAround {
   /** Metres a second. */
   wind: Vector3
   water: ((x: number, z: number) => LabWaterFelt | null) | null
+  thick: ((x: number, z: number) => LabThickFelt | null) | null
 }
 export interface LabPull { to: () => Vector3 | null; from: Thing | null; radius: () => number; strength: number; later: boolean }
 export interface LabJoined { a: Thing; b: Thing | null; options: LabJoinOptions; joint: RAPIER.ImpulseJoint | null; later: boolean }

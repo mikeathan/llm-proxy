@@ -1,9 +1,9 @@
 ---
 id: SPEC-003
 title: Admin UI (formerly Discovery Panel)
-version: "2.175"
+version: "2.176"
 status: stable
-last_updated: 2026-12-26
+last_updated: 2026-12-27
 constitution_references: []
 related_specs: [SPEC-006, SPEC-007, SPEC-008]
 supersedes:
@@ -13,6 +13,8 @@ supersedes:
 
 ## Changelog
 
+- **2.176 (2026-12-27)** — **Thick liquids for any scene of the Lab, and hot things that look hot (ADR-0197).** (a) *Liquid.* `fx.liquid` lets lava, molten metal, mud, oil, honey or slime run over any ground from places that can be moved, opened and shut (`source`, `rate`) or as a heap (`pour`); lava and metal cool and harden, burn `fx.land` and steam in water. `run` lets it flow ahead for the opening picture. A source with `from` pours from that height as a falling strand. By itself it carries, floats or sinks the things of `fx.world`, lights what burns when it is hot, fells trees when it is mud, stops cars, goes round the houses of `fx.city` and brings them down where it is deep and heavy.
+  (b) *Colour.* On the Lab's stage a colour brighter than white keeps its hue: orange stays orange. (c) *Smoke.* Puffs a page sets up before it plays are seen in its first picture. (d) *Physics.* `hot` in `world.add` makes a thing glow and cool, its pieces too, sooner in water. (e) *Builder.* No flow out of balls; events by bursts; `metre` for what is large in life; a slider for the wind sets `fx.weather`, with a direction. Saved scenes get (b) and (c) without being built again.
 - **2.175 (2026-12-26)** — **A scene of the Lab goes on to the horizon, and people and animals live in it (ADR-0195, ADR-0196; amends 2.165).** (a) *Land.* `fx.land` lays ground, woods, stones, hills, mountains or sea round any scene in nine climates, with villages where the page asks for them. Water, physics and weather meet it, and `crater`, `burn` and `reset` change it and put it back. It loads only for a page that names a land, a city or living things.
   (b) *City.* A city thins out into suburbs, fields and villages instead of ending on a disc. Its streets have crossings, lanes and pavements, its houses several kinds of front, shops and roofs; people walk near the camera (`people`, 0 to 1). (c) *Life.* `fx.life` gives people, birds and eight kinds of animals that move by themselves, flee, and are back at Start again.
   (d) *Light.* The scene is lit by its own sky and mirrors it. A page with a background or a light of its own keeps it. (e) *Slow computers.* Fewer pixels, trees and stones are drawn within about 3 seconds of slow pictures, also where a picture takes longer than 0.4 seconds, which was taken for a page that was away. (f) *Builder.* A scene in the open stands on `fx.land` or in `fx.city`, with the life that belongs there; explanations, space and rooms do without. Saved scenes with a city get (b) and (d) without being built again.

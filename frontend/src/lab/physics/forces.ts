@@ -1,5 +1,6 @@
 import { Quaternion, Vector3 } from 'three'
 import type { LabAround as Around, LabPull as Pull } from '../../types/labPhysics'
+import type { LabThickFelt } from '../../types/labLiquid'
 import { WATER_DENSE } from './materials'
 import type { Thing } from './thing'
 
@@ -86,6 +87,37 @@ function wetted(thing: Thing, around: Around, dt: number) {
   }
 }
 
+/** How hard a thick liquid as heavy as the thing itself takes it along, as a share of the difference in speed a second, and how it pushes out what is in the rock under it. */
+const TAKES = 6
+const OUT = 4
+/** The share of a thing that is in a thick liquid. */
+export function miredIn(thing: Thing, thick: LabThickFelt | null | undefined): number {
+  if (!thick || !(thick.depth > 0)) return 0
+  const r = (thing.half.x + thing.half.y + thing.half.z) / 3
+  return Math.max(0, Math.min(1, (thick.top - thing.p.y + r) / (2 * r || 1)))
+}
+/** A thick liquid carries things rather than washing round them: slowly, by what they weigh against it, and what is heavier sinks. */
+function mired(thing: Thing, { thick, metre, gravity }: Around, dt: number) {
+  const here = thick!(thing.p.x, thing.p.z)
+  const share = miredIn(thing, here)
+  if (!here || !share) return
+  if (thing.asleep) {
+    if (Math.hypot(here.runX, here.runZ) < 0.02 * thing.radius) return
+    thing.rigid!.wakeUp()
+    thing.asleep = false
+  }
+  const light = Math.min(4, (here.dense * thing.volume) / metre ** 3 / (thing.kilos || 1))
+  const takes = 1 - Math.exp(-TAKES * Math.min(1.5, light) * share * dt)
+  sum.x += (here.runX - thing.lin.x) * takes
+  sum.z += (here.runZ - thing.lin.z) * takes
+  sum.y += gravity * dt * light * share - thing.lin.y * takes
+  const r = (thing.half.x + thing.half.y + thing.half.z) / 3
+  const under = here.floor - (thing.p.y - r)
+  // What has hardened is no solid of the engine's: it lifts what is in it out by itself.
+  if (under > 0 && here.floor > here.top - here.depth * 2) sum.y += Math.max(0, Math.min(under * OUT, r * OUT) - thing.lin.y) * takes
+  turn.addScaledVector(thing.ang, -takes * 0.5 * thing.kilos * r * r * 0.4)
+}
+
 /** Whether water has come to a thing at rest, gone from it, or runs by it. */
 function stirred(thing: Thing, around: Around): boolean {
   if (around.submerged) return around.wind.lengthSq() > 0.25
@@ -118,6 +150,7 @@ export function act(thing: Thing, around: Around, pulls: readonly Pull[], dt: nu
     if (thing.asleep && stirred(thing, around)) { rigid.wakeUp(); thing.asleep = false }
     if (!thing.asleep) wetted(thing, around, dt)
   }
+  if (around.thick) mired(thing, around, dt)
   if (around.air > 0 && !around.submerged) blown(thing, around, dt)
   // The engine keeps what is given to a body at rest, and lets it all go when it wakes: what lies in balance is left alone.
   if (thing.asleep) return

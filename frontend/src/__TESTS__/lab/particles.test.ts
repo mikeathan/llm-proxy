@@ -50,4 +50,20 @@ describe('puffs in moving air', () => {
     move(1 / 60, 3)
     expect(puffs.alive).toBe(0)
   })
+  it('are seen in the first picture when the page put them there, and fade in when they come later', () => {
+    let move: LabStep = () => {}
+    const stage = { scene: new Scene(), camera: new PerspectiveCamera(), sun: null, onFrame: (step: LabStep) => { move = step } } as unknown as LabStage
+    const puffs = particles(stage, { max: 10 })
+    const seen = (n: number) => puffs.mesh.geometry.attributes.tint!.getW(n)
+    puffs.emit({ position: [0, 0, 0], life: 10, opacity: 0.8 })
+    move(1 / 60, 0)
+    expect(seen(0)).toBeGreaterThan(0.75)
+    puffs.emit({ position: [0, 0, 0], life: 10, opacity: 0.8 })
+    move(1 / 60, 0)
+    expect(Math.min(seen(0), seen(1))).toBeLessThan(0.05)
+    puffs.clear()
+    puffs.emit({ position: [0, 0, 0], life: 10, opacity: 0.8 })
+    move(1 / 60, 0)
+    expect(seen(0)).toBeGreaterThan(0.75)
+  })
 })

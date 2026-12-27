@@ -2,10 +2,12 @@ import { type InstancedMesh, Matrix4, Mesh, MeshStandardMaterial, type Object3D,
 import type RAPIER from '@dimforge/rapier3d-compat'
 import type { LabFrameClock, LabSceneShares, LabStage } from '../../types/lab'
 import type { LabAround as Around, LabBlastOptions, LabEngine as Engine, LabHit, LabJoined as Joined, LabJoinOptions, LabKeeper as Keeper, LabLoose, LabLooseHandle, LabPart, LabPoint, LabPull as Pull, LabStanding, LabThing, LabThingOptions, LabWorld, LabWorldOptions } from '../../types/labPhysics'
+import type { LabThickFelt } from '../../types/labLiquid'
 import { vec } from '../vec'
 import { colliderOf, thickened } from './bodies'
 import { firesOf } from './fire'
-import { act, actSoft } from './forces'
+import { act, actSoft, miredIn } from './forces'
+import { glowingOf } from './glowing'
 import { joinedBy } from './joins'
 import { chanceOf, GROUND, PLACES } from './materials'
 import { copyOf, looseOf, partOf } from './parts'
@@ -18,6 +20,8 @@ import { Thing } from './thing'
 // the step after they are asked for, from the place their mesh then has: a page may go on placing them, and need not wait for the engine.
 
 export const STEP = 1 / 60
+/** A thick liquid as hot as this sets things alight. */
+const LIGHTS = 0.3
 const MOST_LOOSE = 1000
 /** Points of soft things count for so many loose ones each. */
 const POINTS_A_THING = 6
@@ -68,7 +72,7 @@ export function worldOf(starting: Promise<Engine>, stage: LabStage, options: Lab
   const wind = (shares.wind ??= new Vector3())
   if (options.wind) vec(options.wind, wind)
   const firstWind = wind.clone()
-  const around: Around = { metre, gravity: 0, air: options.air ?? place.air, submerged: !!place.water, wind, water: null }
+  const around: Around = { metre, gravity: 0, air: options.air ?? place.air, submerged: !!place.water, wind, water: null, thick: null }
 
   let things: Thing[] = []
   const known = new Map<Object3D, Thing | Thing[]>()
@@ -101,6 +105,7 @@ export function worldOf(starting: Promise<Engine>, stage: LabStage, options: Lab
   const cost = (t: Thing) => (t.gone || t.broken ? 0 : t.gel ? Math.ceil(t.gel.body.numParticles() / POINTS_A_THING) : t.fixed ? 0 : 1)
   const loose = () => things.reduce((sum, t) => sum + cost(t), 0)
   const fires = firesOf(stage, burntOut)
+  const glowing = glowingOf()
   const keeper: Keeper = {
     get metre() { return metre },
     breakUp: (thing, fast) => breakUp(thing, fast),
@@ -357,7 +362,9 @@ export function worldOf(starting: Promise<Engine>, stage: LabStage, options: Lab
     for (const t of things) if (t.goal) toward(t, left); else if (t.fixed && t.lin.lengthSq()) t.lin.set(0, 0, 0)
     around.water = shares.water ?? shares.sea ?? null
     if (around.water && shares.water && shares.sea) { const { water, sea } = shares; around.water = (x, z) => water(x, z) ?? sea(x, z) }
+    around.thick = shares.liquids?.length ? thickAt : null
     things.forEach((t, i) => {
+      if (around.thick && (steps + i) % TURNS === 0) scorch(t)
       if (!t.moves) return
       if (t.gel) actSoft(t, around, pulls, STEP, steps + i)
       else act(t, around, pulls, STEP, (steps + i) % TURNS === 0)
@@ -370,6 +377,19 @@ export function worldOf(starting: Promise<Engine>, stage: LabStage, options: Lab
     for (const [t, fast] of broken) if (world) breakUp(t, fast)
     if (!world) return
     fires.step(things, around, shares.rain ?? 0, STEP)
+    glowing.step(things, STEP)
+  }
+  /** The deepest of the thick liquids at a place. */
+  const thickAt = (x: number, z: number) => {
+    let most: LabThickFelt | null = null
+    for (const at of shares.liquids!) { const felt = at(x, z); if (felt && felt.depth > (most?.depth ?? 0)) most = felt }
+    return most
+  }
+  /** What is hot lights what can burn. */
+  function scorch(t: Thing) {
+    if (t.burning || t.gone || t.broken || !t.stuff.burns || !t.radius) return
+    const felt = thickAt(t.p.x, t.p.z)
+    if (felt && felt.heat > LIGHTS && miredIn(t, felt)) fires.light(t, around)
   }
   /** Reads where a thing is now. */
   function note(t: Thing) {
@@ -567,6 +587,7 @@ export function worldOf(starting: Promise<Engine>, stage: LabStage, options: Lab
     const made = copies.isInstancedMesh
       ? Array.from({ length: copies.count }, (_v, i) => i).filter((i) => { copies.getMatrixAt(i, m); return Math.abs(m.determinant()) > none }).map((i) => enter(copyOf(copies, i), given))
       : enter(partOf(what), given)
+    if (!Array.isArray(made) && !made.gone) glowing.add(made, given.hot)
     if (copies.isInstancedMesh) copies.frustumCulled = false
     known.set(what, made)
     return made
@@ -590,6 +611,7 @@ export function worldOf(starting: Promise<Engine>, stage: LabStage, options: Lab
         else { known.delete(mesh); if ((mesh as InstancedMesh).isInstancedMesh !== true) mesh.removeFromParent() }
       }
     }
+    glowing.reset()
     // What came in after the opening is not there at the opening.
     things = things.filter((t) => !t.later && !t.loose)
     for (const t of things) {

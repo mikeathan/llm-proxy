@@ -1,7 +1,7 @@
 ---
 status: partial
 date: 2026-12-25
-last_reviewed: 2026-12-26
+last_reviewed: 2026-12-27
 related_specs: [SPEC-003, SPEC-008]
 constitution_references: [II.3, III.3]
 related_plans: [lab-experiments]
@@ -40,6 +40,7 @@ evidence: Session of 2026-12-26 on the branch lab-categories; the checks named b
 5. The owner makes ADR-0188 `accepted`. Then L2 to L4 of the plan, each with a design and the owner's word first.
 6. **Physics**: what is left is in [`lab-physics.md`](lab-physics.md), above all three pages by the owner's model, one of which must come without `fx.world`.
 7. **Backgrounds**: built (ADR-0195). Left: build two scenes with the owner's model, one in the open ("sheep on a hill above the sea") and one explanation, and look whether the first uses `fx.land` and `fx.life` and the second neither.
+8. **Thick liquids and hot things** (2026-12-27, ADR-0197 proposed, SPEC-003 2.176): built and looked at with pages written by hand, among them honey poured from a height, a mudslide that carries boxes, and lava in a city. **Not run:** a scene written by a model with the new rules; a real phone. Once the service is replaced, have the owner's volcano built again, and one other, such as "chocolate poured over a cake", and look whether they use `fx.liquid`, bursts and a wind with a direction.
 
 ## Traps
 - A dev server on port 5199 is reused by the browser tests, also one of another session, and it keeps the frame's library it built first: a change in `frontend/src/lab/` is then not what is tested. Run the tests on a port of your own.
