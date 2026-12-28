@@ -114,7 +114,8 @@ function growing(size: number) {
   }
 }
 
-export function shapeOf(solids: readonly CitySolid[]): BufferGeometry {
+/** `whoOf`: the number each has in the city's table, where these are only some of them. */
+export function shapeOf(solids: readonly CitySolid[], whoOf: (i: number) => number = (i) => i): BufferGeometry {
   const [position, normal, color, wall, look, foot] = [growing(3), growing(3), growing(3), growing(2), growing(4), growing(4)]
   const lights = new Map<number, readonly [number, number, number]>()
   const lightOf = (c: number) => { let l = lights.get(c); if (!l) lights.set(c, (l = [light(c >> 16), light(c >> 8), light(c)])); return l }
@@ -150,7 +151,7 @@ export function shapeOf(solids: readonly CitySolid[]): BufferGeometry {
 
   solids.forEach((s, i) => {
     solid = s
-    who = i
+    who = whoOf(i)
     s.parts.forEach((part, k) => {
       const outline = part.rings[0]!
       const [sx, sz] = [outline[0]!, outline[1]!]

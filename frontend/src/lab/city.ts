@@ -25,6 +25,8 @@ import type { LabHerdMaker } from '../types/labLife'
 const STYLES: readonly CityStyle[] = ['modern', 'old', 'low']
 /** How many metres across an invented city may be. */
 const WIDTHS = { least: 200, most: 1500 }
+/** How many squares a side the walls of a city are drawn in. */
+const BLOCKS = 4
 const GROUND = '#6f6d68'
 /** The land beyond the last houses, in halves of the city: where the built ground ends, and where the land begins to rise, which is behind what a
  * blast or a wave of a page sends out over level ground. How high it rises, in halves; a real
@@ -120,12 +122,17 @@ function city(stage: LabStage, options: LabCityOptions = {}) {
   // The camera is framed by what may be asked for; the rest of the city goes on behind it.
   const within = (s: { x: number; z: number }) => Math.abs(s.x) < plan.half && Math.abs(s.z) < plan.half
   const usual = solids.filter(within).map((s) => s.height).sort((a, b) => b - a)[Math.floor(solids.length / 60)] ?? 20
-  const walls = new Mesh(shapeOf(solids), look.walls)
-  walls.customDepthMaterial = look.shadow
-  walls.castShadow = walls.receiveShadow = true
-  walls.frustumCulled = false
-  walls.userData = { shadowed: true, backdrop: true, low: (on: boolean) => { look.low.value = on ? 1 : 0 } }
-  root.add(walls)
+  // By squares of the ground, so that those off the picture are left out of it and those in it are drawn from the near one on.
+  const blocks = new Map<number, number[]>()
+  const block = (v: number) => Math.max(0, Math.min(BLOCKS - 1, Math.floor(((v / plan.half + 1) / 2) * BLOCKS)))
+  solids.forEach((s, i) => { const k = block(s.x) * BLOCKS + block(s.z); if (!blocks.has(k)) blocks.set(k, []); blocks.get(k)!.push(i) })
+  for (const own of blocks.values()) {
+    const walls = new Mesh(shapeOf(own.map((i) => solids[i]!), (i) => own[i]!), look.walls)
+    walls.customDepthMaterial = look.shadow
+    walls.castShadow = walls.receiveShadow = true
+    walls.userData = { shadowed: true, backdrop: true, low: (on: boolean) => { look.low.value = on ? 1 : 0 } }
+    root.add(walls)
+  }
   const frame = new Mesh(new BoxGeometry(plan.half * 2, usual, plan.half * 2).translate(0, usual / 2, 0), new MeshStandardMaterial({ colorWrite: false, depthWrite: false }))
   frame.userData.shadowed = true
   root.add(frame)
