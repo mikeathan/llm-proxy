@@ -4,13 +4,20 @@ date: 2026-12-28
 last_reviewed: 2026-12-28
 related_specs: [SPEC-003]
 related_plans: [lab-engine-2, lab-physics, lab-improvements]
-related_adrs: [ADR-0188, ADR-0192, ADR-0195, ADR-0208]
+related_adrs: [ADR-0188, ADR-0192, ADR-0195, ADR-0208, ADR-0209]
 evidence: Owner, 2026-12-28 - check every saved experiment; some too dark; Manhattan has a lake across the land and no helicopter; land only in the middle; the Wi-Fi plan looks like a disco; the dam collapses and no water reaches the town.
 ---
 
 # Handoff: audit of the saved Lab experiments
 
-**State:** investigation only. No library, prompt or page code was changed. These notes are on `main`, **not committed**.
+**State:** most of it is built on branch `claude/lab-physics-scale` (one PR; not merged, not deployed). ADR-0209 and SPEC-003 2.185
+record it. The table and causes below are what was found **before** those changes.
+
+## Built
+One scale; water filled above the sea, walls that go, fixed things as dams; floods bring down houses and trees; wider map water;
+spray as drops; a least light under a dark sky; ground no lighter than ground; more trees far out; city walls in blocks; a line
+of prompt for flat diagrams. Checked offline on copies of the saved experiments: a patched dam scene floods its village, the
+Hudson runs on, Manhattan went from about 48 to 53 fps. **Not** checked: a phone, Safari, a build by a model with the new prompt.
 
 ## How it was checked
 All 11 saved experiments (one version each, all by one cloud model) were run offline in the real frame shell with the Lab
@@ -62,19 +69,19 @@ map was built from the local tiles at a hand-picked centre; the experiment's own
    are not culled to the view either (`city.ts:121`, `:181` set `frustumCulled = false`).
 5. **Spray** from `fx.particles` and `splash.ts` looks like cotton balls, bright white even at night.
 
-## Left, in order (needs the owner: which to build)
-1. Water in scaled scenes: a real width for `fx.city` (a village), a reservoir that can be released, and one rule in library
-   and prompt for water speed. New `fx` options are an interface change.
-2. Map water: wider water shapes, and no houses or trees on them.
-3. Spray and foam look.
-4. Scatter by cell and a far tier for land, with city level of detail.
-5. A least light for night and storm; the washed-out sand; surf against rocks.
-6. Calm, readable 2D diagrams: prompt guidance, and banded `g.heat`.
-7. Rebuild the ship experiment now (no code needed). After the fixes, the dam, Manhattan, lighthouse and Wi-Fi.
+## Left, in order
+1. **Owner:** merge and deploy, then build the dam, Manhattan, lighthouse, ship and Wi-Fi experiments again. The saved dam page
+   draws its own lake and lets no water through; only a new build uses `fill` and the fixed blocks.
+2. Water does not break a fixed thing by its force; a page lets the breach go (ADR-0209).
+3. A real city's cars and a `vehicle` helicopter: `fx.vehicle` has no aircraft; `autoRotate` counts frames, not the Lab's clock.
+4. Land: a third, cheaper far tier (impostors), and city level of detail. More detail costs frames that have to come from there.
+5. Surf against rocks in a storm (the lighthouse); banded `g.heat`.
+6. The dam village is now about 440 m and the flood takes all of it: tune `WRECKS` in `washaway.ts` if that is too strong.
+7. `lightning.test.ts`, "never flashes more than three times", fails about one run in eight, as it did before these changes.
 
 ## Traps
 - A screenshot taken after skipping ahead does not show `autoRotate`: play in real time to judge the camera.
-- A plain run of `shallowWater` floods the dam town in 8 s; the slowness shows only in the page, where the city sets the metre.
+- Measure the dam scene with its buttons pressed: it is the one that loads water, physics and a city together.
 
 ## Open first
-`frontend/src/lab/effects.ts` near line 270, and the prompt's lines on `fx.water` and `fx.city`.
+`frontend/src/lab/washaway.ts` and `frontend/src/lab/physics/dams.ts`.

@@ -350,3 +350,6 @@ eval, audit or merged phase teaches something (newest last within each section).
 - 2026-12-28 (tools button): **a shrink-to-fit box does not take its width from a child's `flex-basis` in every browser**; say `width` and `min-width` too (`frontend/src/lab/stageView.ts`).
 - 2026-12-28 (scene audit): **`fx.world` with a small `fx.city` makes the water crawl**: `size: 20` is 1500 m, so the metre is 0.013 and the world hands the water gravity 0.13 (`frontend/src/lab/effects.ts`); a dam flood took a minute to arrive.
 - 2026-12-28 (same): **judge a saved experiment by running it**, pressing its buttons: all ran without an error and the dam still did nothing to see.
+- 2026-12-28 (physics parts): **couple parts through `userData` shares, not through page code**: a dam works once fixed things wall the water (`frontend/src/lab/physics/dams.ts`) and floods harm houses (`frontend/src/lab/washaway.ts`).
+- 2026-12-28 (flood cost): **never give what water brings down to the physics engine**: pieces of hundreds of houses dropped the dam scene to 12 fps (`frontend/src/lab/city.ts`, `swept`).
+- 2026-12-28 (Manhattan cost): **the building walls set the frame rate**, not the shadow pass or the suburbs; drawing them in 4×4 blocks took 48 to 53 fps (`frontend/src/lab/city.ts`).
