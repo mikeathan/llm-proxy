@@ -15,9 +15,9 @@ const LEAST = 0.15
 const MORE = 0.08
 /** The land is looked at in squares this many of the water's cells wide, and no more than this many squares a side. */
 const BLOCK = 4
-/** Depth times speed that knocks a tree over, and that a house of the land does not stand. */
-const FELLS = 1.5
-const FLATTENS = 4
+/** Depth times speed that knocks a tree over, and that a house of the land does not stand. Surf that runs up a beach stays under them. */
+const FELLS = 3
+const FLATTENS = 6
 
 export function washOf(shares: LabSceneShares) {
   let since = 0

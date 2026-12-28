@@ -37,7 +37,7 @@ describe('what a flood does', () => {
     expect(tall).toBeLessThan(low! / 3)
   })
   it('knocks the trees of the land over the way it runs, and its houses when it is strong, each place once', () => {
-    const weak = scene(1, 2)
+    const weak = scene(2, 2)
     weak.run(2)
     const calls = weak.wash.mock.calls
     expect(calls.length).toBe(100)
