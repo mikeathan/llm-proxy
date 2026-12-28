@@ -11,7 +11,7 @@ test.skip(({ isMobile }) => isMobile, 'the names are the same on a phone')
 const LIST = JSON.parse(readFileSync(fileURLToPath(new URL('../../backend/internal/core/widgetsource/library.json', import.meta.url)), 'utf8')) as Record<string, string[]>
 
 const PAGE = `<div id="v"></div><div id="f"></div><div id="p"></div><script>
-// The page is handed the parts its code names: fx.world, fx.city, fx.space
+// The page is handed the parts its code names: fx.world, fx.city, fx.space, fx.ship
 const stage = stage3d(document.getElementById('v'), { height: 200 })
 const flat = stage2d(document.getElementById('f'), { height: 100 })
 inputs.button('One', () => {})

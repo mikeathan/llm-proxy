@@ -78,7 +78,7 @@ export function landOf(stage: LabStage, plan: LabLandPlan) {
   plan.parent.add(soil.mesh, stands.group)
   const roads = settled.roads(soil)
   if (roads) {
-    const mesh = new Mesh(roads, new MeshStandardMaterial({ color: '#4d4b48', roughness: 0.95, polygonOffset: true, polygonOffsetFactor: -2, polygonOffsetUnits: -8 }))
+    const mesh = new Mesh(roads, new MeshStandardMaterial({ color: '#4d4b48', roughness: 0.95, polygonOffset: true, polygonOffsetFactor: -2, polygonOffsetUnits: -24 }))
     mesh.receiveShadow = true
     mesh.userData = { shadowed: true, backdrop: true, low: () => {} }
     plan.parent.add(mesh)

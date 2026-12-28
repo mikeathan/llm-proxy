@@ -348,29 +348,27 @@ test('the tools on the picture zoom, shift and turn the view, and stay folded aw
   await openStill(page)
   const frame = frameOf(page)
   type Point = { x: number; y: number; z: number; distanceTo(p: unknown): number }
-  type Held = { stage: { camera: { position: Point }; controls: { target: Point }; scene: { children: { type: string }[] } } }
+  type Held = { stage: { camera: { position: Point }; controls: { target: Point } } }
   const read = () => frame.evaluate(() => {
-    const { camera, controls, scene } = (globalThis as unknown as Held).stage
+    const { camera, controls } = (globalThis as unknown as Held).stage
     const { x, y, z } = controls.target
-    return { at: [camera.position.x, camera.position.y, camera.position.z].map(Math.round), off: camera.position.distanceTo(controls.target), shifted: Math.hypot(x, y, z), helpers: scene.children.filter((c) => /AxesHelper|GridHelper/.test(c.type)).length }
+    return { at: [camera.position.x, camera.position.y, camera.position.z].map(Math.round), off: camera.position.distanceTo(controls.target), shifted: Math.hypot(x, y, z) }
   })
   await page.waitForTimeout(300)
   // The script's own camera stays where it was put.
   const opened = await read()
-  expect(opened).toMatchObject({ at: [3, 4, 9], shifted: 0, helpers: 0 })
+  expect(opened).toMatchObject({ at: [3, 4, 9], shifted: 0 })
   const press = (name: string) => inFrame(page).getByRole('button', { name, exact: true }).click()
-  // The first three are always there on a wide picture; on a phone fingers do that.
+  // Closed there is one button and nothing else, at every width.
   const folded = async () => {
-    await expect(inFrame(page).getByRole('button', { name: 'Views' })).toBeHidden()
-    await expect(inFrame(page).getByRole('button', { name: 'Zoom in' })).toBeVisible({ visible: info.project.name === 'desktop' })
+    await expect(inFrame(page).getByRole('group', { name: 'View tools' }).locator('button:visible')).toHaveCount(1)
   }
   await folded()
   await press('View tools')
-  // One row of icons at the top of the picture, each large enough for a finger.
+  // The three kinds at the top, and how to move under them; each large enough for a finger.
   const picture = (await inFrame(page).locator('canvas').boundingBox())!, bar = (await inFrame(page).getByRole('group', { name: 'View tools' }).boundingBox())!
-  expect(bar.height).toBeLessThan(60)
   expect(bar.y - picture.y).toBeLessThan(20)
-  for (const name of ['Zoom in', 'Zoom out', 'Pan', 'Reset view', 'Views', 'Tools']) expect((await inFrame(page).getByRole('button', { name, exact: true }).boundingBox())!.width).toBeGreaterThanOrEqual(38)
+  for (const name of ['Move', 'Views', 'Inspect', 'Zoom in', 'Zoom out', 'Pan', 'Reset view', 'Free camera']) expect((await inFrame(page).getByRole('button', { name, exact: true }).boundingBox())!.width).toBeGreaterThanOrEqual(38)
   await lookAt(page.locator('[data-test="widget-frame"]'), info, 'lab-tools')
 
   // How far off the cube, in the middle of all, is: a zoom goes to its face, and turns the view round that from then on.
@@ -385,9 +383,9 @@ test('the tools on the picture zoom, shift and turn the view, and stay folded aw
   const drag = async () => {
     await page.waitForTimeout(300)
     const at = (await inFrame(page).locator('canvas').boundingBox())!
-    await page.mouse.move(at.x + 60, at.y + 90)
+    await page.mouse.move(at.x + 60, at.y + 160)
     await page.mouse.down()
-    await page.mouse.move(at.x + 130, at.y + 130, { steps: 5 })
+    await page.mouse.move(at.x + 130, at.y + 200, { steps: 5 })
     await page.mouse.up()
     await page.waitForTimeout(300)
   }
@@ -409,15 +407,11 @@ test('the tools on the picture zoom, shift and turn the view, and stay folded aw
   await drag()
   expect((await read()).shifted).toBeLessThan(0.001)
 
-  await press('Tools')
-  await press('Grid')
-  expect((await read()).helpers).toBe(2)
-  // One list at a time.
-  await press('Views')
-  await expect(inFrame(page).getByRole('button', { name: 'Grid' })).toBeHidden()
-  await press('Tools')
-  await press('Grid')
-  expect((await read()).helpers).toBe(0)
+  // One kind at a time.
+  await press('Inspect')
+  await expect(inFrame(page).getByRole('button', { name: 'Zoom in' })).toBeHidden()
+  await press('Move')
+  await expect(inFrame(page).getByRole('button', { name: 'Wireframe' })).toBeHidden()
   await press('View tools')
   await folded()
   // None of it is a press on the experiment itself, which would have started it.
@@ -433,7 +427,9 @@ put(fx.box(0.8, 1.5, 0.1), fx.surface('metal', { color: '#6f8296' }), 0, 0.75, 1
 const kinds = ['concrete', 'stone', 'rust', 'tiles', 'panels', 'asphalt', 'grass', 'earth', 'fabric']
 kinds.forEach((k, i) => put(new THREE.SphereGeometry(0.45, 32, 24), fx.surface(k, { repeat: 2 }), -4 + i, 0.45, 3))
 </script>`
-test('ready surfaces draw, and the tools look from above, cut, measure and see through', async ({ page }, info) => {
+test('ready surfaces draw, and the tools look from above, cut, measure, show the wires and see through', async ({ page }, info) => {
+  // Every kind of tool in turn: longer than one limit allows when the suite runs many at once.
+  test.slow()
   await openLab(page, HUT)
   await openStill(page)
   const frame = frameOf(page)
@@ -443,24 +439,23 @@ test('ready surfaces draw, and the tools look from above, cut, measure and see t
   await press('View tools')
   await press('Views')
   await press('Top')
-  await press('Flat')
-  await press('Tools')
-  await press('Edges')
+  await press('Inspect')
+  await press('Wireframe')
   await page.waitForTimeout(400)
-  type Held = { stage: { camera: { position: { x: number; y: number; z: number }; projectionMatrix: { elements: number[] } }; controls: { target: { x: number; z: number } }; renderer: { clippingPlanes: unknown[] } }; wall: { material: { opacity: number } } }
+  type Held = { stage: { camera: { position: { x: number; y: number; z: number }; }; controls: { target: { x: number; z: number } }; renderer: { clippingPlanes: unknown[] } }; wall: { material: { opacity: number; wireframe: boolean } } }
   const read = () => frame.evaluate(() => {
     const { stage: { camera, controls, renderer }, wall } = globalThis as unknown as Held
-    return { above: Math.hypot(camera.position.x - controls.target.x, camera.position.z - controls.target.z) < 0.1 && camera.position.y > 3, flat: camera.projectionMatrix.elements[15] === 1, cuts: renderer.clippingPlanes.length, solid: wall.material.opacity }
+    return { above: Math.hypot(camera.position.x - controls.target.x, camera.position.z - controls.target.z) < 0.1 && camera.position.y > 3, wires: wall.material.wireframe, cuts: renderer.clippingPlanes.length, solid: wall.material.opacity }
   })
-  expect(await read()).toEqual({ above: true, flat: true, cuts: 0, solid: 1 })
-  await lookAt(page.locator('[data-test="widget-frame"]'), info, 'lab-plan')
-  for (const name of ['Views', '3D', 'Flat', 'Tools', 'Section', 'X-ray']) await press(name)
-  expect(await read()).toMatchObject({ above: false, flat: false, cuts: 1 })
+  expect(await read()).toEqual({ above: true, wires: true, cuts: 0, solid: 1 })
+  await lookAt(page.locator('[data-test="widget-frame"]'), info, 'lab-wires')
+  for (const name of ['Views', '3D', 'Inspect', 'Wireframe', 'Section', 'X-ray']) await press(name)
+  expect(await read()).toMatchObject({ above: false, wires: false, cuts: 1 })
   expect((await read()).solid).toBeLessThan(0.5)
   // What is cut can be seen while it is cut, and no tool is out of the picture.
   const picture = (await inFrame(page).locator('canvas').boundingBox())!, tools = (await inFrame(page).getByRole('group', { name: 'View tools' }).boundingBox())!
   expect(tools.y + tools.height).toBeLessThan(picture.y + picture.height * 0.4)
-  for (const name of ['Edges', 'X-ray', 'Grid', 'Section', 'Measure']) {
+  for (const name of ['Wireframe', 'X-ray', 'Section', 'Measure']) {
     const b = (await inFrame(page).getByRole('button', { name, exact: true }).boundingBox())!
     expect(b.x).toBeGreaterThanOrEqual(tools.x)
     expect(b.x + b.width).toBeLessThanOrEqual(tools.x + tools.width)
@@ -468,13 +463,15 @@ test('ready surfaces draw, and the tools look from above, cut, measure and see t
   await press('X-ray')
   await page.waitForTimeout(400)
   await lookAt(page.locator('[data-test="widget-frame"]'), info, 'lab-section')
-  for (const name of ['Section', 'Views', 'Front', 'Tools', 'Measure', 'View tools']) await press(name)
+  for (const name of ['Section', 'Views', 'Front', 'Inspect', 'Measure', 'View tools']) await press(name)
   await expect(inFrame(page).getByRole('status')).toContainText('wide ×')
   const at = (await inFrame(page).locator('canvas').boundingBox())!
   for (const x of [0.46, 0.54]) await inFrame(page).locator('canvas').click({ position: { x: at.width * x, y: at.height * 0.5 } })
   await expect(inFrame(page).getByRole('status')).toContainText('apart')
   await expect(page.locator('[data-test="widget-problem"]')).toHaveCount(0)
   await expectNoSidewaysScroll(page)
+  // Measure is still on: the closed button says so.
+  await expect(inFrame(page).locator('[data-lab-mark]')).toBeVisible()
 })
 
 test('a scene of kilometres is not cut off', async ({ page }) => {
@@ -727,7 +724,7 @@ test('a scene is switched to low poly and back', async ({ page }, info) => {
   await openStill(page)
   const press = (name: string) => inFrame(page).getByRole('button', { name, exact: true }).click()
   await press('View tools')
-  await press('Tools')
+  await press('Views')
   const area = (await inFrame(page).getByRole('button', { name: 'Low poly', exact: true }).boundingBox())!
   expect(Math.min(area.width, area.height)).toBeGreaterThanOrEqual(44)
   const full = await drawn()
@@ -735,7 +732,7 @@ test('a scene is switched to low poly and back', async ({ page }, info) => {
   await expect.poll(drawn).toBeLessThan(full / 3)
   await expect(inFrame(page).getByRole('button', { name: 'Low poly', exact: true })).toHaveAttribute('aria-pressed', 'true')
   await lookAt(page, info, 'lab-low-poly')
-  await press('Normal')
+  await press('Low poly')
   await expect.poll(drawn).toBe(full)
 })
 
@@ -744,8 +741,8 @@ test('a page that was asked for in low poly is drawn so, and has no switch for i
   await openLab(page, ball(", poly: 'low'"))
   await openStill(page)
   await press('View tools')
-  await press('Tools')
-  await expect(inFrame(page).getByRole('button', { name: 'Edges', exact: true })).toBeVisible()
+  await press('Views')
+  await expect(inFrame(page).getByRole('button', { name: 'Top', exact: true })).toBeVisible()
   await expect(inFrame(page).getByRole('button', { name: 'Low poly', exact: true })).toHaveCount(0)
   // A ball of 64 by 48 has some 6000.
   expect(await drawnIn(page)).toBeLessThan(2000)
@@ -1087,4 +1084,104 @@ test('code draws a picture in the closed frame, and a slider of the program draw
   await expectNoSidewaysScroll(page)
   await canvas.scrollIntoViewIfNeeded()
   await lookAt(page, info, 'lab-fractal')
+})
+
+const SHIP = `<div id="box"></div><p class="muted">A hull with a blue stripe whose side lies in the side of the hull, the way a model writes a ship without ever seeing it.</p><script>
+const stage = globalThis.stage = stage3d(document.getElementById('box'), { height: 420, light: 'none' })
+const ship = new THREE.Group()
+const shape = new THREE.Shape()
+;[[-23, -3.6], [-22, -4.3], [-6, -4.35], [10, -4.35], [18.5, -3.7], [23, 0], [18.5, 3.7], [10, 4.35], [-6, 4.35], [-22, 4.3], [-23, 3.6]].forEach(([x, y], i) => (i ? shape.lineTo(x, y) : shape.moveTo(x, y)))
+const geometry = new THREE.ExtrudeGeometry(shape, { depth: 5, bevelThickness: 0.07, bevelSize: 0.07, bevelSegments: 2 }).rotateX(-Math.PI / 2).translate(0, -1.8, 0)
+globalThis.hull = new THREE.Mesh(geometry, new THREE.MeshBasicMaterial({ color: '#ffffff' }))
+const stripe = new THREE.Mesh(new THREE.BoxGeometry(29.5, 0.62, 0.1), new THREE.MeshBasicMaterial({ color: '#0000ff' }))
+stripe.position.set(-6.2, 2.3, 4.37)
+// A red mark a hand's breadth behind the side: what lies apart stays hidden.
+const behind = new THREE.Mesh(new THREE.BoxGeometry(8, 0.6, 0.1), new THREE.MeshBasicMaterial({ color: '#ff0000' }))
+behind.position.set(0, 0.6, 4.27)
+ship.add(hull, stripe, behind)
+ship.rotation.set(0.03, -0.25, 0.02)
+stage.scene.add(ship)
+stage.camera.position.set(6, 9, 38)
+stage.controls.target.set(-2, 1, 0)
+</script>`
+test('two faces on one plane do not flicker, and the words of the experiment stand under its controls', async ({ page }) => {
+  await openLab(page, SHIP)
+  await openStill(page)
+  await page.waitForTimeout(600)
+  // The points of the stripe with the hull there, against those it has when it stands alone.
+  const seen = await frameOf(page).evaluate(() => {
+    const { hull, labPictures } = globalThis as unknown as { hull: { visible: boolean }; labPictures: { draw: () => boolean }[] }
+    const canvas = document.querySelector('canvas')!
+    const count = () => {
+      const pen = Object.assign(document.createElement('canvas'), { width: canvas.width, height: canvas.height }).getContext('2d')!
+      labPictures[0]!.draw()
+      pen.drawImage(canvas, 0, 0)
+      const data = pen.getImageData(0, 0, canvas.width, canvas.height).data
+      let [blue, red] = [0, 0]
+      for (let i = 0; i < data.length; i += 4) {
+        if (data[i + 2]! > 180 && data[i]! < 90 && data[i + 1]! < 90) blue++
+        if (data[i]! > 180 && data[i + 1]! < 90 && data[i + 2]! < 90) red++
+      }
+      return { blue, red }
+    }
+    const together = count()
+    hull.visible = false
+    const alone = count()
+    hull.visible = true
+    return { together, alone }
+  })
+  expect(seen.alone.blue).toBeGreaterThan(200)
+  expect(seen.together.blue / seen.alone.blue).toBeGreaterThan(0.95)
+  expect(seen.alone.red).toBeGreaterThan(50)
+  expect(seen.together.red).toBe(0)
+  await expect(page.locator('[data-test="widget-problem"]')).toHaveCount(0)
+  const note = page.locator('[data-test="lab-note"]')
+  await expect(note).toContainText('A hull with a blue stripe')
+  await expect(inFrame(page).locator('p.muted')).toBeHidden()
+  expect((await note.boundingBox())!.y).toBeGreaterThan((await page.locator('[data-test="widget-frame"]').boundingBox())!.y)
+})
+
+const SLIDERS = `<div id="box"></div><script>
+const stage = stage3d(document.getElementById('box'), { height: 560 })
+stage.scene.add(new THREE.Mesh(new THREE.BoxGeometry(2, 2, 2), new THREE.MeshStandardMaterial({ color: '#c33' })))
+stage.fit()
+stage.onFrame(() => {})
+inputs.slider('Weather', { min: 0, max: 100, value: 0 }, () => {})
+inputs.slider('Time of day', { min: 5, max: 24, value: 9 }, () => {})
+</script>`
+test('on a phone the picture leaves both sliders and the player in view with it', async ({ page }, info) => {
+  test.skip(info.project.name !== 'mobile', 'a phone only')
+  // What the bars of a phone's browser leave of its window.
+  await page.setViewportSize({ width: 390, height: 660 })
+  await openLab(page, SLIDERS)
+  await openStill(page)
+  const picture = page.locator('[data-test="widget-frame"] iframe'), last = page.getByRole('slider', { name: 'Time of day' }), player = page.locator('[data-test="lab-player"]')
+  await expect.poll(async () => (await picture.boundingBox())!.height).toBeLessThan(420)
+  await picture.evaluate((e) => e.scrollIntoView({ block: 'start' }))
+  await page.waitForTimeout(400)
+  const [shown, slider, bar] = [(await picture.boundingBox())!, (await last.boundingBox())!, (await player.boundingBox())!]
+  expect(shown.y).toBeGreaterThanOrEqual(0)
+  expect(slider.y + slider.height).toBeLessThanOrEqual(bar.y + 1)
+  expect(bar.y + bar.height).toBeLessThanOrEqual(661)
+  await lookAt(page, info, 'lab-phone-controls')
+})
+
+// Each step takes 60 ms of the real clock: a picture that cannot keep up.
+const HEAVY = `<div id="box"></div><script>
+const stage = stage3d(document.getElementById('box'), { height: 320 })
+const cube = new THREE.Mesh(new THREE.BoxGeometry(2, 2, 2), new THREE.MeshStandardMaterial({ color: '#c33' }))
+stage.scene.add(cube)
+stage.fit()
+stage.onFrame((dt) => { cube.rotation.y += dt; const from = labClock.now(); while (labClock.now() - from < 60); })
+</script>`
+test('a picture that cannot keep up has fewer points while it moves, and all of them when it stops', async ({ page }) => {
+  test.slow()
+  await openLab(page, HEAVY)
+  await openStill(page)
+  const points = () => inFrame(page).locator('canvas').evaluate((c: HTMLCanvasElement) => c.width / (c.clientWidth * Math.min(2, devicePixelRatio)))
+  await expect.poll(points).toBeCloseTo(1, 1)
+  await page.getByRole('button', { name: 'Play', exact: true }).click()
+  await expect.poll(points, { timeout: 30_000 }).toBeLessThan(0.9)
+  await page.getByRole('button', { name: 'Pause', exact: true }).click()
+  await expect.poll(points).toBeCloseTo(1, 1)
 })

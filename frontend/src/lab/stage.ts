@@ -2,17 +2,20 @@ import * as three from 'three'
 import { OrbitControls } from 'three/examples/jsm/controls/OrbitControls.js'
 import { aimKeyLight, configureRenderer, environmentFor, KEY_TURN } from '../utils/canvas/sceneLook'
 import { floorOf } from './cameraFloor'
-import { ballOf, frameCamera, isBackdrop, nearOf, pointsOf } from './framing'
+import { ballOf, frameCamera, isBackdrop, nearOf, pointsOf, thingsOf } from './framing'
 import { flightOf } from './flight'
 import { steadyLights } from './lights'
 import { lowPoly } from './lowPoly'
 import { ownerMoves, quietly, watchListeners } from './ownerMoves'
 import { paceOf } from './pace'
+import { restOf, shaderOf } from './rest'
 import { LOWEST_SUN } from './skyChange'
 import { offerPicture } from './picture'
 import { hearRoom, pictureHeight } from './room'
 import { addViewTools } from './stageView'
+import { breakTies } from './ties'
 import { keepHues } from './tones'
+import { isSmall } from './small'
 import { showHidden } from './warm'
 import { zoomToThings } from './zoom'
 import type { SceneRig } from '../types/canvas'
@@ -38,7 +41,7 @@ const FAR_SHARE = 50
 const REACH_CHANGE = 1.2
 /** How long a stage goes on drawing after something happened, for what follows by itself: the view coming to rest, a change the page makes a little later. */
 const AWAKE_MS = 500
-/** A still stage is drawn this often all the same, for a change nothing here could see. New shapes are given their shadow as often. */
+/** A still stage is drawn this often all the same, for a change nothing here could see. New shapes are given their shadow and their place in depth as often. */
 const STILL_MS = 1000
 /** The share of a land's side that is lit with shadows, from the middle. */
 const LAND_LIT = 0.55
@@ -53,6 +56,7 @@ const LIGHTS: Record<Exclude<LabLight, 'none'>, Light> = {
 }
 
 type Glow = (gl: three.WebGLRenderer, scene: three.Scene, camera: three.PerspectiveCamera, width: number, height: number) => SceneRig | null
+type Shade = (...of: [...Parameters<Glow>, off: () => number]) => SceneRig | null
 
 // A stage draws only while something may have changed (ADR-0188). The page may move its scene without telling the stage, from a control, a timer or a loop of
 // its own, so each of those wakes every stage; what the page does in them is not looked at.
@@ -97,6 +101,17 @@ export function stage3d(host: Element, options: LabStageOptions = {}): LabStage 
   // What is listened for here is the stage's own, and no sign that the page uses the keys or the presses itself (ownerMoves.ts).
   quietly(() => { stage = makeStage(host, options) })
   return stage
+}
+/** Waits for the graphics card to be done: a browser's finish() does not, and a point read back does. */
+const waitFor = (renderer: three.WebGLRenderer) => {
+  const gl = renderer.getContext()
+  gl.readPixels(0, 0, 1, 1, gl.RGBA, gl.UNSIGNED_BYTE, new Uint8Array(4))
+}
+/** A graphics card that is only the processor in disguise is not asked for more than it has to do. */
+const softwareGl = (renderer: three.WebGLRenderer) => {
+  const gl = renderer.getContext()
+  const info = gl.getExtension('WEBGL_debug_renderer_info')
+  return /swiftshader|llvmpipe|software/i.test(String(info ? gl.getParameter(info.UNMASKED_RENDERER_WEBGL) : ''))
 }
 function makeStage(host: Element, options: LabStageOptions): LabStage {
   if (!watching) {
@@ -169,17 +184,19 @@ function makeStage(host: Element, options: LabStageOptions): LabStage {
     controls.enableDamping = glides
   }
   /** The last view that was made to fit, and where it put the camera: while that stands there, it is fitted anew to a picture of another shape. */
-  let fit: { from: three.Vector3; subject?: three.Object3D; place: three.Vector3 } | null = null
-  const lookFrom = (from: three.Vector3, subject?: three.Object3D) => {
+  let fit: { from: three.Vector3; subject?: three.Object3D; of: typeof pointsOf; place: three.Vector3 } | null = null
+  const lookFrom = (from: three.Vector3, subject?: three.Object3D, of = pointsOf) => {
     flight.stop()
     settle()
-    const target = frameCamera(camera, pointsOf(subject ?? scene), from)
+    const target = frameCamera(camera, of(subject ?? scene), from)
     if (!target) return
     controls.target.copy(target)
     controls.update()
-    fit = { from: from.clone(), subject, place: camera.position.clone() }
+    fit = { from: from.clone(), subject, of, place: camera.position.clone() }
   }
   const ball = () => ballOf(pointsOf(scene))
+  /** What the shadows are made sharp over: the things, not a water that is far wider (thingsOf). */
+  const shaded = () => ballOf(thingsOf(scene))
   let opening: { camera: three.Vector3; target: three.Vector3 } | null = null
   const reset = () => {
     if (!opening) return stage.fit()
@@ -201,15 +218,14 @@ function makeStage(host: Element, options: LabStageOptions): LabStage {
   }
   const floor = floorOf(stage, options.below)
   shares.topAt = floor.surfaceAt
-  let isFlat = false
   const moves = ownerMoves({ scene, camera, controls, canvas }, {
-    floor, wake, flat: () => isFlat, reset: () => softly(reset), dolly: (by) => { if (by < 1) aim(); controls.dollyIn(by) },
+    floor, wake, reset: () => softly(reset), dolly: (by) => { if (by < 1) aim(); controls.dollyIn(by) },
     take: () => { flight.hold(); settle() },
   })
   let low = options.poly === 'low'
   const drawLow = lowPoly()
   const aim = zoomToThings(stage, () => (opening ? opening.camera.distanceTo(opening.target) : Infinity))
-  const beforeDrawing = addViewTools(box, stage, { aim, take: () => { moves.stop(); flight.hold() }, size: () => ball()?.radius ?? 1, reset: () => softly(reset), look: (from) => softly(() => lookFrom(from)), wake, floor, flat: (on) => { isFlat = on }, ...(options.poly ? {} : { lower: (on) => { low = on } }) })
+  const stillOn = addViewTools(box, stage, { aim, take: () => { moves.stop(); flight.hold() }, reset: () => softly(reset), look: (from) => softly(() => lookFrom(from, undefined, thingsOf)), wake, floor, ...(options.poly ? {} : { lower: (on) => { low = on } }) })
   const home = { camera: camera.position.clone(), target: controls.target.clone() }
   const moved = () => !camera.position.equals(home.camera) || !controls.target.equals(home.target)
 
@@ -218,8 +234,11 @@ function makeStage(host: Element, options: LabStageOptions): LabStage {
   const draw = () => {
     floor.keep()
     reach()
-    beforeDrawing()
-    const picture = () => { if (rig) rig.render(); else renderer.render(scene, camera) }
+    const plain = () => { if (rig) rig.render(); else renderer.render(scene, camera) }
+    const picture = () => {
+      plain()
+      if (fine) shade?.(canvas.clientWidth || height, height, plain)
+    }
     if (low) drawLow(scene, picture)
     else picture()
   }
@@ -228,19 +247,25 @@ function makeStage(host: Element, options: LabStageOptions): LabStage {
     return fitted
   })
   let sized = ''
+  /** The stage rests: the picture has all the pixels and, on a computer that is quick enough, a shade where things meet. */
+  let fine = false
+  // A glow is drawn through pictures of its own, and leaves the screen no depths to lay a shade by.
+  const shade = isSmall() || options.glow || softwareGl(renderer) ? null : shaderOf(() => (globalThis as { labShade?: Shade }).labShade?.(renderer, scene, camera, canvas.clientWidth || height, height, () => camera.position.distanceTo(controls.target)) ?? null, realNow, () => waitFor(renderer))
+  const resting = restOf(camera, controls.target)
   const size = () => {
     const width = canvas.clientWidth || host.clientWidth || height
     // The first size is reported once more by the observer: making all of it twice would only delay the first picture.
-    if (sized === `${width}/${height}/${ratio}`) return
-    sized = `${width}/${height}/${ratio}`
-    renderer.setPixelRatio(ratio)
+    const pixels = fine ? sharpest : ratio
+    if (sized === `${width}/${height}/${pixels}`) return
+    sized = `${width}/${height}/${pixels}`
+    renderer.setPixelRatio(pixels)
     renderer.setSize(width, height, false)
     const reshaped = Math.abs(camera.aspect - width / height) > RESHAPED
     camera.aspect = width / height
     camera.updateProjectionMatrix()
     if (reshaped && fitted && fit?.place.equals(camera.position)) {
       const opened = !!opening?.camera.equals(camera.position)
-      lookFrom(fit.from, fit.subject)
+      lookFrom(fit.from, fit.subject, fit.of)
       if (opened) opening = { camera: camera.position.clone(), target: controls.target.clone() }
     }
     if (options.glow) {
@@ -252,8 +277,8 @@ function makeStage(host: Element, options: LabStageOptions): LabStage {
   }
   new ResizeObserver(size).observe(canvas)
   size()
-  hearRoom((room) => {
-    height = pictureHeight(ownHeight, room, document.body.getBoundingClientRect().height - canvas.clientHeight)
+  hearRoom((room, most) => {
+    height = pictureHeight(ownHeight, room, document.body.getBoundingClientRect().height - canvas.clientHeight, most)
     canvas.style.height = `${height}px`
     size()
   })
@@ -321,7 +346,7 @@ function makeStage(host: Element, options: LabStageOptions): LabStage {
     last = now
     if (!fitted) {
       fitted = true
-      const around = lit(ball())
+      const around = lit(shaded())
       if (look && sun && around) {
         // A sky with a sun in it (effects.ts) says where the light comes from.
         const from = sun.userData.from as three.Vector3 | undefined
@@ -344,12 +369,20 @@ function makeStage(host: Element, options: LabStageOptions): LabStage {
     controls.update()
     const moving = stepped && steps.length > 0
     stepped = false
+    const { rests, turned } = resting(now, moving || moves.goes)
     // Hurrying to a place in time is slow on purpose: it says nothing about the computer.
-    if (moving && !clock?.seeking) keepUp(gap)
+    if ((moving || (turned && drawn >= now - gap - 0.5)) && !clock?.seeking) keepUp(gap)
+    if (rests !== fine) {
+      fine = rests
+      size()
+      drawn = -Infinity
+    }
     if (moving || now < awakeUntil || now - drawn >= STILL_MS) {
       if (now - shadowed >= STILL_MS) {
         shadowed = now
         giveShadows(scene)
+        breakTies(scene)
+        stillOn()
       }
       drawn = now
       if (!warmed) warmUp()

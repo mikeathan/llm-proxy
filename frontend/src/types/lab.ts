@@ -1,4 +1,4 @@
-import type { Color, ColorRepresentation, DirectionalLight, MeshStandardMaterialParameters, Object3D, PerspectiveCamera, Scene, Vector3, WebGLRenderer } from 'three'
+import type { BufferGeometry, Color, ColorRepresentation, DirectionalLight, MeshStandardMaterialParameters, Object3D, PerspectiveCamera, Scene, Vector3, WebGLRenderer } from 'three'
 import type { OrbitControls } from 'three/examples/jsm/controls/OrbitControls.js'
 import type { ScriptBuildStage, ScriptBuildView } from './agentHousekeeping'
 import type { LabLandShare } from './labLand'
@@ -82,7 +82,7 @@ export interface LabExample {
 }
 
 export type LabAxis = 'x' | 'y' | 'z'
-export type LabIcon = 'tools' | 'close' | 'closer' | 'farther' | 'pan' | 'reset' | 'views' | 'inspect' | 'free'
+export type LabIcon = 'tools' | 'close' | 'closer' | 'farther' | 'pan' | 'reset' | 'free'
 
 /** The light a stage is seen in; none leaves the lights to the experiment. */
 export type LabLight = 'studio' | 'sunset' | 'night' | 'space' | 'none'
@@ -161,7 +161,7 @@ export interface LabClock { time: number; playing: boolean; seeking: boolean; mo
 export interface LabPlayerOrder { playing?: boolean; speed?: number; seek?: number; again?: boolean }
 
 /** The parts of the frame's library: an experiment is handed only those its code names. */
-export type LabLibraryPart = 'clock' | 'scene' | 'effects' | 'land' | 'space' | 'flat' | 'code' | 'city' | 'physics' | 'inputs'
+export type LabLibraryPart = 'clock' | 'scene' | 'effects' | 'land' | 'space' | 'flat' | 'code' | 'city' | 'craft' | 'physics' | 'inputs'
 
 export type LabParticleKind = 'smoke' | 'fire' | 'spray' | 'sparks'
 export interface LabParticleOptions { kind?: LabParticleKind; max?: number; gravity?: number | (() => number); drag?: number; turbulence?: number; flow?: LabFlow }
@@ -289,7 +289,20 @@ export interface LabWaterOptions {
   height?: (x: number, z: number, time: number) => number
   /** The height of the land: the water is then simulated and flows round and over it. */
   ground?: (x: number, z: number) => number
+  /** Waves that are worked out on the graphics card, where there is neither a ground nor a height of the page's own. */
+  waves?: readonly LabWave[]
 }
+/** One train of waves: from trough to crest, from crest to crest, and the way it runs. */
+export interface LabWave { height: number; length: number; direction?: readonly [number, number] }
+export interface LabFloatOptions {
+  /** How far above the surface the object's origin stays; by default as the page set it over the level of the water. */
+  lift?: number
+  /** White water behind it when it moves. */
+  wake?: boolean
+}
+
+export interface LabShipOptions { kind?: 'cargo' | 'tanker' | 'cruise' | 'yacht' | 'fishing' | 'sailing'; length?: number; color?: ColorRepresentation }
+export interface LabVehicleOptions { kind?: 'car' | 'truck' | 'bus'; color?: ColorRepresentation }
 
 export type LabSurface = 'brick' | 'concrete' | 'stone' | 'wood' | 'metal' | 'rust' | 'tiles' | 'panels' | 'asphalt' | 'grass' | 'earth' | 'fabric'
 /** Its two colours, how often it repeats on a shape that keeps its own texture places, and anything else a MeshStandardMaterial takes. */
@@ -297,3 +310,17 @@ export interface LabSurfaceOptions extends Omit<MeshStandardMaterialParameters, 
 
 export interface LabSliderOptions { min?: number; max?: number; step?: number }
 export interface LabCodepadOptions { code?: string; height?: number; terminal?: boolean }
+
+/** Undoes a switch; `more` puts it on what the page has added since. */
+export type LabUndo = (() => void) & { more: () => void }
+/** One wave as numbers: how it goes across x and z, how fast its phase runs, and half its height. */
+export type LabWaveNumbers = [kx: number, kz: number, turn: number, half: number]
+
+/** A ship's hull (lab/hull.ts): its shapes, and the half width and height of its deck at a place along it. */
+export interface LabHull {
+  beam(x: number): number
+  deck(x: number): number
+  under: BufferGeometry
+  over: BufferGeometry
+  floor: BufferGeometry
+}

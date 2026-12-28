@@ -88,6 +88,11 @@ Scripts and widgets already share `core/scriptbuild`. The first plan made an exp
 41. **On the full screen an experiment has the real width of the screen**, its picture the height that is left.
 42. **The camera, the flat stage, space, beams and lightning, the check of names and changes as edits** have records of their own: ADR-0199, ADR-0201 to ADR-0205.
 
+43. **Two faces on one plane are settled by the stage** (`frontend/src/lab/ties.ts`; owner, 2026-12-27: the side of a ship flickered). A page is written without seeing its picture, so a rule in the prompt was not taken: it would not mend saved pages.
+    Within one object (a top-level group, or the meshes put straight in the scene), each material is drawn a few steps of the depth buffer nearer than the one added before it, up to eight. Faces of one material on one plane are not told apart, nor are faces of two objects. Water, lava and roads of the library are set further forward than that.
+44. **The words of an experiment stand under its controls** (`frontend/src/lab/notes.ts`; owner, 2026-12-27: they pushed the controls out of sight). The frame hands over the long paragraphs without an id, where there is a picture, as text that the page bounds; what the page would not show in full (more than six, or one over 1500 characters) stays in the frame. Only the page sees its window, so it also says how high the picture may be (`frontend/src/composables/lab/usePictureMost.ts`); a height worked out in the frame from the screen's was wrong on a phone with browser bars.
+45. **The tools on the picture are one button, then three kinds** (owner, 2026-12-27; replaces 19 and the Normal and Low poly of 27): Move, Views and Inspect. Edges (too faint to see), the grid (under the water) and the flat view (as Top) are gone; Wireframe is back.
+
 ## Consequences
 - Opening an experiment now runs its code before any press. The frame is as closed as before; one whose code never returns is taken away by the frame's own start limit where the browser runs the frame apart from the page.
 - A page that uses chance does not come back exactly the same after going to an earlier place.

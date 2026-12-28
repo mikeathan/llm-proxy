@@ -140,7 +140,7 @@ export function partOf(mesh: Object3D): LabPart {
       const frame = new Matrix4().compose(p, q, new Vector3(1, 1, 1)).invert()
       const found: LabSolid[] = []
       mesh.traverse((o) => {
-        if (!drawn(o) || !o.visible) return
+        if (!drawn(o) || !o.visible || o.userData.unsolid) return
         const place = new Matrix4().multiplyMatrices(frame, o.matrixWorld)
         const copies = o as InstancedMesh
         if (!copies.isInstancedMesh) found.push(solidOf(o.geometry, place))

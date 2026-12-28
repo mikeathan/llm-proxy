@@ -11,8 +11,6 @@ const ICONS: Record<LabIcon, string> = {
   farther: 'M5 12h14',
   pan: 'M12 3v18M3 12h18M9 6l3-3 3 3M9 18l3 3 3-3M6 9l-3 3 3 3M18 9l3 3-3 3',
   reset: 'M4 11l8-7 8 7M6 10v10h12V10',
-  views: 'M12 3l8 4.5v9L12 21l-8-4.5v-9zM12 12l8-4.5M12 12v9M12 12L4 7.5',
-  inspect: 'M3 16L16 3l5 5L8 21zM7 12l2 2M11 8l2 2',
   free: 'M21 4L3 11l7 3 3 7zM10 14l11-10',
 }
 const SVG = 'http://www.w3.org/2000/svg'
@@ -42,6 +40,16 @@ export const iconButton = (icon: LabIcon, name: string, title = name) => {
   const b = button('', title)
   b.setAttribute('aria-label', name)
   draw(b, icon)
+  return b
+}
+/** An icon with its word under it: an icon alone says too little of what it does. `name` is what a reader of the screen is told. */
+export const labelled = (icon: LabIcon, name: string, word: string, title = name) => {
+  const b = iconButton(icon, name, title)
+  const under = document.createElement('span')
+  under.textContent = word
+  under.setAttribute('aria-hidden', 'true')
+  b.append(under)
+  Object.assign(b.style, { flexDirection: 'column', gap: '2px', height: '52px', fontSize: '11px' })
   return b
 }
 export const box = (css: string, className = '') => {

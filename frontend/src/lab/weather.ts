@@ -18,6 +18,8 @@ const FALLS = { rain: 0.9, snow: 7, dust: 3 }
 /** Speeds in metres a second, by which wind slants them. */
 const REAL = { rain: 9, snow: 1.5 }
 const PICTURE = 512
+/** How far outward of a wall it is asked what hangs over it, as a share of the width of the picture from above: two of its points. */
+const WALL_REACH = (2 / PICTURE).toFixed(6)
 const LOOKS_EVERY = 0.25
 /** Snow that falls as hard as it can has covered all in so many seconds; rain wets, and washes snow off, sooner. */
 const COVERS = 25
@@ -62,7 +64,9 @@ const LAID_VERTEX = `#include <project_vertex>
 /** What faces the sky and has nothing over it is covered with snow, or shines with water. */
 const LAID_COLOUR = `#include <color_fragment>
 { vec3 face = normalize(cross(dFdx(vWeather), dFdy(vWeather)));
-  vec2 uvW = vec2((vWeather.x - weatherSeen.x) / weatherSeen.z + 0.5, 0.5 - (vWeather.z - weatherSeen.y) / weatherSeen.z);
+  // A wall asks just outward of itself: right over it is the edge of its own roof, which the picture from above hits and misses by turns, in bands.
+  vec2 beside = vWeather.xz + face.xz * weatherSeen.z * ${WALL_REACH};
+  vec2 uvW = vec2((beside.x - weatherSeen.x) / weatherSeen.z + 0.5, 0.5 - (beside.y - weatherSeen.y) / weatherSeen.z);
   float roof = -1e9;
   if (uvW.x > 0.0 && uvW.y > 0.0 && uvW.x < 1.0 && uvW.y < 1.0) roof = weatherSeen.w * (0.5 - texture2D(weatherAbove, uvW).r) + weatherMiddle;
   float open = 1.0 - smoothstep(0.004, 0.02, (roof - vWeather.y) / weatherSeen.z);
@@ -70,7 +74,8 @@ const LAID_COLOUR = `#include <color_fragment>
   float up = abs(face.y) * step(0.0, (cameraPosition.y - vWeather.y) + weatherSeen.z);
   float ragged = fract(sin(dot(floor(vWeather.xz / weatherSeen.z * 700.0), vec2(12.9898, 78.233))) * 43758.5453) * 0.25;
   weatherSnow = smoothstep(0.3, 0.75, up * open * 1.0 - ragged * (1.0 - weatherLaid.x)) * smoothstep(0.0, 1.0, weatherLaid.x);
-  weatherWet = open * weatherLaid.y;
+  // Rain is driven against walls, under an overhang too: a dry strip the whole way down beneath one read as a fault.
+  weatherWet = mix(0.85, open, up) * weatherLaid.y;
   diffuseColor.rgb = mix(diffuseColor.rgb * (1.0 - 0.38 * weatherWet), vec3(0.9, 0.93, 0.98), weatherSnow); }`
 
 const share = (v: unknown) => (typeof v === 'number' && Number.isFinite(v) ? Math.max(0, Math.min(1, v)) : 0)

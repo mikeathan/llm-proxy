@@ -1,4 +1,5 @@
 import { clockOf } from './clock'
+import { handOverNotes } from './notes'
 import { answerPictures } from './picture'
 import type { LabClock, LabPlayerOrder } from '../types/lab'
 
@@ -52,6 +53,7 @@ clock.onPicture((real) => {
   if (!settled) {
     settled = true
     if (clock.moves) takeOverButtons()
+    handOverNotes(document, (message) => window.parent.postMessage(message, '*'))
   }
   tell(real)
 })

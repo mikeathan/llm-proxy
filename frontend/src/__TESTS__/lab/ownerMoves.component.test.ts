@@ -13,7 +13,7 @@ function setUp(at: [number, number, number] = [0, 10, 10]) {
   camera.lookAt(controls.target)
   const floor = { free: false, topAt: (x: number): number | null => x }
   const [take, wake] = [vi.fn(), vi.fn()]
-  const moves = ownerMoves({ scene, camera, controls, canvas }, { floor, take, wake, flat: () => false, reset: vi.fn(), dolly: vi.fn() })
+  const moves = ownerMoves({ scene, camera, controls, canvas }, { floor, take, wake, reset: vi.fn(), dolly: vi.fn() })
   const key = (type: string, name: string, more = {}) => { const e = new KeyboardEvent(type, { key: name, bubbles: true, cancelable: true, ...more }); canvas.dispatchEvent(e); return e }
   return { canvas, scene, camera, controls, floor, moves, take, wake, key }
 }

@@ -1,5 +1,5 @@
 {
-  "fx": ["beam", "box", "burst", "city", "fit", "glow", "land", "life", "liquid", "noise", "particles", "sky", "space", "surface", "texture", "water", "weather", "world"],
+  "fx": ["beam", "box", "burst", "city", "fit", "glow", "land", "life", "liquid", "noise", "particles", "ship", "sky", "space", "surface", "texture", "vehicle", "water", "weather", "world"],
   "fx.beam": ["aim", "group", "mesh", "power", "turn", "turns"],
   "fx.burst": ["every", "go", "going", "height", "mesh", "power", "reset"],
   "fx.city": ["buildings", "burn", "change", "crater", "group", "heightAt", "hit", "metre", "night", "real", "reset", "roads", "size", "street", "sway", "view"],
@@ -9,7 +9,7 @@
   "fx.particles": ["alive", "clear", "emit", "mesh"],
   "fx.sky": ["change", "mesh", "reset", "uniforms"],
   "fx.space": ["facts", "planet", "reset", "speed", "sun"],
-  "fx.water": ["block", "depthAt", "heightAt", "mesh", "push", "reset", "uniforms", "wave"],
+  "fx.water": ["block", "depthAt", "float", "heightAt", "mesh", "push", "reset", "uniforms", "wave"],
   "fx.weather": ["dust", "lies", "lightning", "rain", "reset", "snow", "strike", "wet", "wind"],
   "fx.world": ["add", "blast", "floor", "join", "look", "metre", "onBreak", "onHit", "place", "pull", "ready", "reset", "things", "wind"],
   "inputs": ["button", "choice", "slider", "switch"],

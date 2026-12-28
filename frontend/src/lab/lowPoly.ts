@@ -8,7 +8,7 @@ const FEW = 40
 const COARSER = 7
 const FEWEST_STEPS = 3
 /** What the page or a tool may change on a material at any time, and the stand-in has to follow. */
-const FOLLOWED = ['opacity', 'transparent', 'visible', 'side', 'depthWrite', 'emissiveIntensity', 'metalness', 'wireframe'] as const
+const FOLLOWED = ['opacity', 'transparent', 'visible', 'side', 'depthWrite', 'emissiveIntensity', 'metalness', 'wireframe', 'polygonOffset', 'polygonOffsetFactor', 'polygonOffsetUnits'] as const
 
 type Look = Material & { color?: Color; emissive?: Color; map?: Texture | null; flatShading?: boolean }
 

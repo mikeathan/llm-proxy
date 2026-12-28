@@ -35,7 +35,7 @@ describe('the library of the Lab frame', () => {
     frame = { document: { createElement: () => ({ getContext: pen }) }, console, TextDecoder, TextEncoder, WebAssembly, atob }
     frame.globalThis = frame
     runInNewContext(text, frame)
-    for (const part of ['effects', 'land', 'space', 'city', 'physics'] as const) runInNewContext(await buildFrameLibrary(part), frame)
+    for (const part of ['effects', 'land', 'space', 'city', 'craft', 'physics'] as const) runInNewContext(await buildFrameLibrary(part), frame)
     // These listen to the page round the frame as they start.
     frame.window = { addEventListener: () => {}, parent: {} }
     for (const part of ['code', 'flat', 'inputs'] as const) runInNewContext(await buildFrameLibrary(part), frame)
@@ -51,7 +51,7 @@ describe('the library of the Lab frame', () => {
     expect(prompt).toContain('onRestart(')
     expect(frame.onRestart).toBeTypeOf('function')
     const effects = [...prompt.matchAll(/\bfx\.([a-z]\w+)\(/g)].map((m) => m[1]!)
-    expect(new Set(effects)).toEqual(new Set(['sky', 'water', 'particles', 'texture', 'noise', 'surface', 'box', 'fit', 'city', 'world', 'weather', 'land', 'life', 'liquid', 'burst', 'space', 'beam']))
+    expect(new Set(effects)).toEqual(new Set(['sky', 'water', 'particles', 'texture', 'noise', 'surface', 'box', 'fit', 'city', 'world', 'weather', 'land', 'life', 'liquid', 'burst', 'space', 'beam', 'ship', 'vehicle']))
     for (const name of effects) expect(frame.fx[name], name).toBeTypeOf('function')
   })
 
