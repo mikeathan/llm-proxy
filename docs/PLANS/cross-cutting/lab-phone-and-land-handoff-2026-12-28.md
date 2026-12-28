@@ -10,7 +10,7 @@ evidence: Owner, 2026-12-28 - controls take too much of a phone's screen; island
 
 # Handoff: the Lab on a phone, splashes and shapes of land
 
-**State:** branch `claude/lab-phone-and-land`, pushed, with a pull request against `main`; **not merged or deployed**. It replaces the handoff of the engine work, which is merged (#569) and deployed.
+**State:** branch `claude/lab-phone-and-land`, merged into `main` (#571); whether it is deployed was not checked. It replaces the handoff of the engine work, which is merged (#569) and deployed.
 
 ## Built
 SPEC-003 2.184, ADR-0208. Not built: districts for cities (proposed to the owner, to be planned on its own).
@@ -22,7 +22,7 @@ SPEC-003 2.184, ADR-0208. Not built: districts for cities (proposed to the owner
 - **Not** done: Safari (where the tools button was seen cut off; the fix is by reasoning, no WebKit here), a real phone, a page written by a real model with the new prompt. The tests of the first part (phone, splash, five sea forms) were written after its code. Speed on a phone is not measured.
 
 ## Left, in order (each needs the owner)
-1. Merge the pull request and deploy.
+1. Deploy, if that is not done.
 2. In Safari: the tools button in the corner of a picture. On a phone: the button in the player's row, the inputs above it, the size of the picture.
 3. Build the island experiments again, and see that the model uses `form`; ask for a scene with ships and see that it calls `fx.ship` and `sea.float`.
 

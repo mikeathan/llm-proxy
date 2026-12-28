@@ -348,3 +348,5 @@ eval, audit or merged phase teaches something (newest last within each section).
 - 2026-12-28 (phone room): **two pictures that each take "what the rest leaves" bounce between two sizes**: the rest of one is the other. Only a page with one canvas grows it (`frontend/src/lab/room.ts`).
 - 2026-12-28 (review): **one `NaN` in a sum shared by many patches empties them all** (`density` of one forest); make a page's numbers good where they come in (`frontend/src/lab/land.ts`).
 - 2026-12-28 (tools button): **a shrink-to-fit box does not take its width from a child's `flex-basis` in every browser**; say `width` and `min-width` too (`frontend/src/lab/stageView.ts`).
+- 2026-12-28 (scene audit): **`fx.world` with a small `fx.city` makes the water crawl**: `size: 20` is 1500 m, so the metre is 0.013 and the world hands the water gravity 0.13 (`frontend/src/lab/effects.ts`); a dam flood took a minute to arrive.
+- 2026-12-28 (same): **judge a saved experiment by running it**, pressing its buttons: all ran without an error and the dam still did nothing to see.
