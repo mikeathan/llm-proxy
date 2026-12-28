@@ -16,7 +16,14 @@ function scene(depth: number, speed: number, more: Partial<LabWaterFelt> = {}) {
   } as unknown as LabSceneShares
   const water = washOf(shares)
   const run = (seconds: number) => { for (let t = 0; t < seconds; t += 0.1) water.step(0.1) }
-  return { hit, wash, water, run }
+  return { hit, wash, water, run, shares }
+}
+
+/** What the same flood does to the same house in a scene whose unit is a metre. */
+function scenePower() {
+  const { hit, run } = scene(3, 3)
+  run(1)
+  return hit.mock.calls[0]![3] as number
 }
 
 describe('what a flood does', () => {
@@ -27,6 +34,19 @@ describe('what a flood does', () => {
       expect(wash).not.toHaveBeenCalled()
     }
   })
+  it('is as hard in a scene of small units, with a world or without one', () => {
+    // 3 m deep and 3 m a second at a metre of 0.04 units: with a world its water runs at that metre's pace, without one at 9.8 units, which is 5 times faster.
+    const power = (speed: number, gravity?: number) => {
+      const { hit, run, shares } = scene(0.12, speed)
+      Object.assign(shares, { metre: 0.04, gravity })
+      Object.assign(shares.city!, { standing: [{ x: 0, z: 0, width: 0.3, depth: 0.3, height: 0.28, turn: 0 }] })
+      run(1)
+      return hit.mock.calls[0]?.[3] as number
+    }
+    expect(power(0.12, 0.392)).toBeCloseTo(scenePower(), 5)
+    expect(power(0.6)).toBeCloseTo(scenePower(), 5)
+  })
+
   it('brings a low house down and harms a tall one far less, once', () => {
     const { hit, run } = scene(3, 3)
     run(2)

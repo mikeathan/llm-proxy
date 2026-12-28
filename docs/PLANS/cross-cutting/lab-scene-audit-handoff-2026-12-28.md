@@ -77,7 +77,8 @@ map was built from the local tiles at a hand-picked centre; the experiment's own
 4. Land: a third, cheaper far tier (impostors), and city level of detail. More detail costs frames that have to come from there.
 5. Surf against rocks in a storm (the lighthouse); banded `g.heat`.
 6. The dam village is now about 440 m and the flood takes all of it: tune `WRECKS` in `washaway.ts` if that is too strong.
-7. `lightning.test.ts`, "never flashes more than three times", fails about one run in eight, as it did before these changes.
+7. The lighthouse and the storm get a slider of the hour only when built again (the prompt asks for it now).
+8. A flood's thresholds were judged on the dam scene alone.
 
 ## Traps
 - A screenshot taken after skipping ahead does not show `autoRotate`: play in real time to judge the camera.

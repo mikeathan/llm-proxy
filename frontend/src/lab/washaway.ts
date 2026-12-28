@@ -27,7 +27,9 @@ export function washOf(shares: LabSceneShares) {
   /** How hard the water runs at a place: its depth times its speed, in metres. Nothing where it barely moves or where it is the sea's own. */
   function force(x: number, z: number, metre: number): { much: number; runX: number; runZ: number } {
     const felt = shares.water?.(x, z)
-    const speed = felt?.flood ? Math.hypot(felt.runX, felt.runZ) / metre : 0
+    // Without a world the water falls at 9.8 of the scene's units whatever they are (effects.ts), and so runs that much faster than real water of its depth.
+    const pace = shares.gravity ? 1 : Math.sqrt(metre)
+    const speed = felt?.flood ? (Math.hypot(felt.runX, felt.runZ) / metre) * pace : 0
     return speed > RUNS ? { much: (felt!.depth / metre) * speed, runX: felt!.runX, runZ: felt!.runZ } : { much: 0, runX: 0, runZ: 0 }
   }
   function city(metre: number) {

@@ -25,6 +25,8 @@ writes less. A scene has one scale: a made-up city takes it, and `fx.world` hand
 - A dam, a sea wall or a tank is a few lines: a ground, `fill`, fixed blocks.
 - A made-up city in a scene with a scale of its own is 200 to 1500 m across, not always 1500.
 - A fixed thing that should let water under it must not reach the bed along its length; a thing turned far from upright walls as the box round it.
+- A wall walls at any height: water does not yet go over a thing, so a sea wall of 1 m stops a wave of 10 m.
+- Each shape of a thing walls by itself; a tank made as one mesh of one shape would be a solid block.
 - Water does not yet push on a fixed thing hard enough to break it: the page lets the breach go.
 - A flood takes the pieces of what it brings down, so they are not simulated.
 - Water in a scene without `fx.world` still falls at 9.8 units whatever the scale: made real, the waves of city floods came about five times later than their pages were written for.

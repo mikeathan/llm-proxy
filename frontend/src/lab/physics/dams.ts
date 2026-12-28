@@ -1,5 +1,7 @@
 import { Euler, Vector3 } from 'three'
 import type { LabSceneShares, LabWaterWall } from '../../types/lab'
+import type { LabSolid } from '../../types/labPhysics'
+import { boxOf } from './bodies'
 import type { Thing } from './thing'
 
 // What stands fixed in the flowing water of a scene and rises out of it holds it back (ADR-0209): a dam, a sea wall, a pier. It does so by being there, and
@@ -16,20 +18,22 @@ const ALONG = [-0.45, -0.225, 0, 0.225, 0.45]
 /** Turned over further than this from upright, a thing is taken as the box round it. */
 const UPRIGHT = 0.9
 
-interface Held { key: string; wall: LabWaterWall | null }
+interface Held { key: string; walls: LabWaterWall[] }
 
 interface Box { x: number; z: number; width: number; deep: number; turn: number; low: number; high: number }
 
 const [corner, up, turned] = [new Vector3(), new Vector3(), new Euler()]
 
-/** The box a thing takes up, seen from above and turned as it is. */
-function boxOf(thing: Thing): Box {
+/** The box one shape of a thing takes up, seen from above and turned as the thing is. Each shape counts by itself: a group of posts and a deck is no solid
+ * block, and four walls leave their middle open. */
+function placed(thing: Thing, solid: LabSolid): Box {
+  const { half, middle } = boxOf([solid])
   const upright = up.set(0, 1, 0).applyQuaternion(thing.q).y > UPRIGHT
   const turn = upright ? turned.setFromQuaternion(thing.q, 'YXZ').y : 0
   const [c, s] = [Math.cos(turn), Math.sin(turn)]
   let [u0, u1, v0, v1, low, high] = [Infinity, -Infinity, Infinity, -Infinity, Infinity, -Infinity]
   for (let i = 0; i < 8; i++) {
-    corner.set(i & 1 ? 1 : -1, i & 2 ? 1 : -1, i & 4 ? 1 : -1).multiply(thing.half).add(thing.middle).applyQuaternion(thing.q).add(thing.p)
+    corner.set(i & 1 ? 1 : -1, i & 2 ? 1 : -1, i & 4 ? 1 : -1).multiply(half).add(middle).applyQuaternion(thing.q).add(thing.p)
     const [u, v] = [corner.x * c - corner.z * s, corner.x * s + corner.z * c]
     u0 = Math.min(u0, u); u1 = Math.max(u1, u)
     v0 = Math.min(v0, v); v1 = Math.max(v1, v)
@@ -57,7 +61,7 @@ function holds(box: Box, { size, cells, land }: NonNullable<LabSceneShares['bed'
 export function damsOf(shares: LabSceneShares) {
   const held = new Map<Thing, Held>()
   const loosen = (thing: Thing) => {
-    held.get(thing)?.wall?.remove()
+    for (const wall of held.get(thing)?.walls ?? []) wall.remove()
     held.delete(thing)
   }
   /** Called each step: it works out a thing again only when it has moved. */
@@ -71,8 +75,8 @@ export function damsOf(shares: LabSceneShares) {
       const key = `${p.x.toFixed(3)} ${p.y.toFixed(3)} ${p.z.toFixed(3)} ${q.y.toFixed(3)} ${q.w.toFixed(3)}`
       if (held.get(thing)?.key === key) continue
       loosen(thing)
-      const box = boxOf(thing)
-      held.set(thing, { key, wall: holds(box, bed, metre) ? barrier(box.x, box.z, box.width, box.deep, box.turn) : null })
+      const boxes = thing.solids.map((solid) => placed(thing, solid)).filter((box) => holds(box, bed, metre))
+      held.set(thing, { key, walls: boxes.map((box) => barrier(box.x, box.z, box.width, box.deep, box.turn)) })
     }
   }
 }

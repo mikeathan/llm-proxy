@@ -742,6 +742,22 @@ describe('water held back by what is fixed', () => {
     expect(standing()[0]!.at).toEqual([2, 0, 1, 8, 0].map((v) => expect.closeTo(v, 3)))
   })
 
+  it('takes a group part by part: a pier lets the water under its deck, and a tank is open in the middle', async () => {
+    const { before, standing } = flat()
+    const { world, run } = await scene({}, before)
+    const pier = new Group()
+    pier.add(block(10, 0.4, 2, 0, 3, 0), ...[-4, 4].map((x) => block(0.4, 3, 0.4, x)))
+    world.add(pier, { fixed: true, material: 'wood' })
+    run(0.1)
+    expect(standing().map((w) => Math.round(w.at[0]!)).sort((a, b) => a - b)).toEqual([-4, 4])
+    const tank = new Group()
+    tank.add(block(6, 2, 0.4, 0, 1, -13), block(6, 2, 0.4, 0, 1, -7), block(0.4, 2, 6, -3, 1, -10), block(0.4, 2, 6, 3, 1, -10))
+    world.add(tank, { fixed: true, material: 'concrete' })
+    run(0.1)
+    expect(standing()).toHaveLength(6)
+    expect(standing().slice(2).every((w) => Math.min(w.at[2]!, w.at[3]!) < 1)).toBe(true)
+  })
+
   it('lets the water go when it breaks or comes loose, and holds again when all starts again', async () => {
     const { before, standing } = flat()
     const { world, run } = await scene({}, before)
