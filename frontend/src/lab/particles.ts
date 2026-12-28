@@ -5,11 +5,11 @@ import type { LabParticleKind, LabParticleOptions, LabPuff, LabSceneShares, LabS
 // Smoke, fire, spray and sparks for the Lab's stage: soft, lit puffs with noise in them. They are moved here, on the processor, up to a fixed number, and drawn
 // in one call.
 
-interface Kind { gravity: number; blown: number; drag: number; turbulence: number; shines: boolean; soft: number; puff: Required<Pick<LabPuff, 'life' | 'size' | 'grow' | 'color' | 'opacity' | 'heat'>> }
+interface Kind { gravity: number; blown: number; drag: number; turbulence: number; shines: boolean; soft: number; /** How far a puff is broken into single drops, 0 to 1. */ speckle?: number; puff: Required<Pick<LabPuff, 'life' | 'size' | 'grow' | 'color' | 'opacity' | 'heat'>> }
 const KINDS: Record<LabParticleKind, Kind> = {
   smoke: { gravity: -0.4, blown: 0.9, drag: 0.6, turbulence: 0.8, shines: false, soft: 1, puff: { life: 5, size: 1, grow: 3, color: '#8a8580', opacity: 0.85, heat: 0 } },
   fire: { gravity: -2, blown: 0.35, drag: 0.8, turbulence: 1.5, shines: true, soft: 1, puff: { life: 1.2, size: 0.7, grow: -0.5, color: '#ff7a1e', opacity: 0.6, heat: 1.5 } },
-  spray: { gravity: 9.8, blown: 0.5, drag: 0.3, turbulence: 0.3, shines: false, soft: 0.6, puff: { life: 1.8, size: 0.25, grow: 3, color: '#eef6fa', opacity: 0.6, heat: 0 } },
+  spray: { gravity: 9.8, blown: 0.5, drag: 0.3, turbulence: 0.3, shines: false, soft: 0.6, speckle: 0.75, puff: { life: 1.8, size: 0.25, grow: 3, color: '#eef6fa', opacity: 0.6, heat: 0 } },
   sparks: { gravity: 9.8, blown: 0.3, drag: 0.1, turbulence: 0, shines: true, soft: 0, puff: { life: 1.5, size: 0.08, grow: 0, color: '#ffb050', opacity: 1, heat: 2 } },
 }
 const DEFAULT_MAX = 2000
@@ -32,7 +32,7 @@ void main() {
   gl_PointSize = min(tall * state.x * projectionMatrix[1][1] / max(0.05, -at.z), 900.0);
 }`
 const FRAGMENT = `
-uniform sampler2D grain; uniform vec3 light; uniform float soft; uniform float dim;
+uniform sampler2D grain; uniform vec3 light; uniform float soft; uniform float dim; uniform float speckle;
 varying vec4 vTint; varying vec3 vState;
 void main() {
   vec2 p = gl_PointCoord * 2.0 - 1.0; p.y = -p.y;
@@ -42,6 +42,9 @@ void main() {
   vec2 q = mat2(cos(turn), -sin(turn), sin(turn), cos(turn)) * p * 0.3 + vState.x * 7.0;
   vec4 n = texture2D(grain, q + vState.y * 0.05);
   float body = mix(1.0 - r, smoothstep(0.08, 0.38, (1.0 - r) * (n.r * 2.6 - 0.75)), soft);
+  // Water is drops and not a solid ball: what a finer grain leaves between them is let through, the more towards the edge.
+  float fine = texture2D(grain, q * 4.3 - vState.y * 0.11).g;
+  body *= mix(1.0, min(1.0, 1.6 * smoothstep(0.35 + 0.3 * r, 0.75, fine)), speckle);
   vec3 normal = normalize(vec3(p + (n.ba - 0.5) * 2.6 * soft, sqrt(1.0 - r) + 0.25));
   float lit = mix(1.0, (0.3 + 0.95 * max(0.0, dot(normal, light))) * (0.72 + 0.56 * n.g), soft) * dim;
   float hot = vState.z * (0.4 + n.g);
@@ -82,7 +85,7 @@ export function particles(stage: LabStage, options: LabParticleOptions = {}) {
   geometry.setDrawRange(0, 0)
   const material = new ShaderMaterial({
     vertexShader: VERTEX, fragmentShader: FRAGMENT, transparent: true, depthWrite: false, blending: kind.shines ? AdditiveBlending : NormalBlending,
-    uniforms: { grain: { value: noisePicture() }, tall: { value: 1 }, light: { value: new Vector3(0.4, 0.8, 0.4) }, soft: { value: kind.soft }, dim: { value: 1 } },
+    uniforms: { grain: { value: noisePicture() }, tall: { value: 1 }, light: { value: new Vector3(0.4, 0.8, 0.4) }, soft: { value: kind.soft }, dim: { value: 1 }, speckle: { value: options.speckle ?? kind.speckle ?? 0 } },
   })
   const points = new Points(geometry, material)
   points.frustumCulled = false
@@ -93,7 +96,9 @@ export function particles(stage: LabStage, options: LabParticleOptions = {}) {
     material.uniforms.tall!.value = gl.getRenderTarget()?.height ?? gl.getDrawingBufferSize(buffered).y
     if (stage.sun) {
       material.uniforms.light!.value.copy(stage.sun.position).sub(stage.sun.target.position).transformDirection(stage.camera.matrixWorldInverse)
-      material.uniforms.dim!.value = Math.min(1.1, 0.35 + stage.sun.intensity * 0.3)
+      // What does not shine of itself has only the light there is: by night it is dim, and in the colour of a low sun it is not white.
+      const { intensity, color } = stage.sun
+      material.uniforms.dim!.value = kind.shines ? Math.min(1.1, 0.35 + intensity * 0.3) : Math.min(1.1, 0.1 + intensity * 0.36 * (0.3 * color.r + 0.6 * color.g + 0.1 * color.b))
     }
   }
   stage.scene.add(points)

@@ -61,7 +61,7 @@ export function burst(stage: LabStage, given: LabBurstOptions = {}, clock = (glo
   const most = isSmall() ? MOST.few : MOST.full
   const usual = shares.land ? shares.land.size * OF_LAND : HEIGHT
 
-  const cloud = particles(stage, { kind: 'smoke', max: most.puffs, drag: HELD, gravity: () => -HELD * RISES * self.height, turbulence: 0.02 * (sure(options.height, 0) || usual) })
+  const cloud = particles(stage, { kind: 'smoke', speckle: kind.speckle ?? 0, max: most.puffs, drag: HELD, gravity: () => -HELD * RISES * self.height, turbulence: 0.02 * (sure(options.height, 0) || usual) })
   const drops = kind.drops ? particles(stage, { kind: 'spray', max: most.puffs, gravity: () => falls(), drag: 0 }) : null
   const clots = clotsOf(most.clots, kind.rock, kind.cools, (x, y, z, radius) => {
     if (kind.cools && radius > self.height * STEAMS) cloud.emit({ position: [x, y, z], velocity: [0, radius * 3, 0], count: 1, size: radius * 1.6, life: 1.4, grow: 2, color: '#e6ecee', opacity: 0.4 })
