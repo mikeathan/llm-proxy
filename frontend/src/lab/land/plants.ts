@@ -12,13 +12,15 @@ import { CHARRED, FALLEN, GONE, standsOf, WHOLE } from './stands'
 // Nothing stands where the page's own things do, in water or on a steep place.
 
 /** The most that stand, also beyond a town, where they are small, and the most drawn with their near shape. */
-const MOST = { trees: 4200, beyond: 3000, rocks: 420, tufts: 2600, houses: 6400 }
+const MOST = { trees: 7000, beyond: 3600, rocks: 900, tufts: 2600, houses: 6400 }
 const NEAR = { trees: 260, rocks: 90, tufts: 700, houses: 90 }
 const FEW = 0.42
 /** Trees and stones stand out to here, grass to here, in sizes; so many of the first stand about as near as the grass. */
 const TREES_TO = 5
 const TUFTS_TO = 0.75
 const NEARBY = 0.3
+/** How fast they thin out beyond that: 0.5 would be even over all the land, more gathers them nearer. */
+const THINS = 0.7
 /** Where the land in the square is a form's own, most of them stand on it. */
 const WILD_NEARBY = 0.75
 const STEEP = 0.24
@@ -129,7 +131,7 @@ export function plantsOf(plan: LabLandPlan, few: boolean, woods: (x: number, z: 
       for (let tries = 0, asked = stand.count; tries < (room - asked) * 7 && stand.count < room; tries++) {
         // Even near the scene, and ever thinner beyond it.
         const near = kind === 'tuft' || random() < (plan.wild ? WILD_NEARBY : NEARBY)
-        const [far, turn] = [plan.town * 0.9 + size * (near ? TUFTS_TO * Math.sqrt(random()) : TUFTS_TO + (reach - TUFTS_TO) * random() ** 1.4), random() * Math.PI * 2]
+        const [far, turn] = [plan.town * 0.9 + size * (near ? TUFTS_TO * Math.sqrt(random()) : TUFTS_TO + (reach - TUFTS_TO) * random() ** THINS), random() * Math.PI * 2]
         const [x, z] = [Math.cos(turn) * far, Math.sin(turn) * far]
         // Inside the square a few stand alone, as in gardens; the woods are beyond. A form's own land is wooded all over.
         const alone = (plan.wild ? 0.45 : 0.05) * plan.trees + 0.5 * settled.builtAt(x, z)
