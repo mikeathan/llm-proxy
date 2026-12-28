@@ -32,6 +32,15 @@ export function insideRing(ring: readonly number[], x: number, z: number): boole
   return inside
 }
 
+/** Whether a place lies in one of some areas, each an outline with its holes. */
+export function areasOf(areas: readonly number[][][]) {
+  const boxed = areas.map((rings) => {
+    const [xs, zs] = [0, 1].map((k) => rings[0]!.filter((_v, i) => i % 2 === k))
+    return { rings, x0: Math.min(...xs!), x1: Math.max(...xs!), z0: Math.min(...zs!), z1: Math.max(...zs!) }
+  })
+  return (x: number, z: number) => boxed.some((a) => x >= a.x0 && x <= a.x1 && z >= a.z0 && z <= a.z1 && a.rings.reduce((inside, ring) => (insideRing(ring, x, z) ? !inside : inside), false))
+}
+
 /** Something that finds what lies near a place without looking at everything. */
 export function gridOf<T>(cell: number) {
   const cells = new Map<number, T[]>()

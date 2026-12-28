@@ -11,7 +11,7 @@ import { carsOf, treesOf } from './city/moving'
 import { folkOf } from './city/folk'
 import { pathsOf, pave, streetsOf } from './city/streets'
 import { isSmall } from './small'
-import { flatOf, gridOf, insideRing, ribbonsOf, shapeOf, solidsOf } from './city/shapes'
+import { areasOf, flatOf, gridOf, insideRing, ribbonsOf, shapeOf, solidsOf } from './city/shapes'
 import { hazeOver } from './haze'
 import { noise } from './noise'
 import type { LabLandMaker } from '../types/labLand'
@@ -72,10 +72,10 @@ function squareOf(plan: CityPlan): CityPlan {
   return { ...plan, roads, parts: plan.parts.filter((p) => all(p.rings[0]!)), green: plan.green.filter((a) => all(a[0]!)), water: plan.water.filter((a) => all(a[0]!)) }
 }
 
-/** Level under the city, and low hills beyond its last house. */
-function riseOf(half: number, high: number, seed: number) {
+/** Level under the city and its water, and low hills beyond its last house. */
+function riseOf(half: number, high: number, seed: number, wet: (x: number, z: number) => boolean) {
   return (x: number, z: number) => {
-    const t = Math.max(0, Math.min(1, (Math.hypot(x, z) / half - RISES_FROM) / 6))
+    const t = wet(x, z) ? 0 : Math.max(0, Math.min(1, (Math.hypot(x, z) / half - RISES_FROM) / 6))
     return LEVEL.ground + (t ? high * half * t * t * (3 - 2 * t) * (0.5 + 0.5 * noise((x / half) * 0.42 + seed, 3.1, (z / half) * 0.42, 4)) * 2 : 0)
   }
 }
@@ -140,11 +140,12 @@ function city(stage: LabStage, options: LabCityOptions = {}) {
     mesh.userData = { shadowed: true, backdrop: true, low: () => {} }
     root.add(mesh)
   }
+  const wet = areasOf(plan.water)
   const landOf = (globalThis as unknown as { fx: { land?: { of?: LabLandMaker } } }).fx.land?.of
   const around = open && landOf ? landOf(stage, {
     size: plan.half * 2, level: null, climate: 'meadow', seed: seed % 97, town: plan.half * BUILT, scale: metre, parent: root, colors: {}, paint: undefined,
-    height: riseOf(plan.half, real ? HIGH.real : HIGH.invented, seed), trees: 0.55, rocks: 0.1, grass: 0, treeHeight: 14, fields: 0.75, metre: 1, villages: 1, suburbs: { half: plan.half, mapped: real, flats: style === 'modern' || real },
-    allows: (x, z) => Math.hypot(x, z) > plan.half * (BUILT + 0.08), dress: soil.dress,
+    height: riseOf(plan.half, real ? HIGH.real : HIGH.invented, seed, wet), trees: 0.55, rocks: 0.1, grass: 0, treeHeight: 14, fields: 0.75, metre: 1, villages: 1, suburbs: { half: plan.half, mapped: real, flats: style === 'modern' || real },
+    allows: (x, z) => Math.hypot(x, z) > plan.half * (BUILT + 0.08) && !wet(x, z), dress: soil.dress,
   }) : null
   if (!around) lay((open ? new CircleGeometry(plan.half * 40, 64) : new PlaneGeometry(plan.half * 2, plan.half * 2)).rotateX(-Math.PI / 2).translate(0, LEVEL.ground, 0), GROUND, NEARER.ground)
   lay(flatOf(plan.green, LEVEL.green), '#55693a', NEARER.green, 'park')

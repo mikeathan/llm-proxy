@@ -2,7 +2,7 @@ import RAPIER from '@dimforge/rapier3d-compat'
 import { Box3, BoxGeometry, Color, Euler, Fog, Group, type InstancedMesh, Matrix4, Mesh, type Object3D, PerspectiveCamera, Quaternion, Scene, Vector3, type WebGLRenderer } from 'three'
 import { beforeAll, describe, expect, it } from 'vitest'
 import { invent } from '../../lab/city/invent'
-import { flatOf, shapeOf, solidsOf } from '../../lab/city/shapes'
+import { areasOf, flatOf, shapeOf, solidsOf } from '../../lab/city/shapes'
 import { worldOf } from '../../lab/physics/world'
 import type { LabStage, LabStep, LabWaterFelt } from '../../types/lab'
 import type { CityPart, CityPlan, CityStyle } from '../../types/labCity'
@@ -52,6 +52,11 @@ describe('the shapes of a city', () => {
   it('takes what begins above the street for a part of the building under it', () => {
     const solids = solidsOf([part([box(2, 2, 6)], { base: 10, height: 80 }), part([box(0, 0, 10)], { height: 10 }), part([box(50, 0, 10)])])
     expect(solids.map((s) => [s.parts.length, s.height])).toEqual([[2, 80], [1, 20]])
+  })
+
+  it('knows what lies in its water, and that an island in it does not', () => {
+    const wet = areasOf([[box(0, 0, 10), box(4, 4, 2)], [box(100, 0, 5)]])
+    expect([wet(1, 1), wet(5, 5), wet(102, 2), wet(50, 2)]).toEqual([true, false, true, false])
   })
 
   it('lays water flat with its islands left out', () => {
