@@ -408,6 +408,15 @@ describe('water held back and let go', () => {
     expect(held(water)[1]).toBe(0)
   })
 
+  it('does not run off over the edge of the sea it is filled above', () => {
+    const water = shallowWater(SIZE, CELLS, 0, (x) => (x < 0 ? -2 : 1))
+    water.block(0, 0, 0.5, 2 * SIZE)
+    water.fill(-10, 0, 20, SIZE, 3)
+    run(water, 10)
+    expect(water.depth[water.indexOf(-SIZE / 2, 0)]).toBeCloseTo(5, 1)
+    expect(water.depth[water.indexOf(-2, 0)]).toBeCloseTo(5, 1)
+  })
+
   it('can be poured where the land is dry', () => {
     const water = dry()
     water.push(5, 5, 2, 0.5)

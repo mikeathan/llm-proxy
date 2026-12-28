@@ -125,7 +125,8 @@ export function shallowWater(size: number, n: number, level: number, ground: Non
       const within = { left: 1, right: -1, back: n, front: -n }[side]
       for (let k = 0; k < n; k++) {
         const i = cellOf(side, k)
-        if (rest[i]! <= 0) continue
+        // A lake filled above the sea ends here: it does not run off over the edge.
+        if (rest[i]! <= 0 || (!lift && start[i]! > rest[i]!)) continue
         const still = Math.sqrt(gravity * rest[i]!)
         if (lift) {
           const came = Math.sqrt(gravity * Math.max(0, rest[i]! + lift[k]!))
@@ -191,7 +192,7 @@ export function shallowWater(size: number, n: number, level: number, ground: Non
       const came = (x > 0 ? right[i - 1]! : 0) + (x < n - 1 ? left[i + 1]! : 0) + (z > 0 ? front[i - n]! : 0) + (z < n - 1 ? back[i + n]! : 0)
       depth[i] = Math.max(0, depth[i]! + ((came - left[i]! - right[i]! - back[i]! - front[i]!) * h) / area)
       if (rest[i] === 0 && depth[i]! < film) depth[i]! *= 1 - Math.min(1, SOAKS * h)
-      if (rest[i]! <= 0) continue
+      if (rest[i]! <= 0 || start[i]! > rest[i]!) continue
       let edge = 0
       if (x < SHORE_CELLS) edge = gives.left * (1 - x / SHORE_CELLS)
       if (n - 1 - x < SHORE_CELLS) edge = Math.max(edge, gives.right * (1 - (n - 1 - x) / SHORE_CELLS))
