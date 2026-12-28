@@ -89,7 +89,7 @@ describe('a thick liquid and what stands in its way', () => {
     house.height = 0
     run(6)
     expect(made.depthAt(-6, 0)).toBeGreaterThan(0)
-  })
+  }, 30_000) // eighteen simulated seconds: a third of a second on a developer machine, over 5 s on a slow CI runner
   it('brings a house down where it is deep in metres, and not where it is shallow or light', () => {
     const power = ([['mud', 0.1], ['mud', 10], ['honey', 0.1]] as const).map(([kind, metre]) => {
       const { hit, before } = town(10, metre)
