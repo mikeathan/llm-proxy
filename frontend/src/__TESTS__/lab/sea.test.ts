@@ -40,14 +40,15 @@ describe('how fast water falls', () => {
   const reached = (shares: LabSceneShares) => {
     const { stage, scene, run } = setting()
     Object.assign(scene.userData, shares)
-    const sea = water(stage, { size: 40, cells: 40, level: 1, ground: () => 0 })
+    const sea = water(stage, { size: 40, cells: 20, level: 1, ground: () => 0 })
     sea.push(-10, 0, 2, 2)
     run(3)
     return Math.abs(sea.heightAt(0, 0) - 1)
   }
   it('is that of its world, and is left alone by a scale that no world came with', () => {
-    expect(reached({ metre: 0.05, gravity: 0.49 })).toBeLessThan(reached({}) / 4)
-    expect(reached({ metre: 0.05 })).toBeCloseTo(reached({}), 4)
+    const unscaled = reached({})
+    expect(reached({ metre: 0.05, gravity: 0.49 })).toBeLessThan(unscaled / 4)
+    expect(reached({ metre: 0.05 })).toBeCloseTo(unscaled, 4)
   })
 })
 
