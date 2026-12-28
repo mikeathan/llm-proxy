@@ -80,5 +80,18 @@ export function colliderOf(R: Engine, solid: LabSolid, fixed: boolean, up: Vecto
   return C.convexHull(thinned(points)) ?? C.cuboid(half.x, half.y, half.z)
 }
 
+/** How much of the air or water its box would meet a shape really meets: a box all of it, a ball its round face times how easily it is passed. */
+const SLIP = { box: 1, ball: 0.37, cylinder: 0.7, cone: 0.5, capsule: 0.45 } as const
+/** By the largest of its shapes; 1 where that one has no simple form. */
+export function slipOf(solids: readonly LabSolid[]): number {
+  let [most, slip] = [0, 1]
+  for (const solid of solids) {
+    const { half } = boxOf([solid])
+    const size = half.x * half.y * half.z
+    if (size > most) [most, slip] = [size, solid.form ? SLIP[solid.form.kind] : 1]
+  }
+  return slip
+}
+
 /** The turn that lays the x axis along a direction. */
 export const alongX = (way: Vector3) => new Quaternion().setFromUnitVectors(new Vector3(1, 0, 0), way.clone().normalize())

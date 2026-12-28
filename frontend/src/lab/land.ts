@@ -1,9 +1,11 @@
 import { Box3, BoxGeometry, Color, Group, type InstancedMesh, Matrix4, Mesh, MeshStandardMaterial, Object3D, type PerspectiveCamera, Vector3 } from 'three'
 import type { LabSceneSetting, LabSceneShares, LabStage } from '../types/lab'
-import type { LabLandOptions, LabLandPlan } from '../types/labLand'
+import type { LabLandOptions, LabLandPatch, LabLandPlan } from '../types/labLand'
 import { isBackdrop } from './framing'
 import { hazeOver } from './haze'
-import { CLIMATES, climateOf } from './land/climates'
+import { CLIMATES, climateOf, NEVER } from './land/climates'
+import { FORMS, formShape, shoreOf, summitOf } from './land/forms'
+import { patchRadius } from './land/patches'
 import { plantsOf } from './land/plants'
 import { reliefOf } from './land/relief'
 import { isSmall } from './small'
@@ -33,6 +35,24 @@ const COPIES = 3000
 
 const share = (v: unknown, usual: number) => (typeof v === 'number' && Number.isFinite(v) ? Math.max(0, Math.min(1, v)) : usual)
 const amount = (v: unknown, usual: number) => (typeof v === 'number' && Number.isFinite(v) && v > 0 ? v : usual)
+
+/** The patches a page asked for that are some, the first of them only: each is planted anew. */
+const PATCHES = 12
+function patchesOf(given: unknown): LabLandPatch[] {
+  if (!Array.isArray(given)) return []
+  return (given as LabLandPatch[]).filter((p) => !!p && Number.isFinite(p.x) && Number.isFinite(p.z) && amount(p.radius, 0) > 0).slice(0, PATCHES)
+    .map((p) => ({ ...p, density: share(p.density, 0.7) }))
+}
+
+/** The ground under a field of rocks is bare stone, with a ragged edge; a colour of the page's own wins. */
+function stonyPaint(paint: LabLandOptions['paint'], outcrops: readonly LabLandPatch[], rock: string, seed: number): LabLandOptions['paint'] {
+  if (!outcrops.length) return paint
+  const stony = (x: number, z: number) => outcrops.some((p) => Math.hypot(x - p.x, z - p.z) < patchRadius(p, Math.atan2(z - p.z, x - p.x), seed))
+  return (x, z) => paint?.(x, z) ?? (stony(x, z) ? rock : null)
+}
+
+/** Where snow lies, in sizes: as said, or as low as the mountains of a form have it where the climate has snow at all. */
+const snowlineOf = (climate: number, said?: number, form?: number) => said ?? (form !== undefined && climate < NEVER ? Math.min(climate, form) : climate)
 
 /** Marks where the page's own things stand, so that nothing grows through them. */
 function marksOf(scene: Object3D, root: Object3D, size: number) {
@@ -136,18 +156,23 @@ export function land(stage: LabStage, sky: Sky, given: LabLandOptions = {}) {
   const { scene } = stage
   const shares = scene.userData as LabSceneShares
   const size = amount(options.size, SIZE)
-  const around = AROUND.find((a) => a === options.around) ?? 'hills'
-  const climate = climateOf(options.climate)
-  const level = typeof options.level === 'number' && Number.isFinite(options.level) ? options.level : around === 'sea' ? 0 : null
   const seed = Math.floor(amount(options.seed, 5)) % 1000
+  const said = typeof options.level === 'number' && Number.isFinite(options.level) ? options.level : null
+  // A height of the page's own wins over a form.
+  const form = typeof options.height === 'function' ? undefined : FORMS.find((f) => f === options.form)
+  const shape = form ? formShape(form, size, said ?? 0, seed, amount(options.peak, 0) || undefined, options) : null
+  const around = AROUND.find((a) => a === options.around) ?? shape?.around ?? 'hills'
+  const climate = climateOf(options.climate)
+  const level = said ?? ((shape && !shape.dry) || around === 'sea' ? 0 : null)
+  const [woods, outcrops] = [patchesOf(options.woods), patchesOf(options.outcrops)]
   const root = new Group()
   scene.add(root)
   const metre = shares.metre
   const treeHeight = amount(options.treeHeight, metre ? TREE * metre : Math.min(TREE, TREE_SHARE * size))
   const { clear } = options
   const made = landOf(stage, {
-    size, level, climate, seed, treeHeight, town: 0, villages: share(options.villages, 0), metre: treeHeight / TREE, scale: 1, parent: root, paint: options.paint, colors: options.colors ?? {},
-    height: reliefOf({ size, height: typeof options.height === 'function' ? options.height : undefined, level, around, seed, pits: CLIMATES[climate].pits ?? 0 }),
+    size, level, climate, seed, treeHeight, wild: !!shape, woods, outcrops, snowline: snowlineOf(CLIMATES[climate].snowline, amount(options.snow, 0) / size || undefined, shape?.snow), town: 0, villages: share(options.villages, 0), metre: treeHeight / TREE, scale: 1, parent: root, paint: stonyPaint(options.paint, outcrops, String(options.colors?.rock ?? CLIMATES[climate].rock), seed), colors: options.colors ?? {},
+    height: reliefOf({ size, height: shape?.height ?? (typeof options.height === 'function' ? options.height : undefined), level, around, seed, pits: CLIMATES[climate].pits ?? 0, beyond: shape?.beyond, endless: shape?.endless }),
     trees: share(options.trees, 0.5), rocks: share(options.rocks, 0.4), grass: share(options.grass, 0.6),
     allows: (x, z) => !(typeof clear === 'function' && clear(x, z)),
   })
@@ -174,6 +199,10 @@ export function land(stage: LabStage, sky: Sky, given: LabLandOptions = {}) {
   }
   return {
     group: root, size, level, treeHeight,
+    /** The highest place, and the radius of the crater there for a volcano. */
+    summit: summitOf(form, size, made.heightAt),
+    /** Where the land begins, coming in from the edge of the square so far round. */
+    shoreAt: (angle: number) => shoreOf(size, level ?? 0, made.heightAt, angle, shape?.inner),
     /** The height of the ground, in the square and beyond it. */
     heightAt: made.heightAt,
     /** Burns the ground and what grows on it, within a distance of a place. */

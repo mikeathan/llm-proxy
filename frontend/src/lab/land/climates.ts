@@ -23,7 +23,7 @@ interface Climate extends Required<LabLandColors> {
 }
 
 const DAY = { top: '#2a68b8', horizon: '#bcd6e8', sunColor: '#fff2d8', clouds: 0.4, stars: 0 }
-const NEVER = 99
+export const NEVER = 99
 const MEADOW: Climate = {
   grass: '#5f7440', grass2: '#83875a', soil: '#7d6646', rock: '#7e7a72', sand: '#cdb88a', snow: '#eef2f6', bare: 0.22, snowline: 0.62,
   plants: [['broadleaf', 0.68], ['conifer', 0.32]], leaves: ['#4f6638', '#62784a', '#445a35', '#72814d'], needles: ['#33493a', '#3f5742', '#4a5f46'], grows: 1, tuft: '#87965c', sky: DAY,

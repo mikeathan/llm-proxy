@@ -3,7 +3,7 @@
   "fx.beam": ["aim", "group", "mesh", "power", "turn", "turns"],
   "fx.burst": ["every", "go", "going", "height", "mesh", "power", "reset"],
   "fx.city": ["buildings", "burn", "change", "crater", "group", "heightAt", "hit", "metre", "night", "real", "reset", "roads", "size", "street", "sway", "view"],
-  "fx.land": ["burn", "crater", "group", "heightAt", "level", "reset", "size", "treeHeight"],
+  "fx.land": ["burn", "crater", "group", "heightAt", "level", "reset", "shoreAt", "size", "summit", "treeHeight"],
   "fx.life": ["flee", "members", "mesh", "metre", "remove", "reset"],
   "fx.liquid": ["depthAt", "heatAt", "heightAt", "mesh", "pour", "reset", "run", "source"],
   "fx.particles": ["alive", "clear", "emit", "mesh"],

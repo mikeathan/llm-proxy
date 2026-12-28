@@ -212,8 +212,13 @@ export interface LabCarried { foam: Float32Array; mud: Float32Array; runs: Float
  * `flood` says that it stands where land is dry at rest. */
 export interface LabWaterFelt { top: number; depth: number; land: number; runX: number; runZ: number; flood: boolean }
 export interface LabSceneSetting { light: LabLight; plain: boolean }
+/** A thing that came into the water: where the surface is there, how fast it came down and how wide it is, in the scene's units. */
+export type LabSplash = (at: { x: number; y: number; z: number; speed: number; radius: number }) => void
+
 /** What the parts of the frame's library, which are built apart, tell each other: it is kept on the scene (`userData`), and may come at any time. */
 export interface LabSceneShares {
+  /** Set by fx.water: what it does where a thing comes into it (lab/splash.ts). */
+  splash?: LabSplash
   /** The flowing water of the scene; null beyond its square. */
   water?: (x: number, z: number) => LabWaterFelt | null
   /** One metre, in the scene's units, where something in it has a real size. */

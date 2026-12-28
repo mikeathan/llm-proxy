@@ -12,7 +12,41 @@ export type LabHouse = 'cottage' | 'house' | 'flats' | 'church' | 'adobe'
 export interface LabStand<K = string> { kind: K; count: number; room: number; most: number; high: number; matrices: Float32Array; colors: Float32Array; state: Uint8Array; near: InstancedMesh; far: InstancedMesh }
 export interface LabLandColors { grass?: ColorRepresentation; grass2?: ColorRepresentation; soil?: ColorRepresentation; rock?: ColorRepresentation; sand?: ColorRepresentation; snow?: ColorRepresentation }
 
-export interface LabLandOptions {
+export type LabLandForm = 'island' | 'volcano' | 'archipelago' | 'atoll' | 'coast' | 'mountains' | 'valley' | 'hills' | 'lake' | 'river'
+
+/** How a form is shaped; 0 to 1 with 0.5 its own, and `islets` a count. */
+export interface LabLandShaping { rough?: number | undefined; cliffs?: number | undefined; beach?: number | undefined; islets?: number | undefined }
+
+/** A forest or a field of rocks where a page asks for one. */
+export interface LabLandPatch {
+  x: number
+  z: number
+  radius: number
+  /** 0 to 1. */
+  density?: number
+  /** The kind of tree of a forest; the climate's own where none is said. */
+  kind?: LabPlant
+}
+
+/** A form of land: the height in the square, what stands beyond it, and what lies round it. */
+export interface LabLandShape {
+  height: (x: number, z: number) => number
+  beyond?: ((x: number, z: number) => number) | undefined
+  around: LabAround
+  endless?: boolean
+  /** No sea and no water: the land's own level is none. */
+  dry?: boolean
+  /** Where the water of a lake or a river is, to look for its shore from. */
+  inner?: readonly [number, number] | undefined
+  /** Snow lies from this height, in sizes. */
+  snow?: number | undefined
+}
+
+export interface LabLandOptions extends LabLandShaping {
+  /** A whole shape of land by its name, in place of a height (lab/land/forms.ts). */
+  form?: LabLandForm
+  /** How high the summit of a form is, in units. */
+  peak?: number
   /** The side of the square the page works in; the land goes on beyond it to the horizon by itself. */
   size?: number
   /** The height of the ground inside that square. Left out, it is level in the middle and rolls a little beyond. */
@@ -21,6 +55,12 @@ export interface LabLandOptions {
   level?: number
   climate?: LabClimate
   around?: LabAround
+  /** Forests, each where it is asked for, beside what `trees` stands. */
+  woods?: readonly LabLandPatch[]
+  /** Fields of rocks and boulders. */
+  outcrops?: readonly LabLandPatch[]
+  /** Snow lies from this height, in units. */
+  snow?: number
   /** 0 to 1. */
   trees?: number
   rocks?: number
@@ -40,6 +80,12 @@ export interface LabLandOptions {
 export interface LabTown { half: number; mapped: boolean; flats: boolean }
 /** What the land is made from, in units of its own: fx.land gives the scene's, a city its metres. */
 export interface LabLandPlan {
+  /** The land in the square is a form's own and not under the page's things: it is wooded. */
+  wild?: boolean
+  woods?: readonly LabLandPatch[]
+  outcrops?: readonly LabLandPatch[]
+  /** Snow lies from this height, in sizes, in place of the climate's. */
+  snowline?: number | undefined
   size: number
   height: (x: number, z: number) => number
   level: number | null

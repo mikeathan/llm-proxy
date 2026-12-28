@@ -4,7 +4,7 @@ import type { LabFrameClock, LabSceneShares, LabStage } from '../../types/lab'
 import type { LabAround as Around, LabBlastOptions, LabEngine as Engine, LabHit, LabJoined as Joined, LabJoinOptions, LabKeeper as Keeper, LabLoose, LabLooseHandle, LabPart, LabPoint, LabPull as Pull, LabStanding, LabThing, LabThingOptions, LabWorld, LabWorldOptions } from '../../types/labPhysics'
 import type { LabThickFelt } from '../../types/labLiquid'
 import { vec } from '../vec'
-import { colliderOf, thickened } from './bodies'
+import { colliderOf, slipOf, thickened } from './bodies'
 import { firesOf } from './fire'
 import { act, actSoft, miredIn } from './forces'
 import { glowingOf } from './glowing'
@@ -38,6 +38,8 @@ const DUG_REACH = 1.4
 /** A hit slower than this, in metres a second, is a touch; and two that lie on each other are not told of again for so long, in steps. */
 const TOUCH = 0.35
 const AGAIN = 8
+/** A thing that comes down into water slower than this, in metres a second, makes no splash. */
+const SPLASHES = 1.5
 /** A small thing harms a large one less than its speed says, by this power of the share of the weight. */
 const LIGHTER = 0.3
 /** The most pieces of pieces, and the smallest that breaks again, in metres. */
@@ -184,6 +186,7 @@ export function worldOf(starting: Promise<Engine>, stage: LabStage, options: Lab
     }
     thing.rigid = rigid
     rigid.userData = thing
+    thing.slip = slipOf(thing.solids)
     weigh(thing)
     // What is thinner than its way in a step would fly through what it hits.
     if (!fixed && (things.length < FEW || thing.radius < 0.1 * metre)) rigid.enableCcd(true)
@@ -369,8 +372,11 @@ export function worldOf(starting: Promise<Engine>, stage: LabStage, options: Lab
     things.forEach((t, i) => {
       if (around.thick && (steps + i) % TURNS === 0) scorch(t)
       if (!t.moves) return
+      const was = t.wet
       if (t.gel) actSoft(t, around, pulls, STEP, steps + i)
       else act(t, around, pulls, STEP, (steps + i) % TURNS === 0)
+      // It has just come into the water, and fast enough to throw it up: the speed is still the one it came with.
+      if (!was && t.wet && t.lin.y < -SPLASHES * metre) shares.splash?.({ x: t.p.x, y: Number.isFinite(t.waterline) ? t.waterline : t.p.y, z: t.p.z, speed: -t.lin.y, radius: (t.half.x + t.half.z) / 2 })
     })
     world!.step(events!)
     const broken = meet()

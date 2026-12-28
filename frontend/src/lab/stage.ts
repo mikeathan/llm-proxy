@@ -277,8 +277,8 @@ function makeStage(host: Element, options: LabStageOptions): LabStage {
   }
   new ResizeObserver(size).observe(canvas)
   size()
-  hearRoom((room, most) => {
-    height = pictureHeight(ownHeight, room, document.body.getBoundingClientRect().height - canvas.clientHeight, most)
+  hearRoom((room, most, grow) => {
+    height = pictureHeight(ownHeight, room, document.body.getBoundingClientRect().height - canvas.clientHeight, most, grow)
     canvas.style.height = `${height}px`
     size()
   })

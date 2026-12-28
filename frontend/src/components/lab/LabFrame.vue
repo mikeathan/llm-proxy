@@ -43,7 +43,9 @@ const inputs = ref<LabInput[]>([])
 const notes = ref<string[]>([])
 const beside = ref<InstanceType<typeof LabInputs> | null>(null)
 const playerBar = ref<InstanceType<typeof LabPlayer> | null>(null)
-const most = usePictureMost(() => [beside.value?.$el, playerBar.value?.$el], () => inputs.value.length)
+/** Whether the inputs are open on a phone. */
+const unfolded = ref(false)
+const { most, grow } = usePictureMost(() => [beside.value?.$el, playerBar.value?.$el], () => `${inputs.value.length} ${unfolded.value}`)
 
 function restart() {
   keep.value = box.value?.offsetHeight ?? 0
@@ -92,14 +94,14 @@ onMounted(async () => {
     <LoadingState v-else-if="!library" :label="LAB_LOADING" />
     <template v-else>
       <div ref="box" :style="keep ? { minHeight: `${keep}px` } : undefined">
-        <WidgetFrame ref="frame" :code="code" :title="title" :library="library" :fills="hasStage(code)" :city="city?.plan ?? null" :most="most" @lab="said" @fault="emit('fault', $event)" @clock="heard">
+        <WidgetFrame ref="frame" :code="code" :title="title" :library="library" :fills="hasStage(code)" :city="city?.plan ?? null" :most="most" :grow="grow" @lab="said" @fault="emit('fault', $event)" @clock="heard">
           <template v-if="inputs.length" #beside="{ full }">
-            <LabInputs ref="beside" :inputs="inputs" :full="full" @set="setInput" @press="frame?.tell({ type: 'lab-input', id: $event })" @reset="frame?.tell({ type: 'lab-inputs-reset' })" />
+            <LabInputs ref="beside" :inputs="inputs" :full="full" :shown="unfolded" :in-player="moves" @fold="unfolded = $event" @set="setInput" @press="frame?.tell({ type: 'lab-input', id: $event })" @reset="frame?.tell({ type: 'lab-inputs-reset' })" />
           </template>
           <template v-if="moves" #player="{ canFill, fill, full }">
             <LabPlayer
               ref="playerBar"
-              :time="clock?.time ?? 0" :furthest="furthest" :span="span" :playing="!!clock?.playing" :seeking="!clock || clock.seeking" :speed="speed" :can-fill="canFill" :full="full"
+              :time="clock?.time ?? 0" :furthest="furthest" :span="span" :playing="!!clock?.playing" :seeking="!clock || clock.seeking" :speed="speed" :can-fill="canFill" :full="full" :has-inputs="!!inputs.length" :inputs-shown="unfolded" @inputs="unfolded = !unfolded"
               @toggle="player.toggle" @again="player.again" @seek="player.goTo" @speed="player.setSpeed" @fill="fill"
             />
           </template>

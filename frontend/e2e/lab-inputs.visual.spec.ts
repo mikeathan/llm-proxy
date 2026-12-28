@@ -19,6 +19,11 @@ test('the inputs of an experiment stand beside its picture, move it while it sta
   await openLab(page, TURNED)
   await openStill(page)
   const panel = page.locator('[data-test="lab-inputs"]')
+  // On a phone they are folded away until the player's button is pressed.
+  if (info.project.name === 'mobile') {
+    await expect(panel).toBeHidden()
+    await page.locator('[data-test="lab-inputs-toggle"]').click()
+  }
   await expect(panel.locator('output')).toHaveText('12 m/s')
   const [picture, at] = [(await page.locator('[data-test="widget-frame"] iframe').boundingBox())!, (await panel.boundingBox())!]
   if (info.project.name === 'desktop') {
@@ -77,7 +82,14 @@ test('the full screen is the picture\'s own, with the inputs over it, and it com
   // Sharp: its own points and not a small picture drawn larger.
   expect((await size()).drawn).toBeGreaterThan(0.45)
   await lookAt(page, info, 'lab-full')
-  await page.locator('[data-test="lab-inputs-fold"]').click()
+  // Where there is no room beside what is seen they start folded over it.
+  const fold = page.locator('[data-test="lab-inputs-fold"]')
+  if (info.project.name === 'mobile') {
+    await expect(page.locator('[data-test="lab-inputs"] output')).toHaveCount(0)
+    await fold.click()
+    await expect(page.locator('[data-test="lab-inputs"] output')).toHaveCount(1)
+  }
+  await fold.click()
   await expect(page.locator('[data-test="lab-inputs"] output')).toHaveCount(0)
   await page.locator('[data-test="widget-full-leave"]').click()
   await expect.poll(size).toMatchObject({ width: before.width, height: before.height })

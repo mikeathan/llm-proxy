@@ -189,15 +189,18 @@ test('Play stays at hand while the picture fills the window, which on a phone it
   await fillWithPicture(page)
   const height = page.viewportSize()!.height
   const player = (await page.locator('[data-test="lab-player"]').boundingBox())!, seen = (await pictureOf(page).boundingBox())!
-  // The picture goes on under it, and past the window.
-  expect(seen.y + seen.height).toBeGreaterThan(height)
-  expect(Math.abs(player.y + player.height - height)).toBeLessThan(2)
   if (phone) {
-    // From one edge to the other, and at least four fifths of the height.
+    // Cut to fit: all of the picture is above the player, from one edge to the other, and it is most of the window.
+    expect(seen.y + seen.height).toBeLessThanOrEqual(player.y + 1)
+    expect(player.y + player.height).toBeLessThanOrEqual(height + 1)
     expect(seen.width).toBe(await page.locator('#content').evaluate((e) => e.clientWidth))
-    expect(player.y - Math.max(seen.y, 48)).toBeGreaterThan(height * 0.8)
+    expect(seen.height).toBeGreaterThan(height * 0.65)
     for (const name of ['play', 'again', 'speed-choice', 'timeline']) await expectTapArea(page.locator(`[data-test="lab-${name}"]`), 44)
     await expectNoSidewaysScroll(page)
+  } else {
+    // The picture goes on under it, and past the window.
+    expect(seen.y + seen.height).toBeGreaterThan(height)
+    expect(Math.abs(player.y + player.height - height)).toBeLessThan(2)
   }
   await play.click()
   await expect(play).toHaveAccessibleName('Pause')
@@ -1156,6 +1159,10 @@ test('on a phone the picture leaves both sliders and the player in view with it'
   await openLab(page, SLIDERS)
   await openStill(page)
   const picture = page.locator('[data-test="widget-frame"] iframe'), last = page.getByRole('slider', { name: 'Time of day' }), player = page.locator('[data-test="lab-player"]')
+  // Folded, the picture has their room; the button in the player's row opens them.
+  await expect.poll(async () => (await picture.boundingBox())!.height).toBeGreaterThan(420)
+  await expect(last).toBeHidden()
+  await page.locator('[data-test="lab-inputs-toggle"]').click()
   await expect.poll(async () => (await picture.boundingBox())!.height).toBeLessThan(420)
   await picture.evaluate((e) => e.scrollIntoView({ block: 'start' }))
   await page.waitForTimeout(400)

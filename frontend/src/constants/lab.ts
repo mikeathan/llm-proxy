@@ -94,6 +94,8 @@ export const LAB_COMPARE_END = 'Stop comparing'
 export const labVersionName = (n: number) => `Version ${n}`
 export const labPictureFile = (title: string, n: number) => `${title.toLowerCase().replace(/[^\p{L}\p{N}]+/gu, '-').replace(/^-|-$/g, '').slice(0, 60) || 'experiment'}-v${n}.png`
 export const LAB_INPUTS = 'Inputs'
+/** The name of the button that opens the inputs on a phone. */
+export const LAB_CONTROLS = 'Controls'
 export const LAB_INPUTS_RESET = 'Reset the inputs'
 export const LAB_INPUTS_SHOW = 'Show the inputs'
 export const LAB_INPUTS_HIDE = 'Hide the inputs'
@@ -179,6 +181,14 @@ export const LAB_EXAMPLE_LIST: readonly LabExample[] = [
   { purpose: 'scene', title: 'A day over Manhattan', request: 'Manhattan, New York, seen from a slowly circling helicopter while a whole day passes: the sun rises, moves and sets, the shadows turn, and at night the windows light up. A slider for the time of day.' },
   { purpose: 'scene', title: 'Earthquake in an old town', request: 'An earthquake in an old European town by a river: the ground shakes, the houses sway, some of them come down in dust, and it calms down again. A slider for the strength and a button that starts it.' },
   { purpose: 'scene', title: 'Steam engine', request: 'A detailed old steam locomotive on a short track, seen from the side. The wheels, rods and pistons move together as the real ones do, and steam comes from the chimney in time with them. A slider for the speed.' },
+  { purpose: 'scene', title: 'Harbour with ships', request: 'A harbour on a rocky coast with a lighthouse: a cruise ship, a cargo ship and small sailing and fishing boats ride the swell and leave wakes, birds fly over and people walk on the quay. A slider for the height of the waves and one for the time of day.' },
+  { purpose: 'scene', title: 'Coral atoll', request: 'A coral atoll seen from a low flight round it: a clear shallow lagoon inside the ring of reef and dark deep sea outside, palms, white sand, a few boats at anchor and a seaplane landing. A slider for the time of day.' },
+  { purpose: 'scene', title: 'Lava meets the sea', request: 'A volcanic coast at dusk where streams of lava pour down the slopes into the sea, which boils up in steam, and the lava cools to new black land. Sliders for how much lava comes out and for the wind.' },
+  { purpose: 'scene', title: 'Drop test', request: 'A tall tower over a deep pool: drop a bowling ball, a beach ball, a wooden crate or a stone from a height of my choice, and watch it fall, splash and sink or float by its real weight. Show the speed as it hits the water.' },
+  { purpose: 'scene', title: 'Dam break', request: 'A dam at the head of a valley with a small village below it gives way: the water rushes down, floods the streets, carries crates and cars with it and settles in the low fields. A button that breaks the dam and a slider for how full the lake is.' },
+  { purpose: 'scene', title: 'Wrecking ball', request: 'A crane swings a heavy wrecking ball into a brick tower on a building site, and the bricks fly and pile up as they would. Sliders for the weight of the ball and how far it is pulled back, and a button to let go.' },
+  { purpose: 'scene', title: 'Meteor strike', request: 'A meteor falls on a city at dusk: a bright flash, a blast that brings down the houses near it, a crater, fires and a tall cloud of dust. A slider for the size of the meteor and a button that sends it.' },
+  { purpose: 'scene', title: 'Savanna', request: 'A savanna in the evening with a water hole: elephants, giraffes and horses walk and graze, birds circle, and an open truck drives slowly past on a dirt track. A button that startles the herd.' },
   { purpose: 'explain', title: 'Waves in a house', request: 'How Wi-Fi waves spread and bounce inside a house, on a floor plan seen from above. The router can be dragged to any room. Show the waves passing through doors, bouncing off walls and getting weaker, and how strong the signal is in each room. Inputs for the frequency (2.4 or 5 GHz) and what the walls are made of.' },
   { purpose: 'explain', title: 'How a language model reads', request: 'How a language model turns a sentence into its next word, step by step: tokens, embeddings, attention, layers and the chances of the next word. I type the sentence. A token can be chosen to see which others it looks at. A slider for the temperature changes the chances. It is a tiny made-up model; say so.' },
   { purpose: 'explain', title: 'Waves that meet', request: 'Two sources in water seen from above, sending round waves that add up and cancel out. Sliders for the distance between the sources and the wavelength. The sources can be dragged.' },
@@ -189,6 +199,9 @@ export const LAB_EXAMPLE_LIST: readonly LabExample[] = [
   { purpose: 'explain', title: 'Sorting, side by side', request: 'Bubble sort, insertion sort, merge sort and quicksort run side by side on the same shuffled bars, one step at a time, with the number of comparisons under each. A Shuffle again button.' },
   { purpose: 'explain', title: 'Surface of a formula', request: 'A 3D surface of z = sin(a·x)·cos(b·y) over x and y from -5 to 5, coloured by height. Sliders for a and b change it at once.' },
   { purpose: 'explain', title: 'Molecules', request: 'A 3D ball-and-stick model of a molecule. A dropdown chooses water, methane, ammonia or benzene, with the right angles between the bonds. Colour the atoms by element and show which colour is which.' },
+  { purpose: 'explain', title: 'Why there are tides', request: 'The earth and the moon in space, with the sea drawn as a bulge that follows the moon, and a harbour whose water rises and falls as the earth turns. A slider for the speed of time and a checkbox that adds the pull of the sun.' },
+  { purpose: 'explain', title: 'Throwing a ball', request: 'A ball thrown across a flat field, drawn from the side, with its path, its speed arrows and a graph of height against time. The thrower can be dragged to set the angle and the speed. Inputs for air drag and for the earth, the moon or Mars.' },
+  { purpose: 'explain', title: 'How a lock works', request: 'A cut-through of a pin tumbler lock: a key slides in, each pin rises to its height, and the cylinder turns only when all are right. A dropdown with a right key and two wrong ones.' },
   { purpose: 'code', title: 'Fractal', request: 'A function that draws the Mandelbrot set as a picture, coloured by how fast each point escapes. Sliders for the zoom, the place it looks at and the number of steps, which draw it again at once.' },
   { purpose: 'code', title: 'Prime numbers', request: 'Code that finds the prime numbers up to a limit with a sieve, and prints how many there are, the last ten and the time it took. In an editor, so that I can change it and run it again.' },
   { purpose: 'code', title: 'Guess the number', request: 'A small game in the terminal: the program thinks of a number from 1 to 100, asks me for a guess, says higher or lower, and counts my tries. It asks at the end whether to play again.' },
@@ -196,6 +209,9 @@ export const LAB_EXAMPLE_LIST: readonly LabExample[] = [
   { purpose: 'code', title: 'Secret messages', request: 'A Caesar cipher: it asks for a message and a shift, prints the secret message, then breaks it again without the shift by counting letters, and shows how sure it is.' },
   { purpose: 'code', title: 'Eight queens', request: 'Code that places eight queens on a chessboard so that none attacks another, with backtracking. Print the first solution as a board, how many solutions there are and how many positions were tried. The size of the board is easy to change.' },
   { purpose: 'code', title: 'Loan calculator', request: 'Code that works out a loan: the monthly payment, the total interest and a table with one line for each year. The amount, the rate and the years are at the top, and it then compares paying a little more each month.' },
+  { purpose: 'code', title: 'Maze', request: 'Code that carves a random maze and then finds the way through it, drawing each step of both as a picture. Sliders for the size and the speed.' },
+  { purpose: 'code', title: 'Flock of birds', request: 'A flock of birds drawn as a picture, each following three simple rules about its neighbours. Sliders for how strongly each rule pulls, and the number of birds.' },
+  { purpose: 'code', title: 'Falling sand', request: 'A falling sand toy drawn as a picture: sand, water and stone poured from the top, each moving by its own simple rule. Sliders for how much of each is poured.' },
 ]
 
 /** The longest name of a place that is looked up for a city, and what the page says under a city, whose words are the page's own and not the experiment's. */

@@ -29,6 +29,8 @@ export class Thing implements LabThing {
   half = new Vector3()
   middle = new Vector3()
   radius = 0
+  /** The share of its box's face that its shape meets the air with (bodies.ts). */
+  slip = 1
   /** In cubic units. */
   volume = 0
   kilos = 0

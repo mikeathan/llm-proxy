@@ -253,6 +253,27 @@ describe('forces', () => {
     run(12)
     expect(Math.abs(new Vector3(0, 1, 0).applyQuaternion(mesh.quaternion).y)).toBeGreaterThan(0.95)
   })
+  it('asks the water for a splash once where something comes into it fast, and none for what is laid in it', async () => {
+    const splash = vi.fn()
+    const into = async (from: number) => {
+      splash.mockClear()
+      const { world, run } = await scene({}, (shares) => { still(5)(shares); shares.splash = splash })
+      world.add(box(1, 0, from, 0), { material: 'stone' })
+      run(2)
+      return splash.mock.calls.map(([at]) => at as { speed: number })
+    }
+    const fallen = await into(8)
+    expect(fallen).toHaveLength(1)
+    expect(fallen[0]!.speed).toBeGreaterThan(8)
+    expect(await into(0.55)).toHaveLength(0)
+  })
+  it('passes through air by its shape: a ball more easily than a box', async () => {
+    const { world, run } = await scene()
+    const ball = world.add(shape(new SphereGeometry(0.3), 0, 500, 0), { material: 'plastic', weight: 0.2 })
+    const crate = world.add(box(0.6, 5, 500, 0), { material: 'plastic', weight: 0.2 })
+    run(3)
+    expect(ball.position.y).toBeLessThan(crate.position.y - 1)
+  })
   it('carries what floats with a stream, and lets things rise under water', async () => {
     const { world, run } = await scene({}, (shares) => { shares.water = () => ({ top: 0, depth: 5, land: -5, runX: 2, runZ: 0, flood: true }) })
     const plank = world.add(shape(new BoxGeometry(2, 0.2, 0.5), 0, 0, 0), { material: 'wood' })
