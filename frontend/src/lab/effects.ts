@@ -14,7 +14,7 @@ import { lightBySky } from './skyLight'
 import { box, fit, surface } from './surfaces'
 import { shade } from './shade'
 import { vec } from './vec'
-import { DRY, filmOf, shallowWater } from './water'
+import { G, DRY, filmOf, shallowWater } from './water'
 import { weather } from './weather'
 import type { LabAir, LabSceneShares, LabSkyOptions, LabStage, LabWaterOptions, LabWaterSide } from '../types/lab'
 
@@ -273,7 +273,7 @@ function water(stage: LabStage, options: LabWaterOptions = {}) {
     // The city may be made after its sea.
     if (flow) {
       material.uniforms.film!.value = flow.film = filmOf(size, shares.metre)
-      if (shares.gravity) flow.gravity = shares.gravity
+      flow.gravity = shares.gravity ?? G * (shares.metre ?? 1)
     }
     flow?.advance(dt)
     for (let i = 0; i < tops.length; i++) {

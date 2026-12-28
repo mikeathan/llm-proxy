@@ -35,6 +35,22 @@ describe('the height of a water', () => {
   })
 })
 
+describe('how fast water falls', () => {
+  // A wave of the same water, in scenes whose metre differs: it goes at the root of 9.8 metres a second squared times its depth.
+  const reached = (shares: LabSceneShares) => {
+    const { stage, scene, run } = setting()
+    Object.assign(scene.userData, shares)
+    const sea = water(stage, { size: 40, cells: 40, level: 1, ground: () => 0 })
+    sea.push(-10, 0, 2, 2)
+    run(3)
+    return Math.abs(sea.heightAt(0, 0) - 1)
+  }
+  it('is that of the scene, or of its metre where no world says', () => {
+    expect(reached({ metre: 0.05 })).toBeLessThan(reached({}) / 4)
+    expect(reached({ metre: 0.05 })).toBeCloseTo(reached({ metre: 1, gravity: 0.49 }), 4)
+  })
+})
+
 describe('waves of the card', () => {
   const waves = [{ height: 1, length: 12, direction: [1, 0] as const }, { height: 0.4, length: 5, direction: [1, 1] as const }]
   it('are as high as asked, move, and are still at the edge of the square and beyond', () => {

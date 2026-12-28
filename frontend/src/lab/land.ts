@@ -176,7 +176,8 @@ export function land(stage: LabStage, sky: Sky, given: LabLandOptions = {}) {
     trees: share(options.trees, 0.5), rocks: share(options.rocks, 0.4), grass: share(options.grass, 0.6),
     allows: (x, z) => !(typeof clear === 'function' && clear(x, z)),
   })
-  shares.land = { size, level, metre: treeHeight / TREE, taken: made.taken, get dug() { return made.dug }, heightAt: made.heightAt, burn: made.burn, fell: made.fell }
+  const scaled = amount(options.treeHeight, 0) / TREE || undefined
+  shares.land = { size, level, metre: treeHeight / TREE, scaled, taken: made.taken, get dug() { return made.dug }, heightAt: made.heightAt, burn: made.burn, fell: made.fell }
   // A scene of nothing but its land is framed by this; where the page has a thing of its own, that is. It is no mesh: nothing draws it, points at it or lies under it.
   const frame = Object.assign(new Object3D(), { geometry: new BoxGeometry(size * 0.8, treeHeight, size * 0.8).translate(0, made.heightAt(0, 0) + treeHeight / 2, 0) })
   frame.userData = { backdrop: true, frames: true }

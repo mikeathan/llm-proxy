@@ -23,6 +23,8 @@ import type { LabHerdMaker } from '../types/labLife'
 // outside.
 
 const STYLES: readonly CityStyle[] = ['modern', 'old', 'low']
+/** How many metres across an invented city may be. */
+const WIDTHS = { least: 200, most: 1500 }
 const GROUND = '#6f6d68'
 /** The land beyond the last houses, in halves of the city: where the built ground ends, and where the land begins to rise, which is behind what a
  * blast or a wave of a page sends out over level ground. How high it rises, in halves; a real
@@ -87,14 +89,17 @@ function city(stage: LabStage, options: LabCityOptions = {}) {
   const random = randomOf(seed + 1000)
   const style = STYLES.includes(options.style!) ? options.style! : 'modern'
   const open = options.ground !== false
-  const whole = real ? given : invent({ style, tallest: options.tallest ? amount(options.tallest, 190) : undefined, park: share(options.park, 0.07), river: !!options.river, seed })
-  const plan = open ? whole : squareOf(whole)
+  const shares = stage.scene.userData as LabSceneShares
   const size = amount(options.size, 150)
+  // A made-up city is as wide as fits the scale the scene already has, so that its houses, its trees and its water are of one world.
+  const declared = shares.metre ?? shares.land?.scaled
+  const width = Math.max(WIDTHS.least, Math.min(WIDTHS.most, amount(options.width, declared ? size / declared : WIDTHS.most)))
+  const whole = real ? given : invent({ style, tallest: options.tallest ? amount(options.tallest, 190) : undefined, park: share(options.park, 0.07), river: !!options.river, seed, width })
+  const plan = open ? whole : squareOf(whole)
   const metre = size / (2 * plan.half)
   const root = new Group()
   root.scale.setScalar(metre)
   stage.scene.add(root)
-  const shares = stage.scene.userData as LabSceneShares
   shares.metre = metre
   /** The water of the scene (fx.water), or what is thick (fx.liquid), which may be made after the city, in metres from its middle and from its street. */
   const waterAt = (x: number, z: number): LabWaterFelt | null => {

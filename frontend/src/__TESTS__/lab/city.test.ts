@@ -98,6 +98,36 @@ describe('fx.city', () => {
     expect(made(undefined, { place: 'Oslo' }).city.real).toBe(false)
   })
 
+  const metreOf = (more: object, shares: object = {}) => {
+    Object.assign(globalThis, { labCity: undefined })
+    const stage = { scene: new Scene(), sun: null, onFrame: () => {} }
+    Object.assign(stage.scene.userData, shares)
+    const city = fx.city(stage, more)
+    return { city, metre: stage.scene.userData.metre as number }
+  }
+
+  it('is a kilometre and a half wide of its own accord, and as wide as it is told', () => {
+    expect(metreOf({ size: 150 }).metre).toBeCloseTo(0.1)
+    expect(metreOf({ size: 150, width: 300 }).metre).toBeCloseTo(0.5)
+    expect(metreOf({ size: 20, width: 40 }).metre).toBeCloseTo(20 / 200)
+  })
+
+  it('that is made up takes the scale the scene already has, and keeps to its widths', () => {
+    expect(metreOf({ size: 20 }, { metre: 0.045 }).metre).toBeCloseTo(0.045)
+    expect(metreOf({ size: 20 }, { land: { scaled: 0.045 } }).metre).toBeCloseTo(0.045)
+    expect(metreOf({ size: 20 }, { land: { metre: 0.045 } }).metre).toBeCloseTo(20 / 1500)
+    expect(metreOf({ size: 150 }, { metre: 1 }).metre).toBeCloseTo(150 / 200)
+    expect(metreOf({ size: 150 }, { metre: 0.01 }).metre).toBeCloseTo(0.1)
+  })
+
+  it('that is small has its river and its houses inside it', () => {
+    const plan = invent({ ...options, style: 'old', river: true, width: 300 })
+    expect(plan.half).toBe(150)
+    expect(plan.water).toHaveLength(1)
+    const near = plan.parts.filter((p) => Math.abs(p.rings[0]![0]!) < 150 && Math.abs(p.rings[0]![1]!) < 150)
+    expect(near.length).toBeGreaterThan(20)
+  })
+
   it('gives its buildings and streets in the units of the scene', () => {
     const { city, stage } = made(small, { place: 'Oslo', size: 150 })
     expect(city.metre).toBeCloseTo(0.1)
