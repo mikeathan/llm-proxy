@@ -279,7 +279,7 @@ function city(stage: LabStage, options: LabCityOptions = {}) {
     show(b)
   }
   /** Harms all that stands within a distance of a place, less the farther off; what is hit hard comes down as time goes on. Gives back what was newly harmed. */
-  function hit(x: number, z: number, radius: number, power = 1, reach = Math.max(radius, size / 2)) {
+  function hit(x: number, z: number, radius: number, power = 1, reach = Math.max(radius, size / 2), swept = false) {
     if ([x, z, radius, power, reach].some((v) => Number.isNaN(Number(v)))) return []
     const force = (px: number, pz: number) => { const d = Math.hypot(px - x, pz - z); return d > radius ? 0 : power * (1 - 0.75 * Math.min(1, d / reach)) }
     const now: LabCityBuilding[] = []
@@ -298,7 +298,8 @@ function city(stage: LabStage, options: LabCityOptions = {}) {
         const [dx, dz] = [b.x - x, b.z - z]
         const lean = (0.03 + 0.14 * ((own.get(b)! * 0.37) % 1)) / (Math.hypot(dx, dz) || 1)
         const give = lending()
-        if (give && mine && left < b.stands) debris.throwFrom({ ...solids[b.index]!, height: b.stands / metre }, { x: x / metre, z: z / metre }, hard, give)
+        // What water brings down it takes with it: hundreds of pieces rolling under a flood hold the picture up and hardly show.
+        if (give && mine && left < b.stands && !swept) debris.throwFrom({ ...solids[b.index]!, height: b.stands / metre }, { x: x / metre, z: z / metre }, hard, give)
         if (left < b.stands) falling.set(b, { from: b.stands, to: left, age: 0, takes: 0.8 + (b.height / metre) * 0.02, leanX: dx * lean, leanZ: dz * lean })
       }
       if (!falling.has(b)) show(b)

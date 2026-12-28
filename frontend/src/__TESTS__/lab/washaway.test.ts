@@ -32,6 +32,7 @@ describe('what a flood does', () => {
     run(2)
     expect(hit).toHaveBeenCalledTimes(2)
     const [low, tall] = hit.mock.calls.map((c) => c[3] as number)
+    expect(hit.mock.calls.every((c) => c[5] === true)).toBe(true)
     expect(low).toBeGreaterThan(0.8)
     expect(tall).toBeLessThan(low! / 3)
   })
