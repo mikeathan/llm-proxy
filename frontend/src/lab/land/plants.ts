@@ -153,5 +153,10 @@ export function plantsOf(plan: LabLandPlan, few: boolean, woods: (x: number, z: 
   }
   /** Knocks over the trees within a distance of a place. */
   const fell = (x: number, z: number, radius: number, goesX: number, goesZ: number) => stands.fell((kind) => !HOUSES.includes(kind) && kind !== 'rock' && kind !== 'tuft', x, z, radius, goesX, goesZ)
-  return { stands, plant, burn, fell }
+  /** What water running that way does to what stands within a distance of a place. */
+  function wash(x: number, z: number, radius: number, goesX: number, goesZ: number, hard: boolean) {
+    fell(x, z, radius, goesX, goesZ)
+    if (hard) stands.mark((kind, px, pz) => (HOUSES.includes(kind) && Math.hypot(px - x, pz - z) <= radius ? FALLEN : WHOLE))
+  }
+  return { stands, plant, burn, fell, wash }
 }

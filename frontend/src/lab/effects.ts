@@ -14,6 +14,7 @@ import { lightBySky } from './skyLight'
 import { box, fit, surface } from './surfaces'
 import { shade } from './shade'
 import { vec } from './vec'
+import { washOf } from './washaway'
 import { G, DRY, filmOf, shallowWater } from './water'
 import { weather } from './weather'
 import type { LabAir, LabSceneShares, LabSkyOptions, LabStage, LabWaterOptions, LabWaterSide } from '../types/lab'
@@ -198,6 +199,7 @@ function water(stage: LabStage, options: LabWaterOptions = {}) {
   const tops = new Float32Array(n * n)
   const carried = flow && carriedBy(flow, n, tops)
   const shares = stage.scene.userData as LabSceneShares
+  const wash = flow && washOf(shares)
   // What stands in the water asks here: the cars of fx.city, which is a part of its own.
   if (flow && carried) {
     shares.water = feltIn(flow, size, n, tops, carried.runs)
@@ -277,6 +279,7 @@ function water(stage: LabStage, options: LabWaterOptions = {}) {
       flow.gravity = shares.gravity ?? G * (shares.metre ?? 1)
     }
     flow?.advance(dt)
+    wash?.step(dt)
     for (let i = 0; i < tops.length; i++) {
       if (flow) {
         tops[i] = flow.land[i]! + flow.depth[i]!
@@ -316,7 +319,7 @@ function water(stage: LabStage, options: LabWaterOptions = {}) {
     block: (x: number, z: number, width: number, deep: number, turn?: number) => flow?.block(x, z, width, deep, turn),
     fill: (x: number, z: number, width: number, deep: number, to: number, turn?: number) => flow?.fill(x, z, width, deep, to, turn),
     /** Drawn at once, since a paused stage does not call for the next step. */
-    reset() { flow?.reset(); carried?.reset(); splashes.clear(); own.foam.array.fill(0); update(0, now) },
+    reset() { flow?.reset(); carried?.reset(); wash?.reset(); splashes.clear(); own.foam.array.fill(0); update(0, now) },
   }
 }
 
