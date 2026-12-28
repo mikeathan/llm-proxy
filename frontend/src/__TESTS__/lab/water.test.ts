@@ -362,3 +362,66 @@ describe('water of a scene with a world', () => {
     expect(arrives(9.8 / 4) / arrives(9.8)).toBeCloseTo(2, 0)
   })
 })
+
+describe('water held back and let go', () => {
+  const dry = () => shallowWater(SIZE, CELLS, -1, () => 0)
+  /** How much there is on either side of x = 0. */
+  const held = (water: ReturnType<typeof shallowWater>) => water.depth.reduce((sum, d, i) => (water.xOf(i) < 0 ? [sum[0]! + d, sum[1]!] : [sum[0]!, sum[1]! + d]), [0, 0])
+
+  it('stands where it is filled, up to a level over dry land, and comes back when all starts again', () => {
+    const water = dry()
+    water.fill(-10, 0, 10, 10, 2)
+    expect(water.depth[water.indexOf(-10, 0)]).toBeCloseTo(2, 5)
+    expect(water.depth[water.indexOf(5, 0)]).toBe(0)
+    run(water, 2)
+    water.reset()
+    expect(water.depth[water.indexOf(-10, 0)]).toBeCloseTo(2, 5)
+    expect(water.depth[water.indexOf(5, 0)]).toBe(0)
+  })
+
+  it('is held by a wall until the wall goes, and then goes on with none lost', () => {
+    const water = dry()
+    const wall = water.block(0, 0, 0.5, 2 * SIZE)
+    water.fill(-10, 0, 20, SIZE, 1)
+    run(water, 3)
+    const [full, none] = held(water)
+    expect(none).toBe(0)
+    wall.remove()
+    run(water, 3)
+    const [left, right] = held(water)
+    expect(right).toBeGreaterThan(full! * 0.15)
+    expect((left! + right!) / full!).toBeCloseTo(1, 1)
+  })
+
+  it('has the walls still standing over one that goes, and starts again with each', () => {
+    const water = dry()
+    const [a, b] = [water.block(0, 0, 0.5, 2 * SIZE), water.block(0, 0, 0.5, 2 * SIZE)]
+    water.fill(-10, 0, 20, SIZE, 1)
+    a.remove()
+    a.remove()
+    run(water, 2)
+    expect(held(water)[1]).toBe(0)
+    b.remove()
+    run(water, 2)
+    expect(held(water)[1]).toBeGreaterThan(0)
+    water.reset()
+    expect(held(water)[1]).toBe(0)
+  })
+
+  it('does not run off over the edge of the sea it is filled above', () => {
+    const water = shallowWater(SIZE, CELLS, 0, (x) => (x < 0 ? -2 : 1))
+    water.block(0, 0, 0.5, 2 * SIZE)
+    water.fill(-10, 0, 20, SIZE, 3)
+    run(water, 10)
+    expect(water.depth[water.indexOf(-SIZE / 2, 0)]).toBeCloseTo(5, 1)
+    expect(water.depth[water.indexOf(-2, 0)]).toBeCloseTo(5, 1)
+  })
+
+  it('can be poured where the land is dry', () => {
+    const water = dry()
+    water.push(5, 5, 2, 0.5)
+    expect(water.depth[water.indexOf(5, 5)]).toBeGreaterThan(0.3)
+    water.push(5, 5, 2, -5)
+    expect(water.depth[water.indexOf(5, 5)]).toBe(0)
+  })
+})

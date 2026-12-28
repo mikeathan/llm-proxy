@@ -2,6 +2,7 @@ import { Box3, BoxGeometry, Color, Group, type InstancedMesh, Matrix4, Mesh, Mes
 import type { LabSceneSetting, LabSceneShares, LabStage } from '../types/lab'
 import type { LabLandOptions, LabLandPatch, LabLandPlan } from '../types/labLand'
 import { isBackdrop } from './framing'
+import { grounded } from './tones'
 import { hazeOver } from './haze'
 import { CLIMATES, climateOf, NEVER } from './land/climates'
 import { FORMS, formShape, shoreOf, summitOf } from './land/forms'
@@ -139,6 +140,7 @@ export function landOf(stage: LabStage, plan: LabLandPlan) {
       scorch(x, z, radius, power)
     },
     fell: plants.fell,
+    wash: plants.wash,
     dig(x: number, z: number, radius: number, depth: number) {
       if (!(radius > 0) || !Number.isFinite(x + z + radius + depth)) return
       soil.dig(x, z, radius, depth)
@@ -171,12 +173,13 @@ export function land(stage: LabStage, sky: Sky, given: LabLandOptions = {}) {
   const treeHeight = amount(options.treeHeight, metre ? TREE * metre : Math.min(TREE, TREE_SHARE * size))
   const { clear } = options
   const made = landOf(stage, {
-    size, level, climate, seed, treeHeight, wild: !!shape, woods, outcrops, snowline: snowlineOf(CLIMATES[climate].snowline, amount(options.snow, 0) / size || undefined, shape?.snow), town: 0, villages: share(options.villages, 0), metre: treeHeight / TREE, scale: 1, parent: root, paint: stonyPaint(options.paint, outcrops, String(options.colors?.rock ?? CLIMATES[climate].rock), seed), colors: options.colors ?? {},
+    size, level, climate, seed, treeHeight, wild: !!shape, woods, outcrops, snowline: snowlineOf(CLIMATES[climate].snowline, amount(options.snow, 0) / size || undefined, shape?.snow), town: 0, villages: share(options.villages, 0), metre: treeHeight / TREE, scale: 1, parent: root, paint: stonyPaint(options.paint, outcrops, String(options.colors?.rock ?? CLIMATES[climate].rock), seed), colors: grounded(options.colors ?? {}),
     height: reliefOf({ size, height: shape?.height ?? (typeof options.height === 'function' ? options.height : undefined), level, around, seed, pits: CLIMATES[climate].pits ?? 0, beyond: shape?.beyond, endless: shape?.endless }),
     trees: share(options.trees, 0.5), rocks: share(options.rocks, 0.4), grass: share(options.grass, 0.6),
     allows: (x, z) => !(typeof clear === 'function' && clear(x, z)),
   })
-  shares.land = { size, level, metre: treeHeight / TREE, taken: made.taken, get dug() { return made.dug }, heightAt: made.heightAt, burn: made.burn, fell: made.fell }
+  const scaled = amount(options.treeHeight, 0) / TREE || undefined
+  shares.land = { size, level, metre: treeHeight / TREE, scaled, taken: made.taken, get dug() { return made.dug }, heightAt: made.heightAt, burn: made.burn, fell: made.fell, wash: made.wash }
   // A scene of nothing but its land is framed by this; where the page has a thing of its own, that is. It is no mesh: nothing draws it, points at it or lies under it.
   const frame = Object.assign(new Object3D(), { geometry: new BoxGeometry(size * 0.8, treeHeight, size * 0.8).translate(0, made.heightAt(0, 0) + treeHeight / 2, 0) })
   frame.userData = { backdrop: true, frames: true }

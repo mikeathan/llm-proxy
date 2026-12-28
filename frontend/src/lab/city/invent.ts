@@ -3,6 +3,7 @@ import type { CityPart, CityPlan, CityRoad, CityStyle, InventOptions } from '../
 // A city nobody built (ADR-0192), in the same plain numbers as a real one: streets on lines that are not evenly spaced, the whole of it bent a little, blocks
 // between them, and in each block what its style builds there. Everything is in metres.
 
+/** Half the width of a city that is not told one, in metres. */
 const HALF = 750
 /** How far, in halves of the square, buildings go on as a setting, and from where they are made simpler. */
 const FAR = 1.75
@@ -38,13 +39,16 @@ export function randomOf(seed: number): () => number {
 /** A block between four streets, with u and v from 0 to 1 along its sides, and its sides in metres. */
 interface Block { at: (u: number, v: number) => Point; wide: number; deep: number; off: number; near: boolean; high: number }
 
-export function invent({ style, tallest = TALLEST[style], park, river, seed }: InventOptions): CityPlan {
+export function invent({ style, tallest = TALLEST[style], park, river, seed, width: across = 2 * HALF }: InventOptions): CityPlan {
+  const half = across / 2
+  /** A small town's river does not swing as far as a great one's. */
+  const swings = Math.min(1, half / HALF)
   const random = randomOf(seed)
   const between = (a: number, b: number) => a + (b - a) * random()
   const pick = (list: readonly number[]) => list[Math.floor(random() * list.length)]!
-  const plan: CityPlan = { half: HALF, parts: [], roads: [], water: [], green: [] }
+  const plan: CityPlan = { half, parts: [], roads: [], water: [], green: [] }
   const streets = STREETS[style]
-  const far = HALF * FAR
+  const far = half * FAR
 
   const linesOf = ([a, b]: [number, number]) => {
     const out = [0]
@@ -62,13 +66,13 @@ export function invent({ style, tallest = TALLEST[style], park, river, seed }: I
   }
   // Where two streets cross is moved a little, for the blocks and the streets there alike: an old town has no straight lines.
   const crossings = xs.map(() => zs.map((): Point => [between(-1, 1) * streets.loose, between(-1, 1) * streets.loose]))
-  const riverAt = (x: number) => HALF * 0.34 + 90 * Math.sin(x / 420 + seed)
+  const riverAt = (x: number) => half * 0.34 + 90 * swings * Math.sin(x / (420 * swings) + seed)
 
   // Heights gather round one middle, with a smaller second one, as real cities do.
-  const heart: Point = [between(-0.12, 0.12) * HALF, between(-0.12, 0.12) * HALF]
-  const second: Point = [between(0.45, 0.7) * HALF * (random() < 0.5 ? -1 : 1), between(0.35, 0.7) * HALF * (random() < 0.5 ? -1 : 1)]
+  const heart: Point = [between(-0.12, 0.12) * half, between(-0.12, 0.12) * half]
+  const second: Point = [between(0.45, 0.7) * half * (random() < 0.5 ? -1 : 1), between(0.35, 0.7) * half * (random() < 0.5 ? -1 : 1)]
   const highAt = ([x, z]: Point) => {
-    const [a, b] = [Math.hypot(x - heart[0], z - heart[1]) / HALF, Math.hypot(x - second[0], z - second[1]) / HALF]
+    const [a, b] = [Math.hypot(x - heart[0], z - heart[1]) / half, Math.hypot(x - second[0], z - second[1]) / half]
     return Math.max(Math.exp(-a * a * 3.4), 0.55 * Math.exp(-b * b * 9))
   }
 
@@ -154,7 +158,7 @@ export function invent({ style, tallest = TALLEST[style], park, river, seed }: I
     const [a, b, c, d] = [corner(x0, z0, i, j), corner(x1, z0, i + 1, j), corner(x0, z1, i, j + 1), corner(x1, z1, i + 1, j + 1)]
     const at = (u: number, v: number): Point => [0, 1].map((k) => (a[k]! * (1 - u) + b[k]! * u) * (1 - v) + (c[k]! * (1 - u) + d[k]! * u) * v) as unknown as Point
     const middle = at(0.5, 0.5)
-    const off = Math.hypot(middle[0], middle[1]) / HALF
+    const off = Math.hypot(middle[0], middle[1]) / half
     if (off > FAR) continue
     const wet = river && [x0, x1].some((x) => z0 < riverAt(x) + RIVER / 2 + BANK && z1 > riverAt(x) - RIVER / 2 - BANK)
     if (wet || (random() < park && off > 0.15)) { plan.green.push([[a, b, d, c].flat()]); continue }

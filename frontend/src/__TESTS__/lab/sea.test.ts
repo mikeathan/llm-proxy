@@ -1,5 +1,5 @@
 import RAPIER from '@dimforge/rapier3d-compat'
-import { BoxGeometry, Mesh, PerspectiveCamera, Scene, Vector3 } from 'three'
+import { BoxGeometry, Color, Mesh, PerspectiveCamera, Scene, Vector3 } from 'three'
 import { beforeAll, describe, expect, it } from 'vitest'
 import { ship } from '../../lab/craft'
 import { worldOf } from '../../lab/physics/world'
@@ -32,6 +32,23 @@ describe('the height of a water', () => {
     const sea = water(stage, { size: 40, cells: 40, level: 2, height: () => 1 })
     expect(sea.heightAt(500, -500)).toBeCloseTo(2, 5)
     expect(sea.heightAt(NaN, 0)).toBeCloseTo(sea.heightAt(-20, 0), 5)
+  })
+})
+
+describe('how fast water falls', () => {
+  // A wave of the same water, in scenes whose metre differs: it goes at the root of 9.8 metres a second squared times its depth.
+  const reached = (shares: LabSceneShares) => {
+    const { stage, scene, run } = setting()
+    Object.assign(scene.userData, shares)
+    const sea = water(stage, { size: 40, cells: 20, level: 1, ground: () => 0 })
+    sea.push(-10, 0, 2, 2)
+    run(3)
+    return Math.abs(sea.heightAt(0, 0) - 1)
+  }
+  it('is that of its world, and is left alone by a scale that no world came with', () => {
+    const unscaled = reached({})
+    expect(reached({ metre: 0.05, gravity: 0.49 })).toBeLessThan(unscaled / 4)
+    expect(reached({ metre: 0.05 })).toBeCloseTo(unscaled, 4)
   })
 })
 
@@ -120,4 +137,16 @@ describe('ships in a world on a sea with waves', () => {
     expect(hits).toBeGreaterThan(0)
     expect(left.position.x).toBeLessThan(right.position.x)
   }, 30_000)
+})
+
+describe('the key light under a dark sky', () => {
+  it('keeps its hue and is bright enough to see by, and a light one is as it was', async () => {
+    const { seenBy } = await import('../../lab/tones')
+    const [night, black, day] = [new Color('#3b4a66'), new Color('#000000'), new Color('#fff2d8')]
+    const lit = seenBy(night)
+    expect(0.2126 * lit.r + 0.7152 * lit.g + 0.0722 * lit.b).toBeCloseTo(0.22, 5)
+    expect(lit.b / lit.r).toBeCloseTo(night.b / night.r, 5)
+    expect(seenBy(black).r).toBeCloseTo(0.22, 5)
+    expect(seenBy(day).getHex()).toBe(day.getHex())
+  })
 })

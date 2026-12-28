@@ -5,6 +5,7 @@ import type { LabAround as Around, LabBlastOptions, LabEngine as Engine, LabHit,
 import type { LabThickFelt } from '../../types/labLiquid'
 import { vec } from '../vec'
 import { colliderOf, slipOf, thickened } from './bodies'
+import { damsOf } from './dams'
 import { firesOf } from './fire'
 import { act, actSoft, miredIn } from './forces'
 import { glowingOf } from './glowing'
@@ -75,6 +76,7 @@ export function worldOf(starting: Promise<Engine>, stage: LabStage, options: Lab
   let metre = options.metre ?? shares.metre ?? 1
   const down = new Vector3()
   const wind = (shares.wind ??= new Vector3())
+  const dams = damsOf(shares)
   if (options.wind) vec(options.wind, wind)
   const firstWind = wind.clone()
   const around: Around = { metre, gravity: 0, air: options.air ?? place.air, submerged: !!place.water, wind, water: null, thick: null }
@@ -369,6 +371,7 @@ export function worldOf(starting: Promise<Engine>, stage: LabStage, options: Lab
     around.water = shares.water ?? shares.sea ?? null
     if (around.water && shares.water && shares.sea) { const { water, sea } = shares; around.water = (x, z) => water(x, z) ?? sea(x, z) }
     around.thick = shares.liquids?.length ? thickAt : null
+    dams(things, metre)
     things.forEach((t, i) => {
       if (around.thick && (steps + i) % TURNS === 0) scorch(t)
       if (!t.moves) return

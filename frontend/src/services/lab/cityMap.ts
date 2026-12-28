@@ -1,7 +1,7 @@
 import { CITY_FEW, CITY_NOT_FOUND, CITY_NOT_READ, CITY_PLACE_MAX } from '../../constants/lab'
 import type { CityFound, CityPlan } from '../../types/labCity'
 import { errorMessage } from '../../utils/errors'
-import { mapSquares, planOf } from '../../utils/lab/cityTiles'
+import { mapSquares, planOf, waterSquares } from '../../utils/lab/cityTiles'
 import { apiFetch } from '../httpClient'
 import { failureReason } from '../failureReason'
 import { PlacesService, placesTileUrl } from '../places/placesService'
@@ -35,7 +35,7 @@ async function read(place: string): Promise<CityFound> {
   if (!found) return { plan: null, label: '', note: CITY_NOT_FOUND(place) }
   const at = { lat: found.lat, lon: found.lon }
   const url = placesTileUrl('', 'streets')
-  const tiles = await Promise.all(mapSquares(at).map(async (square) => {
+  const tiles = await Promise.all([...mapSquares(at), ...waterSquares(at)].map(async (square) => {
     const res = await apiFetch(url.replace('{z}', String(square.z)).replace('{x}', String(square.x)).replace('{y}', String(square.y)))
     if (!res.ok) throw await failureReason(res, 'read the map')
     return { square, body: res.status === 204 ? new Uint8Array() : new Uint8Array(await res.arrayBuffer()) }

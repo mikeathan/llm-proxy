@@ -1,4 +1,5 @@
 import { Color, type DirectionalLight, HemisphereLight, MathUtils, type Scene, Vector3 } from 'three'
+import { seenBy } from './tones'
 import { vec } from './vec'
 import type { LabAir, LabSkyChange, LabStep } from '../types/lab'
 
@@ -31,7 +32,7 @@ export function changingSky(stage: Lit, { air, clouds, stars, follow }: Sky) {
     clouds.value = MathUtils.lerp(from.clouds, to.clouds, t)
     stars.value = MathUtils.lerp(from.stars, to.stars, t)
     const { sun } = stage
-    sun?.color.copy(air.sunColor)
+    sun?.color.copy(seenBy(air.sunColor))
     if (!from.sun.equals(to.sun)) {
       air.sun.lerpVectors(from.sun, to.sun, t)
       // From one side of the sky to the very opposite there is no way between.

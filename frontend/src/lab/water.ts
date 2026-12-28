@@ -74,9 +74,12 @@ export function shallowWater(size: number, n: number, level: number, ground: Non
     }
   }
   for (let i = 0; i < land.length; i++) rest[i] = depth[i] = Math.max(0, level - land[i]!)
+  /** The still sea, and what stood here at the start, as they are where nothing solid is: `rest` and `start` again when what is solid goes. */
+  const sea = Float32Array.from(rest)
+  const start = Float32Array.from(depth)
   let film = filmOf(size)
-  /** Cells a house or a wall stands on: no water goes in. */
-  const solid = new Uint8Array(n * n)
+  /** How many walls or houses stand on each cell: where any does, no water goes in. */
+  const solid = new Uint16Array(n * n)
   let gravity = G
 
   const cellOf = (side: LabWaterSide, k: number) => (side === 'left' ? k * n : side === 'right' ? k * n + n - 1 : side === 'back' ? k : n * (n - 1) + k)
@@ -122,7 +125,8 @@ export function shallowWater(size: number, n: number, level: number, ground: Non
       const within = { left: 1, right: -1, back: n, front: -n }[side]
       for (let k = 0; k < n; k++) {
         const i = cellOf(side, k)
-        if (rest[i]! <= 0) continue
+        // A lake filled above the sea ends here: it does not run off over the edge.
+        if (rest[i]! <= 0 || (!lift && start[i]! > rest[i]!)) continue
         const still = Math.sqrt(gravity * rest[i]!)
         if (lift) {
           const came = Math.sqrt(gravity * Math.max(0, rest[i]! + lift[k]!))
@@ -188,7 +192,7 @@ export function shallowWater(size: number, n: number, level: number, ground: Non
       const came = (x > 0 ? right[i - 1]! : 0) + (x < n - 1 ? left[i + 1]! : 0) + (z > 0 ? front[i - n]! : 0) + (z < n - 1 ? back[i + n]! : 0)
       depth[i] = Math.max(0, depth[i]! + ((came - left[i]! - right[i]! - back[i]! - front[i]!) * h) / area)
       if (rest[i] === 0 && depth[i]! < film) depth[i]! *= 1 - Math.min(1, SOAKS * h)
-      if (rest[i]! <= 0) continue
+      if (rest[i]! <= 0 || start[i]! > rest[i]!) continue
       let edge = 0
       if (x < SHORE_CELLS) edge = gives.left * (1 - x / SHORE_CELLS)
       if (n - 1 - x < SHORE_CELLS) edge = Math.max(edge, gives.right * (1 - (n - 1 - x) / SHORE_CELLS))
@@ -209,6 +213,16 @@ export function shallowWater(size: number, n: number, level: number, ground: Non
     const at = (v: number) => Math.max(0, Math.min(n - 1, Math.round((v + size / 2) / cell)))
     return at(z) * n + at(x)
   }
+  /** The cells of a rectangle `width` along x and `deep` along z, turned round y as a mesh is. */
+  function cellsOf(x: number, z: number, width: number, deep: number, turn: number) {
+    const [c, s] = [Math.cos(turn), Math.sin(turn)]
+    const out: number[] = []
+    for (let i = 0; i < land.length; i++) {
+      const [dx, dz] = [xOf(i) - x, zOf(i) - z]
+      if (Math.abs(dx * c - dz * s) <= width / 2 && Math.abs(dx * s + dz * c) <= deep / 2) out.push(i)
+    }
+    return out
+  }
   return {
     cell, land, depth, advance, xOf, zOf, indexOf,
     /** Lifts (or with a negative amount, lowers) the water round a point. */
@@ -216,7 +230,8 @@ export function shallowWater(size: number, n: number, level: number, ground: Non
       if (!(radius > 0) || !Number.isFinite(x + z + radius + amount)) return
       for (let i = 0; i < depth.length; i++) {
         const r2 = ((xOf(i) - x) ** 2 + (zOf(i) - z) ** 2) / (radius * radius)
-        if (r2 < 9 && !solid[i] && rest[i]! + depth[i]! > 0) depth[i] = Math.max(0, depth[i]! + amount * Math.exp(-r2))
+        // On dry land only the middle of it is poured, or all round it would be a film of water.
+        if (r2 < 9 && !solid[i] && (rest[i]! + depth[i]! > 0 || (amount > 0 && r2 < 1))) depth[i] = Math.max(0, depth[i]! + amount * Math.exp(-r2))
       }
     },
     /** Water less deep than this on dry land is only a wet film. */
@@ -255,16 +270,29 @@ export function shallowWater(size: number, n: number, level: number, ground: Non
       const speed = Math.sqrt(gravity * deep)
       return (off) => here.reduce((sum, wave) => sum + liftOf(wave, speed * wave.time + off), 0)
     },
-    /** Something solid that water goes round, never through: `width` along x and `deep` along z, turned round y as a mesh is. */
+    /** Something solid that water goes round, never through: `width` along x and `deep` along z, turned round y as a mesh is. `remove` takes it away again. */
     block(x: number, z: number, width: number, deep: number, turn = 0) {
       const [c, s] = [Math.cos(turn), Math.sin(turn)]
       // Thinner than this a wall slips between the cells, and the water through it.
       const least = cell * (Math.abs(c) + Math.abs(s)) * 1.001
-      const [halfWidth, halfDeep] = [Math.max(width, least) / 2, Math.max(deep, least) / 2]
-      const put = (i: number) => { solid[i] = 1; depth[i] = rest[i] = left[i] = right[i] = back[i] = front[i] = 0 }
-      for (let i = 0; i < land.length; i++) {
-        const [dx, dz] = [xOf(i) - x, zOf(i) - z]
-        if (Math.abs(dx * c - dz * s) <= halfWidth && Math.abs(dx * s + dz * c) <= halfDeep) put(i)
+      let cells = cellsOf(x, z, Math.max(width, least), Math.max(deep, least), turn)
+      for (const i of cells) {
+        solid[i]!++
+        depth[i] = rest[i] = left[i] = right[i] = back[i] = front[i] = 0
+      }
+      return {
+        remove() {
+          for (const i of cells) if (--solid[i]! === 0) rest[i] = sea[i]!
+          cells = []
+        },
+      }
+    },
+    /** Fills a rectangle up to a level, which may lie above the sea's: a lake behind a dam, or a tank. It stays only where something holds it. */
+    fill(x: number, z: number, width: number, deep: number, to: number, turn = 0) {
+      if (!Number.isFinite(x + z + width + deep + to + turn)) return
+      for (const i of cellsOf(x, z, width, deep, turn)) {
+        start[i] = Math.max(sea[i]!, to - land[i]!)
+        if (!solid[i]) depth[i] = start[i]!
       }
     },
     /** A long wave that comes in over one side and travels away from it. */
@@ -277,7 +305,7 @@ export function shallowWater(size: number, n: number, level: number, ground: Non
       coming = []
       runs = { x: 0, z: 0 }
       gives.left = gives.right = gives.back = gives.front = 1
-      depth.set(rest)
+      for (let i = 0; i < depth.length; i++) depth[i] = solid[i] ? 0 : start[i]!
       for (const f of [left, right, back, front]) f.fill(0)
     },
   }

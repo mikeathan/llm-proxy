@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest'
 import { tileOf } from '../../support/mapTile'
-import { areaOf, mapSquares, planOf } from '../../../utils/lab/cityTiles'
+import { areaOf, mapSquares, planOf, waterSquares } from '../../../utils/lab/cityTiles'
 
 type Feature = Parameters<typeof tileOf>[0][string][number]
 const box = (x: number, y: number, s = 40, t = s): [number, number][] => [[x, y], [x + s, y], [x + s, y + t], [x, y + t]]
@@ -17,6 +17,17 @@ describe('a real place as a plan', () => {
     expect(mapSquares(at)).toEqual([square])
     expect(mapSquares({ lat: 0.001, lon: 179.999 }).map((s) => s.x)).toContain(0)
     expect(mapSquares({ lat: 84.9, lon: 0 }).length).toBeLessThanOrEqual(16)
+  })
+
+  it('asks further out for the water, on coarser squares, which give nothing else', () => {
+    const wide = waterSquares(at)
+    expect(wide.every((s) => s.z === 12)).toBe(true)
+    expect(wide).toContainEqual({ z: 12, x: 2048, y: 2048 })
+    const body = tileOf({ water: [{ type: 3, rings: [box(0, 0, 400)] }], building: [{ type: 3, rings: [box(20, 20)], tags: { render_height: 9 } }], park: [{ type: 3, rings: [box(0, 0, 90)] }] })
+    const plan = planOf(at, [{ square: { z: 12, x: 2048, y: 2048 }, body }])
+    expect([plan.parts.length, plan.green.length, plan.water.length]).toEqual([0, 0, 1])
+    // A square of 9.8 km whose corner lies an eighth of it north and west of the point.
+    expect(plan.water[0]![0]![0]).toBeCloseTo(-(9783.9 / 8), -1)
   })
 
   it('gives outlines in metres from the middle, holes with them, and no name', () => {

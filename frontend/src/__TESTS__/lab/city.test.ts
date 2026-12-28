@@ -2,7 +2,7 @@ import RAPIER from '@dimforge/rapier3d-compat'
 import { Box3, BoxGeometry, Color, Euler, Fog, Group, type InstancedMesh, Matrix4, Mesh, type Object3D, PerspectiveCamera, Quaternion, Scene, Vector3, type WebGLRenderer } from 'three'
 import { beforeAll, describe, expect, it } from 'vitest'
 import { invent } from '../../lab/city/invent'
-import { flatOf, shapeOf, solidsOf } from '../../lab/city/shapes'
+import { areasOf, flatOf, shapeOf, solidsOf } from '../../lab/city/shapes'
 import { worldOf } from '../../lab/physics/world'
 import type { LabStage, LabStep, LabWaterFelt } from '../../types/lab'
 import type { CityPart, CityPlan, CityStyle } from '../../types/labCity'
@@ -54,6 +54,11 @@ describe('the shapes of a city', () => {
     expect(solids.map((s) => [s.parts.length, s.height])).toEqual([[2, 80], [1, 20]])
   })
 
+  it('knows what lies in its water, and that an island in it does not', () => {
+    const wet = areasOf([[box(0, 0, 10), box(4, 4, 2)], [box(100, 0, 5)]])
+    expect([wet(1, 1), wet(5, 5), wet(102, 2), wet(50, 2)]).toEqual([true, false, true, false])
+  })
+
   it('lays water flat with its islands left out', () => {
     expect(roofOf(flatOf([[box(0, 0, 10), [2, 2, 2, 4, 4, 4, 4, 2]]], 0))).toBeCloseTo(96, 3)
   })
@@ -96,6 +101,36 @@ describe('fx.city', () => {
     expect(made(small, { place: 'Oslo' }).city.real).toBe(true)
     expect(made(small).city.real).toBe(false)
     expect(made(undefined, { place: 'Oslo' }).city.real).toBe(false)
+  })
+
+  const metreOf = (more: object, shares: object = {}) => {
+    Object.assign(globalThis, { labCity: undefined })
+    const stage = { scene: new Scene(), sun: null, onFrame: () => {} }
+    Object.assign(stage.scene.userData, shares)
+    const city = fx.city(stage, more)
+    return { city, metre: stage.scene.userData.metre as number }
+  }
+
+  it('is a kilometre and a half wide of its own accord, and as wide as it is told', () => {
+    expect(metreOf({ size: 150 }).metre).toBeCloseTo(0.1)
+    expect(metreOf({ size: 150, width: 300 }).metre).toBeCloseTo(0.5)
+    expect(metreOf({ size: 20, width: 40 }).metre).toBeCloseTo(20 / 200)
+  })
+
+  it('that is made up takes the scale the scene already has, and keeps to its widths', () => {
+    expect(metreOf({ size: 20 }, { metre: 0.045 }).metre).toBeCloseTo(0.045)
+    expect(metreOf({ size: 20 }, { land: { scaled: 0.045 } }).metre).toBeCloseTo(0.045)
+    expect(metreOf({ size: 20 }, { land: { metre: 0.045 } }).metre).toBeCloseTo(20 / 1500)
+    expect(metreOf({ size: 150 }, { metre: 1 }).metre).toBeCloseTo(150 / 200)
+    expect(metreOf({ size: 150 }, { metre: 0.01 }).metre).toBeCloseTo(0.1)
+  })
+
+  it('that is small has its river and its houses inside it', () => {
+    const plan = invent({ ...options, style: 'old', river: true, width: 300 })
+    expect(plan.half).toBe(150)
+    expect(plan.water).toHaveLength(1)
+    const near = plan.parts.filter((p) => Math.abs(p.rings[0]![0]!) < 150 && Math.abs(p.rings[0]![1]!) < 150)
+    expect(near.length).toBeGreaterThan(20)
   })
 
   it('gives its buildings and streets in the units of the scene', () => {

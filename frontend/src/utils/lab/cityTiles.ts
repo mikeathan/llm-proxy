@@ -8,6 +8,9 @@ import type { CityPart, CityPlan } from '../../types/labCity'
 
 const ZOOM = 14
 const HALF = 750
+/** A river does not end where the city does: its water is read so far round the point, from coarser squares, which are few. */
+const WIDE_ZOOM = 12
+const WIDE = 3500
 const EQUATOR = 40075016.7
 /** Near the poles a square of the map is small; so many are more than any city needs. */
 const MOST_TILES = 16
@@ -29,20 +32,23 @@ const ROADS: Readonly<Record<string, number>> = { motorway: 22, trunk: 18, prima
 type Point = readonly [number, number]
 const clamp = (v: number, a: number, b: number) => Math.max(a, Math.min(b, v))
 
-const across = (at: GeoPoint) => {
-  const n = 2 ** ZOOM
+const across = (at: GeoPoint, zoom = ZOOM) => {
+  const n = 2 ** zoom
   return { x: ((at.lon + 180) / 360) * n, y: ((1 - Math.asinh(Math.tan((at.lat * Math.PI) / 180)) / Math.PI) / 2) * n, metres: (EQUATOR * Math.cos((at.lat * Math.PI) / 180)) / n }
 }
 
-/** The squares of the map that hold the city round a point. */
-export function mapSquares(at: GeoPoint): MapTile[] {
-  const { x, y, metres } = across(at)
-  const r = HALF / metres
-  const n = 2 ** ZOOM
+function squaresOf(at: GeoPoint, zoom: number, reach: number): MapTile[] {
+  const { x, y, metres } = across(at, zoom)
+  const r = reach / metres
+  const n = 2 ** zoom
   const out: MapTile[] = []
-  for (let j = Math.max(0, Math.floor(y - r)); j <= Math.min(n - 1, y + r); j++) for (let i = Math.floor(x - r); i <= x + r; i++) out.push({ z: ZOOM, x: (i + n) % n, y: j })
+  for (let j = Math.max(0, Math.floor(y - r)); j <= Math.min(n - 1, y + r); j++) for (let i = Math.floor(x - r); i <= x + r; i++) out.push({ z: zoom, x: (i + n) % n, y: j })
   return out.slice(0, MOST_TILES)
 }
+/** The squares of the map that hold the city round a point. */
+export const mapSquares = (at: GeoPoint): MapTile[] => squaresOf(at, ZOOM, HALF)
+/** The squares that hold the water round it, further out than the city. */
+export const waterSquares = (at: GeoPoint): MapTile[] => squaresOf(at, WIDE_ZOOM, WIDE)
 
 export const areaOf = (ring: readonly number[]): number => {
   let sum = 0
@@ -87,8 +93,6 @@ const chance = (x: number, z: number) => {
 }
 
 export function planOf(at: GeoPoint, tiles: readonly { square: MapTile; body: Uint8Array }[]): CityPlan {
-  const middle = across(at)
-  const n = 2 ** ZOOM
   const plan: CityPlan = { half: HALF, parts: [], roads: [], water: [], green: [] }
   let corners = 0
   let lines = 0
@@ -97,11 +101,15 @@ export function planOf(at: GeoPoint, tiles: readonly { square: MapTile; body: Ui
   for (const { square, body } of tiles) {
     if (!body.length) continue
     const layers = new VectorTile(new PbfReader(body)).layers
+    const middle = across(at, square.z)
+    const n = 2 ** square.z
+    const wide = square.z < ZOOM
     const left = ((((square.x - middle.x) % n) + n * 1.5) % n) - n / 2
     const metres = (ring: readonly Point[]) => ring.flatMap(([x, y]) => [Math.round((left + x) * middle.metres * 10) / 10, Math.round((square.y + y - middle.y) * middle.metres * 10) / 10])
     const each = (name: string, take: (f: VectorTileFeature) => void) => {
       const layer = layers[name]
-      for (let i = 0; layer && i < layer.length; i++) take(layer.feature(i))
+      // A coarse square is read for its water alone.
+      for (let i = 0; layer && i < layer.length && (!wide || name === 'water'); i++) take(layer.feature(i))
     }
     /** A building over the edge of a tile is in both. It is taken from the one its middle lies in, or, when it was cut, from each its own piece. */
     const own = (rings: Point[][]): Point[][] => {

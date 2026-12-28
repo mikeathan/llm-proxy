@@ -9,7 +9,7 @@
   "fx.particles": ["alive", "clear", "emit", "mesh"],
   "fx.sky": ["change", "mesh", "reset", "uniforms"],
   "fx.space": ["facts", "planet", "reset", "speed", "sun"],
-  "fx.water": ["block", "depthAt", "float", "heightAt", "mesh", "push", "reset", "uniforms", "wave"],
+  "fx.water": ["block", "depthAt", "fill", "float", "heightAt", "mesh", "push", "reset", "uniforms", "wave"],
   "fx.weather": ["dust", "lies", "lightning", "rain", "reset", "snow", "strike", "wet", "wind"],
   "fx.world": ["add", "blast", "floor", "join", "look", "metre", "onBreak", "onHit", "place", "pull", "ready", "reset", "things", "wind"],
   "inputs": ["button", "choice", "slider", "switch"],

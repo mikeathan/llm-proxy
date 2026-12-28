@@ -164,7 +164,7 @@ export interface LabPlayerOrder { playing?: boolean; speed?: number; seek?: numb
 export type LabLibraryPart = 'clock' | 'scene' | 'effects' | 'land' | 'space' | 'flat' | 'code' | 'city' | 'craft' | 'physics' | 'inputs'
 
 export type LabParticleKind = 'smoke' | 'fire' | 'spray' | 'sparks'
-export interface LabParticleOptions { kind?: LabParticleKind; max?: number; gravity?: number | (() => number); drag?: number; turbulence?: number; flow?: LabFlow }
+export interface LabParticleOptions { kind?: LabParticleKind; max?: number; gravity?: number | (() => number); drag?: number; turbulence?: number; flow?: LabFlow; /** How far each puff is broken into drops, 0 to 1. */ speckle?: number }
 /** The air at a place: the speed it carries a puff with. */
 export type LabFlow = (x: number, y: number, z: number, time: number) => readonly [number, number, number]
 export interface LabPuff {
@@ -229,6 +229,8 @@ export interface LabSceneShares {
   liquids?: ((x: number, z: number) => LabThickFelt | null)[]
   /** Puts so much water, in cubic units, round a place, or takes it away: what a thing pushes aside. */
   displace?: (x: number, z: number, radius: number, volume: number) => void
+  /** Stands something solid in the flowing water (fx.world, for what is fixed and dams it). */
+  barrier?: (x: number, z: number, width: number, deep: number, turn: number) => LabWaterWall
   /** The land under the flowing water: its heights on a square grid, row by row along z. */
   bed?: { size: number; cells: number; land: Float32Array }
   /** How fast things fall, in units a second squared, where the scene has a world (fx.world). */
@@ -255,6 +257,8 @@ export interface LabSceneShares {
   world?: LabWorldShare
   city?: LabCityShare
 }
+/** Something solid in flowing water, which may be taken away again. */
+export interface LabWaterWall { remove(): void }
 /** Water that flows, on a square grid (lab/water.ts). */
 export interface LabFlowingWater {
   cell: number
@@ -277,7 +281,8 @@ export interface LabFlowingWater {
   push: (x: number, z: number, radius: number, amount: number) => void
   displace: (x: number, z: number, radius: number, volume: number) => void
   wave: (side: LabWaterSide, height: number, width?: number) => void
-  block: (x: number, z: number, width: number, deep: number, turn?: number) => void
+  block: (x: number, z: number, width: number, deep: number, turn?: number) => LabWaterWall
+  fill: (x: number, z: number, width: number, deep: number, to: number, turn?: number) => void
   reset: () => void
 }
 export interface LabWaterOptions {

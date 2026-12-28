@@ -32,6 +32,15 @@ export function insideRing(ring: readonly number[], x: number, z: number): boole
   return inside
 }
 
+/** Whether a place lies in one of some areas, each an outline with its holes. */
+export function areasOf(areas: readonly number[][][]) {
+  const boxed = areas.map((rings) => {
+    const [xs, zs] = [0, 1].map((k) => rings[0]!.filter((_v, i) => i % 2 === k))
+    return { rings, x0: Math.min(...xs!), x1: Math.max(...xs!), z0: Math.min(...zs!), z1: Math.max(...zs!) }
+  })
+  return (x: number, z: number) => boxed.some((a) => x >= a.x0 && x <= a.x1 && z >= a.z0 && z <= a.z1 && a.rings.reduce((inside, ring) => (insideRing(ring, x, z) ? !inside : inside), false))
+}
+
 /** Something that finds what lies near a place without looking at everything. */
 export function gridOf<T>(cell: number) {
   const cells = new Map<number, T[]>()
@@ -105,7 +114,8 @@ function growing(size: number) {
   }
 }
 
-export function shapeOf(solids: readonly CitySolid[]): BufferGeometry {
+/** `whoOf`: the number each has in the city's table, where these are only some of them. */
+export function shapeOf(solids: readonly CitySolid[], whoOf: (i: number) => number = (i) => i): BufferGeometry {
   const [position, normal, color, wall, look, foot] = [growing(3), growing(3), growing(3), growing(2), growing(4), growing(4)]
   const lights = new Map<number, readonly [number, number, number]>()
   const lightOf = (c: number) => { let l = lights.get(c); if (!l) lights.set(c, (l = [light(c >> 16), light(c >> 8), light(c)])); return l }
@@ -141,7 +151,7 @@ export function shapeOf(solids: readonly CitySolid[]): BufferGeometry {
 
   solids.forEach((s, i) => {
     solid = s
-    who = i
+    who = whoOf(i)
     s.parts.forEach((part, k) => {
       const outline = part.rings[0]!
       const [sx, sz] = [outline[0]!, outline[1]!]

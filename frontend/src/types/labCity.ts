@@ -26,6 +26,8 @@ export interface LabCityOptions {
   /** Read by the page and not by the frame (services/lab/cityMap.ts). */
   place?: string
   size?: number
+  /** How many metres across an invented city is; a real one is as its map. */
+  width?: number
   style?: CityStyle
   tallest?: number
   park?: number
@@ -51,7 +53,7 @@ export interface LabCityBuilding { x: number; z: number; width: number; depth: n
 export interface CityFound { plan: CityPlan | null; label: string; note: string }
 
 /** What an invented city is made up from (lab/city/invent.ts). */
-export interface InventOptions { style: CityStyle; tallest?: number | undefined; park: number; river: boolean; seed: number }
+export interface InventOptions { style: CityStyle; tallest?: number | undefined; park: number; river: boolean; seed: number; width?: number | undefined }
 /** One building: what stands on one foot falls together. */
 export interface CitySolid { x: number; z: number; width: number; depth: number; turn: number; height: number; parts: CityPart[] }
 /** What was done to each building, for the picture and the shadows to read. */

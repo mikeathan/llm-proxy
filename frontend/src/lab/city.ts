@@ -11,7 +11,7 @@ import { carsOf, treesOf } from './city/moving'
 import { folkOf } from './city/folk'
 import { pathsOf, pave, streetsOf } from './city/streets'
 import { isSmall } from './small'
-import { flatOf, gridOf, insideRing, ribbonsOf, shapeOf, solidsOf } from './city/shapes'
+import { areasOf, flatOf, gridOf, insideRing, ribbonsOf, shapeOf, solidsOf } from './city/shapes'
 import { hazeOver } from './haze'
 import { noise } from './noise'
 import type { LabLandMaker } from '../types/labLand'
@@ -23,6 +23,10 @@ import type { LabHerdMaker } from '../types/labLife'
 // outside.
 
 const STYLES: readonly CityStyle[] = ['modern', 'old', 'low']
+/** How many metres across an invented city may be. */
+const WIDTHS = { least: 200, most: 1500 }
+/** How many squares a side the walls of a city are drawn in. */
+const BLOCKS = 4
 const GROUND = '#6f6d68'
 /** The land beyond the last houses, in halves of the city: where the built ground ends, and where the land begins to rise, which is behind what a
  * blast or a wave of a page sends out over level ground. How high it rises, in halves; a real
@@ -70,10 +74,10 @@ function squareOf(plan: CityPlan): CityPlan {
   return { ...plan, roads, parts: plan.parts.filter((p) => all(p.rings[0]!)), green: plan.green.filter((a) => all(a[0]!)), water: plan.water.filter((a) => all(a[0]!)) }
 }
 
-/** Level under the city, and low hills beyond its last house. */
-function riseOf(half: number, high: number, seed: number) {
+/** Level under the city and its water, and low hills beyond its last house. */
+function riseOf(half: number, high: number, seed: number, wet: (x: number, z: number) => boolean) {
   return (x: number, z: number) => {
-    const t = Math.max(0, Math.min(1, (Math.hypot(x, z) / half - RISES_FROM) / 6))
+    const t = wet(x, z) ? 0 : Math.max(0, Math.min(1, (Math.hypot(x, z) / half - RISES_FROM) / 6))
     return LEVEL.ground + (t ? high * half * t * t * (3 - 2 * t) * (0.5 + 0.5 * noise((x / half) * 0.42 + seed, 3.1, (z / half) * 0.42, 4)) * 2 : 0)
   }
 }
@@ -87,14 +91,17 @@ function city(stage: LabStage, options: LabCityOptions = {}) {
   const random = randomOf(seed + 1000)
   const style = STYLES.includes(options.style!) ? options.style! : 'modern'
   const open = options.ground !== false
-  const whole = real ? given : invent({ style, tallest: options.tallest ? amount(options.tallest, 190) : undefined, park: share(options.park, 0.07), river: !!options.river, seed })
-  const plan = open ? whole : squareOf(whole)
+  const shares = stage.scene.userData as LabSceneShares
   const size = amount(options.size, 150)
+  // A made-up city is as wide as fits the scale the scene already has, so that its houses, its trees and its water are of one world.
+  const declared = shares.metre ?? shares.land?.scaled
+  const width = Math.max(WIDTHS.least, Math.min(WIDTHS.most, amount(options.width, declared ? size / declared : WIDTHS.most)))
+  const whole = real ? given : invent({ style, tallest: options.tallest ? amount(options.tallest, 190) : undefined, park: share(options.park, 0.07), river: !!options.river, seed, width })
+  const plan = open ? whole : squareOf(whole)
   const metre = size / (2 * plan.half)
   const root = new Group()
   root.scale.setScalar(metre)
   stage.scene.add(root)
-  const shares = stage.scene.userData as LabSceneShares
   shares.metre = metre
   /** The water of the scene (fx.water), or what is thick (fx.liquid), which may be made after the city, in metres from its middle and from its street. */
   const waterAt = (x: number, z: number): LabWaterFelt | null => {
@@ -115,12 +122,17 @@ function city(stage: LabStage, options: LabCityOptions = {}) {
   // The camera is framed by what may be asked for; the rest of the city goes on behind it.
   const within = (s: { x: number; z: number }) => Math.abs(s.x) < plan.half && Math.abs(s.z) < plan.half
   const usual = solids.filter(within).map((s) => s.height).sort((a, b) => b - a)[Math.floor(solids.length / 60)] ?? 20
-  const walls = new Mesh(shapeOf(solids), look.walls)
-  walls.customDepthMaterial = look.shadow
-  walls.castShadow = walls.receiveShadow = true
-  walls.frustumCulled = false
-  walls.userData = { shadowed: true, backdrop: true, low: (on: boolean) => { look.low.value = on ? 1 : 0 } }
-  root.add(walls)
+  // By squares of the ground, so that those off the picture are left out of it and those in it are drawn from the near one on.
+  const blocks = new Map<number, number[]>()
+  const block = (v: number) => Math.max(0, Math.min(BLOCKS - 1, Math.floor(((v / plan.half + 1) / 2) * BLOCKS)))
+  solids.forEach((s, i) => { const k = block(s.x) * BLOCKS + block(s.z); if (!blocks.has(k)) blocks.set(k, []); blocks.get(k)!.push(i) })
+  for (const own of blocks.values()) {
+    const walls = new Mesh(shapeOf(own.map((i) => solids[i]!), (i) => own[i]!), look.walls)
+    walls.customDepthMaterial = look.shadow
+    walls.castShadow = walls.receiveShadow = true
+    walls.userData = { shadowed: true, backdrop: true, low: (on: boolean) => { look.low.value = on ? 1 : 0 } }
+    root.add(walls)
+  }
   const frame = new Mesh(new BoxGeometry(plan.half * 2, usual, plan.half * 2).translate(0, usual / 2, 0), new MeshStandardMaterial({ colorWrite: false, depthWrite: false }))
   frame.userData.shadowed = true
   root.add(frame)
@@ -135,11 +147,12 @@ function city(stage: LabStage, options: LabCityOptions = {}) {
     mesh.userData = { shadowed: true, backdrop: true, low: () => {} }
     root.add(mesh)
   }
+  const wet = areasOf(plan.water)
   const landOf = (globalThis as unknown as { fx: { land?: { of?: LabLandMaker } } }).fx.land?.of
   const around = open && landOf ? landOf(stage, {
     size: plan.half * 2, level: null, climate: 'meadow', seed: seed % 97, town: plan.half * BUILT, scale: metre, parent: root, colors: {}, paint: undefined,
-    height: riseOf(plan.half, real ? HIGH.real : HIGH.invented, seed), trees: 0.55, rocks: 0.1, grass: 0, treeHeight: 14, fields: 0.75, metre: 1, villages: 1, suburbs: { half: plan.half, mapped: real, flats: style === 'modern' || real },
-    allows: (x, z) => Math.hypot(x, z) > plan.half * (BUILT + 0.08), dress: soil.dress,
+    height: riseOf(plan.half, real ? HIGH.real : HIGH.invented, seed, wet), trees: 0.55, rocks: 0.1, grass: 0, treeHeight: 14, fields: 0.75, metre: 1, villages: 1, suburbs: { half: plan.half, mapped: real, flats: style === 'modern' || real },
+    allows: (x, z) => Math.hypot(x, z) > plan.half * (BUILT + 0.08) && !wet(x, z), dress: soil.dress,
   }) : null
   if (!around) lay((open ? new CircleGeometry(plan.half * 40, 64) : new PlaneGeometry(plan.half * 2, plan.half * 2)).rotateX(-Math.PI / 2).translate(0, LEVEL.ground, 0), GROUND, NEARER.ground)
   lay(flatOf(plan.green, LEVEL.green), '#55693a', NEARER.green, 'park')
@@ -274,7 +287,7 @@ function city(stage: LabStage, options: LabCityOptions = {}) {
     show(b)
   }
   /** Harms all that stands within a distance of a place, less the farther off; what is hit hard comes down as time goes on. Gives back what was newly harmed. */
-  function hit(x: number, z: number, radius: number, power = 1, reach = Math.max(radius, size / 2)) {
+  function hit(x: number, z: number, radius: number, power = 1, reach = Math.max(radius, size / 2), swept = false) {
     if ([x, z, radius, power, reach].some((v) => Number.isNaN(Number(v)))) return []
     const force = (px: number, pz: number) => { const d = Math.hypot(px - x, pz - z); return d > radius ? 0 : power * (1 - 0.75 * Math.min(1, d / reach)) }
     const now: LabCityBuilding[] = []
@@ -293,7 +306,8 @@ function city(stage: LabStage, options: LabCityOptions = {}) {
         const [dx, dz] = [b.x - x, b.z - z]
         const lean = (0.03 + 0.14 * ((own.get(b)! * 0.37) % 1)) / (Math.hypot(dx, dz) || 1)
         const give = lending()
-        if (give && mine && left < b.stands) debris.throwFrom({ ...solids[b.index]!, height: b.stands / metre }, { x: x / metre, z: z / metre }, hard, give)
+        // What water brings down it takes with it: hundreds of pieces rolling under a flood hold the picture up and hardly show.
+        if (give && mine && left < b.stands && !swept) debris.throwFrom({ ...solids[b.index]!, height: b.stands / metre }, { x: x / metre, z: z / metre }, hard, give)
         if (left < b.stands) falling.set(b, { from: b.stands, to: left, age: 0, takes: 0.8 + (b.height / metre) * 0.02, leanX: dx * lean, leanZ: dz * lean })
       }
       if (!falling.has(b)) show(b)

@@ -164,7 +164,8 @@ export interface LabCityShare {
   standing: readonly LabStanding[]
   /** Those that have another height since the world last asked; one that comes down is in it when it lies. */
   changed: Set<number>
-  hit(x: number, z: number, radius: number, power: number): unknown[]
+  /** `swept`: water brought it down, and takes the pieces. */
+  hit(x: number, z: number, radius: number, power: number, reach?: number, swept?: boolean): unknown[]
 }
 
 // ---- between the files of lab/physics

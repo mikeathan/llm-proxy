@@ -14,6 +14,8 @@ import { lightBySky } from './skyLight'
 import { box, fit, surface } from './surfaces'
 import { shade } from './shade'
 import { vec } from './vec'
+import { seenBy } from './tones'
+import { washOf } from './washaway'
 import { DRY, filmOf, shallowWater } from './water'
 import { weather } from './weather'
 import type { LabAir, LabSceneShares, LabSkyOptions, LabStage, LabWaterOptions, LabWaterSide } from '../types/lab'
@@ -69,7 +71,7 @@ function sky(stage: LabStage, options: LabSkyOptions = {}) {
   stage.scene.userData.air = air
   if (stage.sun) {
     stage.sun.userData.from = air.sun
-    stage.sun.color.copy(air.sunColor)
+    stage.sun.color.copy(seenBy(air.sunColor))
   }
   const material = new ShaderMaterial({
     vertexShader: SKY_VERTEX, fragmentShader: SKY_FRAGMENT, side: BackSide, depthWrite: false,
@@ -198,11 +200,13 @@ function water(stage: LabStage, options: LabWaterOptions = {}) {
   const tops = new Float32Array(n * n)
   const carried = flow && carriedBy(flow, n, tops)
   const shares = stage.scene.userData as LabSceneShares
+  const wash = flow && washOf(shares)
   // What stands in the water asks here: the cars of fx.city, which is a part of its own.
   if (flow && carried) {
     shares.water = feltIn(flow, size, n, tops, carried.runs)
     shares.displace = flow.displace
     shares.bed = { size, cells: n, land: flow.land }
+    shares.barrier = flow.block
   }
   shares.splash = splashes.splash
   /** The same where nothing flows: a sea that only swells, and the still one beyond the square. */
@@ -273,9 +277,11 @@ function water(stage: LabStage, options: LabWaterOptions = {}) {
     // The city may be made after its sea.
     if (flow) {
       material.uniforms.film!.value = flow.film = filmOf(size, shares.metre)
+      // Only a world sets it: without one a page's waves cross its square in the time they were written for, whatever its city's scale.
       if (shares.gravity) flow.gravity = shares.gravity
     }
     flow?.advance(dt)
+    wash?.step(dt)
     for (let i = 0; i < tops.length; i++) {
       if (flow) {
         tops[i] = flow.land[i]! + flow.depth[i]!
@@ -313,8 +319,9 @@ function water(stage: LabStage, options: LabWaterOptions = {}) {
     push: (x: number, z: number, radius: number, amount: number) => flow?.push(x, z, radius, amount),
     wave: (side: LabWaterSide, tall: number, width?: number) => flow?.wave(side, tall, width),
     block: (x: number, z: number, width: number, deep: number, turn?: number) => flow?.block(x, z, width, deep, turn),
+    fill: (x: number, z: number, width: number, deep: number, to: number, turn?: number) => flow?.fill(x, z, width, deep, to, turn),
     /** Drawn at once, since a paused stage does not call for the next step. */
-    reset() { flow?.reset(); carried?.reset(); splashes.clear(); own.foam.array.fill(0); update(0, now) },
+    reset() { flow?.reset(); carried?.reset(); wash?.reset(); splashes.clear(); own.foam.array.fill(0); update(0, now) },
   }
 }
 
