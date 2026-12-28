@@ -1,5 +1,5 @@
 import RAPIER from '@dimforge/rapier3d-compat'
-import { BoxGeometry, Mesh, PerspectiveCamera, Scene, Vector3 } from 'three'
+import { BoxGeometry, Color, Mesh, PerspectiveCamera, Scene, Vector3 } from 'three'
 import { beforeAll, describe, expect, it } from 'vitest'
 import { ship } from '../../lab/craft'
 import { worldOf } from '../../lab/physics/world'
@@ -136,4 +136,16 @@ describe('ships in a world on a sea with waves', () => {
     expect(hits).toBeGreaterThan(0)
     expect(left.position.x).toBeLessThan(right.position.x)
   }, 30_000)
+})
+
+describe('the key light under a dark sky', () => {
+  it('keeps its hue and is bright enough to see by, and a light one is as it was', async () => {
+    const { seenBy } = await import('../../lab/tones')
+    const [night, black, day] = [new Color('#3b4a66'), new Color('#000000'), new Color('#fff2d8')]
+    const lit = seenBy(night)
+    expect(0.2126 * lit.r + 0.7152 * lit.g + 0.0722 * lit.b).toBeCloseTo(0.22, 5)
+    expect(lit.b / lit.r).toBeCloseTo(night.b / night.r, 5)
+    expect(seenBy(black).r).toBeCloseTo(0.22, 5)
+    expect(seenBy(day).getHex()).toBe(day.getHex())
+  })
 })

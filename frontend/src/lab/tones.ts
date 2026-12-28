@@ -1,4 +1,4 @@
-import { CustomToneMapping, ShaderChunk, type ToneMapping } from 'three'
+import { Color, CustomToneMapping, ShaderChunk, type ToneMapping } from 'three'
 
 // How the stage shows colours brighter than white. three.js's neutral way, which the chat's scenes have, mixes white into them: a glowing orange came out salmon
 // pink, whatever the page did (2026-12-27). Here a bright colour keeps its hue, and the brighter it is the more each of red, green and blue nears its end by
@@ -39,3 +39,16 @@ export function keepHues(renderer: { toneMapping: ToneMapping }) {
   ShaderChunk.tonemapping_pars_fragment = ShaderChunk.tonemapping_pars_fragment.replace(PLAIN, KEPT)
   renderer.toneMapping = CustomToneMapping
 }
+
+/** However dark a sky a page asks for, its key light stays this bright (linear), in its own hue: a storm by night was a black picture. */
+const DIMMEST = 0.22
+const lightOf = (c: Color) => 0.2126 * c.r + 0.7152 * c.g + 0.0722 * c.b
+export const seenBy = (color: Color) => {
+  const own = lightOf(color)
+  return own >= DIMMEST ? color.clone() : own > 1e-4 ? color.clone().multiplyScalar(DIMMEST / own) : new Color().setScalar(DIMMEST)
+}
+
+/** A sky darker than this (linear, at its horizon) lights as though it were this bright, but no more than so many times over. */
+const DIMMEST_SKY = 0.06
+const MOST_LIFT = 4
+export const liftOf = (horizon: Color) => Math.min(MOST_LIFT, Math.max(1, DIMMEST_SKY / Math.max(1e-4, lightOf(horizon))))

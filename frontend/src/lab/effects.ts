@@ -14,6 +14,7 @@ import { lightBySky } from './skyLight'
 import { box, fit, surface } from './surfaces'
 import { shade } from './shade'
 import { vec } from './vec'
+import { seenBy } from './tones'
 import { washOf } from './washaway'
 import { G, DRY, filmOf, shallowWater } from './water'
 import { weather } from './weather'
@@ -70,7 +71,7 @@ function sky(stage: LabStage, options: LabSkyOptions = {}) {
   stage.scene.userData.air = air
   if (stage.sun) {
     stage.sun.userData.from = air.sun
-    stage.sun.color.copy(air.sunColor)
+    stage.sun.color.copy(seenBy(air.sunColor))
   }
   const material = new ShaderMaterial({
     vertexShader: SKY_VERTEX, fragmentShader: SKY_FRAGMENT, side: BackSide, depthWrite: false,

@@ -1,11 +1,13 @@
-import { Mesh, PMREMGenerator, Scene, ShaderMaterial, type SphereGeometry, type WebGLRenderer } from 'three'
+import { Color, Mesh, PMREMGenerator, Scene, ShaderMaterial, type SphereGeometry, type WebGLRenderer } from 'three'
 import type { LabSceneShares, LabStage } from '../types/lab'
+import { liftOf } from './tones'
 
 // The light of the sky (ADR-0195). What stands in the open is lit from above by the sky of its own scene, and shines with it, in place of the light of a room.
 // The sun is left out: it is a light by itself, and would be counted twice.
 
 /** The picture of the sky seen from the ground is this strong a light, next to that of the room a stage begins with. */
 const STRONG = 3.3
+const WHITE = new Color(1, 1, 1)
 /** While a sky changes its light follows this often, in seconds. */
 const FOLLOWS_S = 0.4
 
@@ -30,8 +32,10 @@ export function lightBySky(stage: LabStage, sky: ShaderMaterial, shape: SphereGe
     shares.skyLight = next
   }
   // A second sky takes the place of the first, and is no second light.
-  if (!shares.skyLight) stage.scene.environmentIntensity *= STRONG
+  const own = (stage.scene.userData.skyOwn ??= stage.scene.environmentIntensity * STRONG) as number
+  const strength = () => { stage.scene.environmentIntensity = own * liftOf((sky.uniforms.horizon?.value as Color | undefined) ?? WHITE) }
   make(true)
+  strength()
   let since = 0
   return {
     follow(dt: number, last: boolean) {
@@ -39,6 +43,7 @@ export function lightBySky(stage: LabStage, sky: ShaderMaterial, shape: SphereGe
       if (!last && since < FOLLOWS_S) return
       since = 0
       make(last)
+      strength()
     },
   }
 }
