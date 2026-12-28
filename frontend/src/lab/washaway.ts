@@ -19,7 +19,8 @@ const BLOCK = 4
 const FELLS = 3
 const FLATTENS = 6
 
-export function washOf(shares: LabSceneShares) {
+/** `spill`: what breaks off what comes down, to float away (wreckage.ts). */
+export function washOf(shares: LabSceneShares, spill?: (x: number, z: number, pieces: number) => void) {
   let since = 0
   let borne = new Map<number, number>()
   let washed = new Map<number, number>()
@@ -51,6 +52,7 @@ export function washOf(shares: LabSceneShares) {
       const far = Math.hypot(x - b.x, z - b.z) || 1
       const near = 0.05 * metre
       city.hit(b.x + ((x - b.x) / far) * near, b.z + ((z - b.z) / far) * near, near * 2, power, undefined, true)
+      spill?.(x, z, Math.round(4 + 12 * power))
     })
   }
   function land(metre: number) {
@@ -65,7 +67,9 @@ export function washOf(shares: LabSceneShares) {
       const hard = much > FLATTENS ? 2 : 1
       if (much <= FELLS || (washed.get(k) ?? 0) >= hard) continue
       washed.set(k, hard)
-      land.wash(x, z, wide * 0.75, runX, runZ, hard > 1)
+      // Only what stood there leaves anything to float.
+      const knocked = land.wash(x, z, wide * 0.75, runX, runZ, hard > 1)
+      if (knocked) spill?.(x, z, Math.min(8, knocked * 2))
     }
   }
   return {

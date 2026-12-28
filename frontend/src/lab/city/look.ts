@@ -42,6 +42,25 @@ float bar(float x, float a, float b, float w) { w = max(w, 1e-4); float lo = x -
   return clamp((c.y * (b - a) + clamp(hi - c.y, a, b) - (c.x * (b - a) + clamp(lo - c.x, a, b))) / w, 0.0, 1.0); }
 `
 
+// The room behind a pane, which no geometry holds (van Dongen's interior mapping): the line of sight is followed from the pane to the first of the walls, floor
+// or ceiling of a box as wide as the bay and as high as the storey. `at`: where on the pane, in metres; `ray`: along the wall, up, and inwards.
+const ROOM = `
+vec3 roomBehind(vec2 at, vec3 ray, vec2 size, float one) {
+  ray = vec3(abs(ray.x) < 1e-4 ? 1e-4 : ray.x, abs(ray.y) < 1e-4 ? 1e-4 : ray.y, max(ray.z, 0.05));
+  vec3 reach = vec3((ray.x > 0.0 ? size.x - at.x : -at.x) / ray.x, (ray.y > 0.0 ? size.y - at.y : -at.y) / ray.y, (3.5 + 2.0 * one) / ray.z);
+  float t = min(min(reach.x, reach.y), reach.z);
+  vec3 hit = vec3(at, 0.0) + ray * t;
+  vec3 paint2 = mix(mix(vec3(0.42, 0.36, 0.28), vec3(0.25, 0.30, 0.34), step(0.5, fract(one * 31.0))), vec3(0.45, 0.43, 0.40), step(0.75, fract(one * 57.0)));
+  vec3 see;
+  if (t == reach.y) see = ray.y > 0.0 ? vec3(0.55) : vec3(0.16, 0.10, 0.06);
+  else if (t == reach.x) see = paint2 * 0.7;
+  // Something stands against the far wall: a cupboard, a bed or a table.
+  else see = paint2 * (hit.y < 0.9 && abs(hit.x / size.x - fract(one * 11.0)) < 0.3 ? 0.35 : 1.0);
+  // Daylight comes in at the pane and is less the farther in.
+  return see * mix(0.55, 0.14, clamp(hit.z / 4.0, 0.0, 1.0));
+}
+`
+
 const PAINT = `
   glassy = 0.0; mirror = vec3(0.0); lamps = vec3(0.0);
   float run = vLook.x, kind = vLook.y, seed = vLook.z, top = vLook.w, harm = vDone.x, up = vWall.y;
@@ -88,16 +107,20 @@ const PAINT = `
     vec3 inside = mix(vec3(0.045, 0.055, 0.065), vec3(0.36, 0.34, 0.30), smoothstep(0.72, 0.95, one) * 0.8 * step(fract(one * 17.0), fy1));
     float broken = step(h1(vec2(floor(bx), floor(fy)) * 1.7 + seed * 7.0), harm * 1.6);
     float whole = pane * (1.0 - broken);
-    diffuseColor.rgb = mix(mix(wall, wall * 0.55, win), mix(inside, vec3(0.012), broken), pane) * (1.0 - reveal);
     vec3 sight = normalize(vWorld - cameraPosition), out1 = normalize(inverseTransformDirection(normalize(vNormal), viewMatrix));
     if (dot(out1, sight) > 0.0) out1 = -out1;
+    // Near enough to tell, a window looks into its room.
+    float near2 = (1.0 - step(0.5, low)) * (1.0 - smoothstep(0.06, 0.16, max(wx, wy))), lit = 1.0;
+    vec3 along = (dFdx(vWorld) * dFdy(vWall).y - dFdy(vWorld) * dFdx(vWall).y) * sign(dFdx(vWall).x * dFdy(vWall).y - dFdy(vWall).x * dFdx(vWall).y);
+    if (near2 > 0.0) { vec3 room = roomBehind(vec2(fx1 * run / bays, fy1 * storey), vec3(dot(sight, normalize(along)), sight.y, -dot(sight, out1)), vec2(run / bays, storey), one); inside = mix(inside, mix(room, inside, step(fract(one * 17.0), fy1) * smoothstep(0.72, 0.95, one)), near2); lit = mix(1.0, 0.35 + 2.0 * dot(room, vec3(0.33)), near2); }
+    diffuseColor.rgb = mix(mix(wall, wall * 0.55, win), mix(inside, vec3(0.012), broken), pane) * (1.0 - reveal);
     // Every pane hangs a little out of true, so that a wall of glass is not one mirror.
     vec3 r = reflect(sight, normalize(out1 + (vec3(one, fract(one * 7.0), fract(one * 13.0)) - 0.5) * 0.05 * (1.0 - far)));
     float skyline = 0.10 + 0.22 * n2(vec2(atan(r.x, r.z) * 9.0, 1.0)) + 0.10 * n2(vec2(atan(r.x, r.z) * 40.0, 2.0));
     mirror = mix(skyLow * 0.22, mix(skyLow, skyTop, pow(clamp(r.y, 0.0, 1.0), 0.55)), smoothstep(skyline - 0.02, skyline + 0.03, r.y + clamp(up / 160.0, 0.0, 0.3)));
     if (isGlass) mirror *= mix(vec3(1.0), wall * 1.6, 0.6);
     glassy = whole * mix(0.10 + 0.9 * pow(1.0 - abs(dot(out1, sight)), 4.0), 1.0, isGlass ? 0.42 : 0.12);
-    lamps = night * whole * step(0.55, fract(one * 29.0)) * mix(vec3(1.0, 0.72, 0.38), vec3(0.75, 0.88, 1.0), step(0.8, fract(one * 53.0))) * (0.5 + one) * 1.1;
+    lamps = night * whole * step(0.55, fract(one * 29.0)) * mix(vec3(1.0, 0.72, 0.38), vec3(0.75, 0.88, 1.0), step(0.8, fract(one * 53.0))) * (0.5 + one) * 1.1 * lit;
     if (low > 0.5) { diffuseColor.rgb = base * (1.0 - 0.45 * win); glassy = 0.0; }
   } else if (low > 0.5) {
     diffuseColor.rgb = base;
@@ -129,7 +152,7 @@ export function lookOf(table: CityTable, air: { top: Color; horizon: Color }, me
     Object.assign(s.uniforms, moved, { night, low, unit: { value: metre }, skyTop: { value: air.top }, skyLow: { value: air.horizon } })
     s.vertexShader = s.vertexShader.replace('#include <common>', `#include <common>${PLACE}\nattribute vec2 wall; attribute vec4 look;${PARTS}`)
       .replace('#include <begin_vertex>', `#include <begin_vertex>\nvWall = wall; vLook = look;${MOVE}\nvDone = done; vTint = tableAt(1.0); vStreet = transformed.y; vWorld = (modelMatrix * vec4(transformed, 1.0)).xyz;`)
-    s.fragmentShader = s.fragmentShader.replace('#include <common>', `#include <common>\nuniform vec3 skyTop; uniform vec3 skyLow; uniform float night; uniform float low; uniform float unit;${PARTS}${HELP}\nbool isGlassKind(float k) { return k > 0.5 && k < 1.5; }\nfloat glassy; vec3 mirror; vec3 lamps;`)
+    s.fragmentShader = s.fragmentShader.replace('#include <common>', `#include <common>\nuniform vec3 skyTop; uniform vec3 skyLow; uniform float night; uniform float low; uniform float unit;${PARTS}${HELP}${ROOM}\nbool isGlassKind(float k) { return k > 0.5 && k < 1.5; }\nfloat glassy; vec3 mirror; vec3 lamps;`)
       .replace('#include <color_fragment>', `#include <color_fragment>\nif (vStreet < -0.5) discard;${PAINT}`)
       .replace('#include <roughnessmap_fragment>', 'float roughnessFactor = mix(roughness, 0.25, glassy);')
       .replace('#include <opaque_fragment>', 'outgoingLight = mix(outgoingLight, mirror, glassy * (1.0 - night * 0.8)) + lamps;\n#include <opaque_fragment>')

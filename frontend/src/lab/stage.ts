@@ -1,5 +1,6 @@
 import * as three from 'three'
 import { OrbitControls } from 'three/examples/jsm/controls/OrbitControls.js'
+import { shadowReachOf } from './shadowReach'
 import { aimKeyLight, configureRenderer, environmentFor, KEY_TURN } from '../utils/canvas/sceneLook'
 import { floorOf } from './cameraFloor'
 import { ballOf, frameCamera, isBackdrop, nearOf, pointsOf, thingsOf } from './framing'
@@ -338,6 +339,8 @@ function makeStage(host: Element, options: LabStageOptions): LabStage {
     pass(FIRST_STEP)
     wake()
   })
+  /** Lays the shadows where they are looked at (shadowReach.ts). */
+  let followShadow: ((target: three.Vector3, off: number) => void) | null = null
   const tick = (now: number) => {
     // The first picture is one of a scene that has all it needs.
     if (!fitted && clock?.waiting) return nextFrame(tick)
@@ -352,6 +355,7 @@ function makeStage(host: Element, options: LabStageOptions): LabStage {
         const from = sun.userData.from as three.Vector3 | undefined
         if (from) aimKeyLight(sun, Math.max(LOWEST_SUN, three.MathUtils.radToDeg(Math.asin(from.y))), around, Math.atan2(from.x, from.z) - KEY_TURN)
         else aimKeyLight(sun, look.elevation, around, Math.atan2(VIEW_FROM.x, VIEW_FROM.z))
+        followShadow = shadowReachOf(sun, around)
       }
       // A script that placed the camera or its target meant it.
       if (!moved()) stage.fit()
@@ -385,6 +389,7 @@ function makeStage(host: Element, options: LabStageOptions): LabStage {
         stillOn()
       }
       drawn = now
+      followShadow?.(controls.target, camera.position.distanceTo(controls.target))
       if (!warmed) warmUp()
       draw()
     }

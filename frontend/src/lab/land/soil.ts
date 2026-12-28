@@ -1,10 +1,11 @@
-import { BufferAttribute, BufferGeometry, Color, Mesh, MeshStandardMaterial, Vector3 } from 'three'
+import { BufferAttribute, BufferGeometry, Color, Mesh, MeshStandardMaterial, Vector3, Vector4 } from 'three'
 import { craterAt } from '../city/ground'
 import { noise, noisePicture } from '../noise'
 import type { LabLandPlan } from '../../types/labLand'
 import { CLIMATES } from './climates'
 import { smooth } from './relief'
 import { NET as STREETS, type settleOf } from './settle'
+import { LEAST_REACH, MOST_REACH, NARROW, outlineOf } from '../outline'
 
 // The ground of the land: one net of points, close together where the scene stands and ever wider apart towards the horizon, and one shader that gives it grass,
 // soil, rock, sand and snow by its height and its slope. Its pattern is taken at the size that suits how far off it is seen, so it is as fine at one's feet as
@@ -14,6 +15,11 @@ import { NET as STREETS, type settleOf } from './settle'
 const NET = { full: { inside: 97, beyond: 26 }, few: { inside: 73, beyond: 20 } }
 /** How far the land goes, in sizes. */
 export const REACH = 9
+/** The town's edge, as the shader takes it. */
+function edgeOf(seed: number, mapped: boolean) {
+  const { waves, arms } = outlineOf(seed)
+  return { edgeLeast: { value: mapped ? 1 : LEAST_REACH }, edgeHigh: { value: new Vector3(...waves.map((w) => w[0])) }, edgeTurn: { value: new Vector3(...waves.map((w) => w[1])) }, armWay: { value: new Vector4(...arms.map((a) => a[0])) }, armLong: { value: new Vector4(...arms.map((a) => a[1])) } }
+}
 const THROWN = 1.9
 /** How much of the woods is seen in the colour of the ground, for where the trees end. */
 const WOOD = 0.75
@@ -22,7 +28,7 @@ const VERTEX = `
 attribute vec4 laid; attribute vec3 state; varying vec3 vLand; varying vec3 vUp; varying vec4 vLaid; varying vec3 vState;`
 const HELP = `
 uniform sampler2D grain; uniform vec3 cGrass; uniform vec3 cGrass2; uniform vec3 cSoil; uniform vec3 cRock; uniform vec3 cSand; uniform vec3 cSnow; uniform vec3 cWood; uniform vec3 cTown;
-uniform float wide; uniform float scale; uniform float bare; uniform float snowline; uniform float shore; uniform float town; uniform float fields;
+uniform float wide; uniform float scale; uniform float bare; uniform float snowline; uniform float shore; uniform float town; uniform float fields; uniform vec3 edgeHigh; uniform vec3 edgeTurn; uniform vec4 armWay; uniform vec4 armLong; uniform float edgeLeast;
 varying vec3 vLand; varying vec3 vUp; varying vec4 vLaid; varying vec3 vState;
 uniform float metre; uniform float netSeed;
 // The same net of streets as in settle.ts.
@@ -77,7 +83,11 @@ const PAINT = `
   float beach = 1.0 - smoothstep(0.010, 0.022, high - shore + rough1 * 0.008);
   ground = mix(ground, cSand, beach * (1.0 - 0.6 * stony));
   ground *= 1.0 - 0.42 * beach * (1.0 - smoothstep(0.0005, 0.005, high - shore));
-  float built = 1.0 - smoothstep(town * 0.86, town * 1.12, length(vLand.xz) + (patch1.r - 0.5) * town * 0.5);
+  // As far as the town goes this way (outline.ts).
+  float way = atan(vLand.z, vLand.x + 1e-4);
+  float edge = clamp(1.0 + dot(edgeHigh, cos(vec3(2.0, 3.0, 5.0) * way + edgeTurn)), edgeLeast, ${MOST_REACH.toFixed(2)});
+  edge = min(${MOST_REACH.toFixed(2)}, edge + dot(armLong, pow(max(cos(way - armWay), 0.0), vec4(${NARROW.toFixed(1)}))));
+  float built = 1.0 - smoothstep(town * 0.86, town * 1.12, length(vLand.xz) / edge + (patch1.r - 0.5) * town * 0.9);
   ground = mix(ground, cTown, town > 0.0 ? built : 0.0);
   ground = mix(ground, vLaid.rgb, vLaid.a * smoothstep(0.0, 0.35, vLaid.a + rough1 * 0.5));
   ground *= 0.72 + 0.56 * mix(fine1.g, 0.5, smoothstep(3.0, 9.0, off1 / wide));
@@ -88,14 +98,14 @@ const BEND = `#include <normal_fragment_maps>
   normal = normalize(normal + mat3(viewMatrix) * vec3(fine1.b - 0.5, 0.0, fine1.a - 0.5) * (0.75 + 0.8 * stony) * (1.0 - 0.6 * white));`
 
 /** A line of places from side to side: even inside, then each step longer than the last, out to the horizon. */
-function linesOf(size: number, inside: number, beyond: number): number[] {
+function linesOf(size: number, inside: number, beyond: number, reach = REACH): number[] {
   const e = size / 2
   const cell = size / (inside - 1)
   // The step grows by the same share each time, so that the last one ends at the reach.
   let [low, high] = [1.01, 3]
   for (let i = 0; i < 40; i++) {
     const q = (low + high) / 2
-    if ((cell * q * (q ** beyond - 1)) / (q - 1) < REACH * size) low = q; else high = q
+    if ((cell * q * (q ** beyond - 1)) / (q - 1) < reach * size) low = q; else high = q
   }
   const out: number[] = []
   let at = e
@@ -106,7 +116,7 @@ function linesOf(size: number, inside: number, beyond: number): number[] {
 export function soilOf(plan: LabLandPlan, few: boolean, wooded: (x: number, z: number) => number, settled: ReturnType<typeof settleOf>) {
   const { size, height, level } = plan
   const { inside, beyond } = few ? NET.few : NET.full
-  const lines = linesOf(size, inside, beyond)
+  const lines = linesOf(size, inside, beyond, plan.reach)
   const n = lines.length
   const position = new BufferAttribute(new Float32Array(n * n * 3), 3)
   const laid = new BufferAttribute(new Float32Array(n * n * 4), 4)
@@ -140,6 +150,7 @@ export function soilOf(plan: LabLandPlan, few: boolean, wooded: (x: number, z: n
   const wood = climate.leaves.reduce((sum, c) => sum.add(new Color(c)), new Color(0, 0, 0)).multiplyScalar(0.62 / climate.leaves.length)
   const uniforms = {
     grain: { value: noisePicture() }, cGrass: { value: colour('grass') }, cGrass2: { value: colour('grass2') }, cSoil: { value: colour('soil') }, cRock: { value: colour('rock') }, cSand: { value: colour('sand') }, cSnow: { value: colour('snow') },
+    ...edgeOf(plan.suburbs?.seed ?? plan.seed, !!plan.suburbs?.mapped),
     cWood: { value: wood }, cTown: { value: new Color('#6f6d68') }, wide: { value: size }, scale: { value: plan.scale }, bare: { value: climate.bare }, snowline: { value: plan.snowline ?? climate.snowline }, shore: { value: level === null ? -1e3 : level / size }, town: { value: plan.town }, fields: { value: plan.fields ?? 0 }, metre: { value: plan.metre }, netSeed: { value: plan.seed },
   }
   const material = new MeshStandardMaterial({ roughness: 0.96, metalness: 0 })

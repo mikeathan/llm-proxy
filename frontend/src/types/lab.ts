@@ -256,6 +256,10 @@ export interface LabSceneShares {
   pace?: number
   world?: LabWorldShare
   city?: LabCityShare
+  /** The sky of the scene, for what darkens it (lab/strike.ts). */
+  sky?: { change(asked: LabSkyChange, seconds?: number): void; reset(): void }
+  /** How many times farther the haze is seen through than usual, while a great blast is drawn from far off (lab/haze.ts). */
+  seesFar?: number
 }
 /** Something solid in flowing water, which may be taken away again. */
 export interface LabWaterWall { remove(): void }

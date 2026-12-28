@@ -17,7 +17,7 @@ const flat = stage2d(document.getElementById('f'), { height: 100 })
 inputs.button('One', () => {})
 const all = { fx, inputs, stage3d: stage, stage2d: flat, plot2d: plot2d(document.getElementById('p')) }
 flat.draw((g) => { all.pen = g })
-const make = { sky: {}, water: { size: 10, cells: 16 }, liquid: { size: 10 }, particles: { max: 10 }, burst: {}, weather: {}, beam: {}, space: { stars: 0, milkyWay: 0 }, world: {}, land: { size: 10 }, life: { kind: 'dog', count: 1 }, city: { size: 40, traffic: 0, people: 0 } }
+const make = { sky: {}, water: { size: 10, cells: 16 }, liquid: { size: 10 }, particles: { max: 10 }, burst: {}, strike: {}, weather: {}, beam: {}, space: { stars: 0, milkyWay: 0 }, world: {}, land: { size: 10 }, life: { kind: 'dog', count: 1 }, city: { size: 40, traffic: 0, people: 0 } }
 for (const [name, options] of Object.entries(make)) all['fx.' + name] = fx[name](stage, options)
 globalThis.all = all
 </script>`

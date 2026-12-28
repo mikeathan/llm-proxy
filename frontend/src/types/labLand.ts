@@ -77,9 +77,11 @@ export interface LabLandOptions extends LabLandShaping {
 }
 
 /** A town on the land: half its side, whether it is the piece of a real one, and whether blocks of flats stand at its edge. */
-export interface LabTown { half: number; mapped: boolean; flats: boolean }
+export interface LabTown { half: number; mapped: boolean; flats: boolean; /** What its edge is shaped by (outline.ts). */ seed?: number }
 /** What the land is made from, in units of its own: fx.land gives the scene's, a city its metres. */
 export interface LabLandPlan {
+  /** How far out the ground is drawn beyond the square, in sizes of it. */
+  reach?: number
   /** The land in the square is a form's own and not under the page's things: it is wooded. */
   wild?: boolean
   woods?: readonly LabLandPatch[]
@@ -119,6 +121,8 @@ export interface LabLandPlan {
 export interface LabPlantShapes { near: BufferGeometry; far: BufferGeometry }
 
 /** What another part may ask of the land: the world lays its solid ground by it. */
-export interface LabLandShare { size: number; level: number | null; /** One metre, in the scene's units, by its trees. */ metre: number; /** The same, where the page said how high its trees are: it then means a size. */ scaled?: number | undefined; /** Whether something of the page stands within so far of a place, as it was when this was first asked. */ taken?(x: number, z: number, room: number): boolean; readonly dug: number; heightAt(x: number, z: number): number; burn?(x: number, z: number, radius: number, power?: number): void; /** Knocks trees over, the way something goes. */ fell?(x: number, z: number, radius: number, goesX: number, goesZ: number): void; /** The same of water, which when `hard` takes the houses too. */ wash?(x: number, z: number, radius: number, goesX: number, goesZ: number, hard: boolean): void }
+export interface LabLandShare { size: number; level: number | null; /** One metre, in the scene's units, by its trees. */ metre: number; /** The same, where the page said how high its trees are: it then means a size. */ scaled?: number | undefined; /** Whether something of the page stands within so far of a place, as it was when this was first asked. */ taken?(x: number, z: number, room: number): boolean; readonly dug: number; heightAt(x: number, z: number): number; burn?(x: number, z: number, radius: number, power?: number): void; /** Knocks trees over, the way something goes. */ fell?(x: number, z: number, radius: number, goesX: number, goesZ: number): void; /** Digs a hole, and burns what is round it. */ crater?(x: number, z: number, radius: number): void; /** The same of water, which when `hard` takes the houses too. */ wash?(x: number, z: number, radius: number, goesX: number, goesZ: number, hard: boolean): number | void }
 /** The land as a city stands on it: made from a plan, in the units of its parent. */
 export type LabLandMaker = (stage: LabStage, plan: LabLandPlan) => { mesh: Object3D; heightAt(x: number, z: number): number; burn(x: number, z: number, radius: number, power?: number): void; reset(): void }
+/** The edge of a town or a village (lab/outline.ts). */
+export interface LabOutline { /** Height and turn of each wave. */ waves: [number, number][]; /** Which way each arm goes, and how far beyond the rest. */ arms: [number, number][]; /** How far it reaches towards a place, in times the usual. */ reach(x: number, z: number): number }

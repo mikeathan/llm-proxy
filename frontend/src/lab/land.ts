@@ -179,7 +179,7 @@ export function land(stage: LabStage, sky: Sky, given: LabLandOptions = {}) {
     allows: (x, z) => !(typeof clear === 'function' && clear(x, z)),
   })
   const scaled = amount(options.treeHeight, 0) / TREE || undefined
-  shares.land = { size, level, metre: treeHeight / TREE, scaled, taken: made.taken, get dug() { return made.dug }, heightAt: made.heightAt, burn: made.burn, fell: made.fell, wash: made.wash }
+  shares.land = { size, level, metre: treeHeight / TREE, scaled, taken: made.taken, get dug() { return made.dug }, heightAt: made.heightAt, burn: made.burn, crater: (x, z, radius) => { made.dig(x, z, radius, radius * 0.32) }, fell: made.fell, wash: made.wash }
   // A scene of nothing but its land is framed by this; where the page has a thing of its own, that is. It is no mesh: nothing draws it, points at it or lies under it.
   const frame = Object.assign(new Object3D(), { geometry: new BoxGeometry(size * 0.8, treeHeight, size * 0.8).translate(0, made.heightAt(0, 0) + treeHeight / 2, 0) })
   frame.userData = { backdrop: true, frames: true }

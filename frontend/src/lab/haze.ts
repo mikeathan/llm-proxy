@@ -12,7 +12,9 @@ export function hazeOver(scene: Scene, root: Object3D, color: Color, clear: numb
   scene.onBeforeRender = function (...drawn) {
     before.apply(this, drawn)
     const away = eye.setFromMatrixPosition(drawn[2].matrixWorld).distanceTo(middle.setFromMatrixPosition(root.matrixWorld))
-    fog.near = Math.max(0, away + clear)
-    fog.far = Math.max(fog.near, away) + fades
+    // A great blast is seen from far off, through more air than usual (strike.ts).
+    const wider = (scene.userData.seesFar as number | undefined) ?? 1
+    fog.near = Math.max(0, away + clear * wider)
+    fog.far = Math.max(fog.near, away) + fades * wider
   }
 }

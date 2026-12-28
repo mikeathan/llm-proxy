@@ -158,8 +158,14 @@ export function plantsOf(plan: LabLandPlan, few: boolean, woods: (x: number, z: 
   const fell = (x: number, z: number, radius: number, goesX: number, goesZ: number) => stands.fell((kind) => !HOUSES.includes(kind) && kind !== 'rock' && kind !== 'tuft', x, z, radius, goesX, goesZ)
   /** What water running that way does to what stands within a distance of a place. */
   function wash(x: number, z: number, radius: number, goesX: number, goesZ: number, hard: boolean) {
-    fell(x, z, radius, goesX, goesZ)
-    if (hard) stands.mark((kind, px, pz) => (HOUSES.includes(kind) && Math.hypot(px - x, pz - z) <= radius ? FALLEN : WHOLE))
+    let knocked = fell(x, z, radius, goesX, goesZ)
+    if (hard) stands.mark((kind, px, pz) => {
+      if (!HOUSES.includes(kind) || Math.hypot(px - x, pz - z) > radius) return WHOLE
+      knocked++
+      return FALLEN
+    })
+    /** How many things it brought down. */
+    return knocked
   }
   return { stands, plant, burn, fell, wash }
 }

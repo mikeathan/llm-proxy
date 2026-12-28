@@ -166,6 +166,10 @@ export interface LabCityShare {
   changed: Set<number>
   /** `swept`: water brought it down, and takes the pieces. */
   hit(x: number, z: number, radius: number, power: number, reach?: number, swept?: boolean): unknown[]
+  /** Digs a hole and takes what stood there; false where none can be dug. */
+  crater(x: number, z: number, radius: number): boolean
+  /** Sets these of its houses alight, with smoke, for so many seconds. */
+  burn(houses: readonly unknown[], seconds: number): void
 }
 
 // ---- between the files of lab/physics

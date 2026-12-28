@@ -1,3 +1,5 @@
+import { noise } from '../noise'
+import { MOST_REACH, outlineOf } from '../outline'
 import type { CityPart, CityPlan, CityRoad, CityStyle, InventOptions } from '../../types/labCity'
 
 // A city nobody built (ADR-0192), in the same plain numbers as a real one: streets on lines that are not evenly spaced, the whole of it bent a little, blocks
@@ -48,7 +50,9 @@ export function invent({ style, tallest = TALLEST[style], park, river, seed, wid
   const pick = (list: readonly number[]) => list[Math.floor(random() * list.length)]!
   const plan: CityPlan = { half, parts: [], roads: [], water: [], green: [] }
   const streets = STREETS[style]
-  const far = half * FAR
+  // How far it goes is another way each way: no town is round.
+  const { reach } = outlineOf(seed)
+  const far = half * FAR * MOST_REACH
 
   const linesOf = ([a, b]: [number, number]) => {
     const out = [0]
@@ -158,7 +162,8 @@ export function invent({ style, tallest = TALLEST[style], park, river, seed, wid
     const [a, b, c, d] = [corner(x0, z0, i, j), corner(x1, z0, i + 1, j), corner(x0, z1, i, j + 1), corner(x1, z1, i + 1, j + 1)]
     const at = (u: number, v: number): Point => [0, 1].map((k) => (a[k]! * (1 - u) + b[k]! * u) * (1 - v) + (c[k]! * (1 - u) + d[k]! * u) * v) as unknown as Point
     const middle = at(0.5, 0.5)
-    const off = Math.hypot(middle[0], middle[1]) / half
+    // Ragged as well: one block is built where the next is still a field.
+    const off = Math.hypot(middle[0], middle[1]) / half / reach(middle[0], middle[1]) + 0.5 * Math.max(0, noise(middle[0] / 240, seed, middle[1] / 240, 3))
     if (off > FAR) continue
     const wet = river && [x0, x1].some((x) => z0 < riverAt(x) + RIVER / 2 + BANK && z1 > riverAt(x) - RIVER / 2 - BANK)
     if (wet || (random() < park && off > 0.15)) { plan.green.push([[a, b, d, c].flat()]); continue }
@@ -177,7 +182,7 @@ export function invent({ style, tallest = TALLEST[style], park, river, seed, wid
       for (let s = 0; s < steps; s++) {
         const [x, z] = [p[0] + ((q[0] - p[0]) * s) / steps, p[1] + ((q[1] - p[1]) * s) / steps]
         const at = bend(x, z)
-        if (Math.hypot(at[0], at[1]) < far && (bridge || !wetAt(x, z))) line.push(at[0], at[1])
+        if (Math.hypot(at[0], at[1]) < half * FAR * reach(at[0], at[1]) && (bridge || !wetAt(x, z))) line.push(at[0], at[1])
         else end()
       }
     })

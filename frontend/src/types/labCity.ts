@@ -64,3 +64,5 @@ export interface CityTable {
   clear(): void
 }
 export interface CityLook { walls: MeshStandardMaterial; shadow: Material; night: { value: number }; low: { value: number }; sway: { value: Vector2 } }
+/** What the walls of a city's squares are drawn with (lab/city/blocks.ts). */
+export interface CityLooks { walls: Material; shadow: Material; low: (on: boolean) => void }
