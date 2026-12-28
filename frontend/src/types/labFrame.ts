@@ -29,7 +29,7 @@ export type LabFrameMessage = { type: 'inputs'; inputs: LabInput[] } | { type: '
 export type LabPageMessage =
   | { type: 'lab-input'; id: string; value?: number | string | boolean }
   | { type: 'lab-inputs-reset' }
-  | { type: 'lab-room'; height: number | null; most?: number }
+  | { type: 'lab-room'; height: number | null; most?: number; grow?: boolean }
   | { type: 'lab-picture'; ask: number; width: number }
 
 /** What a page of the Lab writes for an input (src/lab/inputs.ts). */

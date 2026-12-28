@@ -231,3 +231,32 @@ describe('trees that are knocked over', () => {
     expect(upright().filter((t) => t.up < 0.5)).toHaveLength(before)
   })
 })
+
+describe('forests and rocks where a page asks for them', () => {
+  const trees = (options: LabLandOptions) => { const at = setting({ size: 200, grass: 0, rocks: 0, ...options }); at.draw(); return at.places() }
+  const within = (places: { x: number; z: number }[], x: number, z: number, r: number) => places.filter((p) => Math.hypot(p.x - x, p.z - z) < r).length
+  it('stands a forest there, thicker the denser it is said to be', () => {
+    const at = (density: number) => within(trees({ trees: 0, woods: [{ x: 40, z: -30, radius: 30, density }] }), 40, -30, 30)
+    expect(at(1)).toBeGreaterThan(130)
+    expect(at(0.3)).toBeGreaterThan(30)
+    expect(at(0.3)).toBeLessThan(at(1) * 0.6)
+  })
+  it('is of the kind asked for, though the climate has none', () => {
+    const palms = trees({ climate: 'meadow', trees: 0, woods: [{ x: 0, z: 0, radius: 30, kind: 'palm' }] })
+    expect(palms.length).toBeGreaterThan(50)
+    expect(new Set(palms.map((p) => p.geometry.attributes.position!.count)).size).toBeLessThanOrEqual(2)
+  })
+  it('strews outcrops of rock there', () => {
+    expect(within(trees({ trees: 0, outcrops: [{ x: -40, z: 20, radius: 25 }] }), -40, 20, 25)).toBeGreaterThan(40)
+  })
+  it('gives more trees for more, right up to 1', () => {
+    expect(trees({ trees: 1 }).length).toBeGreaterThan(trees({ trees: 0.65 }).length * 1.2)
+  })
+  it('takes a density that is no number for the usual one, and keeps the other patches', () => {
+    const places = trees({ trees: 0, woods: [{ x: 40, z: 0, radius: 30, density: NaN }, { x: -40, z: 0, radius: 30 }] })
+    for (const x of [40, -40]) expect(within(places, x, 0, 30)).toBeGreaterThan(50)
+  })
+  it('is not undone by what is no patch', () => {
+    expect(() => trees({ woods: [null, { x: NaN, z: 0, radius: 3 }, { x: 0, z: 0, radius: -1 }] as never, outcrops: 'here' as never })).not.toThrow()
+  })
+})

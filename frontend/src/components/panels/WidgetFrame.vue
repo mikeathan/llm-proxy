@@ -30,9 +30,9 @@ import { useTheme } from "../../composables/ui/useTheme"
 // `clock` is how far the time of an experiment has got, which its player shows (components/lab/LabPlayer.vue).
 // `fills` says that its picture can be of any size (it has a stage), so that on the full screen it gets all of that; what else it says of itself (its inputs, its
 // picture: domain/labMessages) goes out as it is, built anew from what is known.
-// `most` is how high the picture of an experiment may be in this page, for its inputs to be in view with it.
+// `most` is how high the picture of an experiment may be in this page, for its inputs to be in view with it; with `grow` it may be higher than it asked for.
 // With `look` the frame also measures what is drawn and says what is wrong with it: for a widget that can still be changed, so a saved one does no such work.
-const props = defineProps<{ code: string; title: string; readings?: PieceView[]; allowed?: boolean; sample?: boolean; look?: boolean; memory?: string; library?: string; fills?: boolean; city?: CityPlan | null; most?: number }>()
+const props = defineProps<{ code: string; title: string; readings?: PieceView[]; allowed?: boolean; sample?: boolean; look?: boolean; memory?: string; library?: string; fills?: boolean; city?: CityPlan | null; most?: number; grow?: boolean }>()
 const emit = defineEmits<{ memory: [text: string]; fault: [WidgetFault | null]; looks: [WidgetLookFault[]]; clock: [LabClock]; lab: [LabFrameMessage] }>()
 
 const words = computed(() => (props.library ? FRAME_WORDS.experiment : FRAME_WORDS.widget))
@@ -133,8 +133,8 @@ watch(() => props.code, again)
 watch([() => props.readings, () => props.sample], () => { give(); void check() }, { immediate: true })
 watch([verdict, gives], give)
 /** How much room the picture has, for one that can be of any size; null when it has its own again. */
-const tellRoom = () => { if (told && props.library) send({ type: "lab-room", height: filling.value ? tall.value : null, ...(props.most ? { most: props.most } : {}) } satisfies LabPageMessage) }
-watch(() => props.most, tellRoom)
+const tellRoom = () => { if (told && props.library) send({ type: "lab-room", height: filling.value ? tall.value : null, ...(props.most ? { most: props.most, ...(props.grow ? { grow: true } : {}) } : {}) } satisfies LabPageMessage) }
+watch([() => props.most, () => props.grow], tellRoom)
 watch([filling, tall], (_now, [was]) => { if (filling.value || was) tellRoom() }, { flush: "post" })
 watch([current, full], () => { if (told && frame.value) send({ type: "widget-theme", theme: theme() }) }, { flush: "post" })
 onMounted(() => {

@@ -61,6 +61,8 @@ export function addViewTools(host: HTMLElement, stage: LabStage, { reset, look, 
   const kinds = box('display:none;flex:1 1 0;min-width:0;gap:2px')
   const open = iconButton('tools', 'View tools', 'Zoom, views and measuring')
   open.style.flex = '0 0 ' + TAP
+  // Said as a width too: a browser that sizes the box by what is in it, not by the flex basis, made it as narrow as the icon and cut the button (Safari).
+  open.style.width = open.style.minWidth = TAP
   open.setAttribute('aria-expanded', 'false')
   open.style.position = 'relative'
   const mark = box('position:absolute;right:6px;top:6px;width:8px;height:8px;border-radius:50%;background:var(--accent);display:none;pointer-events:none')

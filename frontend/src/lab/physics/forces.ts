@@ -22,7 +22,7 @@ const STIRS = 0.15
 function meets(thing: Thing, along: Vector3): number {
   const { half } = thing
   back.copy(along).applyQuaternion(inverse.copy(thing.q).invert())
-  return 4 * (Math.abs(back.x) * half.y * half.z + Math.abs(back.y) * half.x * half.z + Math.abs(back.z) * half.x * half.y)
+  return thing.slip * 4 * (Math.abs(back.x) * half.y * half.z + Math.abs(back.y) * half.x * half.z + Math.abs(back.z) * half.x * half.y)
 }
 
 /** The change of speed by a stream of something `dense` (kilograms a cubic metre) in `dt`: towards its own speed, by the square of the difference, never past it. */

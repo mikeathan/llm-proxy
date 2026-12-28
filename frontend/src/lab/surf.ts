@@ -148,7 +148,8 @@ export function seaRound(size: number, n: number, level: number, fathom: number,
   for (const name of names) geometry.setAttribute(name, own[name])
   geometry.setIndex(index)
 
-  let calm = true
+  /** False at first, so that it takes on the depth at the square's edge before anything moves: shallows ended at a straight line there. */
+  let calm = false
   const lifts = new Float32Array(across * across)
   /** `tops` is the surface of the square; what it carries is given on. */
   function update(tops: Float32Array, carried: LabCarried) {

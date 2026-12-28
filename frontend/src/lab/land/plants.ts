@@ -1,7 +1,8 @@
 import { Color, Matrix4, Quaternion, Vector3 } from 'three'
 import { randomOf } from '../city/invent'
-import type { LabHouse, LabLandPlan, LabPlant, LabStand } from '../../types/labLand'
+import type { LabHouse, LabLandPatch, LabLandPlan, LabPlant, LabStand } from '../../types/labLand'
 import { CLIMATES } from './climates'
+import { patchRadius } from './patches'
 import { ADOBE_WALLS, HOUSE_WALLS, houseOf } from './houses'
 import type { settleOf } from './settle'
 import { shapesOf } from './shapes'
@@ -18,9 +19,13 @@ const FEW = 0.42
 const TREES_TO = 5
 const TUFTS_TO = 0.75
 const NEARBY = 0.3
+/** Where the land in the square is a form's own, most of them stand on it. */
+const WILD_NEARBY = 0.75
 const STEEP = 0.24
 /** So built up is a suburb where blocks of flats stand. */
 const DENSE = 0.8
+/** A forest that was asked for has a tree each so many tree heights, and all of them together no more than these; rocks likewise. */
+const PATCH = { trees: 2400, rocks: 600, apart: 0.55, rocksApart: 0.6 }
 const UP = new Vector3(0, 1, 0)
 
 type Kind = LabPlant | LabHouse
@@ -33,11 +38,28 @@ export function plantsOf(plan: LabLandPlan, few: boolean, woods: (x: number, z: 
   const share = few ? FEW : 1
   const stands = standsOf<Kind>(size, !plan.town)
   const planted: LabStand<Kind>[] = []
-  const grow = (kind: LabPlant, room: number, most: number) => {
-    const stand = stands.add(kind, shapesOf(kind), Math.round(room), most, { shadow: kind !== 'tuft', double: kind === 'palm' || kind === 'tuft' })
+  /** Each patch that was asked for, the kind that stands in it and how many, cut down together where they ask for too much. */
+  const patched = (patches: readonly LabLandPatch[], kindOfPatch: (p: LabLandPatch) => LabPlant | undefined, apart: number, most: number) => {
+    const asked = patches.flatMap((p) => {
+      const kind = kindOfPatch(p)
+      return kind ? [{ ...p, kind, count: (p.density! * Math.PI * p.radius ** 2) / (apart * treeHeight) ** 2 }] : []
+    })
+    const cut = Math.min(1, (most * share) / asked.reduce((sum, p) => sum + p.count, 0))
+    return asked.map((p) => ({ ...p, count: Math.round(p.count * cut) }))
+  }
+  const isPlant = (kind: unknown): kind is LabPlant => ['broadleaf', 'conifer', 'palm', 'acacia', 'cactus', 'dead'].includes(kind as string)
+  const forests = patched(plan.woods ?? [], (p) => (isPlant(p.kind) ? p.kind : climate.plants[0]?.[0]), PATCH.apart, PATCH.trees)
+  const fields = patched(plan.outcrops ?? [], () => 'rock', PATCH.rocksApart, PATCH.rocks)
+  const grow = (kind: LabPlant, general: number, most: number) => {
+    const asked = [...forests, ...fields].reduce((sum, p) => sum + (p.kind === kind ? p.count : 0), 0)
+    const stand = stands.add(kind, shapesOf(kind), Math.round(general) + asked, Math.round(most + asked * 0.1), { shadow: kind !== 'tuft', double: kind === 'palm' || kind === 'tuft' })
     if (stand) planted.push(stand)
   }
-  for (const [kind, part] of climate.plants) grow(kind, (plan.town ? MOST.beyond : MOST.trees) * share * part * Math.min(1, plan.trees * 1.6) * climate.grows, NEAR.trees * share * part)
+  // Up to a half as it always was, and on from there to half as many again at 1.
+  const trees = plan.trees <= 0.5 ? plan.trees * 1.6 : 0.8 + (plan.trees - 0.5) * 1.4
+  const kinds = new Map<LabPlant, number>(climate.plants)
+  for (const { kind } of forests) if (!kinds.has(kind)) kinds.set(kind, 0)
+  for (const [kind, part] of kinds) grow(kind, (plan.town ? MOST.beyond : MOST.trees) * share * part * trees * climate.grows, NEAR.trees * share * part)
   grow('rock', MOST.rocks * share * plan.rocks, NEAR.rocks * share)
   if (climate.grows) grow('tuft', MOST.tufts * share * plan.grass * (climate.tufts ?? 1) * Math.min(1, climate.grows * 1.5), NEAR.tufts * share)
 
@@ -72,9 +94,9 @@ export function plantsOf(plan: LabLandPlan, few: boolean, woods: (x: number, z: 
     const random = randomOf(plan.seed + 31)
     const widths: Partial<Record<Kind, number>> = { tuft: 0.02, rock: 0.1 }
     const suits = (kind: Kind, x: number, z: number, y: number) => {
-      if (level !== null && y <= level + 0.022 * size) return false
+      if (level !== null && y <= level + (plan.wild ? 0.012 : 0.022) * size) return false
       if (!plan.allows(x, z) || taken(x, z, (widths[kind] ?? 0.34) * treeHeight) || settled.busy(x, z)) return false
-      return kind === 'rock' || (land.slopeAt(x, z) < STEEP && y / size < climate.snowline + (plan.climate === 'snow' ? 1 : 0.02))
+      return kind === 'rock' || (land.slopeAt(x, z) < (plan.wild ? STEEP * 1.6 : STEEP) && y / size < (plan.snowline ?? climate.snowline) + (plan.climate === 'snow' ? 1 : 0.02))
     }
     const highOf = (kind: Kind) => kind === 'tuft' ? 0.07 * (0.6 + 0.8 * random()) : kind === 'rock' ? 0.05 + 0.3 * random() ** 4 : 0.62 + 0.62 * random()
     const coloursOf = (kind: Kind): readonly string[] => {
@@ -86,21 +108,36 @@ export function plantsOf(plan: LabLandPlan, few: boolean, woods: (x: number, z: 
       const { kind, room } = stand
       const isTree = kind !== 'rock' && kind !== 'tuft'
       const [reach, colours] = [kind === 'tuft' ? TUFTS_TO : TREES_TO, coloursOf(kind)]
+      const stood = (x: number, z: number, y: number, high: number) => {
+        m.compose(at.set(x, y - high * (isTree ? 0.015 : 0.05), z), q.setFromAxisAngle(UP, random() * 6.283), scale.set(high * (0.85 + 0.3 * random()), high, high * (0.85 + 0.3 * random())))
+        stands.put(stand, m, varied(colours[Math.floor(random() * colours.length)]!, random, 0.06))
+      }
       stand.count = 0
-      for (let tries = 0; tries < room * 7 && stand.count < room; tries++) {
+      // What was asked for stands first; a forest's trees and a field's rocks grow on slopes too, and boulders are among the rocks.
+      for (const patch of [...forests, ...fields]) {
+        if (patch.kind !== kind) continue
+        const want = Math.min(room, stand.count + patch.count)
+        for (let tries = 0; tries < patch.count * 4 && stand.count < want; tries++) {
+          const [out, turn] = [Math.sqrt(random()), random() * Math.PI * 2]
+          const far = out * patchRadius(patch, turn, plan.seed)
+          const [x, z] = [patch.x + Math.cos(turn) * far, patch.z + Math.sin(turn) * far]
+          const y = land.heightAt(x, z)
+          if ((level !== null && y <= level + 0.004 * size) || !plan.allows(x, z) || taken(x, z, (widths[kind] ?? 0.34) * treeHeight) || (isTree && land.slopeAt(x, z) >= STEEP * 1.6)) continue
+          stood(x, z, y, treeHeight * (kind === 'rock' ? 0.12 + 0.8 * random() ** 3 : highOf(kind)))
+        }
+      }
+      for (let tries = 0, asked = stand.count; tries < (room - asked) * 7 && stand.count < room; tries++) {
         // Even near the scene, and ever thinner beyond it.
-        const near = kind === 'tuft' || random() < NEARBY
+        const near = kind === 'tuft' || random() < (plan.wild ? WILD_NEARBY : NEARBY)
         const [far, turn] = [plan.town * 0.9 + size * (near ? TUFTS_TO * Math.sqrt(random()) : TUFTS_TO + (reach - TUFTS_TO) * random() ** 1.4), random() * Math.PI * 2]
         const [x, z] = [Math.cos(turn) * far, Math.sin(turn) * far]
-        // Inside the square a few stand alone, as in gardens; the woods are beyond.
-        const alone = 0.05 * plan.trees + 0.5 * settled.builtAt(x, z)
-        const thick = isTree ? Math.max(woods(x, z), alone) * (Math.max(Math.abs(x), Math.abs(z)) < size * 0.5 ? 0.3 : 1) : 1
+        // Inside the square a few stand alone, as in gardens; the woods are beyond. A form's own land is wooded all over.
+        const alone = (plan.wild ? 0.45 : 0.05) * plan.trees + 0.5 * settled.builtAt(x, z)
+        const thick = isTree ? Math.max(woods(x, z), alone) * (!plan.wild && Math.max(Math.abs(x), Math.abs(z)) < size * 0.5 ? 0.3 : 1) : 1
         if (random() > thick) continue
         const y = land.heightAt(x, z)
         if (!suits(kind, x, z, y)) continue
-        const high = treeHeight * highOf(kind)
-        m.compose(at.set(x, y - high * (isTree ? 0.015 : 0.05), z), q.setFromAxisAngle(UP, random() * 6.283), scale.set(high * (0.85 + 0.3 * random()), high, high * (0.85 + 0.3 * random())))
-        stands.put(stand, m, varied(colours[Math.floor(random() * colours.length)]!, random, 0.06))
+        stood(x, z, y, treeHeight * highOf(kind))
       }
     }
     stands.anew()

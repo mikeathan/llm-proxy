@@ -4,16 +4,19 @@ import BaseButton from "../common/buttons/BaseButton.vue"
 import BaseToggle from "../common/buttons/BaseToggle.vue"
 import SelectInput from "../common/forms/SelectInput.vue"
 import { inputsMoved } from "../../domain/labMessages"
-import { LAB_INPUTS, LAB_INPUTS_HIDE, LAB_INPUTS_RESET, LAB_INPUTS_SHOW } from "../../constants/lab"
+import { LAB_CONTROLS, LAB_INPUTS, LAB_INPUTS_HIDE, LAB_PHONE_BELOW, LAB_INPUTS_RESET, LAB_INPUTS_SHOW } from "../../constants/lab"
 import { formatFigure } from "../../utils/format/units"
 import type { LabInput } from "../../types/labFrame"
 
 // The inputs an experiment says it has (ADR-0200), laid out by this page, so that they are in view with the whole picture and look the same in every experiment.
-// On the full screen they lie over the picture and can be folded away. The words are the experiment's own and shown as text.
-const props = defineProps<{ inputs: LabInput[]; full?: boolean }>()
-const emit = defineEmits<{ set: [id: string, value: number | string | boolean]; press: [id: string]; reset: [] }>()
+// On a phone they are folded away until the button in the player's row is pressed, so that the picture has the room; an experiment with no player has a small
+// button of their own. On the full screen they lie over the picture and can be
+// folded away too. The words are the experiment's own and shown as text.
+const props = defineProps<{ inputs: LabInput[]; full?: boolean; shown?: boolean; inPlayer?: boolean }>()
+const emit = defineEmits<{ set: [id: string, value: number | string | boolean]; press: [id: string]; reset: []; fold: [open: boolean] }>()
 
-const open = ref(true)
+/** Over a full screen, open where there is room beside what is seen. */
+const open = ref(window.innerWidth >= LAB_PHONE_BELOW)
 const base = useId()
 const moved = computed(() => inputsMoved(props.inputs))
 const said = (i: LabInput) => [formatFigure(i.value as number, i.step), i.unit].filter(Boolean).join(" ")
@@ -23,10 +26,11 @@ const optionsOf = (i: LabInput) => (i.options ?? []).map((value) => ({ value, la
 <template>
   <section
     :aria-label="LAB_INPUTS" data-test="lab-inputs"
-    :class="['flex min-w-0 flex-col gap-3', full ? 'absolute left-2 top-2 max-h-[calc(100%-1rem)] w-[min(260px,calc(100%-1rem))] overflow-y-auto rounded-[var(--radius-md)] border border-default bg-surface/90 p-3' : 'max-[1399px]:px-1 min-[1400px]:w-[220px] min-[1400px]:flex-none']"
+    :class="['flex min-w-0 flex-col gap-3', full ? 'absolute left-2 top-2 max-h-[calc(100%-1rem)] w-[min(260px,calc(100%-1rem))] overflow-y-auto rounded-[var(--radius-md)] border border-default bg-surface/90 p-3' : ['max-[1399px]:px-1 max-sm:gap-1 max-sm:px-3 min-[1400px]:w-[220px] min-[1400px]:flex-none', inPlayer && !shown ? 'max-sm:hidden' : '']]"
   >
     <BaseButton v-if="full" variant="ghost" size="sm" :aria-expanded="open" class-name="self-start" data-test="lab-inputs-fold" @click="open = !open">{{ open ? LAB_INPUTS_HIDE : LAB_INPUTS_SHOW }}</BaseButton>
-    <template v-if="open || !full">
+    <BaseButton v-else-if="!inPlayer" variant="secondary" size="sm" icon="filter" icon-only :label="LAB_CONTROLS" :aria-expanded="!!shown" class-name="self-end sm:hidden" data-test="lab-inputs-toggle" @click="emit('fold', !shown)" />
+    <div v-if="open || !full" :class="['flex min-w-0 flex-col gap-3', full ? '' : ['max-sm:max-h-[38dvh] max-sm:overflow-y-auto max-sm:px-1 max-sm:pt-2', shown ? '' : 'max-sm:hidden']]">
       <div :class="['grid gap-x-4 gap-y-3', full ? '' : 'sm:max-[1399px]:grid-cols-2']">
         <template v-for="i in inputs" :key="i.id">
           <!-- The name is tied by id: an output is a control of its own, so a label round both would name the output and leave the slider without a name. -->
@@ -46,6 +50,6 @@ const optionsOf = (i: LabInput) => (i.options ?? []).map((value) => ({ value, la
         </template>
       </div>
       <BaseButton v-if="moved" variant="ghost" size="sm" icon="refresh" class-name="self-start" data-test="lab-inputs-reset" @click="emit('reset')">{{ LAB_INPUTS_RESET }}</BaseButton>
-    </template>
+    </div>
   </section>
 </template>

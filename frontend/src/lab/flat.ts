@@ -100,6 +100,6 @@ export function stage2d(host: Element, given: LabFlatOptions = {}, clock = (glob
     sheet.paint()
     return true
   })
-  hearRoom((room, most) => sheet.tall(pictureHeight(own, room, document.body.getBoundingClientRect().height - canvas.clientHeight, most)))
+  hearRoom((room, most, grow) => sheet.tall(pictureHeight(own, room, document.body.getBoundingClientRect().height - canvas.clientHeight, most, grow)))
   return stage
 }

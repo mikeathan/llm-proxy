@@ -7,6 +7,7 @@ import { CALMS, calmAt, MOST_WAVES, WAVES_GLSL, waveAt, wavesOf } from './waves'
 import { burst } from './burst'
 import { liquid } from './liquid'
 import { particles } from './particles'
+import { MOST_RINGS, splashesOn } from './splash'
 import { between, carriedBy, feltIn, FOAM_KEPT, MOST_FOAM, seaRound, STEEP } from './surf'
 import { changingSky } from './skyChange'
 import { lightBySky } from './skyLight'
@@ -111,6 +112,22 @@ void main() {
 const WATER_FRAGMENT = `
 uniform sampler2D grain; uniform vec3 deep; uniform vec3 shallow; uniform vec3 silt; uniform vec3 top; uniform vec3 horizon; uniform vec3 sun; uniform vec3 sunColor; uniform float time; uniform float unit; uniform float fathom; uniform float film; uniform float ripples;
 varying vec3 place; varying vec3 facing; varying float vFoam; varying float vMud; varying vec2 vRuns; varying float vDeep;
+uniform vec4 rings[${MOST_RINGS}]; uniform float metre;
+// Where something came in (splash.ts): rings that run out from it, and the white water in its middle. xy is the place, z when, w its radius.
+float ringsAt(vec2 p, inout vec2 slope) {
+  float churn = 0.0;
+  for (int i = 0; i < ${MOST_RINGS}; i++) {
+    float age = time - rings[i].z, r = rings[i].w;
+    if (r <= 0.0 || age < 0.0 || age > 7.0) continue;
+    vec2 to = p - rings[i].xy; float d = length(to);
+    float front = r + age * sqrt(9.8 * metre * r * 3.0), k = 3.1416 / r;
+    float band = (d - front) / (r * 2.5), env = exp(-band * band) * exp(-age * 0.55);
+    slope += to / max(d, 0.001) * cos((d - front) * k) * env * 0.85;
+    float mid = d / (r * (1.6 + age * 1.1));
+    churn = max(churn, max(exp(-mid * mid) * exp(-age * 0.7), smoothstep(0.5, 1.0, cos((d - front) * k * 0.5)) * env * 0.55));
+  }
+  return churn;
+}
 const float TURN = 1.4;
 vec2 slopeAt(vec2 p) { return (texture2D(grain, p * 1.7 + time * vec2(0.012, 0.008)).ba - 0.5) + (texture2D(grain, p * 5.3 - time * vec2(0.016, 0.021)).ba - 0.5) * 0.7; }
 float laceAt(vec2 p) { return texture2D(grain, p * 4.0).r * 0.3 + texture2D(grain, p * 9.0 + 0.37).g * 0.4 + texture2D(grain, p * 23.0 + 0.71).r * 0.45; }
@@ -128,6 +145,7 @@ void main() {
   float speed = length(vRuns);
   slope *= ripples * (0.55 + 0.5 * min(1.0, speed / 6.0)) / (1.0 + far / unit * 0.7);
   float lace = mix(laceAt(pa), laceAt(pb), turn);
+  float foam = max(vFoam, ringsAt(place.xz, slope) * 0.9);
   vec3 n = normalize(up + vec3(slope.x, 0.0, slope.y) + vec3(slope.x, 0.0, slope.y) * vFoam * 2.0);
   float fresnel = 0.02 + 0.98 * pow(1.0 - max(dot(n, view), 0.0), 5.0);
   vec3 r = reflect(-view, n); r.y = abs(r.y);
@@ -143,7 +161,7 @@ void main() {
   colour += sunColor * pow(max(dot(r, sun), 0.0), 220.0) * 1.1 * (1.0 - dirt * 0.8);
   // Foam is torn, not a sheet: thin threads where there is little, and where there is most a churned white with darker hollows.
   float torn = clamp((lace - 0.55) * 2.6 + 0.5, 0.0, 1.0);
-  float white = smoothstep(1.0 - vFoam, 1.5 - vFoam, torn + vFoam * 0.12) * smoothstep(0.02, 0.12, vFoam);
+  float white = smoothstep(1.0 - foam, 1.5 - foam, torn + foam * 0.12) * smoothstep(0.02, 0.12, foam);
   vec3 froth = mix(mix(vec3(0.95), sunColor, 0.35), silt * 1.5, dirt * 0.45) * (0.4 + 0.5 * max(dot(n, sun), 0.0)) * (0.55 + 0.6 * torn);
   colour = mix(colour, froth, white * 0.94);
   colour = mix(colour, horizon, smoothstep(unit * 2.0, unit * 9.0, far) * 0.92);
@@ -175,6 +193,8 @@ function water(stage: LabStage, options: LabWaterOptions = {}) {
       waves: { value: Array.from({ length: MOST_WAVES }, (_w, i) => new Vector4(...(swell[i] ?? [0, 0, 0, 0]))) }, side: { value: swell.length ? size : 0 }, crest: { value: STEEP },
     },
   })
+  const splashes = splashesOn(stage)
+  Object.assign(material.uniforms, { rings: { value: splashes.rings }, metre: { value: stage.scene.userData.metre ?? 1 } })
   const tops = new Float32Array(n * n)
   const carried = flow && carriedBy(flow, n, tops)
   const shares = stage.scene.userData as LabSceneShares
@@ -184,6 +204,7 @@ function water(stage: LabStage, options: LabWaterOptions = {}) {
     shares.displace = flow.displace
     shares.bed = { size, cells: n, land: flow.land }
   }
+  shares.splash = splashes.splash
   /** The same where nothing flows: a sea that only swells, and the still one beyond the square. */
   shares.sea = (x, z) => {
     const c = (v: number) => (v + size / 2) / (size / (n - 1))
@@ -245,6 +266,7 @@ function water(stage: LabStage, options: LabWaterOptions = {}) {
   const update = (dt: number, time: number) => {
     now = time
     material.uniforms.time!.value = time
+    material.uniforms.metre!.value = shares.metre ?? 1
     // Still water moves only in its shader.
     if (drawn && !flow && !height) return
     drawn = true
@@ -292,7 +314,7 @@ function water(stage: LabStage, options: LabWaterOptions = {}) {
     wave: (side: LabWaterSide, tall: number, width?: number) => flow?.wave(side, tall, width),
     block: (x: number, z: number, width: number, deep: number, turn?: number) => flow?.block(x, z, width, deep, turn),
     /** Drawn at once, since a paused stage does not call for the next step. */
-    reset() { flow?.reset(); carried?.reset(); own.foam.array.fill(0); update(0, now) },
+    reset() { flow?.reset(); carried?.reset(); splashes.clear(); own.foam.array.fill(0); update(0, now) },
   }
 }
 

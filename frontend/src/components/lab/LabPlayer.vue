@@ -1,7 +1,7 @@
 <script setup lang="ts">
 import { computed, ref } from "vue"
 import BaseButton from "../common/buttons/BaseButton.vue"
-import { LAB_AGAIN, LAB_MARKS, LAB_PAUSE, LAB_PLAY, LAB_PLAYER, LAB_SPEEDS, LAB_SPEED_LABEL, LAB_TIMELINE, labPlace } from "../../constants/lab"
+import { LAB_AGAIN, LAB_CONTROLS, LAB_MARKS, LAB_PAUSE, LAB_PLAY, LAB_PLAYER, LAB_SPEEDS, LAB_SPEED_LABEL, LAB_TIMELINE, labPlace } from "../../constants/lab"
 import { WIDGET_FULL } from "../../constants/widgets"
 import { formatClock } from "../../utils/format/time"
 import { usePhoneFill } from "../../composables/ui/usePhoneFill"
@@ -13,8 +13,8 @@ import { useSeenWhenZoomed } from "../../composables/ui/useSeenWhenZoomed"
 // window while a tall experiment reaches below it, on a phone right above the menu: a picture there fills the screen and takes every touch, so that nobody
 // could scroll past it to Play. On the full screen (`full`), and where the page has the phone to itself (usePhoneFill), there is no menu. A phone has all of it
 // in one row, for the picture's sake, and a page that is zoomed in keeps it in the part that is seen.
-const props = defineProps<{ time: number; furthest: number; span: number; playing: boolean; seeking: boolean; speed: number; canFill?: boolean; full?: boolean }>()
-const emit = defineEmits<{ toggle: []; again: []; seek: [seconds: number]; speed: [value: number]; fill: [] }>()
+const props = defineProps<{ time: number; furthest: number; span: number; playing: boolean; seeking: boolean; speed: number; canFill?: boolean; full?: boolean; hasInputs?: boolean; inputsShown?: boolean }>()
+const emit = defineEmits<{ toggle: []; again: []; seek: [seconds: number]; speed: [value: number]; fill: []; inputs: [] }>()
 
 const { filled } = usePhoneFill()
 const foot = computed(() => (props.full ? 'bottom-0' : filled.value ? 'bottom-[env(safe-area-inset-bottom)]' : 'bottom-0 max-lg:bottom-[calc(3.5rem+env(safe-area-inset-bottom))]'))
@@ -56,7 +56,8 @@ function drop(e: Event) {
       >
         <option v-for="s in LAB_SPEEDS" :key="s.value" :value="s.value">{{ s.label }}</option>
       </select>
-      <BaseButton v-if="canFill" variant="ghost" icon-only icon="expand" class-name="max-sm:order-6" :label="WIDGET_FULL" data-test="widget-full" @click="emit('fill')" />
+      <BaseButton v-if="hasInputs && !full" variant="ghost" icon-only icon="filter" :label="LAB_CONTROLS" :aria-expanded="!!inputsShown" :class-name="`max-sm:order-6 sm:hidden ${inputsShown ? 'bg-surface-active text-primary' : ''}`" data-test="lab-inputs-toggle" @click="emit('inputs')" />
+      <BaseButton v-if="canFill" variant="ghost" icon-only icon="expand" class-name="max-sm:order-7" :label="WIDGET_FULL" data-test="widget-full" @click="emit('fill')" />
     </div>
   </div>
 </template>
