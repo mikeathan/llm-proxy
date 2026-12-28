@@ -203,6 +203,7 @@ function water(stage: LabStage, options: LabWaterOptions = {}) {
     shares.water = feltIn(flow, size, n, tops, carried.runs)
     shares.displace = flow.displace
     shares.bed = { size, cells: n, land: flow.land }
+    shares.barrier = flow.block
   }
   shares.splash = splashes.splash
   /** The same where nothing flows: a sea that only swells, and the still one beyond the square. */
@@ -313,6 +314,7 @@ function water(stage: LabStage, options: LabWaterOptions = {}) {
     push: (x: number, z: number, radius: number, amount: number) => flow?.push(x, z, radius, amount),
     wave: (side: LabWaterSide, tall: number, width?: number) => flow?.wave(side, tall, width),
     block: (x: number, z: number, width: number, deep: number, turn?: number) => flow?.block(x, z, width, deep, turn),
+    fill: (x: number, z: number, width: number, deep: number, to: number, turn?: number) => flow?.fill(x, z, width, deep, to, turn),
     /** Drawn at once, since a paused stage does not call for the next step. */
     reset() { flow?.reset(); carried?.reset(); splashes.clear(); own.foam.array.fill(0); update(0, now) },
   }

@@ -713,3 +713,49 @@ describe('a thick liquid and what lies in it', () => {
     expect(lit).toEqual([false, true])
   })
 })
+
+describe('water held back by what is fixed', () => {
+  const flat = () => {
+    const walls: { at: number[]; up: boolean }[] = []
+    const before = (shares: LabSceneShares) => {
+      shares.bed = { size: 40, cells: 41, land: new Float32Array(41 * 41) }
+      shares.barrier = (x, z, width, deep, turn) => {
+        const wall = { at: [x, z, width, deep, turn], up: true }
+        walls.push(wall)
+        return { remove: () => { wall.up = false } }
+      }
+    }
+    return { walls, before, standing: () => walls.filter((w) => w.up) }
+  }
+  const block = (w: number, h: number, d: number, x = 0, y = h / 2, z = 0) => shape(new BoxGeometry(w, h, d), x, y, z)
+
+  it('is what stands on the land and out of it, and is not a floor, a bridge or the ground', async () => {
+    const { walls, before, standing } = flat()
+    const { world, run } = await scene({}, before)
+    world.add(block(1, 3, 8, 2), { fixed: true, material: 'concrete' })
+    world.add(block(9, 0.1, 9, -8, 0.05), { fixed: true })
+    world.add(block(10, 1, 2, 0, 5, 10), { fixed: true })
+    world.add(block(30, 4, 30, 0, -2), { fixed: true })
+    world.add(block(1, 3, 1, 8, 8), { material: 'stone' })
+    run(0.1)
+    expect(walls).toHaveLength(1)
+    expect(standing()[0]!.at).toEqual([2, 0, 1, 8, 0].map((v) => expect.closeTo(v, 3)))
+  })
+
+  it('lets the water go when it breaks or comes loose, and holds again when all starts again', async () => {
+    const { before, standing } = flat()
+    const { world, run } = await scene({}, before)
+    const dam = world.add(block(1, 3, 8), { fixed: true, material: 'concrete' }) as LabThing
+    run(0.1)
+    expect(standing()).toHaveLength(1)
+    dam.hold(false)
+    run(0.1)
+    expect(standing()).toHaveLength(0)
+    world.reset()
+    run(0.1)
+    expect(standing()).toHaveLength(1)
+    dam.remove()
+    run(0.1)
+    expect(standing()).toHaveLength(0)
+  })
+})
