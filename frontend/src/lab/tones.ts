@@ -52,3 +52,14 @@ export const seenBy = (color: Color) => {
 const DIMMEST_SKY = 0.06
 const MOST_LIFT = 4
 export const liftOf = (horizon: Color) => Math.min(MOST_LIFT, Math.max(1, DIMMEST_SKY / Math.max(1e-4, lightOf(horizon))))
+
+/** No ground but snow gives back more of the light than this (linear): a lighter one is a white sheet in the sun. */
+const GROUND_MOST = 0.55
+export function grounded<T extends object>(colors: T): T {
+  return Object.fromEntries(Object.entries(colors).map(([name, given]) => {
+    if (name === 'snow') return [name, given]
+    const color = new Color(given as string)
+    const own = lightOf(color)
+    return [name, own > GROUND_MOST ? `#${color.multiplyScalar(GROUND_MOST / own).getHexString()}` : given]
+  })) as T
+}

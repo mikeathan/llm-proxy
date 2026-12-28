@@ -1,4 +1,4 @@
-import { BoxGeometry, type InstancedMesh, Mesh, MeshStandardMaterial, PerspectiveCamera, Raycaster, Scene, SphereGeometry, Vector3 } from 'three'
+import { BoxGeometry, Color, type InstancedMesh, Mesh, MeshStandardMaterial, PerspectiveCamera, Raycaster, Scene, SphereGeometry, Vector3 } from 'three'
 import { describe, expect, it, vi } from 'vitest'
 import { pointsOf } from '../../lab/framing'
 import { land } from '../../lab/land'
@@ -258,5 +258,15 @@ describe('forests and rocks where a page asks for them', () => {
   })
   it('is not undone by what is no patch', () => {
     expect(() => trees({ woods: [null, { x: NaN, z: 0, radius: 3 }, { x: 0, z: 0, radius: -1 }] as never, outcrops: 'here' as never })).not.toThrow()
+  })
+})
+
+describe('the colours of the ground', () => {
+  it('are no lighter than any ground is, but for snow', async () => {
+    const { grounded } = await import('../../lab/tones')
+    const out = grounded({ sand: '#f4ecd7', grass: '#5b8e4a', snow: '#ffffff' })
+    const light = (c: unknown) => { const k = new Color(c as string); return 0.2126 * k.r + 0.7152 * k.g + 0.0722 * k.b }
+    expect(light(out.sand)).toBeCloseTo(0.55, 1)
+    expect([out.grass, out.snow]).toEqual(['#5b8e4a', '#ffffff'])
   })
 })

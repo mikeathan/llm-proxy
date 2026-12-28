@@ -150,7 +150,8 @@ export function plantsOf(plan: LabLandPlan, few: boolean, woods: (x: number, z: 
       const hard = power * (1 - Math.hypot(px - x, pz - z) / radius)
       if (hard <= 0) return WHOLE
       if (HOUSES.includes(kind)) return hard > 0.5 ? FALLEN : CHARRED
-      return kind !== 'rock' && (hard > 0.55 || kind === 'tuft') ? GONE : CHARRED
+      // What digs (a power over 1) throws the stones out too: left, they hung in the air over the hole.
+      return (kind !== 'rock' || power > 1) && (hard > 0.55 || kind === 'tuft') ? GONE : CHARRED
     })
   }
   /** Knocks over the trees within a distance of a place. */
