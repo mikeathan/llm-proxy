@@ -1,4 +1,4 @@
-import { PerspectiveCamera, Scene, Vector3 } from 'three'
+import { type Mesh, PerspectiveCamera, Scene, Vector3 } from 'three'
 import { describe, expect, it, vi } from 'vitest'
 import { strike } from '../../lab/strike'
 import type { LabFrameClock, LabSceneShares, LabStage, LabStep } from '../../types/lab'
@@ -76,6 +76,23 @@ describe('fx.strike', () => {
     const still = places[places.length - 1]!
     expect(Math.max(...places.map((y) => Math.abs(y - still)))).toBeGreaterThan(0)
     expect(places.slice(-30).every((y) => Math.abs(y - still) < 1e-6)).toBe(true)
+  })
+  it('puts the camera back exactly when Start again comes in the middle of the shaking', () => {
+    const s = scene({ kilotons: 1000 })
+    const home = s.camera.position.clone()
+    s.out.go()
+    const eye = s.flights[0]!
+    for (let i = 0; i < 420 && s.camera.position.distanceTo(eye) < 1e-6; i++) s.run(1 / 30)
+    expect(s.camera.position.distanceTo(eye)).toBeGreaterThan(1e-6)
+    s.restart()
+    expect(s.camera.position.distanceTo(home)).toBeLessThan(1e-6)
+  })
+  it('shows the falling rock also when the size a page gave is no number', () => {
+    const s = scene({ meteor: { diameter: Number.NaN } })
+    s.out.go()
+    const rock = s.stage.scene.children.find((o) => ((o as Mesh).material as { emissiveIntensity?: number } | undefined)?.emissiveIntensity === 2.6)!
+    expect(rock.visible).toBe(true)
+    expect(rock.scale.x).toBeGreaterThan(0)
   })
   it('says what a given bomb reaches', () => {
     const s = scene()

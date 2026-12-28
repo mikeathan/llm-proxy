@@ -241,7 +241,7 @@ export function strike(stage: LabStage, given: LabStrikeOptions = {}, clock = (g
     if (!meteor()) return detonate()
     falling = 0
     // Never so small that it cannot be seen.
-    rock.scale.setScalar(Math.max((options.meteor?.diameter ?? 100) * 0.5 * metre(), shape.seen * 0.008))
+    rock.scale.setScalar(Math.max((Number(options.meteor?.diameter) || 100) * 0.5 * metre(), shape.seen * 0.008))
     rock.visible = true
     onWay(1)
   }
@@ -275,14 +275,15 @@ export function strike(stage: LabStage, given: LabStrikeOptions = {}, clock = (g
   }
   function reset() {
     if (age >= 0) shares.sky?.reset()
+    // The push of the shaking is taken off first: the place the camera goes home to has none.
+    if (pushed.lengthSq()) for (const place of [stage.camera.position, stage.controls.target]) place.sub(pushed)
+    pushed.set(0, 0, 0)
     if (home) {
       stage.camera.position.copy(home.eye)
       stage.controls.target.copy(home.target)
       stage.controls.update()
       home = null
     }
-    if (pushed.lengthSq()) for (const place of [stage.camera.position, stage.controls.target]) place.sub(pushed)
-    pushed.set(0, 0, 0)
     age = falling = joltedAt = -1
     rock.visible = false
     trail.clear()
