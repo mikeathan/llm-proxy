@@ -45,9 +45,9 @@ describe('how fast water falls', () => {
     run(3)
     return Math.abs(sea.heightAt(0, 0) - 1)
   }
-  it('is that of the scene, or of its metre where no world says', () => {
-    expect(reached({ metre: 0.05 })).toBeLessThan(reached({}) / 4)
-    expect(reached({ metre: 0.05 })).toBeCloseTo(reached({ metre: 1, gravity: 0.49 }), 4)
+  it('is that of its world, and is left alone by a scale that no world came with', () => {
+    expect(reached({ metre: 0.05, gravity: 0.49 })).toBeLessThan(reached({}) / 4)
+    expect(reached({ metre: 0.05 })).toBeCloseTo(reached({}), 4)
   })
 })
 

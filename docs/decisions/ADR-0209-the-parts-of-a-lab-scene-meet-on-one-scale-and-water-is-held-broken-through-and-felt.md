@@ -18,7 +18,7 @@ away again. A flood ran past houses and did nothing.
 
 ## Decision
 We will keep one rigid-body engine and our own water (ADR-0193) and let the parts meet through what they share on the scene, so that a page
-writes less. A scene has one scale: a made-up city takes it and water falls by it. Water can be filled above the sea and walled, and what
+writes less. A scene has one scale: a made-up city takes it, and `fx.world` hands the water its gravity by it. Water can be filled above the sea and walled, and what
 `fx.world` holds fixed on its bed and out of it walls it until it breaks or moves. Deep, fast water brings down houses and trees by itself.
 
 ## Consequences
@@ -27,6 +27,7 @@ writes less. A scene has one scale: a made-up city takes it and water falls by i
 - A fixed thing that should let water under it must not reach the bed along its length; a thing turned far from upright walls as the box round it.
 - Water does not yet push on a fixed thing hard enough to break it: the page lets the breach go.
 - A flood takes the pieces of what it brings down, so they are not simulated.
+- Water in a scene without `fx.world` still falls at 9.8 units whatever the scale: made real, the waves of city floods came about five times later than their pages were written for.
 - A saved page that draws its own lake is unchanged until it is built again.
 
 ## Alternatives considered

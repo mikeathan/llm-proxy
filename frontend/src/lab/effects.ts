@@ -16,7 +16,7 @@ import { shade } from './shade'
 import { vec } from './vec'
 import { seenBy } from './tones'
 import { washOf } from './washaway'
-import { G, DRY, filmOf, shallowWater } from './water'
+import { DRY, filmOf, shallowWater } from './water'
 import { weather } from './weather'
 import type { LabAir, LabSceneShares, LabSkyOptions, LabStage, LabWaterOptions, LabWaterSide } from '../types/lab'
 
@@ -277,7 +277,8 @@ function water(stage: LabStage, options: LabWaterOptions = {}) {
     // The city may be made after its sea.
     if (flow) {
       material.uniforms.film!.value = flow.film = filmOf(size, shares.metre)
-      flow.gravity = shares.gravity ?? G * (shares.metre ?? 1)
+      // Only a world sets it: without one a page's waves cross its square in the time they were written for, whatever its city's scale.
+      if (shares.gravity) flow.gravity = shares.gravity
     }
     flow?.advance(dt)
     wash?.step(dt)
