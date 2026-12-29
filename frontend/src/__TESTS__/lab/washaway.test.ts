@@ -11,7 +11,7 @@ function scene(depth: number, speed: number, more: Partial<LabWaterFelt> = {}) {
     metre: 1,
     water: () => ({ top: depth, depth, land: 0, runX: speed, runZ: 0, flood: true, ...more }),
     bed: { size: 40, cells: 41, land: new Float32Array(41 * 41) },
-    city: { hit, standing: [house, { ...house, x: 20, height: 150 }] },
+    city: { wash: hit, standing: [house, { ...house, x: 20, height: 150 }] },
     land: { wash },
   } as unknown as LabSceneShares
   const water = washOf(shares)
@@ -52,7 +52,7 @@ describe('what a flood does', () => {
     run(2)
     expect(hit).toHaveBeenCalledTimes(2)
     const [low, tall] = hit.mock.calls.map((c) => c[3] as number)
-    expect(hit.mock.calls.every((c) => c[5] === true)).toBe(true)
+    expect(hit.mock.calls.map((c) => c[0])).toEqual([0, 1])
     expect(low).toBeGreaterThan(0.8)
     expect(tall).toBeLessThan(low! / 3)
   })

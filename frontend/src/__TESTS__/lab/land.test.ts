@@ -29,6 +29,17 @@ function setting(options: LabLandOptions = {}, before: (scene: Scene) => void = 
 }
 const flat = { size: 40, level: null, around: 'hills', seed: 5 } as const
 
+describe('how large an island of the sea is read', () => {
+  it('draws small trees on a wide one, so that it is kilometres across and no rock in the sea', () => {
+    const metre = (options: LabLandOptions) => setting(options).shares.land!.metre * 8
+    expect(metre({ size: 520, form: 'volcano' })).toBeCloseTo(3)
+    expect(metre({ size: 520, form: 'volcano', treeHeight: 8 })).toBeCloseTo(8)
+    expect(metre({ size: 40, form: 'island' })).toBeCloseTo(5.2)
+    expect(metre({ size: 520, form: 'mountains' })).toBeCloseTo(8)
+    expect(metre({ size: 520 })).toBeCloseTo(8)
+  })
+})
+
 describe('the relief of a land', () => {
   it('is the page\'s own inside its square and goes on from its edge without a step', () => {
     const at = reliefOf({ ...flat, height: (x, z) => x * 0.1 + z * 0.05 })

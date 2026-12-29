@@ -129,6 +129,8 @@ export interface LabFrameClock {
   /** The seconds this page has played since the last `zero`. */
   readonly time: number
   readonly seeking: boolean
+  /** Whether a loop of the page's own waits for its next turn. */
+  readonly loops: boolean
   /** Whether the page moves by itself. Settled with the first picture. */
   readonly moves: boolean
   goTo(seconds: number | null): void
@@ -277,6 +279,8 @@ export interface LabFlowingWater {
   /** The depth of the still sea. */
   rest: Float32Array
   advance: (dt: number) => void
+  /** Nothing of it moves until something is written to it. */
+  readonly still: boolean
   xOf: (i: number) => number
   zOf: (i: number) => number
   indexOf: (x: number, z: number) => number

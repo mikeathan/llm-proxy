@@ -45,6 +45,8 @@ export class Thing implements LabThing {
   waterline = -Infinity
   pushes: Vector3 | null = null
   fresh = true
+  /** The change of speed a second that the pulls of the world gave it when it was last awake (forces.ts). */
+  readonly pulledBy = new Vector3()
   gone = false
   broken = false
   heat = 0

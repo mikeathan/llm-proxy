@@ -43,4 +43,31 @@ describe('the whole shapes of land by name', () => {
     expect(height(0, -summit.radius * 1.2)).toBeGreaterThan(summit.y)
     expect(height(0, summit.radius)).toBeLessThan(height(0, -summit.radius))
   })
+  it('is a volcano as wide as its square allows, with ridges, small cones on its flanks and a coast that reaches far out here and there', () => {
+    for (const seed of [3, 11, 42]) {
+      const { height } = formShape('volcano', SIZE, 0, seed)
+      expect(dry(height)).toBeGreaterThan(0.52)
+      const at = (angle: number, off: number) => height(Math.cos(angle) * off * SIZE, Math.sin(angle) * off * SIZE)
+      const round = (off: number) => Array.from({ length: 72 }, (_, i) => at((i / 72) * Math.PI * 2, off))
+      expect(Math.max(...round(0.24))).toBeGreaterThan(Math.min(...round(0.24)) * 1.8)
+      const out = Array.from({ length: 36 }, (_, i) => shoreOf(SIZE, 0, height, (i / 36) * Math.PI * 2)).map((p) => Math.hypot(p.x, p.z) / SIZE)
+      expect(Math.max(...out) - Math.min(...out)).toBeGreaterThan(0.1)
+      // A small cone stands clear of the slope round it: a peak above all that lies three steps off. The land is asked once at each place.
+      const step = 0.01
+      const grid = Array.from({ length: 77 }, (_, i) => Array.from({ length: 77 }, (_, k) => height((i - 38) * step * SIZE, (k - 38) * step * SIZE)))
+      let cones = 0
+      for (let i = 3; i < 74; i++) for (let k = 3; k < 74; k++) {
+        if (Math.hypot(i - 38, k - 38) * step < 0.12) continue
+        const y = grid[i]![k]!
+        if ([[3, 0], [2, 2], [0, 3], [-2, 2], [-3, 0], [-2, -2], [0, -3], [2, -2]].every(([x, z]) => y > grid[i + x!]![k + z!]! + SIZE * 0.004)) cones++
+      }
+      expect(cones).toBeGreaterThan(0)
+    }
+  })
+  it('lets what flows out of the crater of a volcano run down to the sea towards +z, with no ridge in its way', () => {
+    for (const seed of [3, 11, 42]) {
+      const { height } = formShape('volcano', SIZE, 0, seed)
+      for (let z = 0.15; z < 0.36; z += 0.05) expect(height(0, z * SIZE)).toBeLessThan(height(0, (z - 0.05) * SIZE))
+    }
+  })
 })

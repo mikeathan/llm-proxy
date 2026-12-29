@@ -35,6 +35,8 @@ const FIRST_STEP = 1 / 60
 /** Another shape of the picture, and not a bar that came or went. */
 const RESHAPED = 0.02
 const MAX_HAND_STEP = 0.3
+/** The most a scene that turns by itself turns in one picture, in seconds of the clock: more than it takes at the highest speed. */
+const MAX_TURN_STEP = 0.25
 const VIEW_ANGLE = 45
 const NEAR = 0.05
 const FAR = 5000
@@ -145,6 +147,9 @@ function makeStage(host: Element, options: LabStageOptions): LabStage {
   const camera = new three.PerspectiveCamera(VIEW_ANGLE, 1, NEAR, FAR)
   const controls = new OrbitControls(camera, canvas)
   controls.enableDamping = true
+  // A scene that turns by itself turns by the time that passed (tick). Asked without it, as by a change of the view, it does not turn at all.
+  const turnBy = controls.update.bind(controls)
+  controls.update = (dt = 0) => turnBy(dt)
   const look = options.light === 'none' ? null : (LIGHTS[options.light ?? 'studio'] ?? LIGHTS.studio)
   const sun = look && new three.DirectionalLight(look.key, look.power)
   if (look && sun) {
@@ -333,6 +338,8 @@ function makeStage(host: Element, options: LabStageOptions): LabStage {
   let shadowed = -Infinity
   let time = 0
   let stepped = false
+  /** The page's own time at the picture before: it stands still when the clock does. */
+  let pageAt = performance.now()
   const pass = (dt: number) => {
     if (!fitted || stage.paused) return
     time += dt
@@ -357,7 +364,9 @@ function makeStage(host: Element, options: LabStageOptions): LabStage {
     wake()
   })
   /** Lays the shadows where they are looked at (shadowReach.ts). */
-  let followShadow: ((target: three.Vector3, off: number) => void) | null = null
+  let followShadow: ((target: three.Vector3, off: number) => boolean) | null = null
+  /** When the shadows were last drawn. */
+  let cast = -Infinity
   const tick = (now: number) => {
     // The first picture is one of a scene that has all it needs.
     if (!fitted && clock?.waiting) return nextFrame(tick)
@@ -387,8 +396,11 @@ function makeStage(host: Element, options: LabStageOptions): LabStage {
       moves.step(Math.min(MAX_HAND_STEP, gap / 1000 || 0))
       wake()
     }
-    controls.update()
-    const moving = stepped && steps.length > 0
+    const passed = Math.max(0, performance.now() - pageAt) / 1000
+    pageAt += passed * 1000
+    controls.update(Math.min(MAX_TURN_STEP, passed))
+    // A loop of the page's own may move its scene as a step does, and nothing here can see whether it did.
+    const moving = (stepped && steps.length > 0) || (passed > 0 && !!clock?.loops)
     stepped = false
     const { rests, turned } = resting(now, moving || moves.goes)
     // Hurrying to a place in time is slow on purpose: it says nothing about the computer.
@@ -406,9 +418,16 @@ function makeStage(host: Element, options: LabStageOptions): LabStage {
         stillOn()
       }
       drawn = now
-      followShadow?.(controls.target, camera.position.distanceTo(controls.target))
+      const relaid = followShadow?.(controls.target, camera.position.distanceTo(controls.target)) ?? false
       if (!warmed) warmUp()
+      // Where only the view goes round what stands, the shadows are as they were; they are drawn anew as often as a still picture is all the same.
+      const kept = turned && !moving && !relaid && now - cast < STILL_MS
+      if (!kept) cast = now
+      // A page may have set its shadows to be drawn only when it says so: that stays.
+      const asked = renderer.shadowMap.autoUpdate
+      renderer.shadowMap.autoUpdate = asked && !kept
       draw()
+      renderer.shadowMap.autoUpdate = asked
     }
     nextFrame(tick)
   }

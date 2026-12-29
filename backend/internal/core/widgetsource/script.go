@@ -96,6 +96,17 @@ func scriptFaults(code, live string) []scriptFault {
 			faults = append(faults, faultAt(w, problem, parts))
 		}
 	}
+	return append(faults, earlyFaults(code, live, parts)...)
+}
+
+// earlyFaults are the uses of a const, let or class before its line (early.go), read from the scripts without their comments and texts.
+func earlyFaults(code, live string, parts []scriptPart) []scriptFault {
+	bare, _ := joinScripts(blankTexts(code), live)
+	place := func(at int) int { return widgetLine(&api.Location{Line: 1 + strings.Count(bare[:at], "\n")}, parts) }
+	var faults []scriptFault
+	for _, e := range earlyUses(bare) {
+		faults = append(faults, scriptFault{problem: alwaysThrows, says: "\"" + e.name + "\" is used before the line that declares it", line: place(e.use), cause: place(e.line)})
+	}
 	return faults
 }
 

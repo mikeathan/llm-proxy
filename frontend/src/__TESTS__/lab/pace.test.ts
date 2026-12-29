@@ -54,4 +54,22 @@ describe('the pixels a stage draws', () => {
     const waits = rises.slice(1).map((at, i) => at - rises[i]!)
     expect(waits[1]!).toBeGreaterThan(waits[0]!)
   })
+  describe('at the fewest', () => {
+    /** A picture that costs so much for each pixel ratio, and never less than a screen of 30 shows one. */
+    const run = (pace: ReturnType<typeof paceOf>, ratio: number, per: number, pictures = 2000) => {
+      for (let i = 0; i < pictures; i++) ratio = pace(Math.max(16.7, per * ratio))
+      return ratio
+    }
+    it('are given back once what was slow is over, and lowered again in a second slow spell', () => {
+      const pace = paceOf(2)
+      expect(run(pace, 2, 70, 600)).toBe(0.5)
+      expect(run(pace, 0.5, 4, 20_000)).toBe(2)
+      expect(run(pace, 2, 70, 600)).toBe(0.5)
+    })
+    it('stay few when the load grows heavier there', () => {
+      const pace = paceOf(2)
+      expect(run(pace, 2, 70, 600)).toBe(0.5)
+      expect(run(pace, 0.5, 600)).toBe(0.5)
+    })
+  })
 })

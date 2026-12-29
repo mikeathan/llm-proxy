@@ -1,26 +1,24 @@
 import RAPIER from '@dimforge/rapier3d-compat'
-import { BoxGeometry, BufferGeometry, Color, CylinderGeometry, Group, InstancedMesh, Matrix4, Mesh, MeshStandardMaterial, PerspectiveCamera, PlaneGeometry, Scene, SphereGeometry, TorusKnotGeometry, Vector3 } from 'three'
+import { BoxGeometry, BufferGeometry, Color, CylinderGeometry, Group, InstancedMesh, Matrix4, Mesh, MeshStandardMaterial, PlaneGeometry, Scene, SphereGeometry, TorusKnotGeometry, Vector3, Object3D } from 'three'
 import { beforeAll, describe, expect, it, vi } from 'vitest'
 import { chanceOf } from '../../lab/physics/materials'
 import { piecesOf } from '../../lab/physics/pieces'
 import { worldOf } from '../../lab/physics/world'
 import type { LabSceneShares, LabStage, LabStep } from '../../types/lab'
 import type { LabMaterial, LabThing, LabWorldOptions } from '../../types/labPhysics'
+import { labStage } from '../helpers/labStage'
 
 let engine: Promise<typeof RAPIER>
 beforeAll(async () => { engine = RAPIER.init().then(() => RAPIER); await engine })
 
 /** A scene whose time this test moves. */
 async function scene(options: LabWorldOptions = {}, before: (shares: LabSceneShares) => void = () => {}) {
-  const steps: LabStep[] = []
-  const stage = { scene: new Scene(), camera: new PerspectiveCamera(), onFrame: (s: LabStep) => { steps.push(s) } } as unknown as LabStage
+  const { stage, run } = labStage()
   before(stage.scene.userData as LabSceneShares)
   const report = vi.fn()
   const world = worldOf(engine, stage, options, undefined, { reportError: report })
   await engine
   await null
-  let time = 0
-  const run = (seconds: number, dt = 1 / 60) => { for (let t = 0; t < seconds - 1e-9; t += dt) { time += dt; for (const s of steps) s(dt, time) } }
   return { world, stage, run, report, shares: stage.scene.userData as LabSceneShares }
 }
 const shape = (geometry: BufferGeometry, x = 0, y = 0, z = 0) => { const m = new Mesh(geometry, new MeshStandardMaterial()); m.position.set(x, y, z); return m }
@@ -211,6 +209,20 @@ describe('forces', () => {
     expect(low).toBeGreaterThan(9.8)
     expect(high).toBeLessThan(10.2)
     expect(drop.position.length()).toBeCloseTo(1.3, 1)
+  })
+  it('wakes what sleeps when a pull is moved up to it', async () => {
+    const { world, run } = await scene()
+    world.floor(0)
+    const nail = world.add(box(0.5, 0, 1, 0), { material: 'metal' })
+    const magnet = new Object3D()
+    magnet.position.set(60, 0.25, 0)
+    run(0.1)
+    world.pull(magnet, 20)
+    run(6)
+    const rests = nail.position.x
+    magnet.position.set(2, 0.25, 0)
+    run(1)
+    expect(nail.position.x - rests).toBeGreaterThan(0.5)
   })
   it('blows light things further than heavy ones, and none where there is no air', async () => {
     for (const place of ['earth', 'moon'] as const) {

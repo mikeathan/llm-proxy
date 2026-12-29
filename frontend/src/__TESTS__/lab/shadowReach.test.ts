@@ -34,4 +34,8 @@ describe('where the shadows are sharp', () => {
     expect(sun.shadow.camera.right).toBeCloseTo(110)
     expect(sun.target.position.x).toBeCloseTo(0)
   })
+  it('says when it was laid anew, as its picture then has to be drawn again', () => {
+    const { follow } = lit()
+    expect([follow(new Vector3(), 300), follow(new Vector3(30, 0, 0), 10), follow(new Vector3(30, 0, 0), 10)]).toEqual([false, true, false])
+  })
 })

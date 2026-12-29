@@ -8,6 +8,8 @@ import { farOf, shapeOf } from './shapes'
 
 /** How many metres across a square is. */
 const SQUARE = 260
+/** Full walls of so many squares are made in one picture while the view moves: all of those it comes to at once held the picture up. */
+const AT_A_TIME = 2
 /** As near as this, in metres from the camera to the edge of a square, its buildings are drawn in full. */
 export const NEAR = { full: 750, few: 450 }
 export function blocksOf(solids: readonly CitySolid[], looks: CityLooks, near: number) {
@@ -31,15 +33,19 @@ export function blocksOf(solids: readonly CitySolid[], looks: CityLooks, near: n
     far.geometry.computeBoundingSphere()
     return { own, far, full: null as Mesh | null, around: far.geometry.boundingSphere ?? new Sphere() }
   })
+  const seen = new Vector3().setScalar(NaN)
+  const off = (block: (typeof blocks)[number], eye: Vector3) => eye.distanceTo(block.around.center) - block.around.radius
   return {
     group,
     /** Sets what each square is drawn with, for a camera at this place in the city's own metres. */
     sort(eye: Vector3) {
+      // A view that stands gets all of it at once: a page opens standing still, and what was left for the next picture stayed a box.
+      const stands = Number.isNaN(seen.x) || seen.equals(eye)
+      seen.copy(eye)
+      const wanted = blocks.filter((block) => !block.full && off(block, eye) < near).sort((a, b) => off(a, eye) - off(b, eye))
+      for (const block of stands ? wanted : wanted.slice(0, AT_A_TIME)) block.full = meshOf(block.own, false)
       for (const block of blocks) {
-        const close = eye.distanceTo(block.around.center) - block.around.radius < near
-        // All at once: a page opens standing still, and what was left for the next picture stayed a box.
-        if (close) block.full ??= meshOf(block.own, false)
-        const full = close && !!block.full
+        const full = off(block, eye) < near && !!block.full
         if (block.full) block.full.visible = full
         block.far.visible = !full
       }

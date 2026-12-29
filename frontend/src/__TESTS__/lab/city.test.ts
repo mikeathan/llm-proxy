@@ -342,6 +342,23 @@ describe('fx.city', () => {
       expect(cars().every((c) => c.y > 4)).toBe(true)
     })
 
+    it('has no land beyond scorched by a hit of the flood', () => {
+      const burn = vi.fn()
+      Object.assign(fx, { land: { of: () => ({ mesh: new Group(), heightAt: () => 0, burn, reset: () => {} }) } })
+      const { city, water } = town()
+      water.at = () => flood(5)
+      city.hit(0, 0, 500)
+      expect(burn).not.toHaveBeenCalled()
+      Object.assign(fx, { land: undefined })
+    })
+
+    it('has one house washed by itself, as by a hit that it alone stands in', () => {
+      const { city, stage } = made(small, { place: 'Oslo', size: 150 })
+      const [first, second] = city.buildings
+      stage.scene.userData.city.wash(1, second.x, second.z, 1)
+      expect([first.harm, second.harm > 0.5]).toEqual([0, true])
+    })
+
     it('still burns cars where the blast is over the sea, and lifts those too when the water comes', () => {
       const { cars, run, water, city } = town()
       water.at = () => ({ ...flood(3), top: -0.3, flood: false })

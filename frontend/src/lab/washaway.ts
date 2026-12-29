@@ -48,10 +48,10 @@ export function washOf(shares: LabSceneShares, spill?: (x: number, z: number, pi
       const power = Math.min(1, much / WRECKS / (1 + b.height / metre / STRONGER))
       if (power < LEAST || power < (borne.get(k) ?? 0) + MORE) return
       borne.set(k, power)
-      // From the side it came: the house leans away from it. Only this one is hit.
+      // From the side it came: the house leans away from it.
       const far = Math.hypot(x - b.x, z - b.z) || 1
       const near = 0.05 * metre
-      city.hit(b.x + ((x - b.x) / far) * near, b.z + ((z - b.z) / far) * near, near * 2, power, undefined, true)
+      city.wash(k, b.x + ((x - b.x) / far) * near, b.z + ((z - b.z) / far) * near, power)
       spill?.(x, z, Math.round(4 + 12 * power))
     })
   }

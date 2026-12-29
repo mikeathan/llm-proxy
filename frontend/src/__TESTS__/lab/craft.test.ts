@@ -3,7 +3,7 @@ import { describe, expect, it } from 'vitest'
 import { ship, shipParts, SHIPS } from '../../lab/craft'
 import { partOf } from '../../lab/physics/parts'
 import { vehicle, VEHICLES } from '../../lab/vehicles'
-import { setting } from './sea.test'
+import { labStage } from '../helpers/labStage'
 
 /** The pairs of boxes of a model that have a face of one in the plane of a face of the other, where they overlap. */
 function ties(model: Group): number {
@@ -21,7 +21,7 @@ function ties(model: Group): number {
 
 describe('the ships and vehicles of the library', () => {
   it.each(Object.keys(SHIPS))('a %s ship is as long as asked, lies in the water, and has no two faces on one plane', (kind) => {
-    const { stage, scene } = setting()
+    const { stage, scene } = labStage()
     const model = ship(stage, { kind: kind as keyof typeof SHIPS, length: 30 })
     const box = new Box3().setFromObject(model)
     expect(box.getSize(new Vector3()).x).toBeCloseTo(30, 0)
@@ -34,21 +34,21 @@ describe('the ships and vehicles of the library', () => {
     expect(model.children.length).toBeLessThanOrEqual(16)
   })
   it.each(Object.keys(VEHICLES))('a %s stands on the ground on its wheels, with no two faces on one plane', (kind) => {
-    const model = vehicle(setting().stage, { kind: kind as keyof typeof VEHICLES })
+    const model = vehicle(labStage().stage, { kind: kind as keyof typeof VEHICLES })
     expect(new Box3().setFromObject(model).min.y).toBeCloseTo(0, 5)
     expect(model.userData.wheels.length).toBeGreaterThanOrEqual(4)
     expect(model.children.length).toBeLessThanOrEqual(16)
   })
   it('is as solid to a world as its hull or body, not as far as its rigging reaches', () => {
     const top = (o: Object3D) => Math.max(...partOf(o).solids().flatMap((s) => Array.from(s.points).filter((_v, i) => i % 3 === 1)))
-    const sailing = ship(setting().stage, { kind: 'sailing', length: 30 })
+    const sailing = ship(labStage().stage, { kind: 'sailing', length: 30 })
     expect(new Box3().setFromObject(sailing).max.y).toBeGreaterThan(30)
     expect(top(sailing)).toBeLessThan(8)
-    const car = vehicle(setting().stage)
+    const car = vehicle(labStage().stage)
     expect(top(car)).toBeGreaterThan(1)
     expect(partOf(car).solids().length).toBeLessThanOrEqual(12)
   })
   it('takes a kind it does not know as the usual one', () => {
-    expect(ship(setting().stage, { kind: 'submarine' as never }).children.length).toBeGreaterThan(3)
+    expect(ship(labStage().stage, { kind: 'submarine' as never }).children.length).toBeGreaterThan(3)
   })
 })

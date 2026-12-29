@@ -1,7 +1,8 @@
-import { PerspectiveCamera, Scene, Vector3 } from 'three'
+import { Vector3 } from 'three'
 import { describe, expect, it, vi } from 'vitest'
 import { particles, widthOf } from '../../lab/particles'
-import type { LabFlow, LabStage, LabStep } from '../../types/lab'
+import type { LabFlow, LabStep } from '../../types/lab'
+import { labStage } from '../helpers/labStage'
 
 vi.mock('../../lab/noise', () => ({ noisePicture: () => null }))
 
@@ -18,14 +19,13 @@ describe('the width of a puff', () => {
 
 describe('puffs in moving air', () => {
   const cloud = (flow?: LabFlow, shares: object = {}) => {
-    let move: LabStep = () => {}
-    const stage = { scene: new Scene(), camera: new PerspectiveCamera(), sun: null, onFrame: (step: LabStep) => { move = step } } as unknown as LabStage
+    const { stage, steps, run } = labStage()
     Object.assign(stage.scene.userData, shares)
     const puffs = particles(stage, { max: 10, turbulence: 0, flow })
     puffs.emit({ position: [0, 0, 0], life: Infinity })
-    for (let t = 0; t < 2; t += 1 / 60) move(1 / 60, t)
+    run(2)
     const at = puffs.mesh.geometry.attributes.position!
-    return { puffs, move, place: [at.getX(0), at.getY(0), at.getZ(0)] as const }
+    return { puffs, move: steps[0]!, place: [at.getX(0), at.getY(0), at.getZ(0)] as const }
   }
   it('go where the air goes', () => {
     const [x, y] = cloud(() => [3, 0, 0]).place
@@ -42,12 +42,11 @@ describe('puffs in moving air', () => {
   })
   it('fall as fast as all else in the scene, where they fall', () => {
     const fallen = (shares: object) => {
-      let move: LabStep = () => {}
-      const stage = { scene: new Scene(), camera: new PerspectiveCamera(), sun: null, onFrame: (step: LabStep) => { move = step } } as unknown as LabStage
+      const { stage, run } = labStage()
       Object.assign(stage.scene.userData, shares)
       const sparks = particles(stage, { kind: 'sparks', max: 1 })
       sparks.emit({ position: [0, 0, 0], life: Infinity })
-      for (let t = 0; t < 1; t += 1 / 60) move(1 / 60, t)
+      run(1)
       return -sparks.mesh.geometry.attributes.position!.getY(0)
     }
     expect(fallen({})).toBeGreaterThan(4)
@@ -64,9 +63,9 @@ describe('puffs in moving air', () => {
     expect(puffs.alive).toBe(0)
   })
   it('are seen in the first picture when the page put them there, and fade in when they come later', () => {
-    let move: LabStep = () => {}
-    const stage = { scene: new Scene(), camera: new PerspectiveCamera(), sun: null, onFrame: (step: LabStep) => { move = step } } as unknown as LabStage
+    const { stage, steps } = labStage()
     const puffs = particles(stage, { max: 10 })
+    const move: LabStep = (dt, time) => { for (const step of steps) step(dt, time) }
     const seen = (n: number) => puffs.mesh.geometry.attributes.tint!.getW(n)
     puffs.emit({ position: [0, 0, 0], life: 10, opacity: 0.8 })
     move(1 / 60, 0)

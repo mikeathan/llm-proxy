@@ -1,6 +1,6 @@
 import { Color, MeshStandardMaterial } from 'three'
 import { describe, expect, it } from 'vitest'
-import { lookOf, tableOf } from '../../lab/city/look'
+import { lookOf, tableOf } from '../../../lab/city/look'
 
 describe('the windows of a near house', () => {
   it('look into a room worked out behind the pane, only where one is near enough to see it', () => {

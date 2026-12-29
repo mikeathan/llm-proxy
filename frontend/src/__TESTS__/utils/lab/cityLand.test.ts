@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { fill, heightSquares, LAND, LAND_HALF, landOfMap, landSquares, riseOfMap } from '../../utils/lab/cityLand'
+import { fill, heightSquares, LAND, LAND_HALF, landOfMap, landSquares, riseOfMap } from '../../../utils/lab/cityLand'
 
 const BATH = { lat: 51.38, lon: -2.36 }
 

@@ -1,18 +1,14 @@
-import { type Mesh, PerspectiveCamera, Scene, Vector3 } from 'three'
+import { type Mesh } from 'three'
 import { describe, expect, it, vi } from 'vitest'
 import { liquid } from '../../lab/liquid'
-import type { LabSceneShares, LabStage, LabStep } from '../../types/lab'
+import type { LabSceneShares } from '../../types/lab'
 import type { LabLiquidOptions } from '../../types/labLiquid'
+import { labStage } from '../helpers/labStage'
 
 function setting(options: LabLiquidOptions, before: (shares: LabSceneShares) => void = () => {}) {
-  const steps: LabStep[] = []
-  const scene = new Scene()
-  const shares = scene.userData as LabSceneShares
+  const { stage, run, scene, shares } = labStage()
   before(shares)
-  const stage = { scene, camera: new PerspectiveCamera(), sun: null, controls: { target: new Vector3() }, onFrame: (s: LabStep) => { steps.push(s) } } as unknown as LabStage
   const made = liquid(stage, { size: 40, cells: 80, ...options })
-  let time = 0
-  const run = (seconds: number) => { for (let t = 0; t < seconds - 1e-9; t += 1 / 60) { time += 1 / 60; for (const s of steps) s(1 / 60, time) } }
   /** The strand is the last thing that was put into the scene. */
   return { made, run, shares, strand: () => scene.children[scene.children.length - 1] as Mesh }
 }

@@ -12,6 +12,8 @@ const COURANT = 0.45
 const MOST_STEPS = 8
 /** Less water than this is a wet floor. */
 export const DRY = 0.01
+/** Slower than this, in the scene's units a second, nothing is seen to move; and for so many seconds, so that the turn of a slosh is not taken for rest. */
+const [STILL, REST] = [1e-3, 1]
 /** The outer cells give way, so that a wave leaves instead of coming back. */
 const SHORE_CELLS = 6
 const GIVES = 0.06
@@ -81,6 +83,9 @@ export function shallowWater(size: number, n: number, level: number, ground: Non
   /** How many walls or houses stand on each cell: where any does, no water goes in. */
   const solid = new Uint16Array(n * n)
   let gravity = G
+  /** For how long nothing has moved, in seconds: after REST of them it is not worked out until something is written to it. */
+  let calm = 0
+  const stir = () => { calm = 0 }
 
   const cellOf = (side: LabWaterSide, k: number) => (side === 'left' ? k * n : side === 'right' ? k * n + n - 1 : side === 'back' ? k : n * (n - 1) + k)
   /** How high a wave lifts the water where it has gone `way` since it began: a front, its top, and a back that may be far longer. */
@@ -164,6 +169,17 @@ export function shallowWater(size: number, n: number, level: number, ground: Non
       flow[i]! += Math.min(1, (h * came) / (d * cell * cell)) * (came - flow[i]!)
     }
   }
+  /** How deep each cell was before the last picture. */
+  const before = new Float32Array(n * n)
+  /** Whether that picture left every cell as deep as it was and nothing running over its sides. */
+  function idle(h: number): boolean {
+    if (coming.length) return false
+    const [deeper, runs] = [STILL * h, STILL * cell * cell]
+    for (let i = 0; i < depth.length; i++) {
+      if (Math.abs(depth[i]! - before[i]!) > deeper || left[i]! > runs || right[i]! > runs || back[i]! > runs || front[i]! > runs) return false
+    }
+    return true
+  }
   function step(h: number) {
     openSides(h, comeIn(h))
     carry(right, -1, h, (i) => i % n > 0)
@@ -202,12 +218,14 @@ export function shallowWater(size: number, n: number, level: number, ground: Non
     }
   }
   function advance(dt: number) {
-    if (!(dt > 0)) return
+    if (!(dt > 0) || calm >= REST) return
+    before.set(depth)
     let deepest = DRY
     for (const d of depth) if (d > deepest) deepest = d
     const steps = Math.min(MOST_STEPS, Math.ceil((dt * Math.sqrt(gravity * deepest)) / (COURANT * cell)))
     const h = Math.min(dt / steps, (COURANT * cell) / Math.sqrt(gravity * deepest))
     for (let k = 0; k < steps; k++) step(h)
+    calm = idle(h * steps) ? calm + dt : 0
   }
   const indexOf = (x: number, z: number) => {
     const at = (v: number) => Math.max(0, Math.min(n - 1, Math.round((v + size / 2) / cell)))
@@ -225,9 +243,12 @@ export function shallowWater(size: number, n: number, level: number, ground: Non
   }
   return {
     cell, land, depth, advance, xOf, zOf, indexOf,
+    /** Nothing of it moves, and nothing will until something is written to it. */
+    get still() { return calm >= REST },
     /** Lifts (or with a negative amount, lowers) the water round a point. */
     push(x: number, z: number, radius: number, amount: number) {
       if (!(radius > 0) || !Number.isFinite(x + z + radius + amount)) return
+      stir()
       for (let i = 0; i < depth.length; i++) {
         const r2 = ((xOf(i) - x) ** 2 + (zOf(i) - z) ** 2) / (radius * radius)
         // On dry land only the middle of it is poured, or all round it would be a film of water.
@@ -236,14 +257,15 @@ export function shallowWater(size: number, n: number, level: number, ground: Non
     },
     /** Water less deep than this on dry land is only a wet film. */
     get film() { return film },
-    set film(to: number) { film = to },
+    set film(to: number) { if (to !== film) stir(); film = to },
     rest,
     /** Set where the scene has a world whose things fall at another speed (fx.world). */
     get gravity() { return gravity },
-    set gravity(to: number) { if (to > 0) gravity = to },
+    set gravity(to: number) { if (to > 0 && to !== gravity) { gravity = to; stir() } },
     /** Puts water round a place, or takes it away: so much, in cubic units, as a thing that lies there pushes aside. It runs off as a wave. */
     displace(x: number, z: number, radius: number, volume: number) {
       if (!Number.isFinite(x + z + radius + volume)) return
+      stir()
       const wide = Math.max(radius, 2.5 * cell)
       const [a, b] = [(x + size / 2) / cell, (z + size / 2) / cell]
       const reach = wide / cell
@@ -276,6 +298,7 @@ export function shallowWater(size: number, n: number, level: number, ground: Non
       // Thinner than this a wall slips between the cells, and the water through it.
       const least = cell * (Math.abs(c) + Math.abs(s)) * 1.001
       let cells = cellsOf(x, z, Math.max(width, least), Math.max(deep, least), turn)
+      stir()
       for (const i of cells) {
         solid[i]!++
         depth[i] = rest[i] = left[i] = right[i] = back[i] = front[i] = 0
@@ -283,6 +306,7 @@ export function shallowWater(size: number, n: number, level: number, ground: Non
       return {
         remove() {
           for (const i of cells) if (--solid[i]! === 0) rest[i] = sea[i]!
+          stir()
           cells = []
         },
       }
@@ -290,6 +314,7 @@ export function shallowWater(size: number, n: number, level: number, ground: Non
     /** Fills a rectangle up to a level, which may lie above the sea's: a lake behind a dam, or a tank. It stays only where something holds it. */
     fill(x: number, z: number, width: number, deep: number, to: number, turn = 0) {
       if (!Number.isFinite(x + z + width + deep + to + turn)) return
+      stir()
       for (const i of cellsOf(x, z, width, deep, turn)) {
         start[i] = Math.max(sea[i]!, to - land[i]!)
         if (!solid[i]) depth[i] = start[i]!
@@ -298,10 +323,12 @@ export function shallowWater(size: number, n: number, level: number, ground: Non
     /** A long wave that comes in over one side and travels away from it. */
     wave(side: LabWaterSide, height: number, width = size / 12) {
       if (!Number.isFinite(height)) return
+      stir()
       const long = Math.max(Number.isFinite(width) ? width : size / 12, 3 * cell)
       coming.push({ side, height, front: Math.min(long, WIDEST * size), back: Math.min(long, LONGEST * size), time: 0 })
     },
     reset() {
+      stir()
       coming = []
       runs = { x: 0, z: 0 }
       gives.left = gives.right = gives.back = gives.front = 1

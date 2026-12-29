@@ -164,8 +164,9 @@ export interface LabCityShare {
   standing: readonly LabStanding[]
   /** Those that have another height since the world last asked; one that comes down is in it when it lies. */
   changed: Set<number>
-  /** `swept`: water brought it down, and takes the pieces. */
-  hit(x: number, z: number, radius: number, power: number, reach?: number, swept?: boolean): unknown[]
+  hit(x: number, z: number, radius: number, power: number, reach?: number): unknown[]
+  /** Water brings down one of them, by its number in `standing`, coming from x, z: it takes the pieces, and nothing burns. */
+  wash(house: number, x: number, z: number, power: number): void
   /** Digs a hole and takes what stood there; false where none can be dug. */
   crater(x: number, z: number, radius: number): boolean
   /** Sets these of its houses alight, with smoke, for so many seconds. */

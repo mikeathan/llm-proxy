@@ -1,6 +1,6 @@
 import { BoxGeometry, type InstancedMesh, type MeshStandardMaterial } from 'three'
 import { describe, expect, it } from 'vitest'
-import { standsOf } from '../../lab/land/stands'
+import { standsOf } from '../../../lab/land/stands'
 
 /** The vertex shader a stand is drawn with, and what it is told of the view. */
 function drawnWith() {

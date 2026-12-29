@@ -22,6 +22,9 @@ const SIZE = 40
 /** The tallest of its own accord, in metres, and as a share of a small scene. */
 const TREE = 8
 const TREE_SHARE = 0.13
+/** An island of the sea as wide as this, in units, is a whole one of some kilometres: with trees as high as elsewhere it read as a rock a few hundred metres
+ * across (the owner's volcanic coast, 2026-12-29). */
+const [WIDE_ISLE, ISLE_TREE] = [200, 3]
 /** The sky of a scene that gave only its light. */
 const LIT: Partial<Record<LabSceneSetting['light'], object>> = {
   sunset: { top: '#3d5286', horizon: '#eda471', sunColor: '#ffb27a', clouds: 0.5, stars: 0 },
@@ -172,7 +175,8 @@ export function land(stage: LabStage, sky: Sky, given: LabLandOptions = {}) {
   const root = new Group()
   scene.add(root)
   const metre = shares.metre
-  const treeHeight = amount(options.treeHeight, metre ? TREE * metre : Math.min(TREE, TREE_SHARE * size))
+  const usual = shape && around === 'sea' && size >= WIDE_ISLE ? ISLE_TREE : Math.min(TREE, TREE_SHARE * size)
+  const treeHeight = amount(options.treeHeight, metre ? TREE * metre : usual)
   const { clear } = options
   // Land with villages is lived in: it has a lake or two and woods of its own, where none are said. A form and a coast have their own shape.
   const lived = share(options.villages, 0) > 0 && level === null && !shape

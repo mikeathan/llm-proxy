@@ -12,6 +12,8 @@ export const MOST_FOAM = 0.85
 /** Water that runs over dry land faster than this takes up soil, and lets it settle again slowly. */
 const SCOURS = 1
 const MUD_KEPT = 0.93
+/** Less of them than this is not seen. */
+const [FAINT_FOAM, FAINT_MUD] = [0.01, 0.02]
 /** It does so on the bed of a sea too, where that is shallower than this share of its deepest. */
 const SHOAL = 0.2
 /** A thin sheet that pours down ground steeper than this is not drawn white: it showed as stripes down every hill. */
@@ -35,9 +37,13 @@ export function carriedBy(flow: LabFlowingWater, n: number, tops: Float32Array) 
       field[i] = (was[j]! * (1 - u) + was[j + 1]! * u) * (1 - v) + (was[j + n]! * (1 - u) + was[j + n + 1]! * u) * v
     }
   }
+  /** Whether any foam or mud is left that is seen to fade. */
+  let fading = false
   return {
     foam, mud, runs,
+    get still() { return !fading },
     update(dt: number) {
+      fading = false
       for (let i = 0; i < depth.length; i++) {
         // Nothing is known of what flows over the edge itself: the outer cells go as the ones beside them.
         const x = i % n
@@ -69,9 +75,10 @@ export function carriedBy(flow: LabFlowingWater, n: number, tops: Float32Array) 
         foam[i] = Math.min(MOST_FOAM, Math.max(foam[i]! * foamKept * (1 - sheet), Math.min(MOST_FOAM, breaks + races) * body))
         const scour = Math.max(0, 1 - rest[i]! / shoal) * Math.min(1, Math.max(0, speed - SCOURS) / 3) * body
         mud[i] = Math.min(1, mud[i]! * mudKept + scour * dt * 1.6)
+        fading ||= foam[i]! > FAINT_FOAM || mud[i]! > FAINT_MUD
       }
     },
-    reset() { for (const field of [foam, mud, runs]) field.fill(0) },
+    reset() { for (const field of [foam, mud, runs]) field.fill(0); fading = false },
   }
 }
 

@@ -1,5 +1,5 @@
 import { mount } from '@vue/test-utils'
-import { beforeEach, describe, expect, it } from 'vitest'
+import { afterEach, beforeEach, describe, expect, it } from 'vitest'
 import LabInputs from '../../../components/lab/LabInputs.vue'
 import type { LabInput } from '../../../types/labFrame'
 
@@ -81,5 +81,25 @@ describe('LabInputs', () => {
     expect(w.classes()).toContain('max-sm:hidden')
     await w.setProps({ shown: true })
     expect(w.classes()).not.toContain('max-sm:hidden')
+  })
+})
+
+/** What the panel says when an action of it is pressed on a screen so wide. */
+async function press(width: number) {
+  widthOf(width)
+  const panel = mount(LabInputs, { props: { inputs: ALL, shown: true, inPlayer: true } })
+  await panel.findAll('button').find((b) => b.text() === 'Strike')!.trigger('click')
+  const { press: pressed, fold } = panel.emitted()
+  return { pressed, fold }
+}
+
+describe('the inputs of an experiment on a phone', () => {
+  const wide = window.innerWidth
+  afterEach(() => widthOf(wide))
+  it('fold away once an action is pressed, so that what it does is seen', async () => {
+    expect(await press(390)).toEqual({ pressed: [['3']], fold: [[false]] })
+  })
+  it('stay where they are on a wider screen', async () => {
+    expect(await press(1440)).toEqual({ pressed: [['3']], fold: undefined })
   })
 })
