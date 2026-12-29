@@ -186,15 +186,18 @@ export function standsOf<K extends string>(size: number, clears: boolean) {
     /** Knocks over what still stands within a distance of a place, the way something goes. */
     fell(which: (kind: K) => boolean, x: number, z: number, radius: number, goesX: number, goesZ: number) {
       const long = Math.hypot(goesX, goesZ)
-      if (!(long > 0) || !Number.isFinite(long)) return
+      if (!(long > 0) || !Number.isFinite(long)) return 0
+      let knocked = 0
       for (const stand of all) if (which(stand.kind)) for (let i = 0; i < stand.count; i++) {
         if (stand.state[i] !== WHOLE || Math.hypot(stand.matrices[i * 16 + 12]! - x, stand.matrices[i * 16 + 14]! - z) > radius) continue
         stand.state[i] = FELLED
+        knocked++
         if (!felled.has(stand)) felled.set(stand, new Map())
         felled.get(stand)!.set(i, { axis: new Vector3(goesZ / long, 0, -goesX / long), since: uniforms.time.value })
         settles = uniforms.time.value + LIES_IN + 0.1
       }
       anew()
+      return knocked
     },
     reset() { for (const stand of all) stand.state.fill(WHOLE); felled.clear(); settles = -Infinity; anew() },
   }

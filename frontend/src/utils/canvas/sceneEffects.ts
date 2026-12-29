@@ -21,13 +21,14 @@ export const effectsOf = (scene: Scene, still: boolean): SceneEffects => ({ bloo
 
 
 // Bloom blurs the picture, so one pixel that is not a number, which a shader's pow() of a slightly negative value gives, turns all of it black (a Lab scene,
-// 2026-12-25). Such a pixel is drawn black by itself instead.
+// 2026-12-25). Such a pixel is drawn black by itself instead. A few pixels of an enormous brightness are spread by the blur into a ball of light (broken water
+// in the Lab, 2026-12-28), so what goes into it is held to what still glows like a light.
 const ONLY_NUMBERS = {
   name: 'OnlyNumbers',
   uniforms: { tDiffuse: { value: null } },
   vertexShader: 'varying vec2 at; void main() { at = uv; gl_Position = vec4(position.xy, 0.0, 1.0); }',
   fragmentShader: `uniform sampler2D tDiffuse; varying vec2 at;
-void main() { vec4 c = texture2D(tDiffuse, at); bool bad = any(isnan(c)) || any(isinf(c)); gl_FragColor = bad ? vec4(0.0, 0.0, 0.0, 1.0) : clamp(c, 0.0, 1000.0); }`,
+void main() { vec4 c = texture2D(tDiffuse, at); bool bad = any(isnan(c)) || any(isinf(c)); gl_FragColor = bad ? vec4(0.0, 0.0, 0.0, 1.0) : clamp(c, 0.0, 6.0); }`,
 }
 
 const SAMPLES = 4

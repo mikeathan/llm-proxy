@@ -3,8 +3,12 @@ import { makeRig } from '../utils/canvas/sceneEffects'
 import { noise, noisePicture, texture } from './noise'
 import { beam } from './beam'
 import { floatsOn } from './float'
+import { frontSpray } from './frontSpray'
+import { churn } from './bore'
+import { wreckageOn } from './wreckage'
 import { CALMS, calmAt, MOST_WAVES, WAVES_GLSL, waveAt, wavesOf } from './waves'
 import { burst } from './burst'
+import { BOMBS, strike } from './strike'
 import { liquid } from './liquid'
 import { particles } from './particles'
 import { MOST_RINGS, splashesOn } from './splash'
@@ -31,14 +35,14 @@ const SKY_VERTEX = `
 varying vec3 way;
 void main() { way = position; vec4 at = projectionMatrix * vec4(mat3(viewMatrix) * position, 1.0); gl_Position = at.xyww; }`
 const SKY_FRAGMENT = `
-uniform sampler2D grain; uniform vec3 top; uniform vec3 horizon; uniform vec3 sun; uniform vec3 sunColor; uniform float clouds; uniform float stars; uniform float time; uniform float disc; uniform float flash; uniform vec3 flashFrom;
+uniform sampler2D grain; uniform vec3 top; uniform vec3 horizon; uniform vec3 sun; uniform vec3 sunColor; uniform float clouds; uniform float stars; uniform float time; uniform float disc; uniform float flash; uniform vec3 flashFrom; uniform float below;
 varying vec3 way;
 float speck(vec3 p) { p = fract(p * vec3(0.1031, 0.1030, 0.0973)); p += dot(p, p.yxz + 33.33); return fract((p.x + p.y) * p.z); }
 void main() {
   vec3 d = normalize(way);
   float up = max(d.y, 0.0);
   vec3 colour = mix(horizon, top, pow(up, 0.5));
-  if (d.y < 0.0) colour = mix(horizon, horizon * 0.35, min(1.0, -d.y * 4.0));
+  if (d.y < 0.0) colour = mix(horizon, horizon * (1.0 - 0.65 * below), min(1.0, -d.y * 4.0));
   float near = max(0.0, dot(d, sun));
   colour += sunColor * (disc * pow(near, 1200.0) * 5.0 + pow(near, 60.0) * 0.28 + pow(near, 6.0) * 0.12);
   if (stars > 0.0) { vec3 s = d * 260.0; float k = speck(floor(s)); float c = length(fract(s) - 0.5); colour += step(1.0 - 0.006 * stars, k) * smoothstep(0.45, 0.0, c) * (0.4 + 2.0 * fract(k * 991.0)); }
@@ -75,7 +79,7 @@ function sky(stage: LabStage, options: LabSkyOptions = {}) {
   }
   const material = new ShaderMaterial({
     vertexShader: SKY_VERTEX, fragmentShader: SKY_FRAGMENT, side: BackSide, depthWrite: false,
-    uniforms: { grain: { value: noisePicture() }, top: { value: air.top }, horizon: { value: air.horizon }, sun: { value: air.sun }, sunColor: { value: air.sunColor }, clouds: { value: clouds }, stars: { value: stars }, time: { value: 0 }, disc: { value: 1 }, flash: { value: 0 }, flashFrom: { value: new Vector3(0, 1, 0) } },
+    uniforms: { grain: { value: noisePicture() }, top: { value: air.top }, horizon: { value: air.horizon }, sun: { value: air.sun }, sunColor: { value: air.sunColor }, clouds: { value: clouds }, stars: { value: stars }, time: { value: 0 }, disc: { value: 1 }, flash: { value: 0 }, flashFrom: { value: new Vector3(0, 1, 0) }, below: { value: 1 } },
   })
   const mesh = new Mesh(new SphereGeometry(1, 32, 20), material)
   mesh.frustumCulled = false
@@ -83,6 +87,12 @@ function sky(stage: LabStage, options: LabSkyOptions = {}) {
   mesh.userData.backdrop = true
   mesh.onBeforeRender = (_gl, scene) => {
     const { flash } = scene.userData as LabSceneShares
+    // After a great blast the land is seen far out in its haze: under the horizon the sky keeps that colour, or the edge of the land stands against it.
+    const below = scene.userData.seesFar ? 0 : 1
+    if (material.uniforms.below!.value !== below) {
+      material.uniforms.below!.value = below
+      material.uniformsNeedUpdate = true
+    }
     if (!flash || (flash.value === 0 && material.uniforms.flash!.value === 0)) return
     material.uniforms.flash!.value = flash.value
     ;(material.uniforms.flashFrom!.value as Vector3).copy(flash.from).sub(stage.camera.position).normalize()
@@ -92,7 +102,9 @@ function sky(stage: LabStage, options: LabSkyOptions = {}) {
   const { uniforms } = material
   if (clouds > 0) stage.onFrame((_dt, time) => { uniforms.time!.value = time })
   const lit = lightBySky(stage, material, mesh.geometry)
-  return { mesh, uniforms, ...changingSky(stage, { follow: lit.follow, air, clouds: uniforms.clouds as { value: number }, stars: uniforms.stars as { value: number } }) }
+  const changing = changingSky(stage, { follow: lit.follow, air, clouds: uniforms.clouds as { value: number }, stars: uniforms.stars as { value: number } })
+  ;(stage.scene.userData as LabSceneShares).sky = changing
+  return { mesh, uniforms, ...changing }
 }
 
 const WATER_VERTEX = `
@@ -145,7 +157,9 @@ void main() {
   vec2 pa = p - drift * (phase.x - 0.5), pb = p - drift * (phase.y - 0.5) + 0.43;
   vec2 slope = mix(slopeAt(pa), slopeAt(pb), turn);
   float speed = length(vRuns);
-  slope *= ripples * (0.55 + 0.5 * min(1.0, speed / 6.0)) / (1.0 + far / unit * 0.7);
+  // A flood is churned: the harder it runs, the rougher its face, in heaps as well as in ripples.
+  slope *= ripples * (0.55 + 0.5 * min(1.0, speed / 6.0) + 0.9 * vMud * min(1.0, speed / 4.0)) / (1.0 + far / unit * 0.7);
+  slope += mix(slopeAt(pa * 0.23), slopeAt(pb * 0.23), turn) * ripples * (vMud * 0.6 + 0.5 * min(1.0, speed / 5.0));
   float lace = mix(laceAt(pa), laceAt(pb), turn);
   float foam = max(vFoam, ringsAt(place.xz, slope) * 0.9);
   vec3 n = normalize(up + vec3(slope.x, 0.0, slope.y) + vec3(slope.x, 0.0, slope.y) * vFoam * 2.0);
@@ -158,7 +172,10 @@ void main() {
   vec3 body = mix(shallow, deep, thick) * light + shallow * through * 0.7;
   // Its edge is as ragged as the water is.
   float dirt = clamp(vMud * 1.25 + (lace - 0.55) * 1.6 * (1.0 - vMud) * step(0.02, vMud), 0.0, 1.0);
-  body = mix(body, silt * (light + 0.12) * (0.75 + 0.5 * lace), dirt * 0.92);
+  // Muddy water is no flat paint: it swirls in clouds of soil, and is darker where it is deep.
+  float swirl = mix(laceAt(pa * 0.17), laceAt(pb * 0.17), turn);
+  vec3 soil = silt * (light + 0.12) * (0.45 + 1.1 * swirl) * (0.8 + 0.4 * lace) * (1.12 - 0.5 * thick);
+  body = mix(body, soil, dirt * 0.92);
   vec3 colour = mix(body, mirror, fresnel * (0.85 - 0.45 * dirt));
   colour += sunColor * pow(max(dot(r, sun), 0.0), 220.0) * 1.1 * (1.0 - dirt * 0.8);
   // Foam is torn, not a sheet: thin threads where there is little, and where there is most a churned white with darker hollows.
@@ -200,7 +217,9 @@ function water(stage: LabStage, options: LabWaterOptions = {}) {
   const tops = new Float32Array(n * n)
   const carried = flow && carriedBy(flow, n, tops)
   const shares = stage.scene.userData as LabSceneShares
-  const wash = flow && washOf(shares)
+  const wreckage = flow && wreckageOn(stage.scene)
+  const wash = flow && washOf(shares, wreckage!.spill)
+  const breaks = flow && frontSpray(stage)
   // What stands in the water asks here: the cars of fx.city, which is a part of its own.
   if (flow && carried) {
     shares.water = feltIn(flow, size, n, tops, carried.runs)
@@ -289,6 +308,10 @@ function water(stage: LabStage, options: LabWaterOptions = {}) {
       } else tops[i] = level + (height ? height(at.getX(i), at.getZ(i), time) * calm[i]! : 0)
     }
     carried?.update(dt)
+    // The front of a flood breaks, and what it brought down floats on it (ADR-0210).
+    if (carried) churn({ n, cell, film: flow!.film, depth: flow!.depth, rest: flow!.rest, runs: carried.runs, tops, foam: carried.foam }, time)
+    wreckage?.step(dt)
+    if (carried && dt > 0) breaks?.step(dt, { n, size, cell, film: flow!.film, gravity: flow!.gravity, foam: carried.foam, depth: flow!.depth, runs: carried.runs, tops })
     if (flow) runAshore(flow.depth)
     for (let i = 0; i < tops.length; i++) {
       const x = i % n
@@ -321,12 +344,12 @@ function water(stage: LabStage, options: LabWaterOptions = {}) {
     block: (x: number, z: number, width: number, deep: number, turn?: number) => flow?.block(x, z, width, deep, turn),
     fill: (x: number, z: number, width: number, deep: number, to: number, turn?: number) => flow?.fill(x, z, width, deep, to, turn),
     /** Drawn at once, since a paused stage does not call for the next step. */
-    reset() { flow?.reset(); carried?.reset(); wash?.reset(); splashes.clear(); own.foam.array.fill(0); update(0, now) },
+    reset() { flow?.reset(); carried?.reset(); wash?.reset(); wreckage?.reset(); breaks?.reset(); splashes.clear(); own.foam.array.fill(0); update(0, now) },
   }
 }
 
 const glow = (gl: WebGLRenderer, scene: Scene, camera: PerspectiveCamera, width: number, height: number) => makeRig(gl, scene, camera, { bloom: true, occlusion: false }, width, height)
 
-Object.assign(globalThis, { fx: { sky, water, liquid, particles, burst, texture, noise, glow, surface, box, fit, weather, beam } })
+Object.assign(globalThis, { fx: { sky, water, liquid, particles, burst, strike, bombs: BOMBS, texture, noise, glow, surface, box, fit, weather, beam } })
 // The stage's own, and no name for a page.
 Object.assign(globalThis, { labShade: shade })

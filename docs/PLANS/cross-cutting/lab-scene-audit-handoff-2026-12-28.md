@@ -80,6 +80,17 @@ map was built from the local tiles at a hand-picked centre; the experiment's own
 7. The lighthouse and the storm get a slider of the hour only when built again (the prompt asks for it now).
 8. A flood's thresholds were judged on the dam scene alone.
 
+## Added later on 2026-12-28 (ADR-0210, SPEC-003 2.186): on branch `claude/lab-blasts-flood-towns`
+Built: `fx.strike`, spray on breaking water, city squares with far boxes, wider inputs and a nuclear example. Checked on a
+desktop AMD GPU with the saved dam and tsunami pages and test pages for the blast. **Not** checked: a phone, Safari, a build
+by a model with the new prompt. Irregular towns, near shadows and a camera jolt are built too. The lava and two phone
+visual tests fail now and then, on `85f3661b` as well. Left, in order:
+1. **Owner:** review and merge the pull request, deploy; then build the meteor, tsunami and dam experiments again.
+2. Flood: the body behind the front, and houses of a page's own that give way. A breaking front and wreckage are built.
+3. Buildings: rooms behind windows and fuller village houses are built; roof and wall grain is not.
+4. Ideas from game engines, not built: pre-broken buildings, a ring of condensation at the front.
+5. Villages and land: a third, cheaper far tier (impostors) and plants scattered by square round the camera.
+
 ## Traps
 - A screenshot taken after skipping ahead does not show `autoRotate`: play in real time to judge the camera.
 - Measure the dam scene with its buttons pressed: it is the one that loads water, physics and a city together.

@@ -114,8 +114,16 @@ function growing(size: number) {
   }
 }
 
-/** `whoOf`: the number each has in the city's table, where these are only some of them. */
-export function shapeOf(solids: readonly CitySolid[], whoOf: (i: number) => number = (i) => i): BufferGeometry {
+/** A building as it is seen from far off: the box round it, as tall and as roofed, with nothing on its roof. */
+export function farOf(s: CitySolid): CitySolid {
+  const [c, k] = [Math.cos(s.turn) / 2, Math.sin(s.turn) / 2]
+  const ring = [[-1, -1], [1, -1], [1, 1], [-1, 1]].flatMap(([u, v]) => [s.x + u! * s.width * c + v! * s.depth * k, s.z - u! * s.width * k + v! * s.depth * c])
+  const top = s.parts.reduce((a, b) => (b.height > a.height ? b : a))
+  return { ...s, parts: [{ rings: [ring], base: 0, height: s.height, color: top.color, pitched: top.pitched }] }
+}
+
+/** `whoOf`: the number each has in the city's table, where these are only some of them. `bare`: with nothing on the flat roofs. */
+export function shapeOf(solids: readonly CitySolid[], whoOf: (i: number) => number = (i) => i, bare = false): BufferGeometry {
   const [position, normal, color, wall, look, foot] = [growing(3), growing(3), growing(3), growing(2), growing(4), growing(4)]
   const lights = new Map<number, readonly [number, number, number]>()
   const lightOf = (c: number) => { let l = lights.get(c); if (!l) lights.set(c, (l = [light(c >> 16), light(c >> 8), light(c)])); return l }
@@ -204,7 +212,7 @@ export function shapeOf(solids: readonly CitySolid[], whoOf: (i: number) => numb
         index.push(from + a, from + (up ? b : d), from + (up ? d : b))
       }
       // What stands on a flat roof: a lift's housing, plant, a mast on the highest.
-      if (part.height < 9 || span.width * span.depth < 110 || part.height < s.height || Math.abs(sx) + Math.abs(sz) > 1700) return
+      if (bare || part.height < 9 || span.width * span.depth < 110 || part.height < s.height || Math.abs(sx) + Math.abs(sz) > 1700) return
       for (let b = 0; b < 1 + (Math.abs(sx) + Math.abs(sz) > 1100 ? 0 : 1 + 5 * chance(sx, sz, 3)) * Math.min(1, (span.width * span.depth) / 420); b++) {
         const [u, v] = [(chance(sx, sz, b + 5) - 0.5) * 0.72 * span.width, (chance(sx, sz, b + 9) - 0.5) * 0.72 * span.depth]
         const [cos, sin] = [Math.cos(span.turn), Math.sin(span.turn)]

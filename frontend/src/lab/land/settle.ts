@@ -1,6 +1,7 @@
 import { BufferAttribute, BufferGeometry } from 'three'
 import { randomOf } from '../city/invent'
 import { noise } from '../noise'
+import { MOST_REACH, outlineOf } from '../outline'
 import type { LabLandPlan, LabTown } from '../../types/labLand'
 import { smooth } from './relief'
 
@@ -39,6 +40,9 @@ export function settleOf(plan: LabLandPlan) {
     if (dry(x, z) && level1 < r * STEEP * 4 && villages.every((v) => Math.hypot(v.x - x, v.z - z) > (v.r + r) * 1.6)) villages.push({ x, z, r })
   }
   const any = !!town || villages.length > 0
+  // Neither the town nor a village is round: each reaches its own way (outline.ts).
+  const edge = outlineOf(town?.seed ?? seed, false, town?.mapped ? 1 : undefined)
+  const shapes = villages.map((_v, k) => outlineOf(seed + 31 * (k + 1), true))
   /** 0 to 1: how closely houses stand at a place. */
   function builtAt(x: number, z: number): number {
     if (!any) return 0
@@ -46,12 +50,12 @@ export function settleOf(plan: LabLandPlan) {
     if (town) {
       const far = Math.hypot(x, z)
       const finger = noise((x / (far || 1)) * 1.6 + seed, 1.5, (z / (far || 1)) * 1.6, 2) + 0.6 * noise((x / town.half) * 1.1, seed, (z / town.half) * 1.1, 2)
-      most = 1 - smooth(SUBURBS.from, (town.mapped ? SUBURBS.mapped : SUBURBS.to) + Math.max(-0.6, finger) * 1.5, far / town.half)
+      most = 1 - smooth(SUBURBS.from, (town.mapped ? SUBURBS.mapped : SUBURBS.to) + Math.max(-0.6, finger) * 1.5, far / town.half / edge.reach(x, z))
     }
-    for (const v of villages) {
+    villages.forEach((v, k) => {
       const off = Math.hypot(x - v.x, z - v.z)
-      if (off < v.r * 1.4) most = Math.max(most, 1 - smooth(0.5, 1, off / v.r + 0.35 * noise((x / v.r) * 1.9, v.x, (z / v.r) * 1.9, 2)))
-    }
+      if (off < v.r * 1.4 * MOST_REACH) most = Math.max(most, 1 - smooth(0.5, 1, off / v.r / shapes[k]!.reach(x - v.x, z - v.z) + 0.35 * noise((x / v.r) * 1.9, v.x, (z / v.r) * 1.9, 2)))
+    })
     return most
   }
   /** A place on the net, in metres along and across its streets. */
@@ -69,7 +73,7 @@ export function settleOf(plan: LabLandPlan) {
     if (!any) return []
     const draw = randomOf(seed + 9)
     const out: House[] = []
-    const discs = [...(town ? [{ x: 0, z: 0, r: town.half * ((town.mapped ? SUBURBS.mapped : SUBURBS.to) + 1.5) }] : []), ...villages.map((v) => ({ ...v, r: v.r * 1.4 }))]
+    const discs = [...(town ? [{ x: 0, z: 0, r: town.half * ((town.mapped ? SUBURBS.mapped : SUBURBS.to) + 1.5) * MOST_REACH }] : []), ...villages.map((v) => ({ ...v, r: v.r * 1.4 * MOST_REACH }))]
     const seen = new Set<string>()
     for (const disc of discs) {
       const [u0, v0] = onNet(disc.x, disc.z)

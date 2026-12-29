@@ -56,6 +56,17 @@ describe('what a flood does', () => {
     expect(low).toBeGreaterThan(0.8)
     expect(tall).toBeLessThan(low! / 3)
   })
+  it('has what it brings down float off as wreckage, and nothing where nothing stood', () => {
+    const spill = vi.fn()
+    const { shares, wash } = scene(3, 3)
+    Object.assign(shares, { city: undefined })
+    const run = () => { const water = washOf(shares, spill); for (let t = 0; t < 1; t += 0.1) water.step(0.1) }
+    run()
+    expect(spill).not.toHaveBeenCalled()
+    wash.mockReturnValue(2)
+    run()
+    expect(spill.mock.calls[0]![2]).toBeGreaterThan(0)
+  })
   it('knocks the trees of the land over the way it runs, and its houses when it is strong, each place once', () => {
     const weak = scene(2, 2)
     weak.run(2)

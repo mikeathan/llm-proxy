@@ -14,6 +14,9 @@ const SCOURS = 1
 const MUD_KEPT = 0.93
 /** It does so on the bed of a sea too, where that is shallower than this share of its deepest. */
 const SHOAL = 0.2
+/** A thin sheet that pours down ground steeper than this is not drawn white: it showed as stripes down every hill. */
+const HILL = [0.2, 0.45] as const
+const SHEET = 25
 
 /** Foam and mud are made by the flow and go along with it. `tops` is the surface of the water. */
 export function carriedBy(flow: LabFlowingWater, n: number, tops: Float32Array) {
@@ -60,8 +63,10 @@ export function carriedBy(flow: LabFlowingWater, n: number, tops: Float32Array) 
         const breaks = inside && together > 0 ? Math.min(1, together * 3) * Math.max(0, (steep - STEEP) / STEEP) : 0
         const races = 0.5 * Math.max(0, speed / Math.sqrt(flow.gravity * d) - 1.1)
         // A film that runs off a hill is as steep and as fast, and is no breaking wave.
-        const body = Math.min(1, d / (3 * flow.film))
-        foam[i] = Math.min(MOST_FOAM, Math.max(foam[i]! * foamKept, Math.min(MOST_FOAM, breaks + races) * body))
+        const fall = Math.hypot(flow.land[r]! - flow.land[l]!, flow.land[f]! - flow.land[b]!) / (2 * cell)
+        const sheet = Math.max(0, Math.min(1, (fall - HILL[0]) / (HILL[1] - HILL[0]))) * Math.max(0, 1 - d / (SHEET * flow.film))
+        const body = Math.min(1, d / (3 * flow.film)) * (1 - sheet)
+        foam[i] = Math.min(MOST_FOAM, Math.max(foam[i]! * foamKept * (1 - sheet), Math.min(MOST_FOAM, breaks + races) * body))
         const scour = Math.max(0, 1 - rest[i]! / shoal) * Math.min(1, Math.max(0, speed - SCOURS) / 3) * body
         mud[i] = Math.min(1, mud[i]! * mudKept + scour * dt * 1.6)
       }

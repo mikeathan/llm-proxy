@@ -51,7 +51,7 @@ describe('the library of the Lab frame', () => {
     expect(prompt).toContain('onRestart(')
     expect(frame.onRestart).toBeTypeOf('function')
     const effects = [...prompt.matchAll(/\bfx\.([a-z]\w+)\(/g)].map((m) => m[1]!)
-    expect(new Set(effects)).toEqual(new Set(['sky', 'water', 'particles', 'texture', 'noise', 'surface', 'box', 'fit', 'city', 'world', 'weather', 'land', 'life', 'liquid', 'burst', 'space', 'beam', 'ship', 'vehicle']))
+    expect(new Set(effects)).toEqual(new Set(['sky', 'water', 'particles', 'texture', 'noise', 'surface', 'box', 'fit', 'city', 'world', 'weather', 'land', 'life', 'liquid', 'burst', 'space', 'beam', 'ship', 'vehicle', 'strike']))
     for (const name of effects) expect(frame.fx[name], name).toBeTypeOf('function')
   })
 
@@ -100,7 +100,7 @@ describe('the library of the Lab frame', () => {
 
   it('has one three.js, which the effects share with the scene', async () => {
     // three.js alone is several times as large.
-    expect((await buildFrameLibrary('effects')).length).toBeLessThan(150_000)
+    expect((await buildFrameLibrary('effects')).length).toBeLessThan(200_000)
     expect(frame.fx.texture(() => 1, { width: 2, height: 2 })).toBeInstanceOf(frame.THREE.DataTexture)
   }, 60_000)
 

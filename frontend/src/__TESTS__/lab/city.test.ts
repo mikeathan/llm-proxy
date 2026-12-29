@@ -1,6 +1,6 @@
 import RAPIER from '@dimforge/rapier3d-compat'
 import { Box3, BoxGeometry, Color, Euler, Fog, Group, type InstancedMesh, Matrix4, Mesh, type Object3D, PerspectiveCamera, Quaternion, Scene, Vector3, type WebGLRenderer } from 'three'
-import { beforeAll, describe, expect, it } from 'vitest'
+import { beforeAll, describe, expect, it, vi } from 'vitest'
 import { invent } from '../../lab/city/invent'
 import { areasOf, flatOf, shapeOf, solidsOf } from '../../lab/city/shapes'
 import { worldOf } from '../../lab/physics/world'
@@ -122,7 +122,7 @@ describe('fx.city', () => {
     expect(metreOf({ size: 20 }, { land: { scaled: 0.045 } }).metre).toBeCloseTo(0.045)
     expect(metreOf({ size: 20 }, { land: { metre: 0.045 } }).metre).toBeCloseTo(20 / 1500)
     expect(metreOf({ size: 150 }, { metre: 1 }).metre).toBeCloseTo(150 / 200)
-    expect(metreOf({ size: 150 }, { metre: 0.01 }).metre).toBeCloseTo(0.1)
+    expect(metreOf({ size: 150 }, { metre: 0.01 }).metre).toBeCloseTo(150 / 4000)
   })
 
   it('that is small has its river and its houses inside it', () => {
@@ -158,6 +158,17 @@ describe('fx.city', () => {
     city.reset()
     run(1)
     expect([near.stands, near.harm, far.harm]).toEqual([near.height, 0, 0])
+  })
+
+  it('scorches the land beyond for a blast wider than itself, also with no house left to harm', () => {
+    const burn = vi.fn()
+    Object.assign(fx, { land: { of: () => ({ mesh: new Group(), heightAt: () => 0, burn, reset: () => {} }) } })
+    const { city } = made(small, { place: 'Oslo', size: 150 })
+    city.hit(0, 0, 500)
+    burn.mockClear()
+    city.hit(0, 0, 400)
+    expect(burn).toHaveBeenCalledWith(0, 0, 4000, 1)
+    Object.assign(fx, { land: undefined })
   })
 
   it('keeps to its square where the scene has a ground of its own', () => {
