@@ -18,11 +18,11 @@ let n = 0
 stage.onFrame(() => { document.getElementById('n').textContent = String(++n) })
 </script>`
 
-export async function openLab(page: Page, code: string, open = false) {
+export async function openLab(page: Page, code: string, open = false, title = 'A red cube') {
   await mockAdminApi(page, { answers: {
     '/dashboard': { boards: [] },
     '/lab/experiments': { models: MODELS, experiments: [brief('e1', 'A red cube'), brief('e2', 'Kept on top', { pinned: true, purpose: 'explain' }), brief('e3', 'Not finished', { state: 'failed' })] },
-    '/lab/experiments/e1': { id: 'e1', title: 'A red cube', created_at: AT, updated_at: AT, versions: [{ n: 1, request: 'A red cube that turns', state: 'ready', at: AT }] },
+    '/lab/experiments/e1': { id: 'e1', title, created_at: AT, updated_at: AT, versions: [{ n: 1, request: 'A red cube that turns', state: 'ready', at: AT }] },
     '/lab/experiments/e1/versions/1': { code },
   } })
   await serveFrame(page, open)
@@ -33,6 +33,8 @@ export async function openLab(page: Page, code: string, open = false) {
 export async function openStill(page: Page) {
   await page.locator('[data-test="lab-board"]').getByRole('button', { name: 'A red cube', exact: true }).click()
   await expect(page.locator('[data-test="widget-frame"] iframe:not(.invisible)')).toBeVisible({ timeout: 25_000 })
+  // A wide screen scrolls to the experiment a moment after it speaks (LabFrame.vue); what is measured or pressed before that moves from under the test.
+  if (page.viewportSize()!.width >= 1024) await page.waitForTimeout(800)
 }
 /** The same for one that moves, and presses Play. */
 export async function openCube(page: Page) {

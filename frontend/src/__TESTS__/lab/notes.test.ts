@@ -97,4 +97,7 @@ describe('a tall set of inputs', () => {
     expect(pictureMost(800, 620, 52)).toBe(360)
     expect(pictureMost(800, 0, 52)).toBeUndefined()
   })
+  it('is not there to give up where the picture is to fill the window', () => {
+    expect(pictureMost(900, 0, 52, true)).toBe(718)
+  })
 })

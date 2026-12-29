@@ -1,4 +1,4 @@
-import { LAB_INPUT_WORDS_MAX, LAB_INPUTS_MAX, LAB_NOTE_MAX, LAB_NOTES_MAX, LAB_OPTIONS_MAX, LAB_PICTURE_MAX, LAB_UNIT_MAX } from '../constants/lab'
+import { LAB_INPUT_WORDS_MAX, LAB_FIGURES_MAX, LAB_INPUTS_MAX, LAB_NOTE_MAX, LAB_NOTES_MAX, LAB_OPTIONS_MAX, LAB_PICTURE_MAX, LAB_UNIT_MAX } from '../constants/lab'
 import type { LabFrameMessage, LabInput } from '../types/labFrame'
 
 // What an experiment says of itself to the page (ADR-0200). It comes from code the owner did not write: it is built anew here from the fields that are known,
@@ -41,7 +41,7 @@ function inputOf(data: unknown): LabInput | null {
 
 export function parseLabMessage(data: unknown): LabFrameMessage | null {
   if (typeof data !== 'object' || data === null) return null
-  const { type, inputs, notes, ask, url } = data as Record<string, unknown>
+  const { type, inputs, notes, lines, ask, url } = data as Record<string, unknown>
   if (type === 'lab-inputs' && Array.isArray(inputs)) {
     const found = new Map<string, LabInput>()
     for (const one of inputs.slice(0, LAB_INPUTS_MAX * 2)) {
@@ -51,6 +51,7 @@ export function parseLabMessage(data: unknown): LabFrameMessage | null {
     return { type: 'inputs', inputs: [...found.values()] }
   }
   if (type === 'lab-notes' && Array.isArray(notes)) return { type: 'notes', notes: notes.slice(0, LAB_NOTES_MAX * 2).map((n) => words(n, LAB_NOTE_MAX)).filter(Boolean).slice(0, LAB_NOTES_MAX) }
+  if (type === 'lab-figures' && Array.isArray(lines)) return { type: 'figures', lines: lines.slice(0, LAB_FIGURES_MAX * 2).map((n) => words(n, LAB_NOTE_MAX)).filter(Boolean).slice(0, LAB_FIGURES_MAX) }
   if (type === 'lab-picture' && known(ask) && typeof url === 'string' && url.length <= LAB_PICTURE_MAX && (!url || PICTURE.test(url))) return { type: 'picture', ask, url }
   return null
 }

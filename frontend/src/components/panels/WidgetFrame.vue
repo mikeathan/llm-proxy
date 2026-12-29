@@ -32,7 +32,7 @@ import { useTheme } from "../../composables/ui/useTheme"
 // picture: domain/labMessages) goes out as it is, built anew from what is known.
 // `most` is how high the picture of an experiment may be in this page, for its inputs to be in view with it; with `grow` it may be higher than it asked for.
 // With `look` the frame also measures what is drawn and says what is wrong with it: for a widget that can still be changed, so a saved one does no such work.
-const props = defineProps<{ code: string; title: string; readings?: PieceView[]; allowed?: boolean; sample?: boolean; look?: boolean; memory?: string; library?: string; fills?: boolean; city?: CityPlan | null; most?: number; grow?: boolean }>()
+const props = defineProps<{ code: string; title: string; readings?: PieceView[]; allowed?: boolean; sample?: boolean; look?: boolean; memory?: string; library?: string; fills?: boolean; city?: CityPlan | null; most?: number; grow?: boolean; wide?: boolean }>()
 const emit = defineEmits<{ memory: [text: string]; fault: [WidgetFault | null]; looks: [WidgetLookFault[]]; clock: [LabClock]; lab: [LabFrameMessage] }>()
 
 const words = computed(() => (props.library ? FRAME_WORDS.experiment : FRAME_WORDS.widget))
@@ -53,8 +53,6 @@ const root = ref<HTMLElement | null>(null)
 const stage = ref<HTMLElement | null>(null)
 const { possible, full, fills: filling, width, tall, scale, enter, leave } = useFullScreen(root, stage, height, () => (!props.library ? "card" : props.fills ? "room" : "page"))
 const canFill = computed(() => possible && shown.value && !full.value)
-/** What stands beside the picture goes under it where there is no room for both. */
-const beside = "flex-col gap-2 min-[1400px]:flex-row min-[1400px]:gap-3"
 const boxStyle = computed(() => (full.value ? { width: `${width.value * scale.value}px`, height: `${tall.value * scale.value}px` } : {}))
 const frameStyle = computed(() => ({
   height: `${shown.value ? tall.value : WIDGET_START_HEIGHT}px`,
@@ -133,8 +131,8 @@ watch(() => props.code, again)
 watch([() => props.readings, () => props.sample], () => { give(); void check() }, { immediate: true })
 watch([verdict, gives], give)
 /** How much room the picture has, for one that can be of any size; null when it has its own again. */
-const tellRoom = () => { if (told && props.library) send({ type: "lab-room", height: filling.value ? tall.value : null, ...(props.most ? { most: props.most, ...(props.grow ? { grow: true } : {}) } : {}) } satisfies LabPageMessage) }
-watch([() => props.most, () => props.grow], tellRoom)
+const tellRoom = () => { if (told && props.library) send({ type: "lab-room", height: filling.value ? tall.value : null, ...(props.most ? { most: props.most, ...(props.grow ? { grow: true } : {}), ...(props.wide ? { wide: true } : {}) } : {}) } satisfies LabPageMessage) }
+watch([() => props.most, () => props.grow, () => props.wide], tellRoom)
 watch([filling, tall], (_now, [was]) => { if (filling.value || was) tellRoom() }, { flush: "post" })
 watch([current, full], () => { if (told && frame.value) send({ type: "widget-theme", theme: theme() }) }, { flush: "post" })
 onMounted(() => {
@@ -167,8 +165,8 @@ defineExpose({ restart: again, order, tell })
     </div>
     <template v-else-if="run">
       <p v-if="!shown" class="m-0 text-[length:var(--text-small)] text-muted" role="status">{{ words.loading }}</p>
-      <div :class="['relative flex min-w-0', full ? 'min-h-0 flex-1' : beside]">
-        <div ref="stage" :class="full ? 'flex min-h-0 min-w-0 flex-1 items-center justify-center overflow-hidden' : 'min-w-0 min-[1400px]:flex-1'">
+      <div :class="['relative flex min-w-0', full ? 'min-h-0 flex-1' : 'flex-col gap-2']">
+        <div ref="stage" :class="full ? 'flex min-h-0 min-w-0 flex-1 items-center justify-center overflow-hidden' : 'min-w-0'">
           <div :class="full ? 'flex-none overflow-hidden' : ''" :style="boxStyle">
             <iframe
               :key="run" ref="frame" :src="API_ENDPOINTS.widgetFrame" sandbox="allow-scripts" referrerpolicy="no-referrer" :title="title"
@@ -176,7 +174,7 @@ defineExpose({ restart: again, order, tell })
             />
           </div>
         </div>
-        <!-- The inputs of an experiment: beside its picture, and over it on the full screen. -->
+        <!-- The inputs of an experiment: under its picture, and over it on a wide screen and the full screen. -->
         <slot name="beside" :full="full" />
       </div>
       <!-- Under the picture and inside what fills the screen, so that it is there in both. A player has its own button for the full screen. -->

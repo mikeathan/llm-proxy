@@ -65,8 +65,12 @@ export const LAB_OPTIONS_MAX = 12
 /** The paragraphs of an experiment's description that the page shows, and the most characters of each. */
 export const LAB_NOTES_MAX = 6
 export const LAB_NOTE_MAX = 1500
-/** From this width on, the inputs stand beside the picture (WidgetFrame.vue) and take none of its height. */
-export const LAB_BESIDE_FROM = 1400
+/** The most lines of what a page writes under its picture that the page shows. */
+export const LAB_FIGURES_MAX = 40
+/** From this width on, the inputs lie over the picture and it takes the window's height (LabInputs.vue); the same width as Tailwind's `lg`. */
+export const LAB_WIDE_FROM = 1024
+/** How long after an experiment first speaks the page takes its height to have come, and scrolls to it. */
+export const LAB_SETTLE_MS = 400
 /** Under this width a window is a phone's, whose height changes by itself. */
 export const LAB_PHONE_BELOW = 640
 /** What stands over and between the picture, its inputs and its player: the top bar, the experiment's name and its status line. */

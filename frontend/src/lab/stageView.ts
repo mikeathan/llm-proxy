@@ -22,6 +22,7 @@ const VIEWS: readonly [string, string, readonly [number, number, number]][] = [
   ['3D', 'From a corner', [1, 0.8, 1]], ['Top', 'From above', [0, 1, DOWN]], ['Front', 'Along z', [0, 0, 1]], ['Side', 'Along x', [1, 0, 0]],
 ]
 const AXES: readonly LabAxis[] = ['x', 'y', 'z']
+const HOLD = 'Hold the view: what happens in the scene leaves it where you put it'
 const FREE = 'Free camera: go below the ground and the water. It passes through everything else either way.'
 /** How the view is moved without these tools. */
 const HOW = 'Drag to turn, right-drag or two fingers to move, press twice to go there. Click the picture, then the arrow keys or W A S D walk, Q and E go down and up, Shift is faster.'
@@ -42,12 +43,14 @@ interface Doing {
   aim: () => void
   /** What holds the camera over the ground and the water, until it is set free. */
   floor: { free: boolean; setFree(on: boolean): void }
+  /** Keeps every flight, shake and move of the page off the view, or lets them again. */
+  hold: (on: boolean) => void
   /** Draws with few, flat faces or as it was made; not there where the page fixed its look. */
   lower?: (on: boolean) => void
 }
 
 /** Puts the tools over the canvas. Gives back what puts the switches that are on upon what the page has added since. */
-export function addViewTools(host: HTMLElement, stage: LabStage, { reset, look, wake, take, aim, floor, lower }: Doing): () => void {
+export function addViewTools(host: HTMLElement, stage: LabStage, { reset, look, wake, take, aim, floor, hold, lower }: Doing): () => void {
   const { scene, camera, controls, renderer } = stage
   const said = box('position:absolute;left:8px;bottom:8px;max-width:calc(100% - 16px);box-sizing:border-box;display:none;padding:4px 8px;font-size:12px;pointer-events:none', 'card')
   said.setAttribute('role', 'status')
@@ -148,6 +151,7 @@ export function addViewTools(host: HTMLElement, stage: LabStage, { reset, look, 
   }))
   press(move, labelled('reset', 'Reset view', 'Reset', 'Back to how it opened'), reset)
   toggle(move, labelled('free', 'Free camera', 'Free', FREE), (on) => floor.setFree(on), floor.free)
+  toggle(move, labelled('hold', 'Hold the view', 'Hold', HOLD), (on) => hold(on))
   const how = box('padding:6px 10px 8px;font-size:12px;line-height:1.4;color:var(--muted)')
   how.textContent = HOW
   // A phone has neither the keys nor the mouse they speak of, and its picture is small.

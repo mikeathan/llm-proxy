@@ -12,6 +12,7 @@ const ICONS: Record<LabIcon, string> = {
   pan: 'M12 3v18M3 12h18M9 6l3-3 3 3M9 18l3 3 3-3M6 9l-3 3 3 3M18 9l3 3-3 3',
   reset: 'M4 11l8-7 8 7M6 10v10h12V10',
   free: 'M21 4L3 11l7 3 3 7zM10 14l11-10',
+  hold: 'M6 11h12v9H6zM8 11V8a4 4 0 018 0v3',
 }
 const SVG = 'http://www.w3.org/2000/svg'
 const PLAIN = 'box-sizing:border-box;flex:1 1 0;width:auto;min-width:0;height:44px;min-height:0;margin:0;padding:0;border:0;border-radius:4px;font-size:12px;line-height:1;white-space:nowrap;display:flex;align-items:center;justify-content:center'

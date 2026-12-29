@@ -4,8 +4,8 @@ import LabInputs from '../../components/lab/LabInputs.vue'
 import type { LabInput } from '../../types/labFrame'
 
 const inputs = [{ id: '0', kind: 'button', label: 'Start wave' }] as LabInput[]
+const widthOf = (width: number) => (window as unknown as { happyDOM: { setViewport(size: { width: number }): void } }).happyDOM.setViewport({ width })
 const wide = window.innerWidth
-const widthOf = (width: number) => Object.defineProperty(window, 'innerWidth', { configurable: true, value: width })
 afterEach(() => widthOf(wide))
 
 async function press(width: number) {

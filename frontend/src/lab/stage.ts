@@ -5,6 +5,7 @@ import { aimKeyLight, configureRenderer, environmentFor, KEY_TURN } from '../uti
 import { floorOf } from './cameraFloor'
 import { ballOf, frameCamera, isBackdrop, nearOf, pointsOf, thingsOf } from './framing'
 import { flightOf } from './flight'
+import { holding, keepWhileRun } from './hold'
 import { steadyLights } from './lights'
 import { lowPoly } from './lowPoly'
 import { ownerMoves, quietly, watchListeners } from './ownerMoves'
@@ -161,7 +162,7 @@ function makeStage(host: Element, options: LabStageOptions): LabStage {
       if (steps.length === 1) clock?.onStep(pass)
     },
     onRestart: (run) => clock?.onRestart(run),
-    fit: (subject, from = VIEW_FROM) => lookFrom(from, subject),
+    fit: (subject, from = VIEW_FROM) => { if (!shares.held) lookFrom(from, subject) },
     fly: (to, target, seconds) => travel(() => flight.fly(to, target, seconds)),
     follow: (what, from, seconds) => travel(() => flight.follow(what, from, seconds)),
   }
@@ -175,7 +176,7 @@ function makeStage(host: Element, options: LabStageOptions): LabStage {
     // They begin once the camera has its first place, which is the whole scene where the page gave none.
     if (!fitted) return void firstTravels.push(go)
     settle()
-    go()
+    if (!shares.held) go()
   }
   controls.addEventListener('start', () => flight.hold())
   /** A view that still glides from a drag would carry on from wherever it is put: without damping, one update uses up what is left of it. */
@@ -218,6 +219,18 @@ function makeStage(host: Element, options: LabStageOptions): LabStage {
     controls.update()
     moves.go(to.place, to.target)
   }
+  keepWhileRun((run) => holding(camera, controls.target, !!shares.held, run))
+  // The page's own onRestart runs between these two, and may set the camera.
+  let kept: (() => void) | null = null
+  clock?.beforeRestart(() => {
+    if (!shares.held) return
+    const [place, turn, at] = [camera.position.clone(), camera.quaternion.clone(), controls.target.clone()]
+    kept = () => { camera.position.copy(place); camera.quaternion.copy(turn); controls.target.copy(at) }
+  })
+  clock?.afterRestart(() => {
+    kept?.()
+    kept = null
+  })
   const floor = floorOf(stage, options.below)
   shares.topAt = floor.surfaceAt
   const moves = ownerMoves({ scene, camera, controls, canvas }, {
@@ -227,7 +240,7 @@ function makeStage(host: Element, options: LabStageOptions): LabStage {
   let low = options.poly === 'low'
   const drawLow = lowPoly()
   const aim = zoomToThings(stage, () => (opening ? opening.camera.distanceTo(opening.target) : Infinity))
-  const stillOn = addViewTools(box, stage, { aim, take: () => { moves.stop(); flight.hold() }, reset: () => softly(reset), look: (from) => softly(() => lookFrom(from, undefined, thingsOf)), wake, floor, ...(options.poly ? {} : { lower: (on) => { low = on } }) })
+  const stillOn = addViewTools(box, stage, { aim, take: () => { moves.stop(); flight.hold() }, reset: () => softly(reset), look: (from) => softly(() => lookFrom(from, undefined, thingsOf)), wake, floor, hold: (on) => { shares.held = on; if (on) flight.stop() }, ...(options.poly ? {} : { lower: (on) => { low = on } }) })
   const home = { camera: camera.position.clone(), target: controls.target.clone() }
   const moved = () => !camera.position.equals(home.camera) || !controls.target.equals(home.target)
 
@@ -265,7 +278,7 @@ function makeStage(host: Element, options: LabStageOptions): LabStage {
     const reshaped = Math.abs(camera.aspect - width / height) > RESHAPED
     camera.aspect = width / height
     camera.updateProjectionMatrix()
-    if (reshaped && fitted && fit?.place.equals(camera.position)) {
+    if (reshaped && fitted && !shares.held && fit?.place.equals(camera.position)) {
       const opened = !!opening?.camera.equals(camera.position)
       lookFrom(fit.from, fit.subject, fit.of)
       if (opened) opening = { camera: camera.position.clone(), target: controls.target.clone() }
@@ -325,13 +338,16 @@ function makeStage(host: Element, options: LabStageOptions): LabStage {
     time += dt
     stepped = true
     // One that fails is told of, and holds up none of the others: the water, the city and the rest go on.
-    for (const step of steps) try { step(dt, time) } catch (e) { globalThis.reportError(e) }
-    flight.step(dt)
+    holding(camera, controls.target, !!shares.held, () => {
+      for (const step of steps) try { step(dt, time) } catch (e) { globalThis.reportError(e) }
+      flight.step(dt)
+    })
   }
   // As when it was opened: the time from 0, and one step that puts things in their place.
   clock?.beforeRestart(() => {
     if (!travels) return
     moves.stop()
+    if (shares.held) return
     reset()
     for (const go of firstTravels) go()
   })
