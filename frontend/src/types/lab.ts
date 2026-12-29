@@ -82,7 +82,7 @@ export interface LabExample {
 }
 
 export type LabAxis = 'x' | 'y' | 'z'
-export type LabIcon = 'tools' | 'close' | 'closer' | 'farther' | 'pan' | 'reset' | 'free'
+export type LabIcon = 'tools' | 'close' | 'closer' | 'farther' | 'pan' | 'reset' | 'free' | 'hold'
 
 /** The light a stage is seen in; none leaves the lights to the experiment. */
 export type LabLight = 'studio' | 'sunset' | 'night' | 'space' | 'none'
@@ -260,6 +260,8 @@ export interface LabSceneShares {
   sky?: { change(asked: LabSkyChange, seconds?: number): void; reset(): void }
   /** How many times farther the haze is seen through than usual, while a great blast is drawn from far off (lab/haze.ts). */
   seesFar?: number
+  /** The one who looks holds the view: nothing moves it by itself (lab/hold.ts). */
+  held?: boolean
 }
 /** Something solid in flowing water, which may be taken away again. */
 export interface LabWaterWall { remove(): void }

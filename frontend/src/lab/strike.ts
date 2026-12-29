@@ -196,7 +196,7 @@ export function strike(stage: LabStage, given: LabStrikeOptions = {}, clock = (g
     }
   }
   function draw() {
-    if (options.camera === false || !stage.fly) return
+    if (options.camera === false || shares.held || !stage.fly) return
     const target = stage.controls.target
     home ??= { eye: stage.camera.position.clone(), target: target.clone() }
     const from = stage.camera.position.clone().sub(target).setY(0)
@@ -209,6 +209,8 @@ export function strike(stage: LabStage, given: LabStrikeOptions = {}, clock = (g
   }
   /** The front gets to the camera: hard when near to what it flattens, barely when at the edge of what it breaks. */
   function shake() {
+    // Held: the push that is on the view now is where it stays, and is not taken off it later.
+    if (shares.held) return void pushed.set(0, 0, 0)
     if (options.camera === false || globalThis.matchMedia?.('(prefers-reduced-motion: reduce)').matches) return
     const off = Math.hypot(stage.camera.position.x - at.x, stage.camera.position.z - at.z)
     // Not while the camera is still on its way back: that would take the push with it.
@@ -278,12 +280,13 @@ export function strike(stage: LabStage, given: LabStrikeOptions = {}, clock = (g
     // The push of the shaking is taken off first: the place the camera goes home to has none.
     if (pushed.lengthSq()) for (const place of [stage.camera.position, stage.controls.target]) place.sub(pushed)
     pushed.set(0, 0, 0)
-    if (home) {
+    // A view that is held is not taken back to where it stood before the strike either.
+    if (home && !shares.held) {
       stage.camera.position.copy(home.eye)
       stage.controls.target.copy(home.target)
       stage.controls.update()
-      home = null
     }
+    home = null
     age = falling = joltedAt = -1
     rock.visible = false
     trail.clear()

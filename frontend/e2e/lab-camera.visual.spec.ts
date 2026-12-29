@@ -126,3 +126,39 @@ test('the keys are left to a page that listens for them itself', async ({ page }
   expect((await place(page)).target).toEqual(before.target)
   expect(await frameOf(page).evaluate(() => (globalThis as unknown as { heard: string }).heard)).toBe('w')
 })
+
+/** A scene that takes the camera about by itself, both as a story does and by hand at each step. */
+const RESTLESS = `${BOX} stage.onFrame((dt, t) => { if (t < 0.2) return; stage.camera.position.set(9 + t, 6, 9); stage.controls.target.set(0, t, 0) })
+inputs.button('Jump', () => { stage.camera.position.set(1, 30, 1); globalThis.jumped = true })
+onRestart(() => { stage.camera.position.set(3, 25, 3) })
+stage.onFrame((dt, t) => { if (t > 0.5 && !globalThis.flew) { globalThis.flew = true; stage.fly([2, 20, 2], [0, 0, 0], 0.2) } })`
+
+test('a view that is held stays where it is while the scene plays, and the owner still turns it', async ({ page }, info) => {
+  await openLab(page, page3d(RESTLESS))
+  await openStill(page)
+  await page.waitForTimeout(300)
+  await press(page, 'View tools')
+  await press(page, 'Hold the view')
+  // Closed again: on a phone they cover most of the picture.
+  await press(page, 'View tools')
+  const before = await place(page)
+  await page.locator('[data-test="lab-play"]').click()
+  await page.waitForTimeout(1200)
+  expect(await place(page)).toEqual(before)
+  // What the page does for a button, and when it starts again, is its own code too.
+  if (info.project.name === 'mobile') {
+    // The picture makes room for them as they open, and a press before it has would miss.
+    await page.locator('[data-test="lab-inputs-toggle"]').click()
+    await page.waitForTimeout(600)
+  }
+  await page.getByRole('button', { name: 'Jump', exact: true }).click()
+  await expect.poll(() => frameOf(page).evaluate(() => (globalThis as unknown as { jumped?: boolean }).jumped)).toBe(true)
+  await page.locator('[data-test="lab-again"]').click()
+  await page.waitForTimeout(600)
+  expect(await place(page)).toEqual(before)
+  await drag(page, [150, 0])
+  expect((await place(page)).at).not.toEqual(before.at)
+  await press(page, 'View tools')
+  await press(page, 'Hold the view')
+  await expect.poll(async () => (await place(page)).at[0]).toBeGreaterThan(9.5)
+})

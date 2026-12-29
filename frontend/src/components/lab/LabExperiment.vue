@@ -72,10 +72,10 @@ async function change() {
 </script>
 
 <template>
-  <div class="flex min-w-0 flex-col gap-3 p-4 max-sm:px-3 max-sm:pt-0" data-test="lab-experiment">
+  <div class="flex min-w-0 scroll-mt-12 flex-col gap-3 p-4 max-sm:px-3 max-sm:pt-0" data-test="lab-experiment" data-lab-top>
     <div class="flex min-w-0 items-center">
       <slot name="back" />
-      <h2 :class="['m-0 min-w-0 text-[length:var(--text-title)] font-semibold text-primary', $slots.back ? 'line-clamp-1' : 'break-words']">{{ experiment.title }}</h2>
+      <h2 :title="experiment.title" :class="['m-0 min-w-0 text-[length:var(--text-title)] font-semibold text-primary lg:line-clamp-1', $slots.back ? 'line-clamp-1' : 'break-words']">{{ experiment.title }}</h2>
     </div>
 
     <div v-if="last.state === 'failed'" class="flex flex-col items-start gap-1" data-test="lab-failed">

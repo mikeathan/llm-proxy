@@ -189,18 +189,15 @@ test('Play stays at hand while the picture fills the window, which on a phone it
   await fillWithPicture(page)
   const height = page.viewportSize()!.height
   const player = (await page.locator('[data-test="lab-player"]').boundingBox())!, seen = (await pictureOf(page).boundingBox())!
+  // Cut to fit: all of the picture is above the player, and it is most of the window.
+  expect(seen.y + seen.height).toBeLessThanOrEqual(player.y + 1)
+  expect(player.y + player.height).toBeLessThanOrEqual(height + 1)
+  expect(seen.height).toBeGreaterThan(height * 0.65)
   if (phone) {
-    // Cut to fit: all of the picture is above the player, from one edge to the other, and it is most of the window.
-    expect(seen.y + seen.height).toBeLessThanOrEqual(player.y + 1)
-    expect(player.y + player.height).toBeLessThanOrEqual(height + 1)
+    // From one edge to the other.
     expect(seen.width).toBe(await page.locator('#content').evaluate((e) => e.clientWidth))
-    expect(seen.height).toBeGreaterThan(height * 0.65)
     for (const name of ['play', 'again', 'speed-choice', 'timeline']) await expectTapArea(page.locator(`[data-test="lab-${name}"]`), 44)
     await expectNoSidewaysScroll(page)
-  } else {
-    // The picture goes on under it, and past the window.
-    expect(seen.y + seen.height).toBeGreaterThan(height)
-    expect(Math.abs(player.y + player.height - height)).toBeLessThan(2)
   }
   await play.click()
   await expect(play).toHaveAccessibleName('Pause')

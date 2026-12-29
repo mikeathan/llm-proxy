@@ -15,7 +15,7 @@ inputs.button('Strike', () => { seen.struck = (seen.struck || 0) + 1 })
 let n = 0`)
 const seen = (page: Parameters<typeof frameOf>[0]) => frameOf(page).evaluate(() => (globalThis as unknown as { seen: Record<string, unknown> }).seen)
 
-test('the inputs of an experiment stand beside its picture, move it while it stands still, and go back', async ({ page }, info) => {
+test('the inputs of an experiment are in view with its picture, move it while it stands still, and go back', async ({ page }, info) => {
   await openLab(page, TURNED)
   await openStill(page)
   const panel = page.locator('[data-test="lab-inputs"]')
@@ -27,9 +27,11 @@ test('the inputs of an experiment stand beside its picture, move it while it sta
   await expect(panel.locator('output')).toHaveText('12 m/s')
   const [picture, at] = [(await page.locator('[data-test="widget-frame"] iframe').boundingBox())!, (await panel.boundingBox())!]
   if (info.project.name === 'desktop') {
-    expect(at.x).toBeGreaterThan(picture.x + picture.width - 1)
-    expect(Math.abs(at.y - picture.y)).toBeLessThan(4)
-    expect(at.height).toBeLessThanOrEqual(picture.height + 1)
+    // They lie over the picture's corner, so that the picture has the whole width.
+    expect(at.x).toBeGreaterThanOrEqual(picture.x)
+    expect(at.x + at.width).toBeLessThan(picture.x + picture.width / 2)
+    expect(at.y).toBeGreaterThanOrEqual(picture.y)
+    expect(at.height).toBeLessThanOrEqual(picture.height)
   } else for (const one of await panel.locator('button, select').all()) {
     await one.evaluate((e) => e.scrollIntoView({ block: 'center' }))
     await expectTapArea(one, 44)
@@ -69,6 +71,30 @@ test('the inputs of an experiment stand beside its picture, move it while it sta
   // On a phone an action folds them away, so that what it does is seen; wider screens keep them.
   if (info.project.name === 'mobile') await expect(panel).toBeHidden()
   else await expect(panel).toBeVisible()
+})
+
+/** A picture with a caption and a row of figures under it, as an experiment about a blast writes them. */
+const TOLD = TURNED.replace('let n = 0', `document.body.insertAdjacentHTML('beforeend', '<p id="told">15 kilotons: a crater 90 m wide if it goes off on the ground, wooden houses flattened to 1.2 km. Rough figures.</p><div style="display:flex;gap:8px"><div><b>15 kt</b><br>Yield</div><div><b>79 m</b><br>Fireball radius</div><div><b>1.24 km</b><br>Houses fall within</div></div>')
+let n = 0`)
+
+test('on a wide screen the picture and its player fill the window, and the words stand under them', async ({ page }, info) => {
+  test.skip(info.project.name !== 'desktop', 'a phone does not show the words')
+  await page.setViewportSize({ width: 1440, height: 900 })
+  // A title as long as a request makes it: on two lines it would push the player over the picture.
+  await openLab(page, TOLD, false, 'A nuclear bomb goes off over a city, to show what its power means: the flash, the ball of fire, the front, the fires and the cloud')
+  await openStill(page)
+  const figures = page.locator('[data-test="lab-figures"]')
+  await expect(figures).toContainText('Fireball radius')
+  // All of the picture and the player under it are in the window, and the words come after.
+  const box = async (s: string) => (await page.locator(s).boundingBox())!
+  const fits = async () => {
+    const [picture, player] = [await box('[data-test="widget-frame"] iframe'), await box('[data-test="lab-player"]')]
+    return { tall: picture.height > 640, whole: picture.y >= 0 && player.y >= picture.y + picture.height - 1 && player.y + player.height <= 901 }
+  }
+  await expect.poll(fits).toEqual({ tall: true, whole: true })
+  const [player, words] = [await box('[data-test="lab-player"]'), await box('[data-test="lab-figures"]')]
+  expect(words.y).toBeGreaterThanOrEqual(player.y + player.height - 1)
+  await lookAt(page, info, 'lab-wide')
 })
 
 test('the full screen is the picture\'s own, with the inputs over it, and it comes back as it was', async ({ page }, info) => {

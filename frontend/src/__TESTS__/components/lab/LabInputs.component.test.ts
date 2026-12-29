@@ -1,5 +1,5 @@
 import { mount } from '@vue/test-utils'
-import { describe, expect, it } from 'vitest'
+import { beforeEach, describe, expect, it } from 'vitest'
 import LabInputs from '../../../components/lab/LabInputs.vue'
 import type { LabInput } from '../../../types/labFrame'
 
@@ -10,7 +10,19 @@ const ALL: LabInput[] = [
   { id: '3', kind: 'button', label: 'Strike' },
 ]
 
+/** The viewport, so that media queries answer as `innerWidth` does. */
+const widthOf = (width: number) => (window as unknown as { happyDOM: { setViewport(size: { width: number }): void } }).happyDOM.setViewport({ width })
+
 describe('LabInputs', () => {
+  beforeEach(() => widthOf(800))
+  it('lies over the picture on a wide screen, open, and folds away', async () => {
+    widthOf(1440)
+    const w = mount(LabInputs, { props: { inputs: ALL, inPlayer: true } })
+    expect(w.classes()).toContain('absolute')
+    expect(w.find('output').exists()).toBe(true)
+    await w.get('[data-test="lab-inputs-fold"]').trigger('click')
+    expect(w.find('output').exists()).toBe(false)
+  })
   it('shows each with its words, its value and its unit, as text', () => {
     const w = mount(LabInputs, { props: { inputs: ALL } })
     expect(w.get('output').text()).toBe('12.0 m/s')
@@ -39,7 +51,7 @@ describe('LabInputs', () => {
     await w.get('[data-test="lab-inputs-reset"]').trigger('click')
     expect(w.emitted('reset')).toHaveLength(1)
   })
-  it('can be folded away over the full screen, and only there', async () => {
+  it('can be folded away over the full screen, and not under the picture of a narrow window', async () => {
     const w = mount(LabInputs, { props: { inputs: ALL } })
     expect(w.find('[data-test="lab-inputs-fold"]').exists()).toBe(false)
     await w.setProps({ full: true })

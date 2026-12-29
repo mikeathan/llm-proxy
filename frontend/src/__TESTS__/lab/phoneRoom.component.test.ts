@@ -1,5 +1,5 @@
 import { afterEach, describe, expect, it, vi } from 'vitest'
-import { quietText } from '../../lab/phoneRoom'
+import { handOverQuiet, quietText } from '../../lab/phoneRoom'
 import { handOverNotes } from '../../lab/notes'
 import { hearRoom } from '../../lab/room'
 
@@ -66,5 +66,44 @@ describe('what an experiment says of itself, on a phone', () => {
     const said: object[] = []
     handOverNotes(document, (m) => said.push(m))
     expect(said).toHaveLength(1)
+  })
+})
+
+describe('what a grown picture hid', () => {
+  it('is handed to the page a line for each figure, anew when it changes, and taken back where the picture is not grown', async () => {
+    document.body.innerHTML = '<canvas data-lab-stage></canvas><p id="said">Rough figures.</p><div><div><b>15 kt</b><span>Yield</span></div><div><b>79 m</b><span>Fireball radius</span></div></div><p style="display: none">a note</p>'
+    const said: unknown[] = []
+    const tell = handOverQuiet(document, (message) => said.push(message))
+    quietText(document, true)
+    tell()
+    expect(said[said.length - 1]).toEqual({ type: 'lab-figures', lines: ['Rough figures.', '15 kt Yield', '79 m Fireball radius'] })
+    document.getElementById('said')!.textContent = 'Anew.'
+    await new Promise((done) => setTimeout(done))
+    expect(said[said.length - 1]).toMatchObject({ lines: ['Anew.', '15 kt Yield', '79 m Fireball radius'] })
+    quietText(document, false)
+    tell()
+    expect(said[said.length - 1]).toEqual({ type: 'lab-figures', lines: [] })
+    document.body.innerHTML = ''
+  })
+})
+
+describe('on a wide screen', () => {
+  const stage = '<canvas data-lab-stage></canvas>'
+  const quiet = () => document.querySelectorAll('[data-lab-quiet]').length
+  it('takes a caption and figures from under one picture', () => {
+    document.body.innerHTML = `${stage}<p>15 kilotons.</p><div>79 m</div>`
+    expect([quietText(document, true, true), quiet()]).toEqual([true, 2])
+    document.body.innerHTML = ''
+  })
+  it('leaves an article in its page, and does not grow the picture over it; a phone takes it as before', () => {
+    document.body.innerHTML = stage + `<p>${'A paragraph of an explanation. '.repeat(6)}</p>`.repeat(7)
+    expect([quietText(document, true, true), quiet()]).toEqual([false, 0])
+    expect([quietText(document, true), quiet()]).toEqual([true, 7])
+    document.body.innerHTML = ''
+  })
+  it('leaves the words between several pictures where they are', () => {
+    document.body.innerHTML = `${stage}<p>Then.</p>${stage}<p>Now.</p>`
+    expect([quietText(document, true, true), quiet()]).toEqual([false, 0])
+    document.body.innerHTML = ''
   })
 })
