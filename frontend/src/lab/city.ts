@@ -286,44 +286,61 @@ function city(stage: LabStage, options: LabCityOptions = {}) {
     if (to.color !== undefined) table.tint(b.index, to.color === null ? null : new Color(to.color))
     show(b)
   }
+  /** How hard a place is met by what harms all within a distance of another: less the farther off. */
+  const forceOf = (x: number, z: number, radius: number, power: number, reach: number) => (px: number, pz: number) => {
+    const d = Math.hypot(px - x, pz - z)
+    return d > radius ? 0 : power * (1 - 0.75 * Math.min(1, d / reach))
+  }
+  /** Harms one house as hard as `force` says, away from x, z; what is hit hard comes down as time goes on. Says whether it was newly harmed. */
+  function harm(b: LabCityBuilding, x: number, z: number, force: number, swept: boolean): boolean {
+    const luck = (own.get(b)! * 0.618034) % 1
+    const hard = Math.min(1, force * (0.85 + 0.3 * luck))
+    if (hard <= b.harm + 0.02) return false
+    b.harm = hard
+    if (hard > FALLS) {
+      const stump = Math.min(STUMP.share, (STUMP.least + STUMP.more * luck) * metre / b.height)
+      const left = b.height * (hard > 0.8 ? Math.max(0.04, stump) : hard > 0.6 ? 0.18 + 0.3 * luck : 0.6 + 0.35 * luck)
+      const [dx, dz] = [b.x - x, b.z - z]
+      const lean = (0.03 + 0.14 * ((own.get(b)! * 0.37) % 1)) / (Math.hypot(dx, dz) || 1)
+      const give = lending()
+      // What water brings down it takes with it: hundreds of pieces rolling under a flood hold the picture up and hardly show.
+      if (give && known.has(b.index) && left < b.stands && !swept) debris.throwFrom({ ...solids[b.index]!, height: b.stands / metre }, { x: x / metre, z: z / metre }, hard, give)
+      if (left < b.stands) falling.set(b, { from: b.stands, to: left, age: 0, takes: 0.8 + (b.height / metre) * 0.02, leanX: dx * lean, leanZ: dz * lean })
+    }
+    if (!falling.has(b)) show(b)
+    return true
+  }
+  const flees = (x: number, z: number, radius: number) => folk?.strike(x / metre, z / metre, (radius / metre) * 0.85, (radius / metre) * 2.2)
   /** Harms all that stands within a distance of a place, less the farther off; what is hit hard comes down as time goes on. Gives back what was newly harmed. */
-  function hit(x: number, z: number, radius: number, power = 1, reach = Math.max(radius, size / 2), swept = false) {
+  function hit(x: number, z: number, radius: number, power = 1, reach = Math.max(radius, size / 2)) {
     if ([x, z, radius, power, reach].some((v) => Number.isNaN(Number(v)))) return []
-    const force = (px: number, pz: number) => { const d = Math.hypot(px - x, pz - z); return d > radius ? 0 : power * (1 - 0.75 * Math.min(1, d / reach)) }
+    const force = forceOf(x, z, radius, power, reach)
     const now: LabCityBuilding[] = []
     let any = false
     for (const b of houses) {
-      const luck = (own.get(b)! * 0.618034) % 1
-      const hard = Math.min(1, force(b.x, b.z) * (0.85 + 0.3 * luck))
-      if (hard <= b.harm + 0.02) continue
+      if (!harm(b, x, z, force(b.x, b.z), false)) continue
       any = true
-      b.harm = hard
-      const mine = known.has(b.index)
-      if (mine) now.push(b)
-      if (hard > FALLS) {
-        const stump = Math.min(STUMP.share, (STUMP.least + STUMP.more * luck) * metre / b.height)
-        const left = b.height * (hard > 0.8 ? Math.max(0.04, stump) : hard > 0.6 ? 0.18 + 0.3 * luck : 0.6 + 0.35 * luck)
-        const [dx, dz] = [b.x - x, b.z - z]
-        const lean = (0.03 + 0.14 * ((own.get(b)! * 0.37) % 1)) / (Math.hypot(dx, dz) || 1)
-        const give = lending()
-        // What water brings down it takes with it: hundreds of pieces rolling under a flood hold the picture up and hardly show.
-        if (give && mine && left < b.stands && !swept) debris.throwFrom({ ...solids[b.index]!, height: b.stands / metre }, { x: x / metre, z: z / metre }, hard, give)
-        if (left < b.stands) falling.set(b, { from: b.stands, to: left, age: 0, takes: 0.8 + (b.height / metre) * 0.02, leanX: dx * lean, leanZ: dz * lean })
-      }
-      if (!falling.has(b)) show(b)
+      if (known.has(b.index)) now.push(b)
     }
     // A blast wider than the city scorches the land beyond, also where no house is left to harm.
     if (any || radius / metre > plan.half) {
-      // A page harms the houses a flood has reached in the same way as those of a blast; the cars round them are the water's, and burn from nothing.
+      // A page harms the houses a flood has reached in the same way as those of a blast: nothing round them burns, as the water has the cars, and the trees.
       if (!waterAt(x / metre, z / metre)?.flood) {
         cars.strike((px, pz) => force(px * metre, pz * metre) > 0.35)
         soil.burn(x / metre, z / metre, radius / metre, (px, pz) => force(px * metre, pz * metre))
+        trees.strike((px, pz) => force(px * metre, pz * metre) > 0.4)
+        around?.burn(x / metre, z / metre, radius / metre, Math.min(1, power))
       }
-      trees.strike((px, pz) => force(px * metre, pz * metre) > 0.4)
-      folk?.strike(x / metre, z / metre, (radius / metre) * 0.85, (radius / metre) * 2.2)
-      around?.burn(x / metre, z / metre, radius / metre, Math.min(1, power))
+      flees(x, z, radius)
     }
     return now
+  }
+  /** Water that brings down one house (washaway.ts): its number in `standing`, and the side the water comes from. No other house is looked at. */
+  function wash(house: number, x: number, z: number, power: number) {
+    const b = buildings[house]
+    if (!b || !Number.isFinite(x + z + power)) return
+    const radius = Math.hypot(b.x - x, b.z - z) * 2
+    if (harm(b, x, z, forceOf(x, z, radius, power, size / 2)(b.x, b.z), true)) flees(x, z, radius)
   }
 
   /** Digs a hole with a rim into the ground, and takes away what stood in it. False beside a sea, where the ground is the page's own, or with too many. */
@@ -347,7 +364,7 @@ function city(stage: LabStage, options: LabCityOptions = {}) {
   const ground = { half: size / 2, open, get dug() { return soil.dug }, heightAt: (x: number, z: number) => soil.heightAt(x / metre, z / metre) * metre }
   const highest = (x: number, z: number) => (topAt(x / metre, z / metre) || soil.heightAt(x / metre, z / metre)) * metre
   shares.city = {
-    ground, topAt: highest, standing, changed, hit, crater,
+    ground, topAt: highest, standing, changed, hit, wash, crater,
     burn: (some, seconds) => fires.light((some as LabCityBuilding[]).filter((b) => known.has(b.index)), seconds),
   }
 

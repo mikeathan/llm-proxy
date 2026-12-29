@@ -27,6 +27,8 @@ export function paceOf(start: number): (ms: number) => number {
   let wait = CALM
   let tried = false
   let first = 0
+  /** Whether the fewest pixels have been found to help. */
+  let helped = false
   let settled = false
   let long = false
   let sum = 0
@@ -45,7 +47,10 @@ export function paceOf(start: number): (ms: number) => number {
     if (calm >= wait && ratio < start) {
       calm = 0
       tried = true
-      return (ratio = Math.min(start, ratio / FEWER))
+      ratio = Math.min(start, ratio / FEWER)
+      // Back at all of them: the next slow spell is judged by itself.
+      if (ratio === start) [first, helped] = [0, false]
+      return ratio
     }
     if (each <= SLOW_MS) {
       tried = false
@@ -55,9 +60,10 @@ export function paceOf(start: number): (ms: number) => number {
     tried = false
     first ||= each
     if (ratio > LEAST_RATIO) ratio = Math.max(LEAST_RATIO, ratio * FEWER)
-    else {
-      settled = true
-      if (each > first * (1 - SAVED)) ratio = start
+    else if (!helped) {
+      helped = each <= first * (1 - SAVED)
+      // Fewer of them did not help: they are given back for good, as on a screen that shows 30 pictures a second.
+      if (!helped) [settled, ratio] = [true, start]
     }
     return ratio
   }

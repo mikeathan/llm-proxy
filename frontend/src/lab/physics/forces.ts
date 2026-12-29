@@ -11,6 +11,8 @@ import type { Thing } from './thing'
 const [rel, way, at, felt, sum, turn, arm, back] = Array.from({ length: 8 }, () => new Vector3()) as [Vector3, Vector3, Vector3, Vector3, Vector3, Vector3, Vector3, Vector3]
 const inverse = new Quaternion()
 const DRAG = 0.5
+/** The least a pull changes by to wake what sleeps where nothing falls. */
+const LEAST_PULL = 1e-6
 /** What water has to be pushed out of the way by a thing that speeds up in it, as a share of what it holds. */
 const ADDED = 0.5
 /** Even slow water holds a thing back, by this much of its speed in a second. */
@@ -128,16 +130,28 @@ function stirred(thing: Thing, around: Around): boolean {
   return Math.abs(line - thing.waterline) > 0.02 * Math.max(thing.radius, around.metre) || (!!water && line > low && Math.hypot(water.runX, water.runZ) > 0.5 * around.metre)
 }
 
-function pulled(thing: Thing, pulls: readonly Pull[], dt: number) {
+/** How fast all the pulls together change the speed of a thing where it is. */
+function pullOn(thing: Thing, pulls: readonly Pull[], into: Vector3): Vector3 {
+  into.set(0, 0, 0)
   for (const pull of pulls) {
     if (pull.from === thing) continue
     const to = pull.to()
     if (!to) continue
     way.copy(to).sub(thing.p)
     const far = Math.max(way.length(), pull.radius(), 1e-6)
-    // The first step gives half: the speed then lies half a step behind the place all along, and a round orbit stays round.
-    sum.addScaledVector(way, ((pull.strength / far ** 3) * dt) * (thing.fresh ? 0.5 : 1))
+    into.addScaledVector(way, pull.strength / far ** 3)
   }
+  return into
+}
+
+function pulled(thing: Thing, pulls: readonly Pull[], dt: number) {
+  // The first step gives half: the speed then lies half a step behind the place all along, and a round orbit stays round.
+  sum.addScaledVector(pullOn(thing, pulls, thing.pulledBy), dt * (thing.fresh ? 0.5 : 1))
+}
+
+/** Whether the pull on a thing at rest is another than the one it came to rest under: a magnet was brought to it, or taken from it. */
+function drawnAway(thing: Thing, pulls: readonly Pull[], gravity: number): boolean {
+  return pullOn(thing, pulls, felt).distanceTo(thing.pulledBy) > Math.max(STIRS * gravity, LEAST_PULL)
 }
 
 /** All that acts on one solid thing in a step. `look` says when a thing at rest is looked at: not each of them at every step. */
@@ -151,6 +165,7 @@ export function act(thing: Thing, around: Around, pulls: readonly Pull[], dt: nu
     if (!thing.asleep) wetted(thing, around, dt)
   }
   if (around.thick) mired(thing, around, dt)
+  if (thing.asleep && drawnAway(thing, pulls, around.gravity)) { rigid.wakeUp(); thing.asleep = false }
   if (around.air > 0 && !around.submerged) blown(thing, around, dt)
   // The engine keeps what is given to a body at rest, and lets it all go when it wakes: what lies in balance is left alone.
   if (thing.asleep) return
@@ -166,7 +181,7 @@ export function actSoft(thing: Thing, around: Around, pulls: readonly Pull[], dt
   const gel = thing.gel!
   const { metre } = around
   if (gel.body.isSleeping()) {
-    if (around.wind.lengthSq() < 0.25 && !thing.pushes) return
+    if (around.wind.lengthSq() < 0.25 && !thing.pushes && !drawnAway(thing, pulls, around.gravity)) return
     gel.body.wakeUp()
   }
   if (around.submerged) thing.wet = gel.soak(() => ({ top: Infinity, depth: 1, runX: around.wind.x * metre, runZ: around.wind.z * metre }), around.gravity, WATER_DENSE, metre, dt)

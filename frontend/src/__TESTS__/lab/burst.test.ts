@@ -1,8 +1,9 @@
-import { PerspectiveCamera, PointLight, Scene, Vector3 } from 'three'
+import { PointLight, Vector3 } from 'three'
 import { beforeEach, describe, expect, it, vi } from 'vitest'
 import { burst } from '../../lab/burst'
-import type { LabFrameClock, LabSceneShares, LabStage, LabStep } from '../../types/lab'
+import type { LabFrameClock, LabSceneShares } from '../../types/lab'
 import type { LabBurstOptions } from '../../types/labBurst'
+import { labStage } from '../helpers/labStage'
 
 vi.mock('../../lab/noise', () => ({ noisePicture: () => null }))
 beforeEach(() => { vi.spyOn(Math, 'random').mockImplementation(chance()) })
@@ -12,13 +13,11 @@ function chance() {
   return () => { s = (s * 16807) % 2147483647; return s / 2147483647 }
 }
 function scene(options: LabBurstOptions = {}, shares: Partial<LabSceneShares> = {}) {
-  const steps: LabStep[] = []
   const restarts: (() => void)[] = []
-  const stage = { scene: new Scene(), camera: new PerspectiveCamera(), sun: null, onFrame: (step: LabStep) => { steps.push(step) } } as unknown as LabStage
+  const { stage, run: pass } = labStage()
   Object.assign(stage.scene.userData, shares)
   const out = burst(stage, options, { beforeRestart: (run: () => void) => { restarts.push(run) } } as unknown as LabFrameClock)
-  let time = 0
-  const run = (seconds: number, seen = () => {}) => { for (let t = 0; t < seconds - 1e-9; t += 1 / 60) { time += 1 / 60; for (const s of steps) s(1 / 60, time); seen() } }
+  const run = (seconds: number, seen = () => {}) => { for (let t = 0; t < seconds - 1e-9; t += 1 / 60) { pass(1 / 60); seen() } }
   const places = () => {
     const a = (out.mesh as unknown as { instanceMatrix: { array: Float32Array }; count: number })
     return Array.from({ length: a.count }, (_v, i) => new Vector3().fromArray(a.instanceMatrix.array, i * 16 + 12))

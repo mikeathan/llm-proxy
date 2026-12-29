@@ -138,6 +138,7 @@ export function clockOf(host: Host, also: () => boolean = () => false): LabFrame
     // In whole milliseconds: a hair under 4 seconds, from adding up shares, would be read as 3.
     get time() { return Math.round(at - from) / 1000 },
     get seeking() { return target !== null },
+    get loops() { return loops.size > 0 },
     get moves() { return opened ? moves : steps.length > 0 || loops.size > 0 || timers.size > 0 || also() },
     goTo: (seconds) => { target = seconds === null ? null : from + seconds * 1000 },
     zero: () => { from = at; target = null },

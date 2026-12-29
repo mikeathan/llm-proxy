@@ -15,12 +15,19 @@ const SHEET = 0.15
 const GROUND_WIDE = 0.25
 /** Places along its longer side where it is asked whether it reaches the land: what stands on legs or spans a gap lets the water under. */
 const ALONG = [-0.45, -0.225, 0, 0.225, 0.45]
+/** Moved or turned by less than this, a thing stands where it did. */
+const STANDS = 0.0005
 /** Turned over further than this from upright, a thing is taken as the box round it. */
 const UPRIGHT = 0.9
 
-interface Held { key: string; walls: LabWaterWall[] }
+/** `pose` is where the thing stood when its walls were made. */
+interface Held { pose: number[]; walls: LabWaterWall[] }
 
 interface Box { x: number; z: number; width: number; deep: number; turn: number; low: number; high: number }
+
+/** Whether a thing is where it was: looked at every step, so nothing is made for it. */
+const stays = ({ p, q }: Thing, pose: readonly number[]) =>
+  Math.abs(p.x - pose[0]!) < STANDS && Math.abs(p.y - pose[1]!) < STANDS && Math.abs(p.z - pose[2]!) < STANDS && Math.abs(q.y - pose[3]!) < STANDS && Math.abs(q.w - pose[4]!) < STANDS
 
 const [corner, up, turned] = [new Vector3(), new Vector3(), new Euler()]
 
@@ -71,12 +78,12 @@ export function damsOf(shares: LabSceneShares) {
     for (const thing of held.keys()) if (!thing.fixed || thing.gone || thing.broken || !thing.rigid) loosen(thing)
     for (const thing of things) {
       if (!thing.fixed || thing.gone || thing.broken || !thing.rigid) continue
-      const { p, q } = thing
-      const key = `${p.x.toFixed(3)} ${p.y.toFixed(3)} ${p.z.toFixed(3)} ${q.y.toFixed(3)} ${q.w.toFixed(3)}`
-      if (held.get(thing)?.key === key) continue
+      const before = held.get(thing)
+      if (before && stays(thing, before.pose)) continue
       loosen(thing)
       const boxes = thing.solids.map((solid) => placed(thing, solid)).filter((box) => holds(box, bed, metre))
-      held.set(thing, { key, walls: boxes.map((box) => barrier(box.x, box.z, box.width, box.deep, box.turn)) })
+      const { p, q } = thing
+      held.set(thing, { pose: [p.x, p.y, p.z, q.y, q.w], walls: boxes.map((box) => barrier(box.x, box.z, box.width, box.deep, box.turn)) })
     }
   }
 }

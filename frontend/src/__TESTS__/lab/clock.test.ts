@@ -203,4 +203,10 @@ describe('the clock of the Lab frame', () => {
     loop()
     expect(clock.moves).toBe(true)
   })
+  it('says that a loop of the page waits for its turn, which is how the stage knows that it may move its scene', async () => {
+    expect(clock.loops).toBe(false)
+    loop()
+    await pictures(2)
+    expect(clock.loops).toBe(true)
+  })
 })

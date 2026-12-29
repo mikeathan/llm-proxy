@@ -16,6 +16,44 @@ describe('water that flows', () => {
     for (let i = 0; i < water.depth.length; i++) if (water.depth[i]! > 0) expect(Math.abs(water.land[i]! + water.depth[i]!)).toBeLessThan(1e-3)
   })
 
+  it('is still once nothing moves it, on a beach too, until something does', () => {
+    const water = shallowWater(SIZE, CELLS, 0, (x) => (x > 5 ? (x - 5) * 0.15 : -3))
+    const writers = [
+      () => water.push(0, 0, 3, 0.4),
+      () => water.displace(0, 0, 2, 4),
+      () => water.block(0, 0, 4, 4).remove(),
+      () => water.wave('left', 0.4, 2),
+      () => water.reset(),
+      () => { water.film = water.film * 2 },
+      () => { water.gravity = 1.6 },
+      // Last: what is filled stays so at every reset after it.
+      () => water.fill(-10, 0, 6, 6, 1),
+    ]
+    expect(water.still).toBe(false)
+    for (const write of writers) {
+      water.reset()
+      run(water, 3)
+      expect(water.still).toBe(true)
+      write()
+      expect(water.still).toBe(false)
+    }
+    // A film or a gravity that is set as it was is no news.
+    const other = shallowWater(SIZE, CELLS, 0, () => -4)
+    run(other, 3)
+    other.film = other.film * 1
+    other.gravity = other.gravity * 1
+    expect(other.still).toBe(true)
+  })
+
+  it('is not still while a wave is on it', () => {
+    const water = shallowWater(SIZE, CELLS, 0, () => -4)
+    water.wave('left', 0.4, 2)
+    for (let t = 0; t < 8; t++) {
+      run(water, 1)
+      expect(water.still).toBe(false)
+    }
+  })
+
   it('sends a wave across at about the speed of its depth, and away from its side', () => {
     const water = shallowWater(SIZE, CELLS, 0, () => -4)
     water.wave('left', 0.4, 2)

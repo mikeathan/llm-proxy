@@ -1,19 +1,11 @@
 import RAPIER from '@dimforge/rapier3d-compat'
-import { BoxGeometry, Color, Mesh, PerspectiveCamera, Scene, Vector3 } from 'three'
+import { BoxGeometry, Color, Mesh, Vector3 } from 'three'
 import { beforeAll, describe, expect, it } from 'vitest'
 import { ship } from '../../lab/craft'
 import { worldOf } from '../../lab/physics/world'
-import type { LabSceneShares, LabStage, LabStep, LabWaterOptions } from '../../types/lab'
+import type { LabSceneShares, LabStage, LabWaterOptions } from '../../types/lab'
+import { labStage } from '../helpers/labStage'
 
-/** A stage as far as fx.water asks of it. */
-export function setting() {
-  const steps: LabStep[] = []
-  const scene = new Scene()
-  const stage = { scene, camera: new PerspectiveCamera(), sun: null, controls: { target: new Vector3() }, onFrame: (s: LabStep) => { steps.push(s) } } as unknown as LabStage
-  let time = 0
-  const run = (seconds: number) => { for (let t = 0; t < seconds - 1e-9; t += 1 / 60) { time += 1 / 60; for (const s of steps) s(1 / 60, time) } }
-  return { stage, scene, shares: scene.userData as LabSceneShares, run }
-}
 type Water = (stage: LabStage, options?: LabWaterOptions) => Record<string, any>
 let water: Water
 beforeAll(async () => {
@@ -23,22 +15,41 @@ beforeAll(async () => {
 
 describe('the height of a water', () => {
   it('goes smoothly from one cell to the next, as it is drawn', () => {
-    const { stage } = setting()
+    const { stage } = labStage()
     const sea = water(stage, { size: 40, cells: 40, height: (x) => x / 10 })
     for (const x of [0, 0.2, 0.4, 0.6, 0.8, 1.3]) expect(sea.heightAt(x, 0)).toBeCloseTo(x / 10, 5)
   })
   it('stays that of the edge beyond it', () => {
-    const { stage } = setting()
+    const { stage } = labStage()
     const sea = water(stage, { size: 40, cells: 40, level: 2, height: () => 1 })
     expect(sea.heightAt(500, -500)).toBeCloseTo(2, 5)
     expect(sea.heightAt(NaN, 0)).toBeCloseTo(sea.heightAt(-20, 0), 5)
   })
 })
 
+describe('a sea with nothing moving on it', () => {
+  it('is not worked out nor sent to the card again until something is done to it', () => {
+    const { stage, run } = labStage()
+    const sea = water(stage, { size: 40, cells: 20, level: 0, ground: () => -3 })
+    const sent = () => sea.mesh.geometry.attributes.position.version as number
+    run(2)
+    const calm = sent()
+    run(2)
+    expect(sent()).toBe(calm)
+    sea.push(0, 0, 3, 0.5)
+    run(0.1)
+    expect(sent()).toBeGreaterThan(calm)
+    // Drawn again at once, also where time stands still.
+    const moved = sent()
+    sea.reset()
+    expect(sent()).toBeGreaterThan(moved)
+  })
+})
+
 describe('how fast water falls', () => {
   // A wave of the same water, in scenes whose metre differs: it goes at the root of 9.8 metres a second squared times its depth.
   const reached = (shares: LabSceneShares) => {
-    const { stage, scene, run } = setting()
+    const { stage, scene, run } = labStage()
     Object.assign(scene.userData, shares)
     const sea = water(stage, { size: 40, cells: 20, level: 1, ground: () => 0 })
     sea.push(-10, 0, 2, 2)
@@ -55,7 +66,7 @@ describe('how fast water falls', () => {
 describe('waves of the card', () => {
   const waves = [{ height: 1, length: 12, direction: [1, 0] as const }, { height: 0.4, length: 5, direction: [1, 1] as const }]
   it('are as high as asked, move, and are still at the edge of the square and beyond', () => {
-    const { stage, shares, run } = setting()
+    const { stage, shares, run } = labStage()
     const sea = water(stage, { size: 60, waves })
     const along = () => Array.from({ length: 200 }, (_v, i) => sea.heightAt(-10 + i / 10, 3) as number)
     const before = along()
@@ -67,13 +78,13 @@ describe('waves of the card', () => {
     expect(shares.sea!(2, 3).top).toBe(sea.heightAt(2, 3))
   })
   it('tells the card what it works out itself', () => {
-    const { stage } = setting()
+    const { stage } = labStage()
     const sea = water(stage, { size: 60, waves })
     expect(sea.uniforms.side.value).toBe(60)
     const [first] = sea.uniforms.waves.value
     expect([first.x, first.y, first.w]).toEqual([(2 * Math.PI) / 12, 0, 0.5])
-    expect(water(setting().stage, { size: 60, waves, height: () => 0 }).uniforms.side.value).toBe(0)
-    expect(water(setting().stage, { size: 60, waves: [{ height: NaN, length: 3 }] }).uniforms.side.value).toBe(0)
+    expect(water(labStage().stage, { size: 60, waves, height: () => 0 }).uniforms.side.value).toBe(0)
+    expect(water(labStage().stage, { size: 60, waves: [{ height: NaN, length: 3 }] }).uniforms.side.value).toBe(0)
   })
 })
 
@@ -84,7 +95,7 @@ describe('what floats', () => {
     return boat
   }
   it('rises with the water, tips with its slope and keeps the heading the page gives it', () => {
-    const { stage, run } = setting()
+    const { stage, run } = labStage()
     const sea = water(stage, { size: 60, level: 1, height: (x) => x * 0.1 })
     const boat = thing(stage)
     boat.position.set(2, 1.3, 0)
@@ -102,7 +113,7 @@ describe('what floats', () => {
     expect(new Vector3(0, 0, 1).applyEuler(boat.rotation).x).toBeGreaterThan(0.9)
   })
   it('leaves white water where it moves, which framing leaves out, and none where it stands', () => {
-    const { stage, scene, run } = setting()
+    const { stage, scene, run } = labStage()
     const sea = water(stage, { size: 60 })
     const boat = thing(stage)
     sea.float(boat)
@@ -120,7 +131,7 @@ describe('ships in a world on a sea with waves', () => {
   it('float on it and do not pass through one another', async () => {
     const engine = RAPIER.init().then(() => RAPIER)
     await engine
-    const { stage, run } = setting()
+    const { stage, run } = labStage()
     water(stage, { size: 80, waves: [{ height: 0.6, length: 20 }] })
     const world = worldOf(engine, stage, {}, undefined, { reportError: (e: unknown) => { throw e } })
     await engine

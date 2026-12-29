@@ -20,7 +20,7 @@ flood, and large cities and land that stay fast.
 We will keep the sizes in the library and not in prompt advice. `fx.strike` takes a meteor (size, speed, angle, what it is
 of) or a bomb (by name or kilotons), works out what it reaches (`lab/blastSize.ts`) and draws all of it. Water that breaks
 throws spray by itself. A city is drawn in squares of 260 m: outside the view none, far off a box for each building, and
-the full walls of a square are made when the camera first comes within 750 m (450 on a phone). A made-up city may be 4 km, and the land round a city is drawn to 150 km, with the air cleared by no more than seven times its usual depth, so that no
+the full walls of a square are made when the camera first comes within 750 m (450 on a phone), two squares at a time while the view moves. A made-up city may be 4 km, and the land round a city is drawn to 150 km, with the air cleared by no more than seven times its usual depth, so that no
 edge of it shows: where the air is cleared, the sky below the horizon stays as pale as the far haze (`lab/effects.ts`). No town or village is round: `lab/outline.ts` says how far each reaches each way, for its buildings and for
 the shader of its ground alike.
 

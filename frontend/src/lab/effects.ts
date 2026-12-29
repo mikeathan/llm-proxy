@@ -12,6 +12,7 @@ import { BOMBS, strike } from './strike'
 import { liquid } from './liquid'
 import { particles } from './particles'
 import { MOST_RINGS, splashesOn } from './splash'
+import { isSmall } from './small'
 import { between, carriedBy, feltIn, FOAM_KEPT, MOST_FOAM, seaRound, STEEP } from './surf'
 import { changingSky } from './skyChange'
 import { lightBySky } from './skyLight'
@@ -189,12 +190,14 @@ void main() {
 }`
 
 const WATER_CELLS = 128
+/** As many on a phone, which works out each of them more slowly. */
+const PHONE_CELLS = 96
 const MOST_CELLS = 200
 
 /** The sea, a lake or a flood: a square of moving water with a still sea round it to the horizon. */
 function water(stage: LabStage, options: LabWaterOptions = {}) {
   const { size = 40, level = 0, ripples = 1, height, ground } = options
-  const n = Math.max(16, Math.min(MOST_CELLS, Math.round(options.cells ?? WATER_CELLS)))
+  const n = Math.max(16, Math.min(MOST_CELLS, Math.round(options.cells ?? (isSmall() ? PHONE_CELLS : WATER_CELLS))))
   const flow = ground ? shallowWater(size, n, level, ground) : null
   // The depth of the open sea here: what lies deeper than most of it looks as deep.
   const fathom = flow ? flow.depth.reduce((most, d) => Math.max(most, d), DRY) : size
@@ -292,7 +295,6 @@ function water(stage: LabStage, options: LabWaterOptions = {}) {
     material.uniforms.metre!.value = shares.metre ?? 1
     // Still water moves only in its shader.
     if (drawn && !flow && !height) return
-    drawn = true
     // The city may be made after its sea.
     if (flow) {
       material.uniforms.film!.value = flow.film = filmOf(size, shares.metre)
@@ -301,6 +303,9 @@ function water(stage: LabStage, options: LabWaterOptions = {}) {
     }
     flow?.advance(dt)
     wash?.step(dt)
+    // A calm sea is as it was drawn: it is not worked out again, nor sent to the card.
+    if (drawn && flow?.still && carried!.still) return void wreckage?.step(dt)
+    drawn = true
     for (let i = 0; i < tops.length; i++) {
       if (flow) {
         tops[i] = flow.land[i]! + flow.depth[i]!

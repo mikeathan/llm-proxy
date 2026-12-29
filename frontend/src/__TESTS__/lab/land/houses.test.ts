@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { houseOf } from '../../lab/land/houses'
+import { houseOf } from '../../../lab/land/houses'
 
 /** Whether anything of the front low down stands out from the wall so far. */
 const stands = (g: ReturnType<typeof houseOf>['near'], beyond: number) => {

@@ -17,12 +17,13 @@ export function shadowReachOf(sun: DirectionalLight, whole: { centre: Vector3; r
   let set: { half: number; bias: number } | null = null
   const way = new Vector3()
 
-  return (target: Vector3, off: number) => {
+  /** Says whether it was laid anew. */
+  return (target: Vector3, off: number): boolean => {
     let radius = Math.min(whole.radius, Math.max(off * REACH, whole.radius * LEAST))
     const near = radius < whole.radius * WHOLE
     if (!near) radius = whole.radius
     const centre = near ? target : whole.centre
-    if (radius / now.radius < CHANGE && now.radius / radius < CHANGE && centre.distanceTo(now.centre) < radius * MOVED) return
+    if (radius / now.radius < CHANGE && now.radius / radius < CHANGE && centre.distanceTo(now.centre) < radius * MOVED) return false
     set ??= { half: camera.right, bias: sun.shadow.normalBias }
     now = { centre: centre.clone(), radius }
     way.copy(sun.position).sub(sun.target.position).normalize()
@@ -35,5 +36,6 @@ export function shadowReachOf(sun: DirectionalLight, whole: { centre: Vector3; r
     camera.updateProjectionMatrix()
     sun.target.updateMatrixWorld()
     sun.shadow.normalBias = set.bias * (radius / whole.radius)
+    return true
   }
 }
