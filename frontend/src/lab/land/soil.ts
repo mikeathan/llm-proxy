@@ -14,6 +14,10 @@ import { USE_GLSL } from './use'
 
 /** Points along each side: inside the square, and beyond it on each side. A phone does with fewer. */
 const NET = { full: { inside: 97, beyond: 26 }, few: { inside: 73, beyond: 20 } }
+/** How many times as many points a finer net has along the inside of the square. */
+const FINER = 2
+/** Sand lies up to a height that is a share of the square: on a great island a much smaller one, or its whole low land was beach. */
+const SANDY = 0.35
 /** How far the land goes, in sizes. */
 export const REACH = 9
 /** The town's edge, as the shader takes it. */
@@ -29,7 +33,7 @@ const VERTEX = `
 attribute vec4 laid; attribute vec3 state; varying vec3 vLand; varying vec3 vUp; varying vec4 vLaid; varying vec3 vState;`
 const HELP = `
 uniform sampler2D grain; uniform vec3 cGrass; uniform vec3 cGrass2; uniform vec3 cSoil; uniform vec3 cRock; uniform vec3 cSand; uniform vec3 cSnow; uniform vec3 cWood; uniform vec3 cTown;
-uniform float wide; uniform float scale; uniform float bare; uniform float snowline; uniform float shore; uniform float town; uniform float fields; uniform vec3 edgeHigh; uniform vec3 edgeTurn; uniform vec4 armWay; uniform vec4 armLong; uniform float edgeLeast;
+uniform float loose; uniform float sandy; uniform float lush; uniform float wide; uniform float scale; uniform float bare; uniform float snowline; uniform float shore; uniform float town; uniform float fields; uniform vec3 edgeHigh; uniform vec3 edgeTurn; uniform vec4 armWay; uniform vec4 armLong; uniform float edgeLeast;
 varying vec3 vLand; varying vec3 vUp; varying vec4 vLaid; varying vec3 vState;
 uniform float metre; uniform float netSeed;
 // The same net of streets as in settle.ts.
@@ -95,7 +99,7 @@ const PAINT = `
   float high = vLand.y / wide;
   vec3 ground = mix(cGrass, cGrass2, smoothstep(0.36, 0.64, broad.r * 0.6 + patch1.g * 0.4 + rough1 * 0.25));
   ground = mix(ground, cSoil, smoothstep(0.78 - bare * 0.5, 0.92 - bare * 0.4, patch1.r + rough1 * 0.35));
-  float beach1 = 1.0 - smoothstep(0.010, 0.022, high - shore);
+  float beach1 = 1.0 - smoothstep(0.010 * sandy, 0.022 * sandy, high - shore);
   // Where the real map covers the place it says what is here; else the sums do.
   vec2 metres = vLand.xz / metre;
   float pxm = length(fwidth(metres));
@@ -106,7 +110,10 @@ const PAINT = `
     vec4 f = fieldAt(p, length(fwidth(p)), fields);
     ground = mix(ground, f.rgb * (0.8 + 0.4 * fine1.g), f.w * (1.0 - smoothstep(0.02, 0.05, slope1)) * (1.0 - smoothstep(0.1, 0.25, vState.y)) * (1.0 - smoothstep(0.02, 0.2, living)));
   }
-  if (living > 0.02) {
+  if (living > 0.02 && loose > 0.5) {
+    // Trodden earth and gardens, with no net of streets.
+    ground = mix(ground, mix(cSoil * 1.15, cGrass2, smoothstep(0.35, 0.75, patch1.g + rough1)), smoothstep(0.05, 0.6, living + rough1 * 0.3) * 0.8 * (1.0 - beach1));
+  } else if (living > 0.02) {
     vec2 net = onNet(vLand.xz);
     float px2 = length(fwidth(net)), lived = smoothstep(0.05, 0.4, living + rough1 * 0.2);
     float park1 = known > 0.5 ? 0.0 : step(parkFrom, parkAt(metres));
@@ -126,11 +133,20 @@ const PAINT = `
   if (kind == 5.0 && fields <= 0.0) ground = mix(ground, vec3(0.22, 0.2, 0.09), 0.6);
   if (kind == 7.0) ground = mix(ground, vec3(0.2, 0.19, 0.18) * (0.8 + 0.4 * dice(floor(metres / 34.0))), 0.7);
   if (kind == 6.0) ground = mix(ground, vec3(0.14, 0.14, 0.145), 0.7);
-  float stony = smoothstep(0.17, 0.34, slope1 + rough1 * 0.16 + max(0.0, high - 0.4) * 0.25);
+  // Jungle holds on far steeper ground than grass does: only cliffs and the highest slopes of its land are bare.
+  float holds = lush * (1.0 - smoothstep(0.2, 0.36, high + (broad.g - 0.5) * 0.12));
+  float stony = smoothstep(0.17 + 0.25 * holds, 0.34 + 0.3 * holds, slope1 + rough1 * 0.16 + max(0.0, high - 0.4) * 0.25);
+  float crowns = holds * smoothstep(0.014 * sandy, 0.03 * sandy, high - shore + rough1 * 0.012 * sandy) * smoothstep(0.3, 0.55, patch1.r * 0.4 + broad.r * 0.6 + 0.12) * (1.0 - smoothstep(0.02, 0.25, vState.z));
+  // Pushed about, or the crowns of a whole hillside stand in rows.
+  ground = mix(ground, canopy(mat2(0.82, -0.57, 0.57, 0.82) * metres + (vec2(fine1.b, fine1.a) - 0.5) * 16.0 + (vec2(patch1.g, broad.g) - 0.5) * 30.0, pxm, cWood * 1.25), crowns);
+  // From so far that no crown is seen, a wood is still no flat paint: it stands in clumps, darker and lighter.
+  float away = smoothstep(3.0, 11.0, pxm);
+  ground = mix(ground, canopy(mat2(0.6, 0.8, -0.8, 0.6) * metres / 6.0 + (vec2(broad.g, patch1.b) - 0.5) * 24.0, pxm / 6.0, ground), crowns * away * (1.0 - stony));
+  ground *= 1.0 + crowns * away * 0.7 * (patch1.g * 0.6 + broad.b * 0.4 - 0.5);
   ground = mix(ground, cRock * (0.72 + 0.6 * fine1.r), stony);
   float white = smoothstep(snowline - 0.05, snowline + 0.07, high + (broad.g - 0.5) * 0.12) * (1.0 - smoothstep(0.24, 0.42, slope1 + rough1 * 0.2));
   ground = mix(ground, cSnow, white);
-  float beach = 1.0 - smoothstep(0.010, 0.022, high - shore + rough1 * 0.008);
+  float beach = 1.0 - smoothstep(0.010 * sandy, 0.022 * sandy, high - shore + rough1 * 0.008 * sandy);
   ground = mix(ground, cSand, beach * (1.0 - 0.6 * stony));
   ground *= 1.0 - 0.42 * beach * (1.0 - smoothstep(0.0005, 0.005, high - shore));
   // As far as the town goes this way (outline.ts).
@@ -170,7 +186,8 @@ function linesOf(size: number, inside: number, beyond: number, reach = REACH): n
 
 export function soilOf(plan: LabLandPlan, few: boolean, wooded: (x: number, z: number) => number, settled: ReturnType<typeof settleOf>, use: LabLandUse) {
   const { size, height, level } = plan
-  const { inside, beyond: outer } = few ? NET.few : NET.full
+  const { inside: usual, beyond: outer } = few ? NET.few : NET.full
+  const inside = plan.fine ? (usual - 1) * FINER + 1 : usual
   // Real hills need more points to be seen as they are.
   const beyond = plan.map?.rise ? Math.round(outer * 1.7) : outer
   const lines = linesOf(size, inside, beyond, plan.reach)
@@ -209,7 +226,7 @@ export function soilOf(plan: LabLandPlan, few: boolean, wooded: (x: number, z: n
     grain: { value: noisePicture() }, cGrass: { value: colour('grass') }, cGrass2: { value: colour('grass2') }, cSoil: { value: colour('soil') }, cRock: { value: colour('rock') }, cSand: { value: colour('sand') }, cSnow: { value: colour('snow') },
     ...edgeOf(plan.suburbs?.seed ?? plan.seed, !!plan.suburbs?.mapped),
     ...use.uniforms,
-    cWood: { value: wood }, cTown: { value: new Color('#6f6d68') }, wide: { value: size }, scale: { value: plan.scale }, bare: { value: climate.bare }, snowline: { value: plan.snowline ?? climate.snowline }, shore: { value: level === null ? -1e3 : level / size }, town: { value: plan.map ? 0 : plan.town }, fields: { value: plan.fields ?? 0 }, metre: { value: plan.metre }, netSeed: { value: plan.seed },
+    cWood: { value: wood }, cTown: { value: new Color('#6f6d68') }, loose: { value: plan.isle ? 1 : 0 }, sandy: { value: plan.fine ? SANDY : 1 }, lush: { value: plan.wild && level !== null ? (climate.lush ?? 0) : 0 }, wide: { value: size }, scale: { value: plan.scale }, bare: { value: climate.bare }, snowline: { value: plan.snowline ?? climate.snowline }, shore: { value: level === null ? -1e3 : level / size }, town: { value: plan.map ? 0 : plan.town }, fields: { value: plan.fields ?? 0 }, metre: { value: plan.metre }, netSeed: { value: plan.seed },
   }
   const material = new MeshStandardMaterial({ roughness: 0.96, metalness: 0 })
   plan.dress?.(material)

@@ -27,6 +27,17 @@ const TALLEST: Record<CityStyle, number> = { modern: 190, old: 55, low: 8 }
 
 type Point = readonly [number, number]
 
+/**
+ * The seed a page gives, or else the one of the experiment it is (domain/labCode.ts), which `off` tells apart where one page needs several. Outside an
+ * experiment, what has none said is different every time it is made.
+ */
+export function seedOf(given: unknown, off = 0): number {
+  const is = (v: unknown): v is number => typeof v === 'number' && Number.isFinite(v) && v >= 0
+  if (is(given)) return Math.floor(given)
+  const { labSeed } = globalThis as { labSeed?: unknown }
+  return (is(labSeed) ? labSeed : Math.floor(Math.random() * 1000)) + off
+}
+
 export function randomOf(seed: number): () => number {
   let s = Math.imul(Math.floor(seed) + 1, 2654435761) >>> 0
   return () => {

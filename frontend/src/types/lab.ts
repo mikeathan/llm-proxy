@@ -324,7 +324,7 @@ export interface LabFloatOptions {
 export interface LabShipOptions { kind?: 'cargo' | 'tanker' | 'cruise' | 'yacht' | 'fishing' | 'sailing'; length?: number; color?: ColorRepresentation }
 export interface LabVehicleOptions { kind?: 'car' | 'truck' | 'bus'; color?: ColorRepresentation }
 
-export type LabSurface = 'brick' | 'concrete' | 'stone' | 'wood' | 'metal' | 'rust' | 'tiles' | 'panels' | 'asphalt' | 'grass' | 'earth' | 'fabric'
+export type LabSurface = 'brick' | 'concrete' | 'stone' | 'wood' | 'metal' | 'rust' | 'tiles' | 'panels' | 'asphalt' | 'grass' | 'earth' | 'fabric' | 'marble'
 /** Its two colours, how often it repeats on a shape that keeps its own texture places, and anything else a MeshStandardMaterial takes. */
 export interface LabSurfaceOptions extends Omit<MeshStandardMaterialParameters, 'color'> { color?: ColorRepresentation; color2?: ColorRepresentation; repeat?: number }
 

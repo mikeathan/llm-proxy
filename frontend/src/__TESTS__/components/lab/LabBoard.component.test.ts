@@ -514,3 +514,17 @@ describe('the Lab on a desktop', () => {
     expect(order).toHaveBeenLastCalledWith({ playing: false })
   })
 })
+
+describe('the seed of an experiment', () => {
+  const given = () => w.findComponent(Frame).props('library') as string
+
+  it('goes to the frame, the same for every version of it', async () => {
+    library.mockResolvedValue('the library')
+    await show(experiment([version(1, 'ready')]))
+    const first = given()
+    expect(first).toMatch(/^globalThis\.labSeed = \d{1,3};\nthe library$/)
+    w.unmount()
+    await show(experiment([version(1, 'ready'), version(2, 'ready')]))
+    expect(given()).toBe(first)
+  })
+})

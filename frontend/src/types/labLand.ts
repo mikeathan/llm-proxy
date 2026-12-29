@@ -13,7 +13,7 @@ export type LabHouse = 'cottage' | 'house' | 'flats' | 'church' | 'adobe'
 export interface LabStand<K = string> { kind: K; count: number; room: number; most: number; high: number; matrices: Float32Array; colors: Float32Array; state: Uint8Array; near: InstancedMesh; far: InstancedMesh }
 export interface LabLandColors { grass?: ColorRepresentation; grass2?: ColorRepresentation; soil?: ColorRepresentation; rock?: ColorRepresentation; sand?: ColorRepresentation; snow?: ColorRepresentation }
 
-export type LabLandForm = 'island' | 'volcano' | 'archipelago' | 'atoll' | 'coast' | 'mountains' | 'valley' | 'hills' | 'lake' | 'river'
+export type LabLandForm = 'island' | 'great-island' | 'volcano' | 'archipelago' | 'atoll' | 'coast' | 'mountains' | 'valley' | 'hills' | 'lake' | 'river'
 
 /** How a form is shaped; 0 to 1 with 0.5 its own, and `islets` a count. */
 export interface LabLandShaping { rough?: number | undefined; cliffs?: number | undefined; beach?: number | undefined; islets?: number | undefined }
@@ -88,6 +88,10 @@ export interface LabLandPlan {
   reach?: number
   /** The land in the square is a form's own and not under the page's things: it is wooded. */
   wild?: boolean
+  /** It is an island or islands in the sea: its villages are on it, as all round it is water. */
+  isle?: boolean
+  /** Its ground is drawn with twice the points: a great island's coast and ridges are lost on fewer. */
+  fine?: boolean
   woods?: readonly LabLandPatch[]
   outcrops?: readonly LabLandPatch[]
   /** Snow lies from this height, in sizes, in place of the climate's. */

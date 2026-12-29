@@ -24,6 +24,8 @@ const THINS = 0.7
 /** Where the land in the square is a form's own, most of them stand on it. */
 const WILD_NEARBY = 0.75
 const STEEP = 0.24
+/** As steep as jungle stands, and how many places are tried for each of its trees: much of the square is sea. */
+const [JUNGLE_STEEP, JUNGLE_TRIES, TRIES] = [0.55, 30, 7]
 /** So built up is a suburb where blocks of flats stand. */
 const DENSE = 0.8
 /** A forest that was asked for has a tree each so many tree heights, and all of them together no more than these; rocks likewise. */
@@ -37,6 +39,7 @@ interface Land { heightAt(x: number, z: number): number; slopeAt(x: number, z: n
 export function plantsOf(plan: LabLandPlan, few: boolean, woods: (x: number, z: number) => number, settled: ReturnType<typeof settleOf>, use?: LabLandUse) {
   const { size, level, treeHeight, metre } = plan
   const climate = CLIMATES[plan.climate]
+  const lush = plan.wild && level !== null ? (climate.lush ?? 0) : 0
   const share = few ? FEW : 1
   const stands = standsOf<Kind>(size)
   const planted: LabStand<Kind>[] = []
@@ -71,7 +74,7 @@ export function plantsOf(plan: LabLandPlan, few: boolean, woods: (x: number, z: 
 
   function build(land: Land, taken: (x: number, z: number, wide: number) => boolean) {
     const random = randomOf(plan.seed + 47)
-    const houses = settled.houses(MOST.houses * share, land, (x, z) => plan.allows(x, z) && !taken(x, z, 7 * metre) && (!!plan.town || Math.max(Math.abs(x), Math.abs(z)) > size * 0.52))
+    const houses = settled.houses(MOST.houses * share, land, (x, z) => plan.allows(x, z) && !taken(x, z, 7 * metre) && (!!plan.town || !!plan.isle || Math.max(Math.abs(x), Math.abs(z)) > size * 0.52))
     const flat = climate.flatRoofs
     const kindOf = (h: (typeof houses)[number]): LabHouse => {
       if (flat) return 'adobe'
@@ -98,7 +101,8 @@ export function plantsOf(plan: LabLandPlan, few: boolean, woods: (x: number, z: 
     const suits = (kind: Kind, x: number, z: number, y: number) => {
       if (level !== null && y <= level + (plan.wild ? 0.012 : 0.022) * size) return false
       if (!plan.allows(x, z) || taken(x, z, (widths[kind] ?? 0.34) * treeHeight) || settled.busy(x, z) || use?.wetAt(x, z, 5)) return false
-      return kind === 'rock' || (land.slopeAt(x, z) < (plan.wild ? STEEP * 1.6 : STEEP) && y / size < (plan.snowline ?? climate.snowline) + (plan.climate === 'snow' ? 1 : 0.02))
+      const steep = plan.wild ? STEEP * 1.6 : STEEP
+      return kind === 'rock' || (land.slopeAt(x, z) < (lush && kind !== 'tuft' ? Math.max(steep, JUNGLE_STEEP * lush) : steep) && y / size < (plan.snowline ?? climate.snowline) + (plan.climate === 'snow' ? 1 : 0.02))
     }
     const highOf = (kind: Kind) => kind === 'tuft' ? 0.07 * (0.6 + 0.8 * random()) : kind === 'rock' ? 0.05 + 0.3 * random() ** 4 : 0.62 + 0.62 * random()
     const coloursOf = (kind: Kind): readonly string[] => {
@@ -128,13 +132,14 @@ export function plantsOf(plan: LabLandPlan, few: boolean, woods: (x: number, z: 
           stood(x, z, y, treeHeight * (kind === 'rock' ? 0.12 + 0.8 * random() ** 3 : highOf(kind)))
         }
       }
-      for (let tries = 0, asked = stand.count; tries < (room - asked) * 7 && stand.count < room; tries++) {
+      const many = lush && isTree ? JUNGLE_TRIES : TRIES
+      for (let tries = 0, asked = stand.count; tries < (room - asked) * many && stand.count < room; tries++) {
         // Even near the scene, and ever thinner beyond it.
         const near = kind === 'tuft' || random() < (plan.wild ? WILD_NEARBY : NEARBY)
         const [far, turn] = [plan.town * 0.9 + size * (near ? TUFTS_TO * Math.sqrt(random()) : TUFTS_TO + (reach - TUFTS_TO) * random() ** THINS), random() * Math.PI * 2]
         const [x, z] = [Math.cos(turn) * far, Math.sin(turn) * far]
         // Inside the square a few stand alone, as in gardens; the woods are beyond. A form's own land is wooded all over.
-        const alone = (plan.wild ? 0.45 : 0.05) * plan.trees + 0.5 * settled.builtAt(x, z)
+        const alone = (plan.wild ? 0.45 + 0.55 * lush : 0.05) * plan.trees + 0.5 * settled.builtAt(x, z)
         // Where the real map covers the place its woods are where the trees are.
         const thick = isTree ? Math.max(use?.builtOn(x, z) == null ? woods(x, z) : 0, alone, use?.forestAt(x, z) ? 0.95 : 0) * (!plan.wild && Math.max(Math.abs(x), Math.abs(z)) < size * 0.5 ? 0.3 : 1) : 1
         if (random() > thick) continue

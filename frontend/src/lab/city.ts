@@ -6,7 +6,7 @@ import { blocksOf, NEAR } from './city/blocks'
 import { debrisOf } from './city/debris'
 import { cityFires } from './city/fires'
 import { groundOf } from './city/ground'
-import { invent, randomOf } from './city/invent'
+import { invent, randomOf, seedOf } from './city/invent'
 import { outlineOf } from './outline'
 import { lookOf, tableOf } from './city/look'
 import { carsOf, treesOf } from './city/moving'
@@ -90,7 +90,7 @@ interface Fall { from: number; to: number; age: number; takes: number; leanX: nu
 function city(stage: LabStage, options: LabCityOptions = {}) {
   const given = (globalThis as { labCity?: CityPlan }).labCity
   const real = !!options.place && !!given
-  const seed = Math.floor(amount(options.seed, 7))
+  const seed = seedOf(options.seed)
   const random = randomOf(seed + 1000)
   const outline = outlineOf(seed, false, real ? 1 : undefined)
   const style = STYLES.includes(options.style!) ? options.style! : 'modern'

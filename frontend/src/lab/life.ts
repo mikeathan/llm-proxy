@@ -1,6 +1,6 @@
 import type { LabSceneShares, LabStage } from '../types/lab'
 import type { LabLifeOptions, LabMember } from '../types/labLife'
-import { randomOf } from './city/invent'
+import { randomOf, seedOf } from './city/invent'
 import { GAIT, isBeing } from './life/bodies'
 import { herdOf } from './life/herd'
 
@@ -33,7 +33,7 @@ export function life(stage: LabStage, given: LabLifeOptions = {}) {
   const path = Array.isArray(options.path) ? options.path.filter(place) : []
   const goes = options.walks !== false
   const flies = kind === 'bird'
-  const seed = Math.floor(amount(options.seed, 3))
+  const seed = seedOf(options.seed)
   const { walks, runs } = GAIT[kind]
   const grazes = kind !== 'person' && kind !== 'dog' && !flies
   const herd = herdOf(kind, count, metre, seed)

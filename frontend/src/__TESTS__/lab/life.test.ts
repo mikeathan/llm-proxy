@@ -13,7 +13,7 @@ function herd(options: LabLifeOptions, shares: Partial<LabSceneShares> = {}) {
   const scene = new Scene()
   Object.assign(scene.userData, shares)
   const stage = { scene, onFrame: (s: LabStep) => { steps.push(s) }, onRestart: (r: () => void) => { again.push(r) } } as unknown as LabStage
-  const made = life(stage, options)
+  const made = life(stage, { seed: 3, ...options })
   let time = 0
   const run = (seconds: number) => { for (let t = 0; t < seconds; t += 0.05) { time += 0.05; for (const s of steps) s(0.05, time) } }
   return { ...made, run, restart: () => { time = 0; again.forEach((r) => r()) }, scene }
