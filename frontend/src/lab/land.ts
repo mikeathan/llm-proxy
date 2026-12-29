@@ -12,6 +12,7 @@ import { reliefOf } from './land/relief'
 import { isSmall } from './small'
 import { settleOf } from './land/settle'
 import { soilOf, woodsOf } from './land/soil'
+import { landUseOf } from './land/use'
 
 // The land round any scene of the Lab (ADR-0195): fx.land(stage, options). A model writes its subject; what lies round it to the horizon, which it wrote as a
 // bare sheet, is one call. A city stands on the same land (city.ts). The middle is the page's own: it says how high it is, and nothing grows on its things.
@@ -91,10 +92,11 @@ export function landOf(stage: LabStage, plan: LabLandPlan) {
   const shares = scene.userData as LabSceneShares
   const few = isSmall()
   const woods = woodsOf(plan.size, plan.seed, plan.trees * CLIMATES[plan.climate].grows)
-  const settled = settleOf(plan)
-  const wooded = (x: number, z: number) => (plan.allows(x, z) && settled.builtAt(x, z) < 0.1 && Math.max(Math.abs(x), Math.abs(z)) > plan.size * 0.5 ? woods(x, z) : 0)
-  const soil = soilOf(plan, few, wooded, settled)
-  const plants = plantsOf(plan, few, woods, settled)
+  const use = landUseOf(plan)
+  const settled = settleOf(plan, use)
+  const wooded = (x: number, z: number) => (plan.allows(x, z) && use.builtOn(x, z) === null && settled.builtAt(x, z) < 0.1 && Math.max(Math.abs(x), Math.abs(z)) > plan.size * 0.5 ? woods(x, z) : 0)
+  const soil = soilOf(plan, few, wooded, settled, use)
+  const plants = plantsOf(plan, few, woods, settled, use)
   const { stands } = plants
   plan.parent.add(soil.mesh, stands.group)
   const roads = settled.roads(soil)
@@ -172,8 +174,10 @@ export function land(stage: LabStage, sky: Sky, given: LabLandOptions = {}) {
   const metre = shares.metre
   const treeHeight = amount(options.treeHeight, metre ? TREE * metre : Math.min(TREE, TREE_SHARE * size))
   const { clear } = options
+  // Land with villages is lived in: it has a lake or two and woods of its own, where none are said. A form and a coast have their own shape.
+  const lived = share(options.villages, 0) > 0 && level === null && !shape
   const made = landOf(stage, {
-    size, level, climate, seed, treeHeight, wild: !!shape, woods, outcrops, snowline: snowlineOf(CLIMATES[climate].snowline, amount(options.snow, 0) / size || undefined, shape?.snow), town: 0, villages: share(options.villages, 0), metre: treeHeight / TREE, scale: 1, parent: root, paint: stonyPaint(options.paint, outcrops, String(options.colors?.rock ?? CLIMATES[climate].rock), seed), colors: grounded(options.colors ?? {}),
+    size, level, climate, seed, treeHeight, wild: !!shape, woods, outcrops, snowline: snowlineOf(CLIMATES[climate].snowline, amount(options.snow, 0) / size || undefined, shape?.snow), town: 0, villages: share(options.villages, 0), lakes: level === null && !shape ? share(options.lakes, lived ? 0.35 : 0) : 0, forests: share(options.forests, lived ? 0.4 : 0), metre: treeHeight / TREE, scale: 1, parent: root, paint: stonyPaint(options.paint, outcrops, String(options.colors?.rock ?? CLIMATES[climate].rock), seed), colors: grounded(options.colors ?? {}),
     height: reliefOf({ size, height: shape?.height ?? (typeof options.height === 'function' ? options.height : undefined), level, around, seed, pits: CLIMATES[climate].pits ?? 0, beyond: shape?.beyond, endless: shape?.endless }),
     trees: share(options.trees, 0.5), rocks: share(options.rocks, 0.4), grass: share(options.grass, 0.6),
     allows: (x, z) => !(typeof clear === 'function' && clear(x, z)),

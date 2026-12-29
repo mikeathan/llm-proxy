@@ -1,11 +1,12 @@
 import { BufferAttribute, BufferGeometry, Color, Mesh, MeshStandardMaterial, Vector3, Vector4 } from 'three'
 import { craterAt } from '../city/ground'
 import { noise, noisePicture } from '../noise'
-import type { LabLandPlan } from '../../types/labLand'
+import type { LabLandPlan, LabLandUse } from '../../types/labLand'
 import { CLIMATES } from './climates'
 import { smooth } from './relief'
 import { NET as STREETS, type settleOf } from './settle'
 import { LEAST_REACH, MOST_REACH, NARROW, outlineOf } from '../outline'
+import { USE_GLSL } from './use'
 
 // The ground of the land: one net of points, close together where the scene stands and ever wider apart towards the horizon, and one shader that gives it grass,
 // soil, rock, sand and snow by its height and its slope. Its pattern is taken at the size that suits how far off it is seen, so it is as fine at one's feet as
@@ -48,6 +49,39 @@ vec4 fieldAt(vec2 p, float px, float some) {
   c *= 1.0 + 0.10 * sin((crop < 0.5 ? p.x : p.y) * 190.0) * (1.0 - smoothstep(0.004, 0.014, px));
   c = mix(c, vec3(0.05, 0.075, 0.03), smoothstep(0.478 - px, 0.488, edge) * 0.8);
   return vec4(c, step(dice(cell + 21.0), some));
+}
+${USE_GLSL}
+// Crowns of trees seen from above, each in its cell; from far off their shade and light alone.
+vec3 canopy(vec2 m, float px, vec3 leaf) {
+  vec2 c = m / 9.0 + 0.6 * sin(m.yx / 23.0), cell = floor(c);
+  float r = length(fract(c) - 0.5 - 0.3 * (vec2(dice(cell), dice(cell + 5.0)) - 0.5)), fade = 1.0 - smoothstep(3.0, 11.0, px);
+  float crown = mix(1.0, (0.55 + 0.75 * dice(cell + 2.0)) * (1.15 - 0.9 * r), fade);
+  return leaf * crown * (1.0 + 0.16 * sin(m.x / 61.0 + 2.0 * sin(m.y / 47.0)) * sin(m.y / 71.0));
+}
+// Where people live, lot by lot on the net of streets: a roof by its street, a garden with a tree behind it. As many roofs as \`built\` says, as in settle.ts.
+vec3 livedAt(vec2 net, float px, float built, float near, vec3 open) {
+  float row = floor(net.y / ${STREETS.street.toFixed(1)} + 0.5), off = net.y - row * ${STREETS.street.toFixed(1)};
+  vec2 lot = vec2(floor(net.x / ${STREETS.lot.toFixed(1)}), row * 2.0 + step(0.0, off));
+  float d1 = dice(lot), d2 = dice(lot + 7.0), d3 = dice(lot + 13.0);
+  vec3 garden = mix(mix(vec3(0.075, 0.12, 0.035), vec3(0.19, 0.20, 0.08), d3), open, 0.35);
+  float along = (fract(net.x / ${STREETS.lot.toFixed(1)}) - 0.5) * ${STREETS.lot.toFixed(1)};
+  vec2 q = abs(vec2(along - (d2 - 0.5) * 4.0, abs(off) - ${(STREETS.off + 1.5).toFixed(1)})) - vec2(4.0 + 2.5 * d3, 3.4 + d2);
+  vec2 block = floor(vec2(net.x / ${STREETS.side.toFixed(1)}, net.y / ${STREETS.street.toFixed(1)} + 0.5));
+  float here = max(builtBlock(block, built), near);
+  float stands = here * step(d1, 0.88);
+  float roof = stands * (1.0 - smoothstep(-px * 0.5, px * 0.5 + 0.1, max(q.x, q.y)));
+  vec3 slate = d2 < 0.35 ? vec3(0.30, 0.11, 0.065) : d2 < 0.62 ? vec3(0.085, 0.09, 0.105) : d2 < 0.84 ? vec3(0.36, 0.34, 0.31) : vec3(0.17, 0.10, 0.07);
+  float shade = stands * (1.0 - smoothstep(0.0, 1.5, max(q.x - 1.8, q.y - 1.8)));
+  vec3 near1 = mix(garden * (1.0 - 0.45 * shade), slate * (0.8 + 0.35 * step(${(STREETS.off + 1.5).toFixed(1)}, abs(off))), roof);
+  float tree = 1.0 - smoothstep(2.4, 2.4 + px, length(vec2(along - (d3 - 0.5) * 9.0, abs(off) - 27.0)));
+  near1 = mix(near1, vec3(0.035, 0.07, 0.025) * (0.8 + 0.6 * d2), tree * step(0.35, d1));
+  // From far off a block has one tone, and no two beside each other the same.
+  // The denser the place, the less green and the more of pale and red roofs is left of it.
+  vec3 roofs = mix(vec3(0.29, 0.17, 0.13), vec3(0.33, 0.32, 0.31), dice(block + 11.0));
+  vec3 far1 = mix(mix(vec3(0.09, 0.13, 0.045), vec3(0.17, 0.18, 0.08), dice(block)), roofs, 0.15 + 0.3 * dice(block + 3.0) + 0.35 * smoothstep(0.5, 1.0, built));
+  // Single roofs and gardens still catch the eye from some way off.
+  far1 *= 1.0 + 0.55 * (dice(floor(net / vec2(26.0, 21.0))) - 0.5) * (1.0 - smoothstep(9.0, 30.0, px));
+  return mix(open, mix(near1, far1, smoothstep(2.5, 7.0, px)), here);
 }`
 const PAINT = `
   vec3 up1 = normalize(vUp);
@@ -62,20 +96,36 @@ const PAINT = `
   vec3 ground = mix(cGrass, cGrass2, smoothstep(0.36, 0.64, broad.r * 0.6 + patch1.g * 0.4 + rough1 * 0.25));
   ground = mix(ground, cSoil, smoothstep(0.78 - bare * 0.5, 0.92 - bare * 0.4, patch1.r + rough1 * 0.35));
   float beach1 = 1.0 - smoothstep(0.010, 0.022, high - shore);
-  if (fields > 0.0) {
+  // Where the real map covers the place it says what is here; else the sums do.
+  vec2 metres = vLand.xz / metre;
+  float pxm = length(fwidth(metres));
+  float kind = realKind(metres), known = step(-0.5, kind);
+  float living = known > 0.5 ? (kind == 4.0 ? 1.0 : kind == 7.0 ? 0.55 : 0.0) : vState.z;
+  if (fields > 0.0 && (known < 0.5 || kind == 0.0 || kind == 5.0)) {
     vec2 p = onto / (0.17 * wide);
     vec4 f = fieldAt(p, length(fwidth(p)), fields);
-    ground = mix(ground, f.rgb * (0.8 + 0.4 * fine1.g), f.w * (1.0 - smoothstep(0.02, 0.05, slope1)) * (1.0 - smoothstep(0.1, 0.25, vState.y)) * (1.0 - smoothstep(0.02, 0.2, vState.z)));
+    ground = mix(ground, f.rgb * (0.8 + 0.4 * fine1.g), f.w * (1.0 - smoothstep(0.02, 0.05, slope1)) * (1.0 - smoothstep(0.1, 0.25, vState.y)) * (1.0 - smoothstep(0.02, 0.2, living)));
   }
-  if (vState.z > 0.02) {
+  if (living > 0.02) {
     vec2 net = onNet(vLand.xz);
-    float px2 = length(fwidth(net)), lived = smoothstep(0.05, 0.4, vState.z + rough1 * 0.2);
-    vec3 yard = mix(ground, mix(vec3(0.10, 0.14, 0.055), vec3(0.23, 0.21, 0.16), smoothstep(0.42, 0.6, texture2D(grain, net / 190.0).g)), 0.75);
+    float px2 = length(fwidth(net)), lived = smoothstep(0.05, 0.4, living + rough1 * 0.2);
+    float park1 = known > 0.5 ? 0.0 : step(parkFrom, parkAt(metres));
+    vec2 block = floor(vec2(net.x / ${STREETS.side.toFixed(1)}, net.y / ${STREETS.street.toFixed(1)} + 0.5));
+    float full = max(known, smoothstep(0.75, 0.95, living)), here = max(builtBlock(block, living), full);
+    vec3 yard = livedAt(net, px2, living, full, ground);
+    yard = mix(yard, mix(vec3(0.105, 0.17, 0.05), canopy(vLand.xz / metre, px2, cWood * 1.2), step(0.45, dice(floor(vLand.xz / metre / 34.0)))), park1);
+    float clear1 = 1.0 - smoothstep(2.5, 8.0, px2);
     float paved = max(strip(net.y, ${STREETS.street.toFixed(1)}, 6.0, px2), strip(net.x, ${STREETS.side.toFixed(1)}, 5.6, px2)), way2 = max(strip(net.y, ${STREETS.street.toFixed(1)}, ${STREETS.half.toFixed(1)}, px2), strip(net.x, ${STREETS.side.toFixed(1)}, ${STREETS.half.toFixed(1)}, px2));
-    yard = mix(mix(yard, vec3(0.30, 0.29, 0.27), paved), vec3(0.055, 0.057, 0.06), way2);
-    ground = mix(ground, yard * (0.8 + 0.4 * fine1.g), lived * (1.0 - beach1));
+    yard = mix(mix(yard, vec3(0.30, 0.29, 0.27), paved * here * (1.0 - park1) * 0.8 * clear1), vec3(0.055, 0.057, 0.06), way2 * here * (1.0 - park1) * (0.35 + 0.65 * clear1));
+    ground = mix(ground, yard * (0.86 + 0.28 * fine1.g), lived * (1.0 - beach1));
   }
   ground = mix(ground, cWood * (0.75 + 0.6 * fine1.g), vState.y * ${WOOD.toFixed(2)});
+  float wooded1 = known > 0.5 ? float(kind == 2.0) : forestFrom < 8.0 ? smoothstep(-0.03, 0.03, forestAt(metres) - forestFrom) * (1.0 - smoothstep(0.05, 0.3, living)) : 0.0;
+  ground = mix(ground, canopy(metres, pxm, cWood * 1.15), wooded1);
+  if (kind == 3.0) ground = mix(ground, vec3(0.11, 0.18, 0.055) * (0.85 + 0.3 * fine1.g), 0.85);
+  if (kind == 5.0 && fields <= 0.0) ground = mix(ground, vec3(0.22, 0.2, 0.09), 0.6);
+  if (kind == 7.0) ground = mix(ground, vec3(0.2, 0.19, 0.18) * (0.8 + 0.4 * dice(floor(metres / 34.0))), 0.7);
+  if (kind == 6.0) ground = mix(ground, vec3(0.14, 0.14, 0.145), 0.7);
   float stony = smoothstep(0.17, 0.34, slope1 + rough1 * 0.16 + max(0.0, high - 0.4) * 0.25);
   ground = mix(ground, cRock * (0.72 + 0.6 * fine1.r), stony);
   float white = smoothstep(snowline - 0.05, snowline + 0.07, high + (broad.g - 0.5) * 0.12) * (1.0 - smoothstep(0.24, 0.42, slope1 + rough1 * 0.2));
@@ -93,6 +143,11 @@ const PAINT = `
   ground *= 0.72 + 0.56 * mix(fine1.g, 0.5, smoothstep(3.0, 9.0, off1 / wide));
   vec3 ash = mix(vec3(0.028, 0.024, 0.021), vec3(0.12, 0.105, 0.09), fine1.r * fine1.g * 1.6);
   ground = mix(ground, ash, 0.95 * smoothstep(0.05, 0.6, vState.x + rough1 * 0.5 * step(0.01, vState.x)));
+  // Over all that the land has been made into lies its water, with a pale shore.
+  float off2 = known > 0.5 ? (kind == 1.0 ? -12.0 : 1e4) : lakeOff(vLand.xz) / metre;
+  ground = mix(ground, vec3(0.24, 0.22, 0.15), 1.0 - smoothstep(4.0, 9.0 + pxm, off2));
+  float water1 = 1.0 - smoothstep(-pxm, pxm, off2);
+  ground = mix(ground, mix(vec3(0.025, 0.075, 0.10), vec3(0.06, 0.15, 0.17), smoothstep(-30.0, -2.0, off2)), water1);
   diffuseColor.rgb = ground;`
 const BEND = `#include <normal_fragment_maps>
   normal = normalize(normal + mat3(viewMatrix) * vec3(fine1.b - 0.5, 0.0, fine1.a - 0.5) * (0.75 + 0.8 * stony) * (1.0 - 0.6 * white));`
@@ -113,9 +168,11 @@ function linesOf(size: number, inside: number, beyond: number, reach = REACH): n
   return [...out.map((v) => -v).reverse(), ...Array.from({ length: inside }, (_v, i) => i * cell - e), ...out]
 }
 
-export function soilOf(plan: LabLandPlan, few: boolean, wooded: (x: number, z: number) => number, settled: ReturnType<typeof settleOf>) {
+export function soilOf(plan: LabLandPlan, few: boolean, wooded: (x: number, z: number) => number, settled: ReturnType<typeof settleOf>, use: LabLandUse) {
   const { size, height, level } = plan
-  const { inside, beyond } = few ? NET.few : NET.full
+  const { inside, beyond: outer } = few ? NET.few : NET.full
+  // Real hills need more points to be seen as they are.
+  const beyond = plan.map?.rise ? Math.round(outer * 1.7) : outer
   const lines = linesOf(size, inside, beyond, plan.reach)
   const n = lines.length
   const position = new BufferAttribute(new Float32Array(n * n * 3), 3)
@@ -151,7 +208,8 @@ export function soilOf(plan: LabLandPlan, few: boolean, wooded: (x: number, z: n
   const uniforms = {
     grain: { value: noisePicture() }, cGrass: { value: colour('grass') }, cGrass2: { value: colour('grass2') }, cSoil: { value: colour('soil') }, cRock: { value: colour('rock') }, cSand: { value: colour('sand') }, cSnow: { value: colour('snow') },
     ...edgeOf(plan.suburbs?.seed ?? plan.seed, !!plan.suburbs?.mapped),
-    cWood: { value: wood }, cTown: { value: new Color('#6f6d68') }, wide: { value: size }, scale: { value: plan.scale }, bare: { value: climate.bare }, snowline: { value: plan.snowline ?? climate.snowline }, shore: { value: level === null ? -1e3 : level / size }, town: { value: plan.town }, fields: { value: plan.fields ?? 0 }, metre: { value: plan.metre }, netSeed: { value: plan.seed },
+    ...use.uniforms,
+    cWood: { value: wood }, cTown: { value: new Color('#6f6d68') }, wide: { value: size }, scale: { value: plan.scale }, bare: { value: climate.bare }, snowline: { value: plan.snowline ?? climate.snowline }, shore: { value: level === null ? -1e3 : level / size }, town: { value: plan.map ? 0 : plan.town }, fields: { value: plan.fields ?? 0 }, metre: { value: plan.metre }, netSeed: { value: plan.seed },
   }
   const material = new MeshStandardMaterial({ roughness: 0.96, metalness: 0 })
   plan.dress?.(material)
@@ -162,6 +220,8 @@ export function soilOf(plan: LabLandPlan, few: boolean, wooded: (x: number, z: n
     // What is laid on the ground comes after its own colour, so the other part is asked first and its text is moved behind this one.
     before?.(s, gl)
     s.fragmentShader = s.fragmentShader.replace('#include <common>', `#include <common>${HELP}`).replace('#include <color_fragment>', `#include <color_fragment>${PAINT}`).replace('#include <normal_fragment_maps>', BEND)
+      // Water is smooth and catches the sky; its bed has none of the ground's roughness.
+      .replace('#include <roughnessmap_fragment>', '#include <roughnessmap_fragment>\nroughnessFactor = mix(roughnessFactor, 0.08, water1);').replace('normal = normalize(normal + mat3(viewMatrix)', 'normal = normalize(normal + (1.0 - water1) * mat3(viewMatrix)')
   }
   material.customProgramCacheKey = () => `lab-land${before ? '/dressed' : ''}`
   const mesh = new Mesh(geometry, material)

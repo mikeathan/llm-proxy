@@ -1,4 +1,5 @@
 import type { LabWaterFelt } from './lab'
+import type { MapTile } from './places'
 import type { LabLoose, LabLooseHandle } from './labPhysics'
 import type { Color, DataTexture, Material, MeshStandardMaterial, Vector2 } from 'three'
 
@@ -19,7 +20,22 @@ export interface CityRoad { width: number; line: number[] }
  * A city as plain numbers: what the page reads from the map for a real place, and what the frame makes up for an invented one (ADR-0192). It holds no name and
  * no position. `half` is half the side of the square whose buildings can be asked for and changed; what lies beyond is a setting.
  */
-export interface CityPlan { half: number; parts: CityPart[]; roads: CityRoad[]; water: number[][][]; green: number[][][] }
+export interface CityPlan { half: number; parts: CityPart[]; roads: CityRoad[]; water: number[][][]; green: number[][][]; /** Woods, which are green as well. */ woods?: number[][][]; streams?: CityRoad[]; land?: CityLand }
+/** The country round a real city, far past its square (utils/lab/cityLand.ts): what each place is, and how high it lies. */
+export interface CityLand {
+  /** Half the side of what is covered, in metres. */
+  half: number
+  /** Cells along each side, and the kind of each (LAND), rows from north to south. */
+  n: number
+  kinds: Uint8Array
+  /** Places along each side of the heights, in metres above the middle; null where no heights could be had. */
+  m: number
+  rise: Float32Array | null
+}
+
+/** A square of the map as it came, and one of its heights as read from its picture: metres above the sea, rows from north to south. */
+export interface LandTile { square: MapTile; body: Uint8Array }
+export interface HeightTile { square: MapTile; side: number; metres: Float32Array }
 
 export type CityStyle = 'modern' | 'old' | 'low'
 export interface LabCityOptions {
@@ -31,6 +47,9 @@ export interface LabCityOptions {
   style?: CityStyle
   tallest?: number
   park?: number
+  /** 0 to 1: lakes and forests in the country round it (lab/land/use.ts). */
+  lakes?: number
+  forests?: number
   river?: boolean
   seed?: number
   night?: number

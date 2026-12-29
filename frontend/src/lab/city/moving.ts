@@ -209,7 +209,9 @@ export function treesOf(plan: CityPlan, taken: (x: number, z: number) => boolean
   const wet = gridOf<number[]>(80)
   for (const [outline] of plan.water) if (outline) wet.add(outline, outline)
   const free = (x: number, z: number) => near(x, z) && !taken(x, z) && !wet.at(x, z).some((ring) => insideRing(ring, x, z))
-  for (const area of plan.green) {
+  // A wood is in the green as well, and is planted again far closer.
+  const areas = [...plan.green.map((a) => [a, 160] as const), ...(plan.woods ?? []).map((a) => [a, 45] as const)]
+  for (const [area, apart] of areas) {
     const ring = area[0]
     if (!ring) continue
     const [xs, zs] = [ring.filter((_v, i) => i % 2 === 0), ring.filter((_v, i) => i % 2 === 1)]
@@ -217,7 +219,7 @@ export function treesOf(plan: CityPlan, taken: (x: number, z: number) => boolean
     const side = (list: number[]) => [Math.max(-plan.half * 1.3, Math.min(...list)), Math.min(plan.half * 1.3, Math.max(...list))] as const
     const [[x0, x1], [z0, z1]] = [side(xs), side(zs)]
     if (x1 <= x0 || z1 <= z0) continue
-    for (let k = 0; k < Math.min(500, ((x1 - x0) * (z1 - z0)) / 160); k++) {
+    for (let k = 0; k < Math.min(500, ((x1 - x0) * (z1 - z0)) / apart); k++) {
       const [x, z] = [x0 + (x1 - x0) * random(), z0 + (z1 - z0) * random()]
       if (insideRing(ring, x, z) && free(x, z)) at.push([x, z, 0.7 + 0.9 * random()])
     }

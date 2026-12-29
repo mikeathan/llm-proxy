@@ -173,6 +173,19 @@ describe('water that flows', () => {
     for (const z of [0, 2, CELLS - 1]) expect(highest(z)).toBeGreaterThan(0.95 * highest(CELLS / 2))
   })
 
+  it('brings a long high wave in over a deep sea at its full height, and does not soak it up at the edge', () => {
+    // A tsunami as a page asks for it: 12 m, its water 320 m long, over 30 m of sea. The edge it came in over took half of it.
+    const water = shallowWater(540, 128, 0, () => -30)
+    water.wave('left', 12, 320)
+    let highest = 0
+    for (let k = 0; k < 20 * 30; k++) {
+      water.advance(1 / 30)
+      highest = Math.max(highest, water.depth[water.indexOf(-200, 0)]! - 30)
+    }
+    expect(highest).toBeGreaterThan(10.5)
+    expect(highest).toBeLessThan(13.5)
+  })
+
   it('lets a wave out over the far side and brings little of it back', () => {
     const sea = seaWith(2, 6, CELLS)(14)
     expect(Math.max(...sea.map(Math.abs))).toBeLessThan(0.2)

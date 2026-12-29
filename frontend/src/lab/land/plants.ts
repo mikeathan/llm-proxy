@@ -1,6 +1,6 @@
 import { Color, Matrix4, Quaternion, Vector3 } from 'three'
 import { randomOf } from '../city/invent'
-import type { LabHouse, LabLandPatch, LabLandPlan, LabPlant, LabStand } from '../../types/labLand'
+import type { LabHouse, LabLandPatch, LabLandPlan, LabLandUse, LabPlant, LabStand } from '../../types/labLand'
 import { CLIMATES } from './climates'
 import { patchRadius } from './patches'
 import { ADOBE_WALLS, HOUSE_WALLS, houseOf } from './houses'
@@ -34,7 +34,7 @@ type Kind = LabPlant | LabHouse
 const HOUSES: readonly Kind[] = ['cottage', 'house', 'flats', 'church', 'adobe']
 interface Land { heightAt(x: number, z: number): number; slopeAt(x: number, z: number): number }
 
-export function plantsOf(plan: LabLandPlan, few: boolean, woods: (x: number, z: number) => number, settled: ReturnType<typeof settleOf>) {
+export function plantsOf(plan: LabLandPlan, few: boolean, woods: (x: number, z: number) => number, settled: ReturnType<typeof settleOf>, use?: LabLandUse) {
   const { size, level, treeHeight, metre } = plan
   const climate = CLIMATES[plan.climate]
   const share = few ? FEW : 1
@@ -97,7 +97,7 @@ export function plantsOf(plan: LabLandPlan, few: boolean, woods: (x: number, z: 
     const widths: Partial<Record<Kind, number>> = { tuft: 0.02, rock: 0.1 }
     const suits = (kind: Kind, x: number, z: number, y: number) => {
       if (level !== null && y <= level + (plan.wild ? 0.012 : 0.022) * size) return false
-      if (!plan.allows(x, z) || taken(x, z, (widths[kind] ?? 0.34) * treeHeight) || settled.busy(x, z)) return false
+      if (!plan.allows(x, z) || taken(x, z, (widths[kind] ?? 0.34) * treeHeight) || settled.busy(x, z) || use?.wetAt(x, z, 5)) return false
       return kind === 'rock' || (land.slopeAt(x, z) < (plan.wild ? STEEP * 1.6 : STEEP) && y / size < (plan.snowline ?? climate.snowline) + (plan.climate === 'snow' ? 1 : 0.02))
     }
     const highOf = (kind: Kind) => kind === 'tuft' ? 0.07 * (0.6 + 0.8 * random()) : kind === 'rock' ? 0.05 + 0.3 * random() ** 4 : 0.62 + 0.62 * random()
@@ -124,7 +124,7 @@ export function plantsOf(plan: LabLandPlan, few: boolean, woods: (x: number, z: 
           const far = out * patchRadius(patch, turn, plan.seed)
           const [x, z] = [patch.x + Math.cos(turn) * far, patch.z + Math.sin(turn) * far]
           const y = land.heightAt(x, z)
-          if ((level !== null && y <= level + 0.004 * size) || !plan.allows(x, z) || taken(x, z, (widths[kind] ?? 0.34) * treeHeight) || (isTree && land.slopeAt(x, z) >= STEEP * 1.6)) continue
+          if ((level !== null && y <= level + 0.004 * size) || use?.wetAt(x, z) || !plan.allows(x, z) || taken(x, z, (widths[kind] ?? 0.34) * treeHeight) || (isTree && land.slopeAt(x, z) >= STEEP * 1.6)) continue
           stood(x, z, y, treeHeight * (kind === 'rock' ? 0.12 + 0.8 * random() ** 3 : highOf(kind)))
         }
       }
@@ -135,7 +135,8 @@ export function plantsOf(plan: LabLandPlan, few: boolean, woods: (x: number, z: 
         const [x, z] = [Math.cos(turn) * far, Math.sin(turn) * far]
         // Inside the square a few stand alone, as in gardens; the woods are beyond. A form's own land is wooded all over.
         const alone = (plan.wild ? 0.45 : 0.05) * plan.trees + 0.5 * settled.builtAt(x, z)
-        const thick = isTree ? Math.max(woods(x, z), alone) * (!plan.wild && Math.max(Math.abs(x), Math.abs(z)) < size * 0.5 ? 0.3 : 1) : 1
+        // Where the real map covers the place its woods are where the trees are.
+        const thick = isTree ? Math.max(use?.builtOn(x, z) == null ? woods(x, z) : 0, alone, use?.forestAt(x, z) ? 0.95 : 0) * (!plan.wild && Math.max(Math.abs(x), Math.abs(z)) < size * 0.5 ? 0.3 : 1) : 1
         if (random() > thick) continue
         const y = land.heightAt(x, z)
         if (!suits(kind, x, z, y)) continue

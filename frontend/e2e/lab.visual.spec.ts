@@ -1107,7 +1107,7 @@ stage.scene.add(ship)
 stage.camera.position.set(6, 9, 38)
 stage.controls.target.set(-2, 1, 0)
 </script>`
-test('two faces on one plane do not flicker, and the words of the experiment stand under its controls', async ({ page }) => {
+test('two faces on one plane do not flicker, and the words of the experiment stand under its controls', async ({ page }, info) => {
   await openLab(page, SHIP)
   await openStill(page)
   await page.waitForTimeout(600)
@@ -1141,7 +1141,9 @@ test('two faces on one plane do not flicker, and the words of the experiment sta
   const note = page.locator('[data-test="lab-note"]')
   await expect(note).toContainText('A hull with a blue stripe')
   await expect(inFrame(page).locator('p.muted')).toBeHidden()
-  expect((await note.boundingBox())!.y).toBeGreaterThan((await page.locator('[data-test="widget-frame"]').boundingBox())!.y)
+  // A phone shows the picture and no words under it.
+  if (info.project.name === 'mobile') await expect(note).toBeHidden()
+  else expect((await note.boundingBox())!.y).toBeGreaterThan((await page.locator('[data-test="widget-frame"]').boundingBox())!.y)
 })
 
 const SLIDERS = `<div id="box"></div><script>
@@ -1162,8 +1164,10 @@ test('on a phone the picture leaves both sliders and the player in view with it'
   // Folded, the picture has their room; the button in the player's row opens them.
   await expect.poll(async () => (await picture.boundingBox())!.height).toBeGreaterThan(420)
   await expect(last).toBeHidden()
+  const folded = (await picture.boundingBox())!.height
   await page.locator('[data-test="lab-inputs-toggle"]').click()
-  await expect.poll(async () => (await picture.boundingBox())!.height).toBeLessThan(420)
+  // The two sliders stand side by side and take one row of it.
+  await expect.poll(async () => (await picture.boundingBox())!.height).toBeLessThan(folded - 50)
   await picture.evaluate((e) => e.scrollIntoView({ block: 'start' }))
   await page.waitForTimeout(400)
   const [shown, slider, bar] = [(await picture.boundingBox())!, (await last.boundingBox())!, (await player.boundingBox())!]

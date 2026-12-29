@@ -7,8 +7,8 @@ import { LAB_NOTE_MAX, LAB_NOTES_MAX } from '../constants/lab'
 const SHORTEST = 90
 // What the page will not show in full is not taken from the frame (domain/labMessages.ts cuts at these).
 
-/** What the page keeps hidden is not brought out. */
-const seen = (p: Element) => !p.closest('[hidden]') && (p.checkVisibility?.() ?? true)
+/** What the page keeps hidden is not brought out. What a phone leaves out is (phoneRoom.ts): the page round the frame shows it on a wider screen. */
+const seen = (p: Element) => !p.closest('[hidden]') && (!!p.closest('[data-lab-quiet]') || (p.checkVisibility?.() ?? true))
 
 const isNote = (p: Element) => !p.id && seen(p) && !p.querySelector('[id], button, input, select, textarea, canvas, svg, img, a') && !p.closest('button, label') && (p.textContent ?? '').trim().length >= SHORTEST && (p.textContent ?? '').length <= LAB_NOTE_MAX
 

@@ -32,6 +32,8 @@ export function plot2d(host: Element, given: LabPlotOptions = {}, clock = (globa
   const curveOf = (name: string) => { let c = curves.get(name); if (!c) curves.set(name, (c = [])); return c }
 
   const legend = box('display:flex;flex-wrap:wrap;gap:2px 14px;padding:0 0 4px 4px;font-size:12px')
+  // Read with the graph: a phone keeps it (phoneRoom.ts).
+  legend.dataset.keep = ''
   host.append(legend)
   const flat = viewOf({ x: [0, 1], y: [0, 1] }, true)
   const { view } = flat

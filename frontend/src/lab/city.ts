@@ -13,6 +13,7 @@ import { carsOf, treesOf } from './city/moving'
 import { folkOf } from './city/folk'
 import { pathsOf, pave, streetsOf } from './city/streets'
 import { isSmall } from './small'
+import { realHeight } from './land/use'
 import { areasOf, flatOf, gridOf, insideRing, ribbonsOf, solidsOf } from './city/shapes'
 import { hazeOver } from './haze'
 import { noise } from './noise'
@@ -143,16 +144,19 @@ function city(stage: LabStage, options: LabCityOptions = {}) {
   }
   const wet = areasOf(plan.water)
   const landOf = (globalThis as unknown as { fx: { land?: { of?: LabLandMaker } } }).fx.land?.of
+  const country = real ? plan.land : undefined
   const around = open && landOf ? landOf(stage, {
-    size: plan.half * 2, reach: AROUND / (plan.half * 2), level: null, climate: 'meadow', seed: seed % 97, town: plan.half * BUILT, scale: metre, parent: root, colors: {}, paint: undefined,
-    height: riseOf(plan.half, real ? HIGH.real : HIGH.invented, seed, wet), trees: 0.55, rocks: 0.1, grass: 0, treeHeight: 14, fields: 0.75, metre: 1, villages: 1, suburbs: { seed, half: plan.half, mapped: real, flats: style === 'modern' || real },
-    allows: (x, z) => Math.hypot(x, z) > plan.half * (BUILT + 0.08) * outline.reach(x, z) && !wet(x, z), dress: soil.dress,
+    size: plan.half * 2, reach: AROUND / (plan.half * 2), level: null, climate: 'meadow', seed: seed % 97, town: country ? plan.half : plan.half * BUILT, scale: metre, parent: root, colors: {}, paint: undefined,
+    height: country ? realHeight(country, plan.half, LEVEL.ground) : riseOf(plan.half, real ? HIGH.real : HIGH.invented, seed, wet), map: country, trees: 0.55, rocks: 0.1, grass: 0, treeHeight: 14, fields: 0.9, lakes: share(options.lakes, real ? 0 : 0.6), forests: share(options.forests, 0.5), parks: 0.5, metre: 1, villages: country ? 0 : 1, suburbs: { seed, half: plan.half, mapped: real, flats: style === 'modern' || real },
+    // Round a real city its real country begins at the edge of its square.
+    allows: (x, z) => (country ? Math.max(Math.abs(x), Math.abs(z)) > plan.half * 1.03 : Math.hypot(x, z) > plan.half * (BUILT + 0.08) * outline.reach(x, z)) && !wet(x, z), dress: soil.dress,
   }) : null
   if (!around) lay((open ? new CircleGeometry(plan.half * 40, 64) : new PlaneGeometry(plan.half * 2, plan.half * 2)).rotateX(-Math.PI / 2).translate(0, LEVEL.ground, 0), GROUND, NEARER.ground)
   lay(flatOf(plan.green, LEVEL.green), '#55693a', NEARER.green, 'park')
   if (!real && style !== 'low') lay(ribbonsOf(pathsOf(plan.green), 0, LEVEL.path), '#a3937a', NEARER.path, 'path')
   lay(ribbonsOf(plan.roads.filter((r) => r.width >= 8), 6, LEVEL.pavement), '#8f8c85', NEARER.pavement, 'pavement')
   lay(flatOf(plan.water, LEVEL.water), '#2b4c5c', NEARER.water, undefined, 0.12)
+  if (plan.streams?.length) lay(ribbonsOf(plan.streams, 0, LEVEL.water), '#2b4c5c', NEARER.water, undefined, 0.12)
   lay(streetsOf(plan.roads, LEVEL.street), '#46474a', NEARER.street, 'street')
   const thicker = AIR.thicker * share(options.haze, 0)
   if (open && options.haze !== 0 && !stage.scene.fog) hazeOver(stage.scene, root, air.horizon, size * (AIR.clear - thicker), size * (AIR.fades - thicker))

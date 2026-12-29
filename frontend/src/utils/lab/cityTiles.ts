@@ -27,17 +27,18 @@ const LOW = 12
 /** No street that comes near goes on further than this in one tile. */
 const FARTHEST = 5000
 const SMALL = 320
+const STREAMS: Readonly<Record<string, number>> = { river: 24, canal: 12, stream: 4 }
 const ROADS: Readonly<Record<string, number>> = { motorway: 22, trunk: 18, primary: 16, secondary: 13, tertiary: 11, minor: 8, service: 4 }
 
 type Point = readonly [number, number]
 const clamp = (v: number, a: number, b: number) => Math.max(a, Math.min(b, v))
 
-const across = (at: GeoPoint, zoom = ZOOM) => {
+export const across = (at: GeoPoint, zoom = ZOOM) => {
   const n = 2 ** zoom
   return { x: ((at.lon + 180) / 360) * n, y: ((1 - Math.asinh(Math.tan((at.lat * Math.PI) / 180)) / Math.PI) / 2) * n, metres: (EQUATOR * Math.cos((at.lat * Math.PI) / 180)) / n }
 }
 
-function squaresOf(at: GeoPoint, zoom: number, reach: number): MapTile[] {
+export function squaresOf(at: GeoPoint, zoom: number, reach: number): MapTile[] {
   const { x, y, metres } = across(at, zoom)
   const r = reach / metres
   const n = 2 ** zoom
@@ -93,7 +94,7 @@ const chance = (x: number, z: number) => {
 }
 
 export function planOf(at: GeoPoint, tiles: readonly { square: MapTile; body: Uint8Array }[]): CityPlan {
-  const plan: CityPlan = { half: HALF, parts: [], roads: [], water: [], green: [] }
+  const plan: CityPlan = { half: HALF, parts: [], roads: [], water: [], green: [], woods: [], streams: [] }
   let corners = 0
   let lines = 0
   const near = (line: readonly number[]) => line.some((_v, i) => i % 2 === 0 && Math.abs(line[i]!) < HALF && Math.abs(line[i + 1]!) < HALF)
@@ -150,7 +151,16 @@ export function planOf(at: GeoPoint, tiles: readonly { square: MapTile; body: Ui
     }
     each('water', (f) => { if (f.properties.brunnel !== 'tunnel') flat(plan.water)(f) })
     each('park', flat(plan.green))
-    each('landcover', (f) => { if (['grass', 'wood'].includes(String(f.properties.class))) flat(plan.green)(f) })
+    each('landcover', (f) => {
+      if (['grass', 'wood'].includes(String(f.properties.class))) flat(plan.green)(f)
+      if (f.properties.class === 'wood') flat(plan.woods!)(f)
+    })
+    // A stream is a line on the map and no area; a river that has its area is not drawn twice to any harm.
+    each('waterway', (f) => {
+      const width = STREAMS[String(f.properties.class)]
+      if (f.type !== 2 || !width || f.properties.brunnel === 'tunnel') return
+      for (const line of ringsOf(f).map(metres)) if (near(line) && line.every((v) => Math.abs(v) < FARTHEST) && lines++ < MOST_LINES) plan.streams!.push({ width, line })
+    })
   }
   guessHeights(plan.parts)
   return plan

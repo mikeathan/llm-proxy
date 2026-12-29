@@ -1,5 +1,6 @@
-import type { BufferGeometry, ColorRepresentation, InstancedMesh, MeshStandardMaterial, Object3D } from 'three'
+import type { BufferGeometry, ColorRepresentation, InstancedMesh, MeshStandardMaterial, Object3D, Vector4 } from 'three'
 import type { LabStage } from './lab'
+import type { CityLand } from './labCity'
 
 // The land round a scene of the Lab (ADR-0195, lab/land.ts).
 
@@ -67,6 +68,9 @@ export interface LabLandOptions extends LabLandShaping {
   /** 0 to 1: villages on the land beyond the square, with roads between them. */
   villages?: number
   grass?: number
+  /** 0 to 1: lakes on the level ground round the square, and forests in the open country. */
+  lakes?: number
+  forests?: number
   treeHeight?: number
   colors?: LabLandColors
   /** A colour of the page's own for a place, such as a path or a field; nothing for the land's own. */
@@ -101,8 +105,14 @@ export interface LabLandPlan {
   /** Where something may grow. */
   allows: (x: number, z: number) => boolean
   seed: number
+  /** The real country round a real city, in metres: it says what each place is, in place of what would be made up (lab/land/use.ts). */
+  map?: CityLand | undefined
   /** 0 to 1: how much of the level ground is farmed, in fields. */
   fields?: number
+  /** 0 to 1 each; none where left out (lab/land/use.ts). */
+  lakes?: number
+  forests?: number
+  parks?: number
   /** The land is built over up to this distance from the middle. */
   town: number
   /** The town goes on in suburbs. */
@@ -115,6 +125,21 @@ export interface LabLandPlan {
   parent: Object3D
   /** What another part adds to the shader of the ground. */
   dress?: (material: MeshStandardMaterial) => MeshStandardMaterial
+}
+
+/** What the land round a scene is used for (lab/land/use.ts), in the plan's units. */
+export interface LabLandUse {
+  /** Middle x and z, radius, and what turns its edge. */
+  lakes: Vector4[]
+  /** What its sums are turned by. */
+  seed: number
+  /** Whether a place is water, or within so many metres of it. */
+  wetAt(x: number, z: number, by?: number): boolean
+  forestAt(x: number, z: number): boolean
+  parkAt(x: number, z: number): boolean
+  /** How closely houses stand where the real map covers the place, 0 to 1; null where it does not. */
+  builtOn(x: number, z: number): number | null
+  uniforms: Record<string, { value: unknown }>
 }
 
 /** One kind of plant or stone: where each stands, and its two shapes. */
