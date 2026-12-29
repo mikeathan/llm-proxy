@@ -91,7 +91,7 @@ async function change() {
       <div v-if="shown && code" :class="['grid min-w-0 gap-3', compared ? 'lg:grid-cols-2' : '']">
         <div class="flex min-w-0 flex-col gap-1">
           <p v-if="compared" class="m-0 flex min-h-9 items-center text-[length:var(--text-small)] text-muted max-sm:px-3">{{ labVersionName(shown.n) }}</p>
-          <LabFrame ref="frame" :key="`${experiment.id}/${shown.n}`" :code="code" :title="experiment.title" :pictured="shown.picture" @fault="stopped" @picture="emit('picture', shown.n, $event)" />
+          <LabFrame ref="frame" :key="`${experiment.id}/${shown.n}`" keys :code="code" :title="experiment.title" :pictured="shown.picture" @fault="stopped" @picture="emit('picture', shown.n, $event)" />
         </div>
         <div v-if="compared" class="flex min-w-0 flex-col gap-1" data-test="lab-compared">
           <p class="m-0 flex min-h-9 items-center justify-between text-[length:var(--text-small)] text-muted max-sm:px-3">{{ labVersionName(compared) }}

@@ -18,7 +18,12 @@ The owner, on a desktop: the inputs took a column beside the picture, and what a
 2. **A caption and figures the grown picture hides** (`lab/phoneRoom.ts`, as on a phone) are handed to the page as `lab-figures`, lines of plain text, at most 40, and written under the player. A phone's page does not show them. On a wide screen a page with more than 900 characters under its picture, or with several pictures, keeps them where they are and its picture is not grown.
 3. **Hold** in the view tools: while on, `stage.fly`, `follow` and `fit` do nothing, a strike neither flies nor shakes, Start again keeps the view, and whatever the page does to the camera in a step, in what runs for an input, or in `onRestart` is undone after it (`lab/hold.ts`). A page's own timers, animation loops and buttons are not covered. The owner's drags, keys and view buttons work as before. Off when an experiment is opened.
 
+4. **Nothing of the page's lies over the picture unasked** (the owner, the same day): the inputs of 1 are closed until the player's Controls button is pressed, and are see-through when open. An experiment with no player keeps a small button on the picture.
+5. **Space plays and pauses**, and **the list folds** to a rail from 1024 px. The frame listens for Space itself, since keys pressed in it never reach the page, and puts its listener on after the page's own, so that an experiment that takes Space keeps it. A button that was clicked gives Space to the player; one reached by the keyboard is pressed.
+
 ## Consequences
+- An experiment that listens for Space and does not call `preventDefault` also plays or pauses.
+- The view tools the library draws in the frame still lie over the picture.
 - The hidden words are not seen on the full screen of a wide screen, as they already were not on a phone's.
 - Hold lasts as long as the frame: an experiment made afresh starts with it off.
 - Below 1024 px and from 640 px nothing changed.

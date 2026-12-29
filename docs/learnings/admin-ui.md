@@ -1,6 +1,6 @@
 ---
 subsystem: admin-ui
-last_updated: 2026-12-27
+last_updated: 2026-12-29
 ---
 
 # Learnings — Admin UI and chat rendering (SPEC-003)
@@ -370,3 +370,4 @@ eval, audit or merged phase teaches something (newest last within each section).
 - 2026-12-29 (phone): hiding a paragraph on a phone made `frontend/src/lab/notes.ts` pass it over (it takes only what is to be seen), so the note was lost when the window grew. What `phoneRoom.ts` marks is still handed over; the full visual suite found it, the new unit tests had not.
 - 2026-12-29 (land): trees "clipped" up close were not the near plane: the stand shader shrank all that stood before what is looked at, a cone that emptied much of a close view, and all within a tree's height of the camera. Now only what the camera would be inside goes (`frontend/src/lab/land/stands.ts`). Before blaming `camera.near`, render once with it made tiny.
 - 2026-12-29 (desktop, ADR-0212): words a page writes under its picture made the frame taller than the window, and the sticky player lay over them; z-order or padding would not have helped, the text had to leave the frame. happy-dom's default width is 1024, which now counts as wide: a component test of the inputs sets its width with `happyDOM.setViewport`, since `defineProperty(window, 'innerWidth')` does not move media queries. A browser test on a wide screen waits for the scroll to the experiment (`openStill`).
+- 2026-12-29 (ADR-0212, inputs): a `flush: "post"` watcher that measures an element can run before `v-show` has hidden it (the directive's own hook is queued after), so `usePictureMost` read the old height and a phone's picture stayed 44 px short after the full screen. Hide with a class. The full visual suite found it.

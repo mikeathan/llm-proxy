@@ -472,3 +472,45 @@ describe('the Lab', () => {
     expect(pages()).toEqual(['<p>page 1</p>'])
   })
 })
+
+describe('the Lab on a desktop', () => {
+  const widthOf = (width: number) => (window as unknown as { happyDOM: { setViewport(size: { width: number }): void } }).happyDOM.setViewport({ width })
+  const space = () => document.body.dispatchEvent(new KeyboardEvent('keydown', { key: ' ', bubbles: true, cancelable: true }))
+  beforeEach(() => {
+    vi.resetAllMocks()
+    localStorage.clear()
+    widthOf(1440)
+    fetchVersion.mockResolvedValue({ version: 'v1' })
+    library.mockResolvedValue('the library')
+    kept = [experiment([version(1, 'ready')])]
+    service.list.mockResolvedValue({ models: [], experiments: [{ id: 'e1', title: 'A globe', pinned: false, state: 'ready', updated_at: at }] })
+    service.open.mockImplementation(async () => structuredClone(kept[0]!))
+    service.written.mockResolvedValue({ reply: 0, from: 0, next: 0, text: '' })
+    service.code.mockResolvedValue('<p>page 1</p>')
+  })
+  afterEach(() => { w.unmount(); widthOf(1024) })
+
+  it('puts the list away, and keeps it away the next time', async () => {
+    await show(...kept)
+    const fold = () => has('lab-list-fold')
+    expect(fold().attributes('aria-expanded')).toBe('true')
+    await fold().trigger('click')
+    expect(fold().attributes('aria-expanded')).toBe('false')
+    expect(w.get('.session-row').isVisible()).toBe(false)
+    w.unmount()
+    await show(...kept)
+    expect(has('lab-list-fold').attributes('aria-label')).toBe('Show the list')
+  })
+
+  it('plays and pauses the open experiment with Space', async () => {
+    await show(...kept)
+    await openFirst()
+    await hear({ fresh: true })
+    order.mockClear()
+    space()
+    await flushPromises()
+    expect(order).toHaveBeenCalledExactlyOnceWith({ playing: true })
+    space()
+    expect(order).toHaveBeenLastCalledWith({ playing: false })
+  })
+})

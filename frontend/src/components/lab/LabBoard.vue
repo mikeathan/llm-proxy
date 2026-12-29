@@ -12,7 +12,8 @@ import { LabService } from "../../services/lab/labService"
 import { useConfirm } from "../../composables/ui/useConfirm"
 import { usePhoneFill } from "../../composables/ui/usePhoneFill"
 import { useResponsiveLayout } from "../../composables/ui/useResponsiveLayout"
-import { LAB_ALL, LAB_ANY, LAB_BOARD, LAB_FILTER, LAB_FILTERS, LAB_LIST_WORDS, LAB_NEW, LAB_NONE_IN, labDeleteAllQuestion, labDeleteQuestion } from "../../constants/lab"
+import { usePersistedState } from "../../composables/ui/usePersistedState"
+import { LAB_ALL, LAB_ANY, LAB_BOARD, LAB_FILTER, LAB_FILTERS, LAB_LIST_HIDE, LAB_LIST_SHOW, LAB_LIST_WORDS, LAB_NEW, LAB_NONE_IN, labDeleteAllQuestion, labDeleteQuestion } from "../../constants/lab"
 import type { SessionBrief } from "../../types/assistant"
 
 // The Lab, the dashboard's page for experiments (ADR-0188): the list beside the one that is open, or the start of a new one. On a narrow screen the list, once it
@@ -20,6 +21,9 @@ import type { SessionBrief } from "../../types/assistant"
 const lab = useLab()
 const { confirm } = useConfirm()
 const { isMobile } = useResponsiveLayout()
+// On a desktop the list can be put away to a narrow rail, and stays so in this browser.
+const hidden = usePersistedState<boolean>("lab-list-hidden", { version: 1, parse: (v) => (typeof v === "boolean" ? v : null), fallback: false })
+const folded = computed(() => !isMobile.value && hidden.value)
 
 // The list may show one category. There is nothing to choose until an experiment has one, and then the filter is never left on what is not there.
 const picked = ref<string>(LAB_ANY)
@@ -53,10 +57,17 @@ const events = {
 
 <template>
   <div class="flex min-w-0 flex-col gap-3 lg:flex-row" data-test="lab-board">
-    <aside v-if="!isMobile || !isOpen" :class="lab.list.value.length ? '' : 'order-last lg:order-first'" class="min-w-0 rounded-[var(--radius-md)] border border-default bg-surface lg:w-[260px] lg:flex-none lg:self-start">
-      <div v-if="isOpen" class="p-2"><BaseButton variant="secondary" icon="plus" class-name="w-full" data-test="lab-new" @click="lab.close">{{ LAB_NEW }}</BaseButton></div>
-      <div v-if="sorted" class="px-2 pt-2"><SegmentedControl v-model="filter" variant="compact" :options="LAB_FILTERS" :label="LAB_FILTER" data-test="lab-filter" /></div>
-      <ChatSessionList class="max-h-[32vh] lg:max-h-[70vh]" :sessions="rows" :current-session-id="lab.openId.value || null" :workspace-id="LAB_BOARD" :words="words" :pins="pins" v-on="events" />
+    <aside v-if="!isMobile || !isOpen" :class="[lab.list.value.length ? '' : 'order-last lg:order-first', folded ? '' : 'lg:w-[260px]']" class="min-w-0 rounded-[var(--radius-md)] border border-default bg-surface lg:flex-none lg:self-start" data-test="lab-list">
+      <div v-if="!isMobile" :class="['flex gap-1 p-1', folded ? 'flex-col' : 'justify-end']">
+        <BaseButton variant="ghost" size="sm" :icon="folded ? 'chevron-right' : 'chevron-left'" icon-only :label="folded ? LAB_LIST_SHOW : LAB_LIST_HIDE" :aria-expanded="!folded" data-test="lab-list-fold" @click="hidden = !hidden" />
+        <BaseButton v-if="folded && isOpen" variant="secondary" size="sm" icon="plus" icon-only :label="LAB_NEW" data-test="lab-new" @click="lab.close" />
+      </div>
+      <!-- Hidden and not removed, so that a search typed in it is still there. -->
+      <div v-show="!folded">
+        <div v-if="isOpen && !folded" class="p-2"><BaseButton variant="secondary" icon="plus" class-name="w-full" data-test="lab-new" @click="lab.close">{{ LAB_NEW }}</BaseButton></div>
+        <div v-if="sorted" class="px-2 pt-2"><SegmentedControl v-model="filter" variant="compact" :options="LAB_FILTERS" :label="LAB_FILTER" data-test="lab-filter" /></div>
+        <ChatSessionList class="max-h-[32vh] lg:max-h-[70vh]" :sessions="rows" :current-session-id="lab.openId.value || null" :workspace-id="LAB_BOARD" :words="words" :pins="pins" v-on="events" />
+      </div>
     </aside>
     <main :class="['min-w-0 flex-1 bg-surface', filled ? '' : 'rounded-[var(--radius-md)] border border-default']">
       <div v-if="isMobile && isOpen && !(filled && lab.experiment.value)"><BaseButton variant="ghost" icon="chevron-left" data-test="lab-back" @click="lab.close">{{ LAB_ALL }}</BaseButton></div>

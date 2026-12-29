@@ -97,6 +97,8 @@ export const LAB_COMPARE = 'Compare'
 export const LAB_COMPARE_END = 'Stop comparing'
 export const labVersionName = (n: number) => `Version ${n}`
 export const labPictureFile = (title: string, n: number) => `${title.toLowerCase().replace(/[^\p{L}\p{N}]+/gu, '-').replace(/^-|-$/g, '').slice(0, 60) || 'experiment'}-v${n}.png`
+export const LAB_LIST_HIDE = 'Hide the list'
+export const LAB_LIST_SHOW = 'Show the list'
 export const LAB_INPUTS = 'Inputs'
 /** The name of the button that opens the inputs on a phone. */
 export const LAB_CONTROLS = 'Controls'

@@ -1,12 +1,15 @@
 import { clockOf } from './clock'
 import { handOverNotes } from './notes'
 import { answerPictures } from './picture'
+import { watchSpace } from '../utils/ui/spaceKey'
 import type { LabClock, LabPlayerOrder } from '../types/lab'
 
 // The frame's end of the Lab's player (ADR-0188; the page's end is composables/lab/usePlayer.ts). It is the first part of the library to run: it takes the
 // clocks over before the experiment has any, tells the page how far the time has got, and does what the player asks. Only seconds and yes or no go out.
 
 const TELL_MS = 100
+/** Taken before the library notes what a page listens for (ownerMoves.watchListeners), so that Space here does not count as the page's own keys. */
+const listen = window.addEventListener.bind(window)
 /** A page's own buttons for what the player does, by all that is written on them. A button that says Play or Start is not one: its page waits for it. */
 const PAUSE = /^pause$/i
 const AGAIN = /^(?:start again|restart|replay)$/i
@@ -52,7 +55,15 @@ function tell(real: number) {
 clock.onPicture((real) => {
   if (!settled) {
     settled = true
-    if (clock.moves) takeOverButtons()
+    if (clock.moves) {
+      takeOverButtons()
+      // Put on only now, after the page's own listeners, so that a page that takes Space for itself is heard first.
+      watchSpace(() => {
+        clock.playing = !clock.playing
+        clock.goTo(null)
+        toldAt = -Infinity
+      }, listen)
+    }
     handOverNotes(document, (message) => window.parent.postMessage(message, '*'))
   }
   tell(real)

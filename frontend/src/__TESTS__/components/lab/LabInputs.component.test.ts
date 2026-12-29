@@ -15,13 +15,22 @@ const widthOf = (width: number) => (window as unknown as { happyDOM: { setViewpo
 
 describe('LabInputs', () => {
   beforeEach(() => widthOf(800))
-  it('lies over the picture on a wide screen, open, and folds away', async () => {
+  it('is away from the picture of a wide screen until the player\'s button shows it, and can be put away again', async () => {
     widthOf(1440)
     const w = mount(LabInputs, { props: { inputs: ALL, inPlayer: true } })
+    expect(w.classes()).toContain('hidden')
+    expect(w.find('output').exists()).toBe(false)
+    await w.setProps({ shown: true })
     expect(w.classes()).toContain('absolute')
     expect(w.find('output').exists()).toBe(true)
     await w.get('[data-test="lab-inputs-fold"]').trigger('click')
-    expect(w.find('output').exists()).toBe(false)
+    expect(w.emitted('fold')).toEqual([[false]])
+  })
+  it('keeps a small button on the picture of a wide screen where there is no player', async () => {
+    widthOf(1440)
+    const w = mount(LabInputs, { props: { inputs: ALL } })
+    await w.get('[data-test="lab-inputs-fold"]').trigger('click')
+    expect(w.emitted('fold')).toEqual([[true]])
   })
   it('shows each with its words, its value and its unit, as text', () => {
     const w = mount(LabInputs, { props: { inputs: ALL } })
@@ -51,12 +60,12 @@ describe('LabInputs', () => {
     await w.get('[data-test="lab-inputs-reset"]').trigger('click')
     expect(w.emitted('reset')).toHaveLength(1)
   })
-  it('can be folded away over the full screen, and not under the picture of a narrow window', async () => {
+  it('has nothing to fold under the picture of a narrow window, and lies over a full screen', async () => {
     const w = mount(LabInputs, { props: { inputs: ALL } })
     expect(w.find('[data-test="lab-inputs-fold"]').exists()).toBe(false)
     await w.setProps({ full: true })
-    await w.get('[data-test="lab-inputs-fold"]').trigger('click')
     expect(w.find('output').exists()).toBe(false)
+    expect(w.find('[data-test="lab-inputs-fold"]').exists()).toBe(true)
   })
   it('has a small button of its own on a phone only where there is no player to hold one', async () => {
     const w = mount(LabInputs, { props: { inputs: ALL } })
