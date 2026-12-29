@@ -96,6 +96,78 @@ function inlandWater(form: 'lake' | 'river', peak: number, seed: number, by: Sha
   }
 }
 
+/** A volcanic island as such islands are (Tenerife, La Palma, Réunion): long and uneven, a young cone in the middle, beside it the worn mountain of an older volcano
+ * cut by deep valleys, ridges that run out to headlands, small cones on the flanks and a low fan of lava where it meets the sea towards +z. Ways are angles round
+ * the middle (0: +x, a quarter turn: +z). */
+const RIDGES = [-0.12, Math.PI + 0.12] as const
+/** The older volcano: where its middle is, how wide it is and how high, as a share of the summit. */
+const OLD = { x: -0.23, z: -0.07, wide: 0.19, high: 0.62 }
+/** The small cones: how far round from +z, how far out and how high, as a share of the summit. */
+const CINDERS = [[2.6, 0.2, 0.11], [-2.35, 0.27, 0.09], [1.25, 0.25, 0.08], [-1.1, 0.17, 0.1], [-1.5, 0.3, 0.07]] as const
+/** How wide the young cone is, and each small one. */
+const CONE = 0.24
+const CINDER = 0.035
+
+/** How far apart two ways are, 0 to a half turn. */
+const apart = (a: number, b: number) => Math.abs(Math.atan2(Math.sin(a - b), Math.cos(a - b)))
+
+function cindersAt(u: number, v: number, seed: number) {
+  return CINDERS.reduce((most, [round, far, high], i) => {
+    const way = Math.PI / 2 + round + 0.3 * noise(seed, i * 3.7, 0.5, 2)
+    const near = Math.hypot(u - Math.cos(way) * far, v - Math.sin(way) * far) / CINDER
+    // A cone with a hollow in its top.
+    return near >= 1 ? most : Math.max(most, high * ((1 - near) - 0.8 * Math.max(0, 0.3 - near)))
+  }, 0)
+}
+
+/** Valleys that run down from a middle: 0 on the spurs between them, 1 along the bottom of one. */
+const valleys = (u: number, v: number, seed: number, many: number) => {
+  const way = Math.atan2(v, u)
+  return (1 - Math.min(1, Math.abs(noise(Math.cos(way) * many + seed, Math.sin(way) * many, Math.hypot(u, v) * 1.5, 3)) * 2.2)) ** 2
+}
+
+/** The older volcano, its top fallen in and open to one side. */
+function oldAt(u: number, v: number, seed: number) {
+  const [x, z] = [u - OLD.x, v - OLD.z]
+  const off = Math.hypot(x, z)
+  if (off >= OLD.wide) return 0
+  const up = 1 - off / OLD.wide
+  const open = smooth(0.4, 0.95, Math.cos(Math.atan2(z, x) - 2.4))
+  const fallen = (1 - smooth(0.02, 0.07, off)) * 0.3 + open * (1 - smooth(0.02, 0.11, off)) * 0.2
+  return OLD.high * Math.max(0, up ** 1.1 - fallen) * (1 - 0.6 * valleys(x, z, seed + 4, 3.5) * smooth(0.03, 0.09, off))
+}
+
+function volcanoOf(peak: number, seed: number, by: Shaped): Height {
+  const turn = 0.25 * noise(seed, 0.5, 2.5, 2)
+  return (u, v) => {
+    const off = Math.hypot(u, v)
+    const way = Math.atan2(v, u)
+    const spurs = RIDGES.map((r) => apart(way, r + turn))
+    const fan = Math.exp(-((apart(way, Math.PI / 2) / 0.35) ** 2))
+    // Longer from -x to +x than from -z to +z.
+    const long = 0.47 * 0.38 / Math.hypot(0.38 * Math.cos(way - turn * 0.5), 0.47 * Math.sin(way - turn * 0.5))
+    const bays = noise(Math.cos(way) * 2.6 + seed, Math.sin(way) * 2.6, seed * 0.37, 3) * 0.24 * by.rough
+    const reach = (long + 0.04 * Math.max(...spurs.map((a) => Math.exp(-((a / 0.3) ** 2)))) + 0.04 * fan) * (1 + bays)
+    const d = Math.min(0.485 - Math.max(Math.abs(u), Math.abs(v)), reach + wander(u, v, seed + 3, 8) * 0.07 * by.rough - off)
+    const clear = smooth(MOUTH * 1.5, 0.15, off)
+    const worn = 1 - 0.3 * valleys(u, v, seed, 6) * clear
+    const cone = 0.85 * Math.max(0, 1 - off / CONE) ** 1.6
+    // A ridge is as wide at its end as at its start, and sinks towards the sea.
+    const ridges = Math.max(...spurs.map((a) => (a < Math.PI / 2 ? Math.exp(-(((off * Math.sin(a)) / 0.05) ** 2)) : 0))) * 0.28 * Math.max(0, 1 - off / 0.52) * clear
+    const foot = 0.15 * smooth(0.02, 0.3, d)
+    const hills = (cone + Math.max(ridges, oldAt(u, v, seed))) * worn * smooth(0, 0.09, d)
+    const land = d > 0 ? peak * (hills + foot + cindersAt(u, v, seed)) : 0
+    // Where the lava met the sea the shore is low: no cliff stands on its fan.
+    const h = ashore(u, v, d, peak * 0.08, seed, { ...by, cliffs: by.cliffs * (1 - fan) }) + land
+    if (off > MOUTH * 1.5) return h
+    // The crater, with its rim broken towards +z: what fills it runs out there.
+    const rim = peak * (0.85 * (1 - MOUTH / CONE) ** 1.6 + 0.15)
+    const breach = smooth(0.8, 1, Math.sin(way)) * HOLLOW * 0.75
+    const bowl = rim - breach - (HOLLOW - breach) * Math.max(0, 1 - (off / MOUTH) ** 2)
+    return Math.min(h, bowl + Math.max(0, off - MOUTH) * peak * 4)
+  }
+}
+
 function shapeOf(form: LabLandForm, peak: number, seed: number, by: Shaped): Height {
   if (form === 'mountains' || form === 'valley' || form === 'hills') return uplandOf(form, peak, seed, by)
   if (form === 'lake' || form === 'river') return inlandWater(form, peak, seed, by)
@@ -120,22 +192,7 @@ function shapeOf(form: LabLandForm, peak: number, seed: number, by: Shaped): Hei
     const d = inland(u - x, v - z, radius, seed + i * 17, by.rough)
     return Math.max(most, ashore(u, v, d, peak * share, seed + i, by))
   }, -DEEP)
-  if (form === 'volcano') return (u, v) => {
-    const d = inland(u, v, 0.4, seed, by.rough)
-    const off = Math.hypot(u, v)
-    const way = Math.atan2(v, u)
-    const up = Math.max(0, 1 - off / 0.4)
-    // Gullies run down the cone.
-    const gully = (1 - Math.abs(noise(Math.cos(way) * 5 + seed, Math.sin(way) * 5, off * 2, 3))) ** 3
-    const cone = d > 0 ? peak * up ** 1.7 * (1 - 0.3 * gully * Math.min(1, up * (1 - up) * 4)) : 0
-    const h = ashore(u, v, d, peak * 0.12, seed, by) + cone
-    if (off > MOUTH * 1.5) return h
-    // The crater, with its rim broken towards +z: what fills it runs out there.
-    const rim = peak * (1 - MOUTH / 0.4) ** 1.7
-    const breach = smooth(0.8, 1, Math.sin(way)) * HOLLOW * 0.75
-    const bowl = rim - breach - (HOLLOW - breach) * Math.max(0, 1 - (off / MOUTH) ** 2)
-    return Math.min(h, bowl + Math.max(0, off - MOUTH) * peak * 4)
-  }
+  if (form === 'volcano') return volcanoOf(peak, seed, by)
   const [px, pz] = [wander(1, 2, seed, 1) * 0.3, wander(2, 1, seed, 1) * 0.3]
   return (u, v) => {
     const d = inland(u, v, 0.4, seed, by.rough)
