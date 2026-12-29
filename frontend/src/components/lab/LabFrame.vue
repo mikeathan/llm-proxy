@@ -107,7 +107,7 @@ onMounted(async () => {
           </template>
         </WidgetFrame>
       </div>
-      <p v-for="(note, i) in notes" :key="i" class="m-0 break-words text-[length:var(--text-small)] text-secondary max-sm:px-3" data-test="lab-note">{{ note }}</p>
+      <p v-for="(note, i) in notes" :key="i" class="m-0 break-words text-[length:var(--text-small)] text-secondary max-sm:hidden" data-test="lab-note">{{ note }}</p>
       <p v-if="city" class="m-0 break-words text-[length:var(--text-small)] text-secondary" data-test="lab-city">
         {{ city.plan ? CITY_OF(city.label) : city.note }}
         <template v-if="city.plan"><a v-for="c in MAP_CREDITS" :key="c.href" :href="c.href" target="_blank" rel="noopener noreferrer" class="mr-2 underline">{{ c.label }}</a></template>

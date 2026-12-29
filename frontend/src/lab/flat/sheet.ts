@@ -11,6 +11,7 @@ export function sheetOn(host: Element, height: number, clock: Clock | undefined,
   const box = document.createElement('div')
   box.style.position = 'relative'
   const canvas = document.createElement('canvas')
+  canvas.dataset.labStage = ''
   canvas.style.cssText = `display:block;width:100%;height:${height}px`
   box.append(canvas)
   host.append(box)

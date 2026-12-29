@@ -1,7 +1,7 @@
 ---
 status: partial
 date: 2026-12-28
-last_reviewed: 2026-12-28
+last_reviewed: 2026-12-29
 related_specs: [SPEC-003]
 related_plans: [lab-physics, lab-engine-2, lab-scene-audit-handoff-2026-12-28]
 related_adrs: [ADR-0193, ADR-0208, ADR-0210]
@@ -48,6 +48,7 @@ size; they are not engineering tools.
 ## Left
 1. Flood: the body behind the front is still a muddy sheet; houses a page makes itself do not break.
 2. Roofs and walls of village houses are flat colour.
-3. Land: a third, cheaper far tier and plants scattered by cell.
+3. Land: a third, cheaper far tier and plants scattered by cell. Land uses and the real country round a real place are
+   built (ADR-0211); far built-up ground is paint only.
 4. Pre-broken walls.
 5. Shadows and ambient darkening, measured on a phone.

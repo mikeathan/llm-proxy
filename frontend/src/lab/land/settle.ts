@@ -2,7 +2,8 @@ import { BufferAttribute, BufferGeometry } from 'three'
 import { randomOf } from '../city/invent'
 import { noise } from '../noise'
 import { MOST_REACH, outlineOf } from '../outline'
-import type { LabLandPlan, LabTown } from '../../types/labLand'
+import { builtBlock } from './use'
+import type { LabLandPlan, LabLandUse, LabTown } from '../../types/labLand'
 import { smooth } from './relief'
 
 // Where people live on the land (ADR-0195): a town that thins out into its suburbs, and villages, each round a church, with roads between them to the horizon.
@@ -25,13 +26,13 @@ interface Village { x: number; z: number; r: number }
 interface House { x: number; z: number; turn: number; built: number; chance: number; church?: boolean }
 type Land = { heightAt(x: number, z: number): number; slopeAt(x: number, z: number): number }
 
-export function settleOf(plan: LabLandPlan) {
+export function settleOf(plan: LabLandPlan, use?: LabLandUse) {
   const { size, metre, seed, height, level } = plan
   const town: LabTown | null = plan.suburbs ?? null
   const much = Math.max(0, Math.min(1, plan.villages))
   const villages: Village[] = []
   const random = randomOf(seed + 5)
-  const dry = (x: number, z: number) => level === null || height(x, z) > level + 0.03 * size
+  const dry = (x: number, z: number) => (level === null || height(x, z) > level + 0.03 * size) && !use?.wetAt(x, z, 14)
   for (let k = 0; k < VILLAGES * much * 3 && villages.length < Math.round(VILLAGES * much); k++) {
     const r = (town ? 150 + 190 * random() : 60 + 90 * random()) * metre
     const [far, turn] = [(town ? town.half * (town.mapped ? 6.2 : 4.2) + size * 3 * random() : size * (0.75 + 2.6 * (k / (VILLAGES * 3)) + 0.5 * random()) + r), seed + k * GOLDEN + random()]
@@ -46,6 +47,8 @@ export function settleOf(plan: LabLandPlan) {
   /** 0 to 1: how closely houses stand at a place. */
   function builtAt(x: number, z: number): number {
     if (!any) return 0
+    const known = use?.builtOn(x, z) ?? null
+    if (known !== null) return known
     let most = 0
     if (town) {
       const far = Math.hypot(x, z)
@@ -89,7 +92,9 @@ export function settleOf(plan: LabLandPlan) {
           const [u, v] = [(i + (lot + 0.5) / LOTS) * NET.side, k * NET.street + side * (NET.off + 3 * draw())]
           const [x, z] = fromNet(u, v)
           const built = builtAt(x, z)
-          if (chance > built * 1.15 - 0.03 || !allows(x, z) || !dry(x, z) || land.slopeAt(x, z) > STEEP) continue
+          // A block that is built on is built up; one that is not stays open. A village is all of one piece.
+          const whole = !use || use.builtOn(x, z) !== null || villages.some((v) => Math.hypot(v.x - x, v.z - z) < v.r * 1.4)
+          if (chance > (whole ? built * 1.15 - 0.03 : builtBlock(i, k, built, use.seed) ? 0.88 : -1) || use?.parkAt(x, z) || !allows(x, z) || !dry(x, z) || land.slopeAt(x, z) > STEEP) continue
           const [ax, az] = fromNet(u + 5, v)
           out.push({ x, z, built, chance: draw(), turn: Math.atan2(-(az - z), ax - x) + (side > 0 ? Math.PI : 0) })
         }
@@ -101,8 +106,9 @@ export function settleOf(plan: LabLandPlan) {
       if (near && Math.hypot(near.x - v.x, near.z - v.z) < v.r) near.church = true
     }
     if (out.length <= most) return out
-    const keep = most / out.reduce((sum, h) => sum + h.built ** 2, 0)
-    return out.filter((h) => h.church || (h.chance * 97.3) % 1 < h.built ** 2 * keep)
+    // The villages keep theirs, and the town its nearest: further out the ground's own paint has the roofs (soil.ts). Thinned all over, they were a speckle.
+    const rank = (h: House) => (h.church || villages.some((v) => Math.hypot(h.x - v.x, h.z - v.z) < v.r * 1.4) ? 0 : Math.hypot(h.x, h.z) / (0.4 + h.built))
+    return out.map((h) => [rank(h), h] as const).sort((a, b) => a[0] - b[0]).slice(0, most).map(([, h]) => h)
   }
   /** Whether a street or a house may be here, so that no tree stands in one. */
   function busy(x: number, z: number): boolean {

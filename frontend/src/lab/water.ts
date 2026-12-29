@@ -144,7 +144,7 @@ export function shallowWater(size: number, n: number, level: number, ground: Non
     runs = { x: over('left') || over('right') ? through() : Math.max(0, runs.x - h), z: over('back') || over('front') ? through() : Math.max(0, runs.z - h) }
     for (const side of SIDES) {
       const along = side === 'left' || side === 'right' ? runs.z : runs.x
-      gives[side] = along > 0 ? 0 : Math.min(1, gives[side] + h / EASES)
+      gives[side] = along > 0 || over(side) ? 0 : Math.min(1, gives[side] + h / EASES)
     }
   }
   /** How long a wave takes to go right across, in the deepest of the still water. */

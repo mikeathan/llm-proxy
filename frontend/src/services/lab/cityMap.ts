@@ -2,6 +2,9 @@ import { CITY_FEW, CITY_NOT_FOUND, CITY_NOT_READ, CITY_PLACE_MAX } from '../../c
 import type { CityFound, CityPlan } from '../../types/labCity'
 import { errorMessage } from '../../utils/errors'
 import { mapSquares, planOf, waterSquares } from '../../utils/lab/cityTiles'
+import { heightSquares, landOfMap, landSquares, riseOfMap } from '../../utils/lab/cityLand'
+import type { HeightTile } from '../../types/labCity'
+import type { GeoPoint, MapLayer, MapTile } from '../../types/places'
 import { apiFetch } from '../httpClient'
 import { failureReason } from '../failureReason'
 import { PlacesService, placesTileUrl } from '../places/placesService'
@@ -30,19 +33,54 @@ export function placeIn(code: string): string {
   return place.length <= CITY_PLACE_MAX ? place : ''
 }
 
-async function read(place: string): Promise<CityFound> {
-  const [found] = await PlacesService.names(place, null)
-  if (!found) return { plan: null, label: '', note: CITY_NOT_FOUND(place) }
-  const at = { lat: found.lat, lon: found.lon }
-  const url = placesTileUrl('', 'streets')
-  const tiles = await Promise.all([...mapSquares(at), ...waterSquares(at)].map(async (square) => {
+async function tilesOf(layer: MapLayer, squares: readonly MapTile[]) {
+  const url = placesTileUrl('', layer)
+  return Promise.all(squares.map(async (square) => {
     const res = await apiFetch(url.replace('{z}', String(square.z)).replace('{x}', String(square.x)).replace('{y}', String(square.y)))
     if (!res.ok) throw await failureReason(res, 'read the map')
     return { square, body: res.status === 204 ? new Uint8Array() : new Uint8Array(await res.arrayBuffer()) }
   }))
+}
+
+/** A square of heights from its picture: red, green and blue hold the metres above the sea (terrarium). */
+async function heightsOf({ square, body }: { square: MapTile; body: Uint8Array }): Promise<HeightTile> {
+  const picture = await createImageBitmap(new Blob([body as BlobPart]), { colorSpaceConversion: 'none', premultiplyAlpha: 'none' })
+  const side = picture.width
+  const pen = new OffscreenCanvas(side, side).getContext('2d', { willReadFrequently: true })!
+  pen.drawImage(picture, 0, 0)
+  picture.close()
+  const { data } = pen.getImageData(0, 0, side, side)
+  const metres = new Float32Array(side * side)
+  for (let i = 0; i < metres.length; i++) metres[i] = data[4 * i]! * 256 + data[4 * i + 1]! + data[4 * i + 2]! / 256 - 32768
+  return { square, side, metres }
+}
+
+/** The country round the city, or null: without it the city still has its own streets, and what lies round it is made up. */
+async function countryOf(at: GeoPoint) {
+  try {
+    const hills = tilesOf('terrain', heightSquares(at))
+      .then((tiles) => Promise.all(tiles.filter((t) => t.body.length).map(heightsOf)))
+      .then((tiles) => riseOfMap(at, tiles))
+      .catch((e) => { console.warn('The Lab: no heights of the country round the city', e); return null })
+    const [tiles, rise] = await Promise.all([tilesOf('streets', landSquares(at)), hills])
+    return landOfMap(at, tiles, rise)
+  } catch (e) {
+    console.warn('The Lab: no map of the country round the city', e)
+    return null
+  }
+}
+
+async function read(place: string): Promise<CityFound> {
+  const [found] = await PlacesService.names(place, null)
+  if (!found) return { plan: null, label: '', note: CITY_NOT_FOUND(place) }
+  const at = { lat: found.lat, lon: found.lon }
+  const tiles = await tilesOf('streets', [...mapSquares(at), ...waterSquares(at)])
   const plan: CityPlan = planOf(at, tiles)
   const label = found.where ? `${found.name}, ${found.where}` : found.name
-  return plan.parts.length < FEW ? { plan: null, label: '', note: CITY_FEW(label) } : { plan, label, note: '' }
+  if (plan.parts.length < FEW) return { plan: null, label: '', note: CITY_FEW(label) }
+  const land = await countryOf(at)
+  if (land) plan.land = land
+  return { plan, label, note: '' }
 }
 
 const kept = new Map<string, CityFound>()

@@ -126,6 +126,7 @@ function makeStage(host: Element, options: LabStageOptions): LabStage {
   const box = document.createElement('div')
   box.style.position = 'relative'
   const canvas = document.createElement('canvas')
+  canvas.dataset.labStage = ''
   canvas.style.cssText = `display:block;width:100%;height:${height}px`
   box.appendChild(canvas)
   host.appendChild(box)

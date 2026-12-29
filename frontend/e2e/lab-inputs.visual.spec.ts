@@ -66,6 +66,9 @@ test('the inputs of an experiment stand beside its picture, move it while it sta
   await panel.getByRole('button', { name: 'Strike' }).click()
   await expect.poll(() => seen(page)).toMatchObject({ struck: 1 })
   await expect(page.locator('[data-test="lab-play"]')).toHaveAccessibleName('Pause')
+  // On a phone an action folds them away, so that what it does is seen; wider screens keep them.
+  if (info.project.name === 'mobile') await expect(panel).toBeHidden()
+  else await expect(panel).toBeVisible()
 })
 
 test('the full screen is the picture\'s own, with the inputs over it, and it comes back as it was', async ({ page }, info) => {
