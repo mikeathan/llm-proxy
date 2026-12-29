@@ -62,8 +62,12 @@ const NEAR_SHARE = 1 / 100
 /** Low over the ground (y = 0) it sees nearer, or what lies at one's feet in a street is cut away; but never nearer than a share of the distance. */
 const FEET_SHARE = 1 / 2
 const NEAREST_SHARE = 1 / 2000
+/** In metres: on a land it sees at least so near, or what grows round the camera is cut open while the look is far off. */
+const NEAR_METRES = 0.4
 
-export const nearOf = (off: number, height: number) => Math.min(off * NEAR_SHARE, Math.max(off * NEAREST_SHARE, Math.abs(height) * FEET_SHARE))
+/** `metre` is a metre of the land that is shown, where one is. */
+export const nearOf = (off: number, height: number, metre = Infinity) =>
+  Math.min(off * NEAR_SHARE, Math.max(off * NEAREST_SHARE, Math.min(Math.abs(height) * FEET_SHARE, metre * NEAR_METRES)))
 
 /** The ball round the points, for the light and its shadow; null for a scene with none. */
 export function ballOf(points: Vector3[]): { centre: Vector3; radius: number } | null {

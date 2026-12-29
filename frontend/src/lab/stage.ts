@@ -299,7 +299,7 @@ function makeStage(host: Element, options: LabStageOptions): LabStage {
   const reach = () => {
     if (camera.near !== near || camera.far !== far) return
     const off = camera.position.distanceTo(controls.target)
-    const [wantNear, wantFar] = [Math.max(NEAR / 10, nearOf(off, floor.height())), Math.max(FAR, off * FAR_SHARE)]
+    const [wantNear, wantFar] = [Math.max(NEAR / 10, nearOf(off, floor.height(), shares.land?.metre)), Math.max(FAR, off * FAR_SHARE)]
     if (wantNear / near < REACH_CHANGE && near / wantNear < REACH_CHANGE && wantFar / far < REACH_CHANGE && far / wantFar < REACH_CHANGE) return
     camera.near = near = wantNear
     camera.far = far = wantFar

@@ -23,6 +23,13 @@ describe('how near the camera sees', () => {
     // Seen from the side at the height of the ground, a scene does not flicker.
     expect(nearOf(1000, 0)).toBeGreaterThanOrEqual(0.5)
   })
+
+  it('cuts no tree of a land open, however far off what is looked at', () => {
+    expect(nearOf(400, 5, 1)).toBeCloseTo(0.4)
+    // Still never nearer than a share of the distance, or far things flicker.
+    expect(nearOf(4000, 5, 1)).toBeCloseTo(2)
+    expect(nearOf(10, 5, 1)).toBeCloseTo(0.1)
+  })
 })
 
 describe('framing a scene', () => {
