@@ -169,8 +169,9 @@ export function shallowWater(size: number, n: number, level: number, ground: Non
       flow[i]! += Math.min(1, (h * came) / (d * cell * cell)) * (came - flow[i]!)
     }
   }
-  /** Whether the last step left every cell as deep as it was and nothing running over its sides. */
+  /** How deep each cell was before the last picture. */
   const before = new Float32Array(n * n)
+  /** Whether that picture left every cell as deep as it was and nothing running over its sides. */
   function idle(h: number): boolean {
     if (coming.length) return false
     const [deeper, runs] = [STILL * h, STILL * cell * cell]

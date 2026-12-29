@@ -423,9 +423,11 @@ function makeStage(host: Element, options: LabStageOptions): LabStage {
       // Where only the view goes round what stands, the shadows are as they were; they are drawn anew as often as a still picture is all the same.
       const kept = turned && !moving && !relaid && now - cast < STILL_MS
       if (!kept) cast = now
-      renderer.shadowMap.autoUpdate = !kept
+      // A page may have set its shadows to be drawn only when it says so: that stays.
+      const asked = renderer.shadowMap.autoUpdate
+      renderer.shadowMap.autoUpdate = asked && !kept
       draw()
-      renderer.shadowMap.autoUpdate = true
+      renderer.shadowMap.autoUpdate = asked
     }
     nextFrame(tick)
   }
