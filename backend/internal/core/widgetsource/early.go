@@ -16,6 +16,7 @@ var (
 	calledHere    = regexp.MustCompile(`(?:^|[;{}])\s*\(\s*(?:function\b[^(){}]*\([^()]*\)|\([^()]*\)\s*=>)\s*$`)
 	namedFunction = regexp.MustCompile(`\bfunction\b[^(){}]*\([^{}]*\)\s*$`)
 	flowHead      = regexp.MustCompile(`\b(?:if|for|while|switch|catch|with)\s*\((?:[^()]|\((?:[^()]|\([^()]*\))*\))*\)\s*$`)
+	classHead     = regexp.MustCompile(`\bclass\b[^(){};]*$`)
 	parameters    = regexp.MustCompile(`(\w*)\s*\(([^()]*)\)\s*(?:=>|\{)`)
 )
 
@@ -28,6 +29,9 @@ func deferred(before string) bool {
 	switch trimmed := strings.TrimRight(head, " \t\r\n"); {
 	case calledHere.MatchString(head):
 		return false
+	// What a class's body says runs when one is made.
+	case classHead.MatchString(head):
+		return true
 	case strings.HasSuffix(trimmed, "=>") || namedFunction.MatchString(head):
 		return true
 	default:
@@ -77,13 +81,41 @@ func boundAgain(script, name string) bool {
 	})
 }
 
+// opensBlock says whether a "{" after this text opens a block of statements, and not a thing written out.
+var opensBlock = regexp.MustCompile(`(?:^|[;{}]|\)|=>|\b(?:else|try|do|finally))\s*$`)
+
+// statementOf is the statement that a place of a script stands in, up to that place: back over whole brackets and things written out, to a ";" or a block.
+func statementOf(script string, at int) string {
+	// Where each bracket that is closed and not yet opened stands.
+	var closed []int
+	for i := at - 1; i >= 0; i-- {
+		switch script[i] {
+		case ')', ']', '}':
+			closed = append(closed, i)
+		case '(', '[', '{':
+			// A block, closed again or one that the place stands in, is where its statement begins.
+			from := i
+			if len(closed) > 0 {
+				from, closed = closed[len(closed)-1], closed[:len(closed)-1]
+			}
+			if script[i] == '{' && opensBlock.MatchString(script[max(0, i-headerBytes):i]) {
+				return script[from+1 : at]
+			}
+		case ';':
+			if len(closed) == 0 {
+				return script[i+1 : at]
+			}
+		}
+	}
+	return script[:at]
+}
+
 // isUse says whether the name at this place reads the variable: not a member, a key or a method's name, and not in an arrow that runs later.
 func isUse(script string, at, end int) bool {
 	before, after := strings.TrimRight(script[:at], " \t\r\n"), strings.TrimLeft(script[end:], " \t\r\n")
 	member := strings.HasSuffix(before, ".") && !strings.HasSuffix(before, "...")
 	key := strings.HasPrefix(after, ":") && (strings.HasSuffix(before, "{") || strings.HasSuffix(before, ","))
-	statement := before[strings.LastIndexAny(before, ";{}")+1:]
-	return !member && !key && !strings.Contains(statement, "=>")
+	return !member && !key && !strings.Contains(statementOf(script, at), "=>")
 }
 
 // early is a use of a name before the line that declares it, by their places in the script.
