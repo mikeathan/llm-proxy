@@ -8,6 +8,8 @@ import LabPlayer from "./LabPlayer.vue"
 import { useLabPicture } from "../../composables/lab/useLabPicture"
 import { usePictureMost } from "../../composables/lab/usePictureMost"
 import { usePlayer } from "../../composables/lab/usePlayer"
+import { useSpaceToPlay } from "../../composables/lab/useSpaceToPlay"
+import { useResponsiveLayout } from "../../composables/ui/useResponsiveLayout"
 import { hasStage } from "../../domain/labCode"
 import { loadFrameLibrary } from "../../services/lab/frameLibrary"
 import { loadCity } from "../../services/lab/cityMap"
@@ -21,8 +23,8 @@ import type { WidgetFault } from "../../types/widgets"
 
 // One finished version, in the widgets' closed frame with the parts of the Lab's library it needs (ADR-0188). It opens on its first picture and stands still
 // until the owner presses Play. One that does not move by itself, or is code with a Start of its own, has no player and only starts again.
-// `pictured` says that the list has a picture of it; one that has none hands its first picture over by itself, once.
-const props = defineProps<{ code: string; title: string; pictured?: boolean }>()
+// `pictured` says that the list has a picture of it; one that has none hands its first picture over by itself, once. `keys` says that Space plays and pauses it.
+const props = defineProps<{ code: string; title: string; pictured?: boolean; keys?: boolean }>()
 const emit = defineEmits<{ fault: [WidgetFault | null]; picture: [Blob] }>()
 
 const library = ref("")
@@ -45,9 +47,11 @@ const notes = ref<string[]>([])
 const figures = ref<string[]>([])
 const beside = ref<InstanceType<typeof LabInputs> | null>(null)
 const playerBar = ref<InstanceType<typeof LabPlayer> | null>(null)
-/** Whether the inputs are open on a phone. */
+/** Whether the inputs are shown where they can be put away: over the picture, or on a phone. */
 const unfolded = ref(false)
 const { most, grow, wide } = usePictureMost(() => [beside.value?.$el, playerBar.value?.$el], () => `${inputs.value.length} ${unfolded.value}`)
+const { isMobile } = useResponsiveLayout()
+useSpaceToPlay(player.toggle, () => !!props.keys && moves.value)
 
 function restart() {
   keep.value = box.value?.offsetHeight ?? 0
@@ -116,7 +120,7 @@ onMounted(async () => {
           <template v-if="moves" #player="{ canFill, fill, full }">
             <LabPlayer
               ref="playerBar"
-              :time="clock?.time ?? 0" :furthest="furthest" :span="span" :playing="!!clock?.playing" :seeking="!clock || clock.seeking" :speed="speed" :can-fill="canFill" :full="full" :has-inputs="!!inputs.length" :inputs-shown="unfolded" @inputs="unfolded = !unfolded"
+              :time="clock?.time ?? 0" :furthest="furthest" :span="span" :playing="!!clock?.playing" :seeking="!clock || clock.seeking" :speed="speed" :can-fill="canFill" :full="full" :has-inputs="!!inputs.length" :inputs-over="full || !isMobile" :inputs-shown="unfolded" @inputs="unfolded = !unfolded"
               @toggle="player.toggle" @again="player.again" @seek="player.goTo" @speed="player.setSpeed" @fill="fill"
             />
           </template>

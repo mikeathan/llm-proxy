@@ -13,7 +13,7 @@ import { useSeenWhenZoomed } from "../../composables/ui/useSeenWhenZoomed"
 // window while a tall experiment reaches below it, on a phone right above the menu: a picture there fills the screen and takes every touch, so that nobody
 // could scroll past it to Play. On the full screen (`full`), and where the page has the phone to itself (usePhoneFill), there is no menu. A phone has all of it
 // in one row, for the picture's sake, and a page that is zoomed in keeps it in the part that is seen.
-const props = defineProps<{ time: number; furthest: number; span: number; playing: boolean; seeking: boolean; speed: number; canFill?: boolean; full?: boolean; hasInputs?: boolean; inputsShown?: boolean }>()
+const props = defineProps<{ time: number; furthest: number; span: number; playing: boolean; seeking: boolean; speed: number; canFill?: boolean; full?: boolean; hasInputs?: boolean; inputsOver?: boolean; inputsShown?: boolean }>()
 const emit = defineEmits<{ toggle: []; again: []; seek: [seconds: number]; speed: [value: number]; fill: []; inputs: [] }>()
 
 const { filled } = usePhoneFill()
@@ -56,7 +56,7 @@ function drop(e: Event) {
       >
         <option v-for="s in LAB_SPEEDS" :key="s.value" :value="s.value">{{ s.label }}</option>
       </select>
-      <BaseButton v-if="hasInputs && !full" variant="ghost" icon-only icon="filter" :label="LAB_CONTROLS" :aria-expanded="!!inputsShown" :class-name="`max-sm:order-6 sm:hidden ${inputsShown ? 'bg-surface-active text-primary' : ''}`" data-test="lab-inputs-toggle" @click="emit('inputs')" />
+      <BaseButton v-if="hasInputs" variant="ghost" icon-only icon="filter" :label="LAB_CONTROLS" :aria-expanded="!!inputsShown" :class-name="`max-sm:order-6 ${inputsOver ? '' : 'sm:hidden'} ${inputsShown ? 'bg-surface-active text-primary' : ''}`" data-test="lab-inputs-toggle" @click="emit('inputs')" />
       <BaseButton v-if="canFill" variant="ghost" icon-only icon="expand" class-name="max-sm:order-7" :label="WIDGET_FULL" data-test="widget-full" @click="emit('fill')" />
     </div>
   </div>

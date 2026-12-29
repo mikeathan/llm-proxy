@@ -146,11 +146,9 @@ test('a view that is held stays where it is while the scene plays, and the owner
   await page.waitForTimeout(1200)
   expect(await place(page)).toEqual(before)
   // What the page does for a button, and when it starts again, is its own code too.
-  if (info.project.name === 'mobile') {
-    // The picture makes room for them as they open, and a press before it has would miss.
-    await page.locator('[data-test="lab-inputs-toggle"]').click()
-    await page.waitForTimeout(600)
-  }
+  // The picture of a phone makes room for them as they open, and a press before it has would miss.
+  await page.locator('[data-test="lab-inputs-toggle"]').click()
+  await page.waitForTimeout(600)
   await page.getByRole('button', { name: 'Jump', exact: true }).click()
   await expect.poll(() => frameOf(page).evaluate(() => (globalThis as unknown as { jumped?: boolean }).jumped)).toBe(true)
   await page.locator('[data-test="lab-again"]').click()
