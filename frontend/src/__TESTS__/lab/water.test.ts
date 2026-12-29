@@ -224,6 +224,19 @@ describe('water that flows', () => {
     expect(highest).toBeLessThan(13.5)
   })
 
+  it('keeps a wave as high as it came in, a long way over a deep sea', () => {
+    // It lost nine tenths of its height before it was half way across: the tsunami that faded as it went.
+    const water = shallowWater(400, 81, 0, () => -10)
+    water.wave('left', 0.5, 20)
+    let [near, far] = [0, 0]
+    for (let k = 0; k < 40 * 60; k++) {
+      water.advance(1 / 60)
+      near = Math.max(near, water.depth[water.indexOf(-180, 0)]! - 10)
+      far = Math.max(far, water.depth[water.indexOf(120, 0)]! - 10)
+    }
+    expect(far / near).toBeGreaterThan(0.85)
+  })
+
   it('lets a wave out over the far side and brings little of it back', () => {
     const sea = seaWith(2, 6, CELLS)(14)
     expect(Math.max(...sea.map(Math.abs))).toBeLessThan(0.2)
@@ -466,6 +479,20 @@ describe('water held back and let go', () => {
     run(water, 10)
     expect(water.depth[water.indexOf(-SIZE / 2, 0)]).toBeCloseTo(5, 1)
     expect(water.depth[water.indexOf(-2, 0)]).toBeCloseTo(5, 1)
+  })
+
+  it('runs on over the edge of dry land, and does not pile up there as against a wall', () => {
+    // The flood of a dam reached the side of the square and filled it from there, like a bath.
+    const water = shallowWater(SIZE, CELLS, -5, (x) => -x * 0.05)
+    water.fill(-15, 0, 8, SIZE, 3)
+    const far = water.indexOf(SIZE / 2, 0)
+    let most = 0
+    for (let k = 0; k < 40 * 60; k++) {
+      water.advance(1 / 60)
+      most = Math.max(most, water.depth[far]!)
+    }
+    expect(most).toBeGreaterThan(0.05)
+    expect(water.depth[far]).toBeLessThan(most / 2)
   })
 
   it('can be poured where the land is dry', () => {

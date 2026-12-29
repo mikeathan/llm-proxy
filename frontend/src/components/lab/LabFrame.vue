@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { onBeforeUnmount, onMounted, ref, shallowRef } from "vue"
+import { computed, onBeforeUnmount, onMounted, ref, shallowRef } from "vue"
 import BaseButton from "../common/buttons/BaseButton.vue"
 import LoadingState from "../common/feedback/LoadingState.vue"
 import WidgetFrame from "../panels/WidgetFrame.vue"
@@ -23,11 +23,14 @@ import type { WidgetFault } from "../../types/widgets"
 
 // One finished version, in the widgets' closed frame with the parts of the Lab's library it needs (ADR-0188). It opens on its first picture and stands still
 // until the owner presses Play. One that does not move by itself, or is code with a Start of its own, has no player and only starts again.
+// `seed` shapes its land, city and life wherever its code says none.
 // `pictured` says that the list has a picture of it; one that has none hands its first picture over by itself, once. `keys` says that Space plays and pauses it.
-const props = defineProps<{ code: string; title: string; pictured?: boolean; keys?: boolean }>()
+const props = defineProps<{ code: string; title: string; pictured?: boolean; keys?: boolean; seed?: number }>()
 const emit = defineEmits<{ fault: [WidgetFault | null]; picture: [Blob] }>()
 
 const library = ref("")
+/** What the frame runs first. Joined once: it is megabytes long, and the player redraws all the time. */
+const runs = computed(() => (props.seed === undefined ? library.value : `globalThis.labSeed = ${props.seed};\n${library.value}`))
 /** The map of the place its city is to be, looked up here since the frame can ask for nothing (ADR-0192). */
 const city = shallowRef<CityFound | null>(null)
 const problem = ref("")
@@ -113,7 +116,7 @@ onMounted(async () => {
     <LoadingState v-else-if="!library" :label="LAB_LOADING" />
     <template v-else>
       <div ref="box" :style="keep ? { minHeight: `${keep}px` } : undefined">
-        <WidgetFrame ref="frame" :code="code" :title="title" :library="library" :fills="hasStage(code)" :city="city?.plan ?? null" :most="most" :grow="grow" :wide="wide" @lab="said" @fault="emit('fault', $event)" @clock="heard">
+        <WidgetFrame ref="frame" :code="code" :title="title" :library="runs" :fills="hasStage(code)" :city="city?.plan ?? null" :most="most" :grow="grow" :wide="wide" @lab="said" @fault="emit('fault', $event)" @clock="heard">
           <template v-if="inputs.length" #beside="{ full }">
             <LabInputs ref="beside" :inputs="inputs" :full="full" :shown="unfolded" :in-player="moves" @fold="unfolded = $event" @set="setInput" @press="frame?.tell({ type: 'lab-input', id: $event })" @reset="frame?.tell({ type: 'lab-inputs-reset' })" />
           </template>

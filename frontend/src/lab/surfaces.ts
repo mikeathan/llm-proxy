@@ -92,6 +92,13 @@ const KINDS: Record<LabSurface, Kind> = {
     const thread = Math.sin(((over ? y : x) % 1) * Math.PI)
     return { light: 0.75 + thread * 0.35 + (tiled(u, v, 30, 2, 17) - 0.5) * 0.15, high: thread * (over ? 1 : 0.8), rough: 0.96, other: (1 - thread) * 0.6 }
   } },
+  marble: { color: '#e4e0d8', other: '#66636b', relief: 0.5, at: (u, v) => {
+    // Veins: a wave across the square, bent out of true by noise. Its turns are whole numbers, so that it repeats without a seam.
+    const bend = tiled(u, v, 3, 4, 19)
+    const vein = (1 - Math.abs(Math.sin(Math.PI * (2 * u + v + bend * 1.6)))) ** 9
+    const fine = (1 - Math.abs(Math.sin(Math.PI * (u - 3 * v + tiled(u, v, 4, 4, 20) * 2)))) ** 16
+    return { light: 0.95 + (tiled(u, v, 3, 4, 21) - 0.5) * 0.22, high: 0.6 - vein * 0.12, rough: 0.14 + vein * 0.1, other: Math.min(1, vein * 0.85 + fine * 0.4) }
+  } },
 }
 export const SURFACES = Object.keys(KINDS) as LabSurface[]
 /** What a surface there is not looks like: a model also names what fx.world is made of, or a word of its own, and one word may not stop a whole scene. */

@@ -1,11 +1,12 @@
 import type { LabFlowingWater, LabIncomingWave, LabWaterOptions, LabWaterSide } from '../types/lab'
 
-// Water that flows, for the Lab's stage: the shallow water rules on a square grid, as columns joined by pipes (Mei, Decaudin and Hu, 2007). A wave goes at
+// Water that flows, for the Lab's stage: the shallow water rules on a square grid, as columns with a flow between each two, after the pipes of Mei, Decaudin and Hu (2007). A wave goes at
 // sqrt(g·depth), so it slows and steepens as it nears a shore, runs up over land, goes round an island and drains back, with none of it scripted.
 
 export const G = 9.8
-/** What is left of a flow, and of how far the outer cells are from rest, after a sixtieth of a second, so that a slow computer's larger steps come to the same. */
-const DRAG = 0.998
+/** What is left of a flow after a sixtieth of a second: over land that is dry at rest, which is rough, and over the sea, which hardly slows a long wave at all.
+ * Counted by time, so that a slow computer's larger steps come to the same. */
+const [ROUGH, OPEN] = [0.998, 0.9999]
 const TICKS = 60
 /** The share of a cell a wave may cross in one step before the sums stop being right, and the most steps in one picture. */
 const COURANT = 0.45
@@ -47,7 +48,11 @@ export function shallowWater(size: number, n: number, level: number, ground: Non
   const cell = size / (n - 1)
   const land = new Float32Array(n * n)
   const depth = new Float32Array(n * n)
-  const [left, right, back, front] = [new Float32Array(n * n), new Float32Array(n * n), new Float32Array(n * n), new Float32Array(n * n)]
+  // What flows over each side between two cells, in cubic units a second: towards +x from a cell to the next, and towards +z. One flow, that is slowed and
+  // turned about: with one for each way, a wave lost most of its height as it went.
+  const [alongX, alongZ] = [new Float32Array(n * n), new Float32Array(n * n)]
+  /** How much is to leave each cell in this step. */
+  const leaves = new Float32Array(n * n)
   const rest = new Float32Array(n * n)
   const xOf = (i: number) => (i % n) * cell - size / 2
   const zOf = (i: number) => Math.floor(i / n) * cell - size / 2
@@ -126,19 +131,24 @@ export function shallowWater(size: number, n: number, level: number, ground: Non
     for (const side of SIDES) {
       const lift = lifts.get(side)
       if (!lift && gives[side] <= 0) continue
-      const flow = { left: right, right: left, back: front, front: back }[side]
+      const [flow, at, way] = { left: [alongX, 0, 1], right: [alongX, -1, -1], back: [alongZ, 0, 1], front: [alongZ, -n, -1] }[side] as [Float32Array, number, number]
       const within = { left: 1, right: -1, back: n, front: -n }[side]
       for (let k = 0; k < n; k++) {
         const i = cellOf(side, k)
         // A lake filled above the sea ends here: it does not run off over the edge.
-        if (rest[i]! <= 0 || (!lift && start[i]! > rest[i]!)) continue
+        if (!lift && start[i]! > rest[i]!) continue
+        if (rest[i]! <= 0) {
+          // The land goes on beyond the edge: what floods it runs on, and does not stand there as against a wall.
+          depth[i]! *= 1 - Math.min(1, (h * Math.sqrt(gravity * depth[i]!)) / cell)
+          continue
+        }
         const still = Math.sqrt(gravity * rest[i]!)
         if (lift) {
           const came = Math.sqrt(gravity * Math.max(0, rest[i]! + lift[k]!))
           // Where water that comes back from inside stands higher, less goes in.
           const speed = Math.min(2 * (came - still), 4 * came - 2 * still - 2 * Math.sqrt(gravity * Math.max(0, land[i + within]! + depth[i + within]! - land[i]!)))
           depth[i] = Math.max(0, rest[i]! + lift[k]!)
-          flow[i] = Math.max(0, speed * depth[i]! * cell)
+          flow[i + at] = way * Math.max(0, speed * depth[i]! * cell)
         } else depth[i] = Math.max(0, depth[i]! - (gives[side] * h * 2 * (Math.sqrt(gravity * depth[i]!) - still) * depth[i]!) / cell)
       }
     }
@@ -156,17 +166,20 @@ export function shallowWater(size: number, n: number, level: number, ground: Non
   const deepestRest = rest.reduce((most, d) => Math.max(most, d), DRY)
   const through = () => size / Math.sqrt(gravity * deepestRest)
 
-  // Water takes its speed along with it: that is what steepens a wave into a breaking front and throws it up a beach.
-  function carry(flow: Float32Array, against: number, h: number, inside: (i: number) => boolean) {
-    const ahead = against < 0
-    for (let k = 0; k < flow.length; k++) {
-      // From the far end of the flow to where it comes from, so that each cell reads what its neighbour had.
-      const i = ahead ? flow.length - 1 - k : k
-      if (!inside(i)) continue
-      const came = flow[i + against]!
-      const d = depth[i + against]!
-      if (d <= DRY || depth[i]! <= DRY / 10 || solid[i] || (came === 0 && flow[i] === 0)) continue
-      flow[i]! += Math.min(1, (h * came) / (d * cell * cell)) * (came - flow[i]!)
+  // Water takes its speed along with it: that is what steepens a wave into a breaking front and throws it up a beach. `from` is the flow behind this one, seen
+  // the way that one runs, and `source` the cell it comes out of.
+  function take(flow: Float32Array, i: number, from: number, source: number, way: number, h: number) {
+    const came = flow[from]!
+    const d = depth[source]!
+    if (came * way <= 0 || d <= DRY || depth[i]! <= DRY / 10 || solid[i]) return
+    flow[i]! += Math.min(1, (h * Math.abs(came)) / (d * cell * cell)) * (came - flow[i]!)
+  }
+  function carry(flow: Float32Array, along: number, lines: number, h: number) {
+    for (let line = 0; line < n; line++) {
+      const at = (k: number) => line * lines + k * along
+      // From the far end of the flow to where it comes from, so that each side reads what the one behind it had.
+      for (let k = n - 2; k > 0; k--) take(flow, at(k), at(k - 1), at(k - 1), 1, h)
+      for (let k = 0; k < n - 2; k++) take(flow, at(k), at(k + 1), at(k + 2), -1, h)
     }
   }
   /** How deep each cell was before the last picture. */
@@ -176,45 +189,74 @@ export function shallowWater(size: number, n: number, level: number, ground: Non
     if (coming.length) return false
     const [deeper, runs] = [STILL * h, STILL * cell * cell]
     for (let i = 0; i < depth.length; i++) {
-      if (Math.abs(depth[i]! - before[i]!) > deeper || left[i]! > runs || right[i]! > runs || back[i]! > runs || front[i]! > runs) return false
+      if (Math.abs(depth[i]! - before[i]!) > deeper || Math.abs(alongX[i]!) > runs || Math.abs(alongZ[i]!) > runs) return false
     }
     return true
   }
+  /** Speeds up each flow by how much higher the water stands on one side of it than on the other. */
+  function push(h: number) {
+    const share = h * gravity
+    const [rough, open] = [ROUGH ** (h * TICKS), OPEN ** (h * TICKS)]
+    const turn = (flow: Float32Array, i: number, j: number) => {
+      if (solid[i] || solid[j]) { flow[i] = 0; return }
+      const fall = land[i]! + depth[i]! - land[j]! - depth[j]!
+      // As deep as the water it comes from: dry ground gives none.
+      const d = depth[fall > 0 ? i : j]!
+      const drag = rest[i]! > 0 || rest[j]! > 0 ? open : rough
+      flow[i] = d > 0 || flow[i] !== 0 ? flow[i]! * drag + share * d * fall : 0
+    }
+    for (let i = 0; i < depth.length; i++) {
+      if (i % n < n - 1) turn(alongX, i, i + 1)
+      if (i < n * (n - 1)) turn(alongZ, i, i + n)
+    }
+  }
+  /** Lets no more out of a cell in a step than is in it. */
+  function limit(h: number) {
+    const area = cell * cell
+    leaves.fill(0)
+    for (let i = 0; i < depth.length; i++) {
+      const [x, z] = [alongX[i]!, alongZ[i]!]
+      if (x !== 0) leaves[x > 0 ? i : i + 1]! += Math.abs(x) * h
+      if (z !== 0) leaves[z > 0 ? i : i + n]! += Math.abs(z) * h
+    }
+    const trim = (flow: Float32Array, i: number, j: number) => {
+      const from = flow[i]! > 0 ? i : j
+      if (leaves[from]! > depth[from]! * area) flow[i]! *= (depth[from]! * area) / leaves[from]!
+    }
+    for (let i = 0; i < depth.length; i++) {
+      if (alongX[i] !== 0) trim(alongX, i, i + 1)
+      if (alongZ[i] !== 0) trim(alongZ, i, i + n)
+    }
+  }
+  /** Whether a cell is of the sea, which goes on beyond the edge: not land, nor a lake filled above it. */
+  const drawnIn = (i: number) => rest[i]! > 0 && start[i]! <= rest[i]!
+  /** How much the edge draws a cell to rest: the most of its four sides, each as far as it gives way. */
+  function shoreOf(x: number, z: number): number {
+    const from = (gives: number, cells: number) => (cells < SHORE_CELLS ? gives * (1 - cells / SHORE_CELLS) : 0)
+    return Math.max(from(gives.left, x), from(gives.right, n - 1 - x), from(gives.back, z), from(gives.front, n - 1 - z))
+  }
   function step(h: number) {
     openSides(h, comeIn(h))
-    carry(right, -1, h, (i) => i % n > 0)
-    carry(left, 1, h, (i) => i % n < n - 1)
-    carry(front, -n, h, (i) => i >= n)
-    carry(back, n, h, (i) => i < n * (n - 1))
-    const share = h * gravity
-    const drag = DRAG ** (h * TICKS)
+    carry(alongX, 1, n, h)
+    carry(alongZ, n, 1, h)
+    push(h)
+    limit(h)
     const area = cell * cell
-    for (let i = 0; i < depth.length; i++) {
-      const d = depth[i]!
-      if (d <= 0) { left[i] = right[i] = back[i] = front[i] = 0; continue }
-      const x = i % n
-      const top = land[i]! + d
-      const out = (flow: Float32Array, inside: boolean, j: number) => (inside && !solid[j] ? Math.max(0, flow[i]! * drag + share * d * (top - land[j]! - depth[j]!)) : 0)
-      const l = out(left, x > 0, i - 1), r = out(right, x < n - 1, i + 1), b = out(back, i >= n, i - n), f = out(front, i < n * (n - 1), i + n)
-      const all = (l + r + b + f) * h
-      const keep = all > d * area ? (d * area) / all : 1
-      left[i] = l * keep; right[i] = r * keep; back[i] = b * keep; front[i] = f * keep
-    }
     easeSides(h)
     const pull = 1 - (1 - GIVES) ** (h * TICKS)
     for (let i = 0; i < depth.length; i++) {
       const x = i % n
       const z = (i - x) / n
-      const came = (x > 0 ? right[i - 1]! : 0) + (x < n - 1 ? left[i + 1]! : 0) + (z > 0 ? front[i - n]! : 0) + (z < n - 1 ? back[i + n]! : 0)
-      depth[i] = Math.max(0, depth[i]! + ((came - left[i]! - right[i]! - back[i]! - front[i]!) * h) / area)
+      const came = (x > 0 ? alongX[i - 1]! : 0) - alongX[i]! + (z > 0 ? alongZ[i - n]! : 0) - alongZ[i]!
+      depth[i] = Math.max(0, depth[i]! + (came * h) / area)
       if (rest[i] === 0 && depth[i]! < film) depth[i]! *= 1 - Math.min(1, SOAKS * h)
-      if (rest[i]! <= 0 || start[i]! > rest[i]!) continue
-      let edge = 0
-      if (x < SHORE_CELLS) edge = gives.left * (1 - x / SHORE_CELLS)
-      if (n - 1 - x < SHORE_CELLS) edge = Math.max(edge, gives.right * (1 - (n - 1 - x) / SHORE_CELLS))
-      if (z < SHORE_CELLS) edge = Math.max(edge, gives.back * (1 - z / SHORE_CELLS))
-      if (n - 1 - z < SHORE_CELLS) edge = Math.max(edge, gives.front * (1 - (n - 1 - z) / SHORE_CELLS))
-      if (edge > 0) depth[i]! += (rest[i]! - depth[i]!) * pull * edge
+      if (!drawnIn(i)) continue
+      const edge = shoreOf(x, z)
+      if (edge <= 0) continue
+      depth[i]! += (rest[i]! - depth[i]!) * pull * edge
+      // The flows are calmed as much: with the height alone, much of a high wave came back off the edge.
+      alongX[i]! *= 1 - pull * edge
+      alongZ[i]! *= 1 - pull * edge
     }
   }
   function advance(dt: number) {
@@ -231,6 +273,8 @@ export function shallowWater(size: number, n: number, level: number, ground: Non
     const at = (v: number) => Math.max(0, Math.min(n - 1, Math.round((v + size / 2) / cell)))
     return at(z) * n + at(x)
   }
+  /** What flows through a cell along one way: between what comes in on one side and what goes out on the other. At the edge there is only one side. */
+  const flowAt = (flow: Float32Array, i: number, k: number, back: number) => ((k < n - 1 ? flow[i]! : flow[i - back]!) + (k > 0 ? flow[i - back]! : flow[i]!)) / 2
   /** The cells of a rectangle `width` along x and `deep` along z, turned round y as a mesh is. */
   function cellsOf(x: number, z: number, width: number, deep: number, turn: number) {
     const [c, s] = [Math.cos(turn), Math.sin(turn)]
@@ -281,8 +325,8 @@ export function shallowWater(size: number, n: number, level: number, ground: Non
       for (const i of met) depth[i] = Math.max(depth[i]! / 2, depth[i]! + (volume * share(i)) / (sum * cell * cell))
     },
     /** How the water at a cell moves along x and along z. */
-    runX: (i: number) => (depth[i]! > DRY ? (right[i]! - left[i]!) / (depth[i]! * cell) : 0),
-    runZ: (i: number) => (depth[i]! > DRY ? (front[i]! - back[i]!) / (depth[i]! * cell) : 0),
+    runX: (i: number) => (depth[i]! > DRY ? flowAt(alongX, i, i % n, 1) / (depth[i]! * cell) : 0),
+    runZ: (i: number) => (depth[i]! > DRY ? flowAt(alongZ, i, Math.floor(i / n), n) / (depth[i]! * cell) : 0),
     /** How high the waves that come in over a side stand this far outside it: they are seen on their way. Null when none does. */
     offshore(side: LabWaterSide): ((off: number) => number) | null {
       const here = coming.filter((wave) => wave.side === side)
@@ -301,7 +345,9 @@ export function shallowWater(size: number, n: number, level: number, ground: Non
       stir()
       for (const i of cells) {
         solid[i]!++
-        depth[i] = rest[i] = left[i] = right[i] = back[i] = front[i] = 0
+        depth[i] = rest[i] = alongX[i] = alongZ[i] = 0
+        if (i % n > 0) alongX[i - 1] = 0
+        if (i >= n) alongZ[i - n] = 0
       }
       return {
         remove() {
@@ -333,7 +379,7 @@ export function shallowWater(size: number, n: number, level: number, ground: Non
       runs = { x: 0, z: 0 }
       gives.left = gives.right = gives.back = gives.front = 1
       for (let i = 0; i < depth.length; i++) depth[i] = solid[i] ? 0 : start[i]!
-      for (const f of [left, right, back, front]) f.fill(0)
+      for (const f of [alongX, alongZ]) f.fill(0)
     },
   }
 }

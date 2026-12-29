@@ -6,10 +6,10 @@ import { smooth } from './relief'
 // Each is worked out in shares of the side of the square, and fills most of it: a coast that wanders, with bays and headlands, beaches and cliffs, ridges and
 // valleys inland, and small islands off it. The level of the sea is 0 here.
 
-export const FORMS = ['island', 'volcano', 'archipelago', 'atoll', 'coast', 'mountains', 'valley', 'hills', 'lake', 'river'] as const
+export const FORMS = ['island', 'great-island', 'volcano', 'archipelago', 'atoll', 'coast', 'mountains', 'valley', 'hills', 'lake', 'river'] as const
 
 /** How high the summit is, in sizes, when the page does not say. */
-const PEAK: Record<LabLandForm, number> = { island: 0.13, volcano: 0.22, archipelago: 0.1, atoll: 0.018, coast: 0.13, mountains: 0.3, valley: 0.2, hills: 0.07, lake: 0.1, river: 0.09 }
+const PEAK: Record<LabLandForm, number> = { island: 0.13, 'great-island': 0.12, volcano: 0.22, archipelago: 0.1, atoll: 0.018, coast: 0.13, mountains: 0.3, valley: 0.2, hills: 0.07, lake: 0.1, river: 0.09 }
 /** How deep the sea floor lies away from a coast, and over how far it gets there. */
 const DEEP = 0.07
 const DROPS = 0.16
@@ -168,6 +168,42 @@ function volcanoOf(peak: number, seed: number, by: Shaped): Height {
   }
 }
 
+/** The parts a great island is made of: where each lies, how wide it is, and how high its mountains are as a share of the summit. They run into each other, with deep
+ * bays where they meet. */
+const MASSES = [[-0.13, 0.03, 0.25, 1], [0.17, -0.1, 0.19, 0.74], [0.13, 0.17, 0.15, 0.55], [-0.27, -0.19, 0.11, 0.4], [0.29, 0.1, 0.09, 0.3]] as const
+/** How far from the middle of the square its land may reach. */
+const WITHIN = 0.47
+
+function greatOf(peak: number, seed: number, by: Shaped): Height {
+  // Turned and nudged by the seed, so that no two have their parts in the same places.
+  const turn = noise(seed * 0.71, 3.5, 1.5, 2) * Math.PI * 2
+  const masses = MASSES.map(([x, z, radius, high], i) => ({
+    x: x * Math.cos(turn) - z * Math.sin(turn) + noise(seed, i * 5.3, 0.5, 2) * 0.09,
+    z: x * Math.sin(turn) + z * Math.cos(turn) + noise(i * 5.3, seed, 2.5, 2) * 0.09,
+    radius: radius * (1 + noise(seed * 1.7, i * 2.9, 4.5, 2) * 0.35),
+    high,
+  }))
+  // Sand and cliffs are a share of the square: as on a small island they would be hundreds of metres across here.
+  const coast = { ...by, beach: by.beach * 0.3, cliffs: by.cliffs * 0.5 }
+  return (u, v) => {
+    let [d, high] = [-1, 0]
+    for (const [i, m] of masses.entries()) {
+      const [x, z] = [u - m.x, v - m.z]
+      d = Math.max(d, inland(x, z, m.radius, seed + i * 17, by.rough))
+      // Each has its range: long one way, with valleys that run down from it.
+      const way = turn + i * 1.9
+      const [along, across] = [x * Math.cos(way) + z * Math.sin(way), z * Math.cos(way) - x * Math.sin(way)]
+      const range = Math.exp(-((along / (m.radius * 0.75)) ** 2 + (across / (m.radius * 0.34)) ** 2))
+      high = Math.max(high, m.high * range * (0.55 + 0.6 * ridge(u * 1.6, v * 1.6, seed + i)) * (1 - 0.45 * valleys(x, z, seed + i, 5) * smooth(0.02, 0.09, Math.hypot(x, z))))
+    }
+    // Inlets that bite far into the coast.
+    const inlet = Math.max(0, wander(u, v, seed + 13, 6.5) - 0.12) * 0.34 * by.rough * (1 - smooth(0.04, 0.16, d))
+    d = Math.min(d - inlet, WITHIN - Math.max(Math.abs(u), Math.abs(v)))
+    const h = ashore(u, v, d, peak * 0.24, seed, coast)
+    return d > 0 ? h + peak * high * smooth(0, 0.11, d) : h
+  }
+}
+
 function shapeOf(form: LabLandForm, peak: number, seed: number, by: Shaped): Height {
   if (form === 'mountains' || form === 'valley' || form === 'hills') return uplandOf(form, peak, seed, by)
   if (form === 'lake' || form === 'river') return inlandWater(form, peak, seed, by)
@@ -193,6 +229,7 @@ function shapeOf(form: LabLandForm, peak: number, seed: number, by: Shaped): Hei
     return Math.max(most, ashore(u, v, d, peak * share, seed + i, by))
   }, -DEEP)
   if (form === 'volcano') return volcanoOf(peak, seed, by)
+  if (form === 'great-island') return greatOf(peak, seed, by)
   const [px, pz] = [wander(1, 2, seed, 1) * 0.3, wander(2, 1, seed, 1) * 0.3]
   return (u, v) => {
     const d = inland(u, v, 0.4, seed, by.rough)
@@ -222,10 +259,11 @@ const AROUND: Partial<Record<LabLandForm, LabAround>> = { coast: 'hills', mounta
 export function formShape(form: LabLandForm, size: number, level: number, seed: number, peak?: number, settings: LabLandShaping = {}): LabLandShape {
   const high = (peak ?? PEAK[form] * size) / size
   const by = shapedBy(settings)
-  const shape = shapeOf(form, high, seed % 100, by)
+  const shape = shapeOf(form, high, seed, by)
   const around = AROUND[form] ?? 'sea'
   const dry = form === 'mountains' || form === 'valley' || form === 'hills'
-  const horizon = around === 'sea' ? horizonOf(seed % 100) : null
+  // Beside a great island those on the horizon were flat cut-outs.
+  const horizon = around === 'sea' && form !== 'great-island' ? horizonOf(seed) : null
   return {
     height: (x, z) => level + size * shape(x / size, z / size),
     beyond: horizon ? (x, z) => size * horizon(x / size, z / size) : undefined,
@@ -233,7 +271,7 @@ export function formShape(form: LabLandForm, size: number, level: number, seed: 
     // A height that is said everywhere goes on as it says: an edge that is high was drawn out into bars.
     endless: form === 'coast' || dry,
     dry,
-    inner: form === 'lake' ? [0, 0] : form === 'river' ? [0, course(0, seed % 100) * size] : undefined,
+    inner: form === 'lake' ? [0, 0] : form === 'river' ? [0, course(0, seed) * size] : undefined,
     snow: form === 'mountains' ? high * SNOWY : undefined,
   }
 }

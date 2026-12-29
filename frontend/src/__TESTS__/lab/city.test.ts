@@ -92,7 +92,7 @@ describe('fx.city', () => {
     Object.assign(globalThis, { labCity: given })
     const steps: LabStep[] = []
     const stage = { scene: new Scene(), sun: null, onFrame: (s: LabStep) => steps.push(s) }
-    const city = fx.city(stage, more)
+    const city = fx.city(stage, { seed: 7, ...more })
     return { city, stage, run: (seconds: number) => { for (let t = 0; t < seconds; t += 0.05) for (const s of steps) s(0.05, t) } }
   }
   const small: CityPlan = { half: 750, parts: [part([box(0, 0, 20)], { height: 40 }), part([box(300, 0, 20)], { height: 40 }), part([box(900, 0, 20)])], roads: [{ width: 10, line: [-400, 50, 400, 50] }], water: [], green: [] }
@@ -107,7 +107,7 @@ describe('fx.city', () => {
     Object.assign(globalThis, { labCity: undefined })
     const stage = { scene: new Scene(), sun: null, onFrame: () => {} }
     Object.assign(stage.scene.userData, shares)
-    const city = fx.city(stage, more)
+    const city = fx.city(stage, { seed: 7, ...more })
     return { city, metre: stage.scene.userData.metre as number }
   }
 

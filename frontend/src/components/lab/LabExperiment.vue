@@ -8,6 +8,7 @@ import LabBuildProgress from "./LabBuildProgress.vue"
 import LabFrame from "./LabFrame.vue"
 import { useServerVersion } from "../../composables/system/useServerVersion"
 import { LabService } from "../../services/lab/labService"
+import { labSeedOf } from "../../domain/labCode"
 import { downloadBlob } from "../../utils/download"
 import { blobToBase64 } from "../../utils/base64"
 import { LAB_BUILDING, LAB_CHANGE, LAB_CHANGE_LABEL, LAB_COMPARE, LAB_COMPARE_END, LAB_FIX, LAB_FIXED, LAB_FIX_NOTE, LAB_HISTORY, LAB_NO_PICTURE, LAB_PURPOSE, LAB_PURPOSES, LAB_PURPOSE_NOTE, LAB_RELOAD, LAB_REQUEST_MAX, LAB_RETRY, LAB_SAVE_PICTURE, LAB_SEEN, LAB_SEND_PICTURE, LAB_SEND_PICTURE_NOTE, LAB_STALE, LAB_STARTING, labAbout, labPictureFile, labTook, labVersionName } from "../../constants/lab"
@@ -91,13 +92,13 @@ async function change() {
       <div v-if="shown && code" :class="['grid min-w-0 gap-3', compared ? 'lg:grid-cols-2' : '']">
         <div class="flex min-w-0 flex-col gap-1">
           <p v-if="compared" class="m-0 flex min-h-9 items-center text-[length:var(--text-small)] text-muted max-sm:px-3">{{ labVersionName(shown.n) }}</p>
-          <LabFrame ref="frame" :key="`${experiment.id}/${shown.n}`" keys :code="code" :title="experiment.title" :pictured="shown.picture" @fault="stopped" @picture="emit('picture', shown.n, $event)" />
+          <LabFrame ref="frame" :key="`${experiment.id}/${shown.n}`" keys :seed="labSeedOf(experiment.id)" :code="code" :title="experiment.title" :pictured="shown.picture" @fault="stopped" @picture="emit('picture', shown.n, $event)" />
         </div>
         <div v-if="compared" class="flex min-w-0 flex-col gap-1" data-test="lab-compared">
           <p class="m-0 flex min-h-9 items-center justify-between text-[length:var(--text-small)] text-muted max-sm:px-3">{{ labVersionName(compared) }}
             <BaseButton variant="ghost" size="sm" data-test="lab-compare-end" @click="emit('compare', 0)">{{ LAB_COMPARE_END }}</BaseButton>
           </p>
-          <LabFrame v-if="comparedCode" :key="`${experiment.id}/${compared}`" :code="comparedCode" :title="`${experiment.title}, ${labVersionName(compared)}`" pictured />
+          <LabFrame v-if="comparedCode" :key="`${experiment.id}/${compared}`" :seed="labSeedOf(experiment.id)" :code="comparedCode" :title="`${experiment.title}, ${labVersionName(compared)}`" pictured />
         </div>
       </div>
       <LabBuildProgress v-if="building" :key="experiment.id" :experiment="experiment.id" :build="experiment.build" :busy="busy" @stop="emit('stop')" />

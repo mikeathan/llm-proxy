@@ -4,7 +4,9 @@ import { pointsOf } from '../../lab/framing'
 import { land } from '../../lab/land'
 import { CLIMATES } from '../../lab/land/climates'
 import { life } from '../../lab/life'
+import { formShape } from '../../lab/land/forms'
 import { reliefOf } from '../../lab/land/relief'
+import { settleOf } from '../../lab/land/settle'
 import { shapesOf } from '../../lab/land/shapes'
 import type { LabSceneShares, LabStage, LabStep } from '../../types/lab'
 import type { LabLandOptions, LabPlant } from '../../types/labLand'
@@ -20,7 +22,8 @@ function setting(options: LabLandOptions = {}, before: (scene: Scene) => void = 
   camera.updateMatrixWorld()
   const stage = { scene, camera, sun: null, controls: { target: new Vector3() }, onFrame: (s: LabStep) => { steps.push(s) } } as unknown as LabStage
   const sky = vi.fn()
-  const made = land(stage, sky, options)
+  // The same land in every run; a test of a land with no seed says `seed: undefined`.
+  const made = land(stage, sky, { seed: 5, ...options })
   const draw = () => { scene.updateMatrixWorld(); scene.onBeforeRender({} as never, scene, camera, null as never, null as never, null as never) }
   const copies = () => (made.group.children.flatMap((o) => o.children) as InstancedMesh[]).filter((o) => o.isInstancedMesh)
   /** Where each plant stands, and how high it is. */
@@ -37,6 +40,88 @@ describe('how large an island of the sea is read', () => {
     expect(metre({ size: 40, form: 'island' })).toBeCloseTo(5.2)
     expect(metre({ size: 520, form: 'mountains' })).toBeCloseTo(8)
     expect(metre({ size: 520 })).toBeCloseTo(8)
+  })
+})
+
+describe('an island in its sea', () => {
+  it('is what the picture is filled with, not the whole square of water round it', () => {
+    // Framed by the water, an island was a speck in the middle of the picture.
+    const { scene } = setting({ size: 400, form: 'island', climate: 'tropical' }, (s) => {
+      const sea = new Mesh(new BoxGeometry(400, 0.1, 400), new MeshStandardMaterial())
+      sea.userData.water = true
+      s.add(sea)
+      // The scene itself tells the others where its water is, under the same name.
+      s.userData.water = () => null
+    })
+    const points = pointsOf(scene)
+    expect(points.length).toBeGreaterThan(0)
+    expect(Math.max(...points.map((p) => Math.abs(p.x)))).toBeLessThan(190)
+    expect(Math.max(...points.map((p) => p.y))).toBeGreaterThan(20)
+  })
+  it('leaves the picture to what a page stands on it', () => {
+    const { scene } = setting({ size: 400, form: 'island' })
+    const house = new Mesh(new BoxGeometry(2, 2, 2), new MeshStandardMaterial())
+    scene.add(house)
+    expect(Math.max(...pointsOf(scene).map((p) => p.length()))).toBeLessThan(2)
+  })
+})
+
+describe('people on an island', () => {
+  it('live on it where villages are asked for, and nowhere out in the water', () => {
+    const at = (villages: number) => {
+      const made = setting({ size: 500, form: 'island', climate: 'tropical', villages })
+      made.draw()
+      const walls = made.places().filter((p) => p.geometry.attributes.leaf!.getX(0) < -1.5)
+      return { walls, ground: made.made.heightAt }
+    }
+    expect(at(0).walls).toHaveLength(0)
+    const { walls, ground } = at(0.7)
+    expect(walls.length).toBeGreaterThan(10)
+    for (const w of walls) {
+      expect(Math.max(Math.abs(w.x), Math.abs(w.z))).toBeLessThan(250)
+      expect(ground(w.x, w.z)).toBeGreaterThan(0)
+    }
+  })
+})
+
+describe('a village on an island', () => {
+  it('is large, and stands as it grew: no two houses on each other and facing every way', () => {
+    const made = setting({ size: 500, form: 'island', climate: 'tropical', villages: 0.7 })
+    made.draw()
+    // The houses are the copies whose shape has walls; each is read with the way it faces.
+    const walls = made.copies().filter((m) => m.geometry.attributes.leaf!.getX(0) < -1.5).flatMap((m) => Array.from({ length: m.count }, (_v, i) => { const a = m.instanceMatrix.array; return { x: a[i * 16 + 12]!, z: a[i * 16 + 14]!, turn: Math.atan2(a[i * 16 + 8]!, a[i * 16]!) } }))
+    expect(walls.length).toBeGreaterThan(120)
+    expect(new Set(walls.map((w) => Math.round(w.turn * 4))).size).toBeGreaterThan(12)
+    // By the shore and in the lowland: none on a summit or in a crater.
+    for (const w of walls) expect(made.made.heightAt(w.x, w.z)).toBeLessThan(0.08 * 500)
+    const metre = made.shares.land!.metre
+    for (const [i, a] of walls.entries()) for (const b of walls.slice(i + 1)) expect(Math.hypot(a.x - b.x, a.z - b.z)).toBeGreaterThan(9 * metre)
+  })
+})
+
+describe('a great island', () => {
+  const SIZE = 2000
+  /** Whether each place of a net over the square is land, and how high. */
+  const heights = (seed: number) => {
+    // The form alone: a whole land with its ground and plants took over 5 seconds with coverage on a slow computer.
+    const at = formShape('great-island', SIZE, 0, seed).height
+    return Array.from({ length: 81 * 81 }, (_v, i) => at(((i % 81) / 80 - 0.5) * SIZE, (Math.floor(i / 81) / 80 - 0.5) * SIZE))
+  }
+  it('is broad, mountainous in more than one place and has its sea all round, whatever its seed', () => {
+    for (const seed of [1, 7, 23]) {
+      const h = heights(seed)
+      const land = h.filter((y) => y > 0).length / h.length
+      expect(land).toBeGreaterThan(0.3)
+      expect(land).toBeLessThan(0.75)
+      for (let i = 0; i < 81; i++) for (const edge of [i, 80 * 81 + i, i * 81, i * 81 + 80]) expect(h[edge]).toBeLessThan(0)
+      // High ground far from the highest: a second range.
+      const top = h.indexOf(Math.max(...h))
+      const off = (i: number) => Math.hypot((i % 81) - (top % 81), Math.floor(i / 81) - Math.floor(top / 81))
+      expect(Math.max(...h.filter((_y, i) => off(i) > 24))).toBeGreaterThan(h[top]! * 0.4)
+    }
+  })
+  it('is not the same island for another seed', () => {
+    expect(heights(1)).not.toEqual(heights(2))
   })
 })
 
@@ -244,7 +329,7 @@ describe('trees that are knocked over', () => {
 })
 
 describe('forests and rocks where a page asks for them', () => {
-  const trees = (options: LabLandOptions) => { const at = setting({ size: 200, grass: 0, rocks: 0, ...options }); at.draw(); return at.places() }
+  const trees = (options: LabLandOptions) => { const at = setting({ size: 200, grass: 0, rocks: 0, seed: 5, ...options }); at.draw(); return at.places() }
   const within = (places: { x: number; z: number }[], x: number, z: number, r: number) => places.filter((p) => Math.hypot(p.x - x, p.z - z) < r).length
   it('stands a forest there, thicker the denser it is said to be', () => {
     const at = (density: number) => within(trees({ trees: 0, woods: [{ x: 40, z: -30, radius: 30, density }] }), 40, -30, 30)
@@ -279,5 +364,41 @@ describe('the colours of the ground', () => {
     const light = (c: unknown) => { const k = new Color(c as string); return 0.2126 * k.r + 0.7152 * k.g + 0.0722 * k.b }
     expect(light(out.sand)).toBeCloseTo(0.55, 1)
     expect([out.grass, out.snow]).toEqual(['#5b8e4a', '#ffffff'])
+  })
+})
+
+describe('a land with no seed said', () => {
+  const at = (options: LabLandOptions, drawn: number) => {
+    const random = vi.spyOn(Math, 'random').mockReturnValue(drawn)
+    const { made } = setting({ size: 400, form: 'island', seed: undefined, ...options })
+    random.mockRestore()
+    return Array.from({ length: 41 }, (_v, i) => made.heightAt(i * 8 - 160, i * 3 - 60))
+  }
+  it('is another every time', () => {
+    expect(at({}, 0.1)).not.toEqual(at({}, 0.7))
+  })
+  it('is the same every time in an experiment of the Lab, which brings its own seed', () => {
+    vi.stubGlobal('labSeed', 12)
+    expect(at({}, 0.1)).toEqual(at({}, 0.7))
+    expect(at({}, 0.1)).toEqual(at({ seed: 12 }, 0.1))
+    vi.unstubAllGlobals()
+  })
+  it('is the same every time where a seed is said, also a seed of none', () => {
+    expect(at({ seed: 12 }, 0.1)).toEqual(at({ seed: 12 }, 0.7))
+    expect(at({ seed: 0 }, 0.1)).toEqual(at({ seed: 0 }, 0.7))
+  })
+})
+
+describe('more houses than there is room for', () => {
+  it('are thinned in every village of an island, and none is left empty', () => {
+    const settled = settleOf({ size: 600, seed: 5, villages: 1, isle: true, level: 0, town: 0, metre: 0.4, height: () => 8 } as never)
+    const flat = { heightAt: () => 8, slopeAt: () => 0 }
+    const homes = (most: number) => settled.houses(most, flat, () => true)
+    const all = homes(100_000)
+    const few = homes(Math.floor(all.length / 3))
+    expect(few).toHaveLength(Math.floor(all.length / 3))
+    // What stands at the end of the list, the last village, has its share too.
+    const last = all.slice(-40)
+    expect(few.filter((h) => last.some((l) => l.x === h.x && l.z === h.z)).length).toBeGreaterThan(5)
   })
 })

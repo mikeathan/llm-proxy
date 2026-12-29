@@ -12,8 +12,15 @@ const COPY_POINTS = 8
 /** Whether an object is part of the setting (a sky, stars, the stage's own helpers) and not of what is framed. */
 export const isBackdrop = (o: Object3D) => !!o.userData.backdrop
 
+/** Whether an object is the water's own surface. The scene's `water` is no such mark: under that name it tells its parts where water stands (effects.ts). */
+const isWater = (o: Object3D) => o.userData.water === true
+
 /** Points on the outline of what is to be seen, in the world; of what a setting is framed by where there is nothing else. */
 export function pointsOf(root: Object3D): Vector3[] {
+  // Where nothing but the water stands round an island, it is the island that is looked at.
+  const bare = !outlineOf(root, (o) => !isBackdrop(o) && !isWater(o)).length
+  const island = bare ? outlineOf(root, (o) => !isWater(o) && (!isBackdrop(o) || !!o.userData.shore)) : []
+  if (island.length) return island
   const points = outlineOf(root, (o) => !isBackdrop(o))
   return points.length ? points : outlineOf(root, (o) => !isBackdrop(o) || !!o.userData.frames)
 }
@@ -26,7 +33,7 @@ const spanOf = (points: Vector3[]) => {
 /** The points of the things of a scene, for a view or a measure asked for by hand: without a water that is far wider than they are, or those would be specks. */
 export function thingsOf(root: Object3D): Vector3[] {
   const all = pointsOf(root)
-  const dry = outlineOf(root, (o) => !isBackdrop(o) && !o.userData.water)
+  const dry = outlineOf(root, (o) => !isBackdrop(o) && !isWater(o))
   return dry.length && spanOf(dry) * WIDE_WATER < spanOf(all) ? dry : all
 }
 function outlineOf(root: Object3D, counts: (o: Object3D) => boolean): Vector3[] {

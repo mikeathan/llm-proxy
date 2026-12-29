@@ -5,6 +5,7 @@ import type { LabBody, LabLamp as Lamp, LabPlanet, LabPlanetOptions, LabSpace, L
 import { starField, sunBall, worldOf } from './space/bodies'
 import { FACTS } from './space/facts'
 import { LOOKS } from './space/looks'
+import { seedOf } from './city/invent'
 import { pathOf, placeOn } from './space/orbit'
 import { vec } from './vec'
 
@@ -97,7 +98,7 @@ export function space(stage: LabStage, given: LabSpaceOptions = {}, clock = (glo
     const look = lookOf(name, o)
     const facts = isKnown(name) ? FACTS[name] : null
     const radius = sure(o.radius, 1)
-    const { ball, leaning, veil } = worldOf(renderer, radius, look, lamp, sure(o.seed, 1 + moving.length))
+    const { ball, leaning, veil } = worldOf(renderer, radius, look, lamp, seedOf(o.seed, moving.length))
     leaning.rotation.z = -sure(o.tilt, facts?.tilt ?? 0) * DEGREE
     const around = o.around
     const goes = around !== undefined || o.distance !== undefined
