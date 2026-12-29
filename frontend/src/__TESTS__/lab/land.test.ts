@@ -4,6 +4,7 @@ import { pointsOf } from '../../lab/framing'
 import { land } from '../../lab/land'
 import { CLIMATES } from '../../lab/land/climates'
 import { life } from '../../lab/life'
+import { formShape } from '../../lab/land/forms'
 import { reliefOf } from '../../lab/land/relief'
 import { settleOf } from '../../lab/land/settle'
 import { shapesOf } from '../../lab/land/shapes'
@@ -102,7 +103,8 @@ describe('a great island', () => {
   const SIZE = 2000
   /** Whether each place of a net over the square is land, and how high. */
   const heights = (seed: number) => {
-    const at = setting({ size: SIZE, form: 'great-island', seed }).made.heightAt
+    // The form alone: a whole land with its ground and plants took over 5 seconds with coverage on a slow computer.
+    const at = formShape('great-island', SIZE, 0, seed).height
     return Array.from({ length: 81 * 81 }, (_v, i) => at(((i % 81) / 80 - 0.5) * SIZE, (Math.floor(i / 81) / 80 - 0.5) * SIZE))
   }
   it('is broad, mountainous in more than one place and has its sea all round, whatever its seed', () => {

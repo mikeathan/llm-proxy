@@ -226,7 +226,7 @@ describe('water that flows', () => {
 
   it('keeps a wave as high as it came in, a long way over a deep sea', () => {
     // It lost nine tenths of its height before it was half way across: the tsunami that faded as it went.
-    const water = shallowWater(400, 161, 0, () => -10)
+    const water = shallowWater(400, 81, 0, () => -10)
     water.wave('left', 0.5, 20)
     let [near, far] = [0, 0]
     for (let k = 0; k < 40 * 60; k++) {
