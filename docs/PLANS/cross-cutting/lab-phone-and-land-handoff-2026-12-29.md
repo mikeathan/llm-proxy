@@ -10,8 +10,7 @@ evidence: Owner, 2026-12-29 - text under the picture halves a phone's view; open
 
 # Handoff: the Lab on a phone, land with uses, real country and the tsunami
 
-**State:** on `main`, **uncommitted** (nothing was committed or pushed). Include the rebuilt
-`backend/internal/transport/http/frontend_dist/index.html` in the commit. It replaces the handoff of 2026-12-28 (#571, merged).
+**State:** branch `claude/lab-land-and-phone`, pushed with a pull request to `main`; not merged or deployed. It replaces the handoff of 2026-12-28 (#571, merged).
 
 ## Built
 SPEC-003 2.187, ADR-0211: land uses (`lab/land/use.ts`), the country round a real place out to 8 km
@@ -19,7 +18,7 @@ SPEC-003 2.187, ADR-0211: land uses (`lab/land/use.ts`), the country round a rea
 on an action (`LabInputs.vue`), and the incoming wave no longer taken out at the field's edge (`lab/water.ts`).
 
 ## Left, in order
-1. Commit and deploy (needs the owner's yes).
+1. Merge and deploy (needs the owner's yes).
 2. Owner on a real phone, and in Safari: the folded and opened inputs, the picture's size, how fast a real city runs, and
    the tools button in the corner of a picture.
 3. Far buildings differ by land type (flat industrial roofs, towers in centres): approved, not built. Today they are paint.
