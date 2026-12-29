@@ -38,7 +38,7 @@ export function plantsOf(plan: LabLandPlan, few: boolean, woods: (x: number, z: 
   const { size, level, treeHeight, metre } = plan
   const climate = CLIMATES[plan.climate]
   const share = few ? FEW : 1
-  const stands = standsOf<Kind>(size, !plan.town)
+  const stands = standsOf<Kind>(size)
   const planted: LabStand<Kind>[] = []
   /** Each patch that was asked for, the kind that stands in it and how many, cut down together where they ask for too much. */
   const patched = (patches: readonly LabLandPatch[], kindOfPatch: (p: LabLandPatch) => LabPlant | undefined, apart: number, most: number) => {

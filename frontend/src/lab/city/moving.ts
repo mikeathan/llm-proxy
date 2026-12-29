@@ -239,7 +239,7 @@ export function treesOf(plan: CityPlan, taken: (x: number, z: number) => boolean
   }
   while (at.length > MOST_TREES) at[Math.floor(random() * at.length)] = at.pop()!
   // The trees of the land (lab/land), one by one where a park or a street has them.
-  const stands = standsOf<'broadleaf'>(plan.half * 2, false)
+  const stands = standsOf<'broadleaf'>(plan.half * 2)
   const stand = stands.add('broadleaf', shapesOf('broadleaf'), at.length, NEAR_TREES)
   const [m, q, color] = [new Matrix4(), new Quaternion(), new Color()]
   for (const [x, z, k] of at) {

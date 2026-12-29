@@ -21,27 +21,23 @@ const COLOUR = `
 #include <color_vertex>
 { float alive = mix(0.12, 1.0, smoothstep(0.012, 0.04, max(instanceColor.r, max(instanceColor.g, instanceColor.b))));
   vColor.rgb = color * mix(vec3(alive), instanceColor.rgb, own); }`
-/** A plant bends with the wind, whichever way it is turned. One that stands before what is looked at, or at the camera, draws in its height: little by
- * little, as the view turns, or the woods would blink. The leaves of a crown end raggedly where it is seen from the side. */
+/** A plant bends with the wind, whichever way it is turned. One the camera would be inside draws in its height; every other stays, also before what is looked
+ * at. The leaves of a crown end raggedly where it is seen from the side. */
 const VERTEX = `
 #include <begin_vertex>
 { vLeaf = position; vLeafy = leaf;
-  vec3 root = instanceMatrix[3].xyz, from1 = root - eye;
-  float high1 = length(instanceMatrix[1].xyz), long1 = max(1e-5, distance(aim, eye));
+  vec3 root = instanceMatrix[3].xyz;
+  float high1 = length(instanceMatrix[1].xyz);
   if (leaf > -1.5) {
-    vec3 way1 = (aim - eye) / long1;
-    float along = dot(from1, way1);
-    float aside = length(from1.xz - way1.xz * along) / (0.3 * along + 0.45 * high1);
-    float over = smoothstep(-0.2, 0.0, (from1.y + high1 - way1.y * along) / max(along, high1));
-    float before = clears * step(0.0, along) * (1.0 - smoothstep(0.7, 0.85, along / long1)) * over * (1.0 - smoothstep(0.95, 1.1, aside));
-    before = max(before, 1.0 - smoothstep(1.0, 1.15, length(from1) / high1));
+    float level1 = clamp(eye.y - root.y, 0.3 * high1, high1);
+    float inside = 1.0 - smoothstep(0.35, 0.45, distance(eye, root + vec3(0.0, level1, 0.0)) / high1);
     if (leaf > -0.5) {
       float bends = position.y * position.y * (0.35 + 0.65 * leaf);
       vec2 blown = sway * (0.6 + 0.4 * sin(time * 1.3 + root.x * 0.31 + root.z * 0.23)) + 0.006 * leaf * vec2(sin(time * 2.3 + root.x + position.x * 9.0), cos(time * 1.9 + root.z + position.z * 9.0));
       transformed.x += dot(blown, normalize(instanceMatrix[0].xz)) * bends;
       transformed.z += dot(blown, normalize(instanceMatrix[2].xz)) * bends;
     }
-    transformed *= 1.0 - before;
+    transformed *= 1.0 - inside;
   } }`
 const FRAGMENT = `#include <color_fragment>
   if (vLeafy > 0.05) {
@@ -55,7 +51,7 @@ function matter(uniforms: object, double: boolean) {
   const material = new MeshStandardMaterial({ vertexColors: true, roughness: 0.9, side: double ? 2 : 0 })
   material.onBeforeCompile = (s) => {
     Object.assign(s.uniforms, uniforms)
-    s.vertexShader = s.vertexShader.replace('#include <common>', '#include <common>\nattribute float leaf; attribute float own; uniform vec3 eye; uniform vec3 aim; uniform vec2 sway; uniform float time; uniform float clears; varying vec3 vLeaf; varying float vLeafy;').replace('#include <color_vertex>', COLOUR).replace('#include <begin_vertex>', VERTEX)
+    s.vertexShader = s.vertexShader.replace('#include <common>', '#include <common>\nattribute float leaf; attribute float own; uniform vec3 eye; uniform vec2 sway; uniform float time; varying vec3 vLeaf; varying float vLeafy;').replace('#include <color_vertex>', COLOUR).replace('#include <begin_vertex>', VERTEX)
     s.fragmentShader = s.fragmentShader.replace('#include <common>', '#include <common>\nuniform sampler2D grain; varying vec3 vLeaf; varying float vLeafy;').replace('#include <color_fragment>', FRAGMENT)
   }
   material.customProgramCacheKey = () => 'lab-stands'
@@ -63,10 +59,10 @@ function matter(uniforms: object, double: boolean) {
 }
 
 
-/** `size` is about how wide the scene is; with `clears` nothing hides what is looked at. */
-export function standsOf<K extends string>(size: number, clears: boolean) {
+/** `size` is about how wide the scene is. */
+export function standsOf<K extends string>(size: number) {
   const group = new Group()
-  const uniforms = { time: { value: 0 }, sway: { value: { x: 0, y: 0 } }, eye: { value: new Vector3() }, aim: { value: new Vector3() }, grain: { value: noisePicture() }, clears: { value: clears ? 1 : 0 } }
+  const uniforms = { time: { value: 0 }, sway: { value: { x: 0, y: 0 } }, eye: { value: new Vector3() }, grain: { value: noisePicture() } }
   const all: LabStand<K>[] = []
   const add = (kind: K, shapes: LabPlantShapes, room: number, most: number, { shadow = true, double = false } = {}): LabStand<K> | null => {
     if (room < 1) return null
@@ -102,7 +98,7 @@ export function standsOf<K extends string>(size: number, clears: boolean) {
   let settles = -Infinity
   const [turn, lies] = [new Matrix4(), new Matrix4()]
   const sorted = { eye: new Vector3(Infinity, 0, 0), aim: new Vector3(), quality: 1 }
-  const [eye, aim, off, way] = [uniforms.eye.value, uniforms.aim.value, new Vector3(), new Vector3()]
+  const [eye, aim, off, way] = [uniforms.eye.value, new Vector3(), new Vector3(), new Vector3()]
   const anew = () => { sorted.eye.set(Infinity, 0, 0) }
   const RINGS = 24
   const rings = new Uint16Array(RINGS)
