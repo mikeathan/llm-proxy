@@ -141,6 +141,20 @@ describe('fx.city', () => {
     return { city, metre: stage.scene.userData.metre as number }
   }
 
+  it('stands on the land of a scene that would bury it, and builds no house where the land climbs away', () => {
+    const flat = metreOf({ size: 150, ground: false }).city
+    expect(flat.group.position.y).toBe(0)
+    // A valley: its floor 7 up, and a wall of it from 30 out to one side.
+    const land = { metre: 0.5, heightAt: (_x: number, z: number) => (z < -30 ? 20 : 7) }
+    const { city } = metreOf({ size: 150, ground: false }, { land })
+    expect(city.group.position.y).toBeCloseTo(7)
+    expect(city.buildings.length).toBeGreaterThan(0)
+    expect(city.buildings.length).toBeLessThan(flat.buildings.length)
+    for (const b of city.buildings) expect(land.heightAt(b.x, b.z)).toBe(7)
+    expect(city.heightAt(200, 200)).toBeCloseTo(7)
+    expect(metreOf({ size: 150, ground: false }, { land: { metre: 0.5, heightAt: () => -3 } }).city.group.position.y).toBe(0)
+  })
+
   it('is a kilometre and a half wide of its own accord, and as wide as it is told', () => {
     expect(metreOf({ size: 150 }).metre).toBeCloseTo(0.1)
     expect(metreOf({ size: 150, width: 300 }).metre).toBeCloseTo(0.5)

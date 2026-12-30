@@ -6,6 +6,7 @@ import { blocksOf, NEAR } from './city/blocks'
 import { debrisOf } from './city/debris'
 import { cityFires } from './city/fires'
 import { groundOf } from './city/ground'
+import { perched } from './city/perch'
 import { invent, randomOf, seedOf } from './city/invent'
 import { outlineOf } from './land/outline'
 import { lookOf, tableOf } from './city/look'
@@ -133,7 +134,11 @@ function city(stage: LabStage, options: LabCityOptions = {}) {
     return felt ? { top: (felt.top - at.y) / metre, land: (felt.land - at.y) / metre, depth: felt.depth / metre, runX: felt.runX / metre, runZ: felt.runZ / metre, flood: felt.flood } : null
   }
 
-  const solids = solidsOf(plan.parts)
+  // Only where the page laid its own ground: a city with a ground of its own is the ground.
+  const land = open ? undefined : shares.land
+  const built = solidsOf(plan.parts)
+  const { lift, solids } = land ? perched(built, metre, land.heightAt) : { lift: 0, solids: built }
+  root.position.y = lift
   const table = tableOf(solids.length)
   const air = (stage.scene.userData.air as { top: Color; horizon: Color } | undefined) ?? { top: new Color('#2a68b8'), horizon: new Color('#bcd6e8') }
   const look = lookOf(table, air, metre)
@@ -447,8 +452,8 @@ function city(stage: LabStage, options: LabCityOptions = {}) {
     return true
   }
 
-  const ground = { half: size / 2, open, get dug() { return soil.dug }, heightAt: (x: number, z: number) => soil.heightAt(x / metre, z / metre) * metre }
-  const highest = (x: number, z: number) => (topAt(x / metre, z / metre) || soil.heightAt(x / metre, z / metre)) * metre
+  const ground = { half: size / 2, open, get dug() { return soil.dug }, heightAt: (x: number, z: number) => lift + soil.heightAt(x / metre, z / metre) * metre }
+  const highest = (x: number, z: number) => lift + (topAt(x / metre, z / metre) || soil.heightAt(x / metre, z / metre)) * metre
   shares.city = {
     ground, topAt: highest, standing, changed, hit, wash, crater, tap, reset: () => made.reset(),
     burn: (some, seconds) => fires.light((some as LabCityBuilding[]).filter((b) => known.has(b.index)), seconds),
