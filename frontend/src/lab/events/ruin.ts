@@ -1,5 +1,5 @@
 import { Box3, BoxGeometry, type BufferGeometry, Group, type InstancedMesh, type Light, Matrix4, Mesh, type Object3D, Quaternion, Vector3 } from 'three'
-import type { LabRuins, LabSceneShares, LabStage, LabSturdy, LabWaterForce } from '../../types/lab'
+import type { LabFrameClock, LabRuins, LabSceneShares, LabStage, LabSturdy, LabWaterForce } from '../../types/lab'
 import { blazeOf } from './blaze'
 import { isSmall } from '../small'
 import { fieldOf, wrecksTo } from '../field/field'
@@ -189,6 +189,7 @@ export function ruinsOf(stage: LabStage): LabRuins {
   const blaze = blazeOf(stage, {
     all: () => (standing ??= found()),
     others: (x, z, within) => { let at: { x: number; z: number } | null = null; field.without(reactor, () => { at = field.fire(x, z, within) }); return at },
+    burning: () => field.burning(),
     fall: (s) => { run.set(0, 0, 0); wreck(s.root, run, share()) },
   })
   /** Ends a fixed thing of the world: built of parts it comes apart into them, else the world breaks it. */
@@ -272,6 +273,8 @@ export function ruinsOf(stage: LabStage): LabRuins {
       shakenHarm.clear()
     },
   }
+  stage.onRestart?.(ruins.reset)
+  ;(globalThis as { labClock?: LabFrameClock }).labClock?.beforeRestart(ruins.reset)
   const field = fieldOf(stage)
   const reactor: LabReactor = {
     ignite: blaze.ignite,

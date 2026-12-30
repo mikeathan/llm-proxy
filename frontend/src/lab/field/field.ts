@@ -78,6 +78,7 @@ export function fieldOf(stage: LabStage, clock = (globalThis as { labClock?: Lab
       }
       return null
     },
+    burning: () => heard().some((r) => r.burning?.()),
     scorched: (x, z) => heard().some((r) => r.scorched?.(x, z)),
     flood(force, seconds, spill) { for (const r of heard()) r.flood?.(force, seconds, spill) },
     dry() { for (const r of heard()) r.dry?.() },

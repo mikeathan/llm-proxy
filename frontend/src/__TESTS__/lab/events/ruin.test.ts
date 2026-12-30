@@ -152,12 +152,32 @@ describe('a house that a page built, and fire', () => {
   it('catches from a fire that burns beside it, and not from one far off', () => {
     const s = scene()
     let at = { x: 30, z: 0 }
-    fieldOf(s.stage).add({ fire: (x, z, within) => (Math.hypot(at.x - x, at.z - z) < within ? at : null) })
+    fieldOf(s.stage).add({ burning: () => true, fire: (x, z, within) => (Math.hypot(at.x - x, at.z - z) < within ? at : null) })
     s.run(10)
     expect(fieldOf(s.stage).fire(0, 0, 3)).toBeNull()
     at = { x: 5, z: 0 }
     s.run(10)
     expect(fieldOf(s.stage).fire(0, 0, 3)).toBeTruthy()
+  })
+  it('catches from a flow of lava, which looks only so far as it is asked', () => {
+    const s = scene()
+    const field = fieldOf(s.stage)
+    // As the liquid samples: at places so far off, and no further.
+    field.add({ burning: () => true, fire: (x, z, within) => (Math.abs(x + within - 7) < 0.5 && Math.abs(z) < 1 ? { x: 7, z } : null) })
+    s.run(10)
+    expect(field.fire(0, 0, 3)).toBeTruthy()
+  })
+  it('stands again when the scene is started again, whatever lit it', () => {
+    const restarts: (() => void)[] = []
+    const stage = { scene: new Scene(), onFrame: () => {}, onRestart: (f: () => void) => { restarts.push(f) } } as unknown as LabStage
+    const ruins = ruinsOf(stage)
+    const house = new Group()
+    house.add(part(6, 3, 4, 1.5), part(6, 0.2, 2.5, 3.2), part(6, 0.2, 2.5, 3.4), part(0.5, 2, 0.5, 4))
+    stage.scene.add(house)
+    ruins.blast(0, 0, 10)
+    expect(house.visible).toBe(false)
+    for (const f of restarts) f()
+    expect(house.visible).toBe(true)
   })
   it('does not burn in rain or without air', () => {
     const wet = scene()

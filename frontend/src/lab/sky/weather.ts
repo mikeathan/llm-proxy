@@ -244,9 +244,19 @@ export function weather(stage: LabStage, options: LabWeatherOptions = {}) {
   function melt(x: number, z: number, radius: number) {
     if (!(radius > 0) || !Number.isFinite(x + z)) return
     const held = spots.find((s) => s.w > 0 && Math.hypot(s.x - x, s.y - z) < s.w / 2)
-    // What melted stays melted: with no place left, the smallest makes way.
+    const free = spots.find((s) => !(s.w > 0))
     if (held) held.w = Math.max(held.w, radius)
-    else spots.reduce((least, s) => (s.w < least.w ? s : least)).set(x, z, 0, radius)
+    else if (free) free.set(x, z, 0, radius)
+    else {
+      // What melted stays melted: with no place left the nearest is widened to take both in. The shader thins it out over its last third.
+      const near = spots.reduce((best, s) => (Math.hypot(s.x - x, s.y - z) - s.w < Math.hypot(best.x - x, best.y - z) - best.w ? s : best))
+      const far = Math.hypot(near.x - x, near.y - z)
+      const [from, to] = [near.w * 0.7, radius * 0.7]
+      if (far + to <= from) return
+      const wide = Math.max(from, to, (far + from + to) / 2)
+      const share = far ? Math.max(0, Math.min(1, (wide - from) / far)) : 0
+      near.set(near.x + (x - near.x) * share, near.y + (z - near.y) * share, 0, wide / 0.7)
+    }
   }
   const field = fieldOf(stage)
   field.add({

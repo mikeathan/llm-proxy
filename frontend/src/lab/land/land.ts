@@ -259,6 +259,7 @@ export function land(stage: LabStage, sky: Sky, given: LabLandOptions = {}) {
     dig: (x, z, radius) => { dig(x, z, radius, radius * 0.32); return true },
     ignite: (x, z) => { fire.ignite(x, z) },
     fire: fire.near,
+    burning: () => fire.burning > 0,
     scorched: fire.scorched,
   })
   // A scene of nothing but its land is framed by this; where the page has a thing of its own, that is. It is no mesh: nothing draws it, points at it or lies under it.

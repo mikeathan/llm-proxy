@@ -22,6 +22,8 @@ export function blazeOf(stage: LabStage, houses: {
   /** What burns that is not one of these houses. */
   others: (x: number, z: number, within: number) => Spot | null
   fall: (house: LabBlazing) => void
+  /** Whether anything but these houses burns. */
+  burning: () => boolean
 }) {
   const shares = stage.scene.userData as LabSceneShares
   const metre = () => shares.metre ?? shares.land?.metre ?? 1
@@ -52,7 +54,7 @@ export function blazeOf(stage: LabStage, houses: {
   }
   /** What stands beside a fire catches. The houses are looked for only while something burns: before, the page may not have built them all. */
   function catches(dt: number) {
-    if (!alight.size && !houses.others(0, 0, Infinity)) return warmed.clear()
+    if (!alight.size && !houses.burning()) return warmed.clear()
     for (const h of houses.all()) {
       if (!h.root.visible || alight.has(h)) continue
       const within = Math.max(h.size.x, h.size.z) / 2 + REACH * metre()

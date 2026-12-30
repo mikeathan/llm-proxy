@@ -127,6 +127,7 @@ export function worldOf(starting: Promise<Engine>, stage: LabStage, options: Lab
       for (const t of things) if (!t.gone && !t.broken && Math.hypot(t.p.x - x, t.p.z - z) < t.radius + metre) fires.light(t, around)
     },
     fire: (x, z, within) => fires.near(x, z, within),
+    burning: () => fires.burning(),
     shake(metres, seconds) {
       if (!world) return
       // What lies or stands loose is shifted to and fro by the ground under it.

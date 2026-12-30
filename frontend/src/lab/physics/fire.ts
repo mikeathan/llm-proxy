@@ -97,6 +97,7 @@ export function firesOf(stage: LabStage, over: (thing: Thing) => void, lights: (
         if (thing.fuel <= 0) { thing.burning = false; over(thing) }
       }
     },
+    burning: () => alight.some((t) => t.burning),
     near(x: number, z: number, within: number) {
       return alight.find((t) => t.burning && Math.hypot(t.p.x - x, t.p.z - z) < within + t.radius)?.p ?? null
     },

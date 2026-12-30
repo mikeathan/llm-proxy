@@ -390,6 +390,7 @@ function city(stage: LabStage, options: LabCityOptions = {}) {
       const house = houseAt(x - root.position.x, z - root.position.z)
       if (house) fires.light([house], TAP_BURNS_S)
     },
+    burning: () => fires.burning > 0,
     fire(x, z, within) {
       const b = fires.near(x - root.position.x, z - root.position.z, within)
       return b && { x: b.x + root.position.x, z: b.z + root.position.z }

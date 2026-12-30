@@ -80,6 +80,18 @@ describe('fx.weather', () => {
     w.reset()
     expect(melted()).toHaveLength(0)
   })
+  it('gives no snow back where it melted, however many fires there are', () => {
+    const { scene, run, shares } = sky({ snow: 1 })
+    const mesh = new Mesh(new BoxGeometry(), new MeshStandardMaterial())
+    scene.add(mesh)
+    run(1)
+    const shader = { uniforms: {} as Record<string, { value: { x: number; y: number; w: number }[] }>, vertexShader: '', fragmentShader: '' }
+    mesh.material.onBeforeCompile(shader as never, {} as never)
+    const places = Array.from({ length: 30 }, (_v, i) => [(i % 6) * 40, Math.floor(i / 6) * 40] as const)
+    for (const [x, z] of places) shares.field!.ignite(x, z)
+    const spots = shader.uniforms.weatherHeat!.value
+    for (const [x, z] of places) expect(spots.some((s) => s.w > 0 && Math.hypot(s.x - x, s.y - z) <= s.w * 0.7)).toBe(true)
+  })
   it('covers the ground within half a minute even when little snow falls', () => {
     const { w, run } = sky({ snow: 0.15 })
     run(30)

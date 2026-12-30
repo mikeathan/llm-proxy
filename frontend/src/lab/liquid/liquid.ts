@@ -298,6 +298,7 @@ export function liquid(stage: LabStage, given: LabLiquidOptions = {}): LabLiquid
   // What is hot enough to burn is feared as fire is.
   if (cools) ruinsOf(stage)
   if (cools) fieldOf(stage).add({
+    burning: () => depth.some((d, i) => d > THINNEST * usual && warmth(i) >= BURNS),
     fire(x, z, within) {
       for (const [u, v] of [[0, 0], [1, 0], [-1, 0], [0, 1], [0, -1]] as const) {
         const [px, pz] = [x + u * within, z + v * within]
