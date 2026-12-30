@@ -9,8 +9,8 @@ subsystems: [admin-ui]
 
 # Handoff: the Lab, one engine for every scene
 
-**Status:** partial. Fixes for the owner's reports of 2026-12-30 are built, in a pull request; the dam, the people after a blast and the one-engine
-work are diagnosed and **not built** (the owner approved the design on 2026-12-30).
+**Status:** partial. Fixes for the owner's reports of 2026-12-30 are merged and deployed (#585); the dam, the people after a blast and the
+one-engine work are diagnosed and **not built** (the owner approved the design on 2026-12-30).
 
 ## What the owner asked (2026-12-30; keep every line until it is done)
 
@@ -73,8 +73,8 @@ experiment, "Change" asks for the option. Today `lab/inputs.ts` holds a value to
 
 ## Start here after the merge
 
-**Do not start before the pull request from `worktree-bridge-cse_01LKRSuNav1D6BAUszK2NDTb` is merged** (owner, 2026-12-30). Then restart the branch
-from the latest `main` and work on both approved plans, each step its own pull request, in this order:
+Restart the branch from the latest `main` and work on both approved plans, each step its own pull request, in this order (step 1 is built;
+start at step 2 once it is merged):
 
 1. [Folder grouping](folder-grouping.md) phase 1: a harness check for folder size with a debt list that may only shrink, and the frontend rule.
 2. Folder grouping phase 2: `frontend/src/lab`, moves only. First file: `frontend/vite/frameLibrary.ts`, which builds the frame scripts from it.
@@ -87,11 +87,9 @@ their home (the Wi-Fi plan).
 
 ## Branch and checks
 
-Built on `0f604d35` (#584). It changes the builder's prompt (`city.sway`) and the built `frontend_dist/index.html`. After the pull request is merged:
-deploy, then the owner looks on a phone.
+#585 is merged and deployed; the owner's look on a phone is not recorded, and its run did not include the browser specs outside the Lab.
+Folder grouping phase 1 is on `worktree-bridge-cse_01LKRSuNav1D6BAUszK2NDTb`, **not committed or pushed**. The harness passed with its four
+new failure cases tried; `shellcheck` was not run (not installed; CI runs it).
 
-**Checks** (2026-12-30): `go build`, `go test ./...`, complexity, `npm test` (666 files, 6487 tests), `npm run build` and the harness passed. Lab
-browser specs, desktop: 72 passed, 3 skipped, 2 failed under load; alone, the zoom one passed and "the picture is saved as a file" still failed about
-one run in five (not tried on `main`). Not run: the other browser specs, a phone, Safari.
-
-**Trap:** Lab browser specs reuse whatever serves port 5199.
+**Traps:** Lab browser specs reuse whatever serves port 5199. In the #585 run, "the picture is saved as a file" failed about one run in five
+(not tried on `main` before the merge).

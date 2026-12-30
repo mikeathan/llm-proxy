@@ -4,9 +4,9 @@
 # Guards the contract in AGENTS.md and docs/decisions/ADR-0001 / ADR-0002: skills follow the Agent Skills
 # format and stay small, every repo path and relative link in agent-facing docs resolves, every catalog
 # lists the files it describes, plan statuses agree, no finished plan sits in the live tracker, subsystem
-# hubs cover every open plan and ADR, and agent-facing files stay vendor-neutral. Run before finishing any
-# change that touches AGENTS.md, CLAUDE.md, README.md, CONTRIBUTING.md, docs/**, .agents/**,
-# backend/AGENTS.md or frontend/AGENTS.md.
+# hubs cover every open plan and ADR, agent-facing files stay vendor-neutral, and source folders do not grow
+# flat. Run before finishing any change that touches AGENTS.md, CLAUDE.md, README.md, CONTRIBUTING.md, docs/**,
+# .agents/**, backend/AGENTS.md or frontend/AGENTS.md, or that adds, moves or removes a source file.
 #
 # Portable bash + POSIX tools (runs on Linux and macOS). Usage: ./scripts/check-agent-harness.sh
 set -u
@@ -21,6 +21,8 @@ section() { printf '\n%s\n' "$1"; }
 
 SKILL_MAX_LINES=150      # SKILL.md body budget; detail goes in references/ (ADR-0001, Agent Skills format)
 SKILL_STALE_DAYS=120     # warn (not fail) when metadata.last_reviewed is older than this
+FOLDER_MAX_FILES=15      # source files directly in one folder; folders over it are listed in FOLDER_DEBT
+FOLDER_DEBT=scripts/folder-size-debt.txt
 
 # Files whose referenced paths and relative markdown links must resolve. Plans
 # (docs/PLANS/*/*.md, ARCHIVE) and audits are historical records that legitimately cite files
@@ -264,6 +266,40 @@ for f in .agents/skills/*/SKILL.md .agents/skills/*/references/*.md .agents/rule
 done
 hits=$(grep -il 'claude' "${NEUTRAL[@]}" 2>/dev/null || true)
 [ -z "$hits" ] || fail "vendor name in agent-facing docs (keep it in CLAUDE.md only): $(echo $hits)"
+
+# --- 14. Source folders stay small (docs/PLANS/cross-cutting/folder-grouping.md) ---
+# Counted: files directly in a folder of backend/ and stacks/ (Go, tests included) and of frontend/src (tests in
+# __TESTS__ not counted). Not counted: frontend/e2e and scripts/. The debt list may only shrink: a listed folder
+# that has grown, shrunk or gone fails until its line says so.
+section "[14] folder size (more than $FOLDER_MAX_FILES source files)"
+[ -f "$FOLDER_DEBT" ] || fail "$FOLDER_DEBT is missing"
+while IFS= read -r msg; do
+  fail "$msg"
+done < <(
+  git ls-files --cached --others --exclude-standard -- backend stacks frontend/src \
+    | grep -E '^(backend|stacks)/.*\.go$|^frontend/src/.*\.(ts|tsx|js|mjs|vue|css)$' \
+    | grep -v '/__TESTS__/' | sort -u \
+    | while IFS= read -r f; do [ -e "$f" ] && printf '%s\n' "$f"; done \
+    | awk -v max="$FOLDER_MAX_FILES" -v debt="$FOLDER_DEBT" '
+        BEGIN {
+          while ((getline line < debt) > 0) {
+            if (line ~ /^[ \t]*(#|$)/) continue
+            split(line, part, " "); allowed[part[2]] = part[1] + 0
+          }
+        }
+        { sub(/\/[^\/]*$/, ""); count[$0]++ }
+        END {
+          for (d in count)
+            if (count[d] > max && !(d in allowed))
+              printf "%s has %d source files (limit %d): group them into subfolders by what they do\n", d, count[d], max
+          for (d in allowed) {
+            n = count[d] + 0
+            if (n <= max) printf "%s: %s is within the limit or gone: remove its line\n", debt, d
+            else if (n > allowed[d]) printf "%s has %d source files, over its %d in %s: put new files in a subfolder\n", d, n, allowed[d], debt
+            else if (n < allowed[d]) printf "%s: lower %s to %d\n", debt, d, n
+          }
+        }' | sort
+)
 
 printf '\n%s\n' "=============================================="
 if [ "$fail" -eq 0 ]; then

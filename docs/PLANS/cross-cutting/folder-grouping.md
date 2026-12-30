@@ -1,5 +1,5 @@
 ---
-status: approved
+status: partial
 date: 2026-12-30
 last_reviewed: 2026-12-30
 related_plans: [lab-one-engine]
@@ -8,7 +8,7 @@ evidence: Owner, 2026-12-30 - folders with flat lists of files are terrible; gro
 
 # Group flat folders by what their files do
 
-**Status:** approved by the owner, 2026-12-30.
+**Status:** partial. Approved by the owner, 2026-12-30; phase 1 built.
 
 ## Found (2026-12-30)
 
@@ -38,4 +38,5 @@ written when the move starts; the build of the frame scripts (`frontend/vite/fra
 
 ## Remaining Work
 
-All phases. Today's Lab fixes are committed first, so that moves do not mix with them.
+Phases 2 to 4. Phase 1 is built (2026-12-30): check 14 of `scripts/check-agent-harness.sh`, the debt list
+`scripts/folder-size-debt.txt` and the rules. The list also holds 11 folders under `stacks/`, which the count above left out.
