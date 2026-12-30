@@ -1,7 +1,7 @@
 ---
 id: SPEC-003
 title: Admin UI (formerly Discovery Panel)
-version: "2.197"
+version: "2.198"
 status: stable
 last_updated: 2026-12-30
 constitution_references: []
@@ -13,6 +13,8 @@ supersedes:
 
 ## Changelog
 
+- **2.198 (2026-12-30)** — **Lab blasts.** A hill shields a page's house only where it rises over the line from the blast to the house, so a blast on a
+  height reaches what lies below it. A house the page adds after the first event is met like the others.
 - **2.197 (2026-12-30)** — **Lab scenes: the ground a page guessed wrong.** (a) *No buried city.* `fx.city` with `ground: false` that lies wholly under a
   land stands on the land's floor, with no house where the land climbs. (b) *The opening view is over a ridge*, not into it; later views are left alone.
   (c) *Flood and surf.* A flood is muddy by the land's own metre; a beach stays sand under surf; a lake on land ends with the water's square.

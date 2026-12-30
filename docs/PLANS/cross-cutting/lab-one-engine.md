@@ -155,11 +155,12 @@ the dam adds the 16 rocks its page makes itself.
 ## Remaining Work
 
 1. Shielding covers a page's houses only: city houses, the living and loose things behind a hill are met in full (loose things have `fx.world`'s own
-   shielding behind what is fixed).
+   shielding behind what is fixed). A city was given no hill test because it only stands on land that is near level under it.
 2. Rain does not run off slopes; it only stands in a land's hollows.
-3. The saved river scene opens low among tall trees and does not show the river, as on `main`: the page chose that view. From about 48 high instead of
-   20 the river shows. No rule was added, as it would move views that pages chose on purpose.
+3. The saved river scene opens low among tall trees and does not show the river, as on `main`: the page places that camera itself
+   (`e2e/fixtures/lab-scenes/river.html`), and the floor knows the ground and the water, not tree tops. From about 48 high instead of 20 the river
+   shows. Lifting every view over the trees would move views that pages chose on purpose: the owner's choice.
 4. The space laws have no tests of their own. The saved scenes are run for errors, and the dam for its water and village; the others' events need
    more time than a browser without a graphics chip gives.
 5. A look on a real phone and in Safari, and a build by a real model with the new prompt.
-6. Seen in the pictures and left: the forest fire's smoke is one dark ball; steep slopes of a land show stretched stripes.
+6. The forest fire page's smoke is one dark ball: the page sets its size, colour and spread itself.

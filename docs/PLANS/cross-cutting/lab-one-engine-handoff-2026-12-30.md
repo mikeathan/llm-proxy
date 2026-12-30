@@ -74,8 +74,8 @@ experiment, "Change" asks for the option. Today `lab/page/inputs.ts` holds a val
 ## Start here
 
 3D water is dropped (owner, 2026-12-30). Seven of the owner's scenes are in `frontend/e2e/fixtures/lab-scenes/` with their leave; the repo is public,
-so put nothing there that says where or who they are. Next: the [plan](lab-one-engine.md)'s Remaining Work (each item there needs a real device, a real model or a choice of
-the owner's), then [folder grouping](folder-grouping.md) phases 3 and 4.
+so put nothing there that says where or who they are. Next: the [plan](lab-one-engine.md)'s Remaining Work (items 3 and 5 need the owner, a real device or a real model;
+the rest can be built), then [folder grouping](folder-grouping.md) phases 3 and 4.
 
 The file to open first: `frontend/src/lab/field/field.ts`.
 
@@ -84,7 +84,8 @@ their home (the Wi-Fi plan).
 
 ## Branch and checks
 
-Branch `worktree-bridge-cse_01LKRSuNav1D6BAUszK2NDTb`, pushed, PR #586 (draft). Checks on the last commit are in the PR's description.
+Branch `worktree-bridge-cse_01LKRSuNav1D6BAUszK2NDTb`, pushed, PR #586 (draft, not merged). Checks on the last commit are in the PR's
+description. Not run there: the full `npm run test:visual` (only the Lab specs).
 
 **Traps:** Lab browser specs reuse whatever serves port 5199, so run one at a time. The whole Lab suite at once failed 12 tests on `main` too
 (2026-12-30, load past 60): compare with `main` or rerun with `--workers=1`. Known flaky: "a scene that is paused or still is hardly drawn",
