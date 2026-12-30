@@ -1,3 +1,4 @@
+import { fieldOf } from '../field/field'
 import { AdditiveBlending, BufferAttribute, BufferGeometry, Color, DoubleSide, DynamicDrawUsage, Mesh, PointLight, ShaderMaterial, Vector3 } from 'three'
 import type { LabFrameClock, LabSceneShares, LabStage } from '../../types/lab'
 import type { LabPoint } from '../../types/labPhysics'
@@ -143,7 +144,7 @@ export function lightning(stage: LabStage, now = (globalThis as { labClock?: Lab
     bolt.visible = true
     shine()
     // What it strikes in a wood or on grass catches, unless it rains.
-    shares.land?.ignite?.(to.x, to.z)
+    fieldOf(stage).ignite(to.x, to.z)
     return to
   }
   function shine() {

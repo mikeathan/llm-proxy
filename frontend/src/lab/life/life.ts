@@ -53,6 +53,7 @@ export function life(stage: LabStage, given: LabLifeOptions = {}) {
     const long = Math.hypot(x - m.x, z - m.z) || 1
     // Nobody who is out of it goes back to where harm was done.
     if (shares.field?.alarm(x, z) && !shares.field.alarm(m.x, m.z)) return false
+    if (shares.field?.scorched(x, z) && !shares.field.scorched(m.x, m.z)) return false
     return Math.abs(groundAt(x, z) - m.y) / long < STEEP && dry(x, z) && !shares.land?.taken?.(x, z, 0.35 * metre)
   }
   const somewhere = () => { const [far, turn] = [spread * Math.sqrt(random()), random() * Math.PI * 2]; return [middleX + Math.cos(turn) * far, middleZ + Math.sin(turn) * far] as const }

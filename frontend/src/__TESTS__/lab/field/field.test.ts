@@ -1,11 +1,13 @@
 import { BoxGeometry, type InstancedMesh, Group, Mesh, MeshStandardMaterial, Scene, Vector3 } from 'three'
 import { describe, expect, it } from 'vitest'
+import { cityFires } from '../../../lab/city/fires'
 import { carsOf } from '../../../lab/city/moving'
 import { folkOf } from '../../../lab/city/folk'
 import { ruinsOf } from '../../../lab/events/ruin'
 import { fieldOf } from '../../../lab/field/field'
 import { life } from '../../../lab/life/life'
 import { herdOf } from '../../../lab/life/herd'
+import { wildfireOf } from '../../../lab/land/wildfire'
 import type { CityPlan } from '../../../types/labCity'
 import type { LabSceneShares, LabStage, LabStep } from '../../../types/lab'
 import type { LabCause } from '../../../types/lab/field'
@@ -166,6 +168,54 @@ describe('a blast meets every kind of thing', () => {
   })
 })
 
+/** A flat wood of real size, lit by the field as land.ts lights it. */
+function wood() {
+  const s = scene()
+  const fire = wildfireOf(s.stage, {
+    size: 200, treeHeight: 8, level: null, bare: false, heightAt: () => 0, scorch: () => {}, char: () => {},
+    eachTree: (tree) => { for (let x = -95; x < 100; x += 6) for (let z = -95; z < 100; z += 6) tree(x, z) },
+  })
+  s.field.add({ ignite: (x, z) => { fire.ignite(x, z) }, fire: fire.near, scorched: fire.scorched })
+  return { ...s, fire }
+}
+
+describe('fire', () => {
+  it('has the living make off from what burns, and not walk onto what it left black', () => {
+    const s = wood()
+    s.field.ignite(0, 0)
+    expect(s.field.alarm(8, 0)?.gone).toBe(false)
+    expect(s.field.alarm(90, 90)).toBeNull()
+    s.shares.rain = 1
+    s.run(8)
+    expect(s.fire.burning).toBe(0)
+    expect(s.field.alarm(8, 0)).toBeNull()
+    expect(s.field.scorched(0, 0)).toBe(true)
+    s.fire.reset()
+    expect(s.field.scorched(0, 0)).toBe(false)
+  })
+
+  it('sets nothing alight where there is no air', () => {
+    const s = wood()
+    s.shares.vacuum = true
+    s.field.ignite(0, 0)
+    expect(s.fire.burning).toBe(0)
+  })
+
+  it('sets a house of a city alight, which rain or water puts out', () => {
+    const s = scene()
+    const fires = cityFires(s.stage, 1)
+    const at = { x: 0, z: 0, width: 8, depth: 8, height: 9, stands: 9, index: 1, turn: 0, harm: 0 }
+    fires.light([at], 90)
+    expect(fires.near(5, 0, 12)).not.toBeNull()
+    fires.step(0.1, () => true)
+    expect(fires.burning).toBe(0)
+    s.shares.rain = 1
+    fires.light([at], 90)
+    fires.step(10, () => false)
+    expect(fires.burning).toBe(0)
+  })
+})
+
 describe('laws that do not hold yet', () => {
   it.fails('shields what stands behind something solid from a blast (not built)', () => {
     const s = scene()
@@ -178,9 +228,4 @@ describe('laws that do not hold yet', () => {
     expect(behind.visible).toBe(true)
   })
 
-  it.fails('has the living flee from fire (fire does not write into the field yet)', () => {
-    const s = scene()
-    s.field.ignite(0, 0)
-    expect(s.field.alarm(1, 1)).not.toBeNull()
-  })
 })

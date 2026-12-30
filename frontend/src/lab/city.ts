@@ -295,7 +295,7 @@ function city(stage: LabStage, options: LabCityOptions = {}) {
     folk?.step(dt, root.worldToLocal(eye.setFromMatrixPosition(stage.camera.matrixWorld)), root.worldToLocal(aim.copy(stage.controls.target)), { waterAt, topAt, alarm })
     fall(dt)
     soil.step(dt)
-    fires.step(dt)
+    fires.step(dt, (b) => awash(b.x / metre, b.z / metre))
   })
 
   /** Sets one building at once: how harmed it is, how much of its height stands, and a colour of the scene's own (null for its own again). */
@@ -383,6 +383,15 @@ function city(stage: LabStage, options: LabCityOptions = {}) {
       fires.light(some, 90)
     },
     dig: (x, z, radius) => crater(x - root.position.x, z - root.position.z, radius),
+    // Brick and stone do not pass fire on: the house that is reached burns and is left standing.
+    ignite(x, z) {
+      const house = houseAt(x - root.position.x, z - root.position.z)
+      if (house) fires.light([house], TAP_BURNS_S)
+    },
+    fire(x, z, within) {
+      const b = fires.near(x - root.position.x, z - root.position.z, within)
+      return b && { x: b.x + root.position.x, z: b.z + root.position.z }
+    },
   }
   field.add(houseReactor, true)
   /** Harms all that stands within a distance of a place, less the farther off, and tells the rest of the scene of it. Gives back what was newly harmed. */
@@ -393,10 +402,14 @@ function city(stage: LabStage, options: LabCityOptions = {}) {
     field.without(houseReactor, () => field.strike({ id: field.next(), x: x + root.position.x, z: z + root.position.z, radius, force }))
     return now
   }
+  /** The house that stands at a place or a step from it, or none. */
+  function houseAt(x: number, z: number) {
+    const off = (b: LabCityBuilding) => Math.hypot(b.x - x, b.z - z) - Math.max(b.width, b.depth) / 2
+    return houses.reduce<LabCityBuilding | null>((best, b) => (b.stands > 0 && off(b) < (best ? off(best) : TAP_NEAR * metre) ? b : best), null)
+  }
   /** The house under a finger (touch.ts), of all that are drawn, also those round the city: brought down, or set alight. False where none stands there. */
   function tap(x: number, z: number, burn: boolean) {
-    const off = (b: LabCityBuilding) => Math.hypot(b.x - x, b.z - z) - Math.max(b.width, b.depth) / 2
-    const house = houses.reduce<LabCityBuilding | null>((best, b) => (b.stands > 0 && off(b) < (best ? off(best) : TAP_NEAR * metre) ? b : best), null)
+    const house = houseAt(x, z)
     if (!house) return false
     if (burn) { fires.light([house], TAP_BURNS_S); return true }
     const before = house.harm

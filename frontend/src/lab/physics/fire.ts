@@ -29,9 +29,11 @@ type Burst = (stage: LabStage, options: LabBurstOptions) => LabBurst
 /** How high the pieces of a blast fly, as a share of how far it reaches. */
 const THROWN = 0.8
 
-export function firesOf(stage: LabStage, over: (thing: Thing) => void) {
+export function firesOf(stage: LabStage, over: (thing: Thing) => void, lights: (x: number, z: number) => void) {
   let clouds: { fire: Cloud; smoke: Cloud; boom: LabBurst | null } | null = null
   let since = 0
+  /** What burns, as it was at the last look: asked for by everything that lives, at every step. */
+  let alight: Thing[] = []
   const [gap, at, up] = [new Vector3(), new Vector3(), new Vector3()]
   const draw = () => {
     const { particles, burst } = (globalThis as { fx?: { particles?: Particles; burst?: Burst } }).fx ?? {}
@@ -79,7 +81,7 @@ export function firesOf(stage: LabStage, over: (thing: Thing) => void) {
       since += dt
       if (since < EVERY - 1e-9) return
       since = 0
-      const burning = things.filter((t) => t.burning && !t.gone && !t.broken)
+      const burning = alight = things.filter((t) => t.burning && !t.gone && !t.broken)
       if (!burning.length) return
       const puffs = Math.max(1, Math.min(4, Math.round(MOST_PUFFS / burning.length)))
       for (const thing of burning) {
@@ -91,9 +93,12 @@ export function firesOf(stage: LabStage, over: (thing: Thing) => void) {
         show(thing, around.metre, puffs)
         // What burns on the ground sets the grass and the woods beside it alight.
         const { land } = stage.scene.userData as LabSceneShares
-        if (land?.ignite && thing.radius >= BIG * around.metre && Math.random() < CATCHES && thing.p.y - thing.half.y - land.heightAt(thing.p.x, thing.p.z) < 2 * around.metre) land.ignite(thing.p.x, thing.p.z)
+        if (thing.radius >= BIG * around.metre && Math.random() < CATCHES && thing.p.y - thing.half.y - (land?.heightAt(thing.p.x, thing.p.z) ?? 0) < 2 * around.metre) lights(thing.p.x, thing.p.z)
         if (thing.fuel <= 0) { thing.burning = false; over(thing) }
       }
+    },
+    near(x: number, z: number, within: number) {
+      return alight.find((t) => t.burning && Math.hypot(t.p.x - x, t.p.z - z) < within + t.radius)?.p ?? null
     },
     /** A ball of fire and its smoke, for a blast. */
     ball(place: Vector3, reach: number, fire: boolean) {
@@ -108,6 +113,6 @@ export function firesOf(stage: LabStage, over: (thing: Thing) => void) {
       if (fire) cloud.fire.emit({ position: place, count: 60, spread: wide * 0.5, scatter: wide * 2.2, size: wide * 0.6, life: 0.6, heat: 1.6 })
       cloud.smoke.emit({ position: place, count: 26, spread: wide * 0.7, scatter: wide * 0.9, size: wide * 0.5, velocity: new Vector3(0, wide * 1.1, 0), life: 1.9, color: new Color('#8a837b'), opacity: 0.4 })
     },
-    clear() { since = 0; clouds?.fire.clear(); clouds?.smoke.clear(); clouds?.boom?.reset() },
+    clear() { alight = []; since = 0; clouds?.fire.clear(); clouds?.smoke.clear(); clouds?.boom?.reset() },
   }
 }

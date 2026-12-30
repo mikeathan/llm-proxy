@@ -116,12 +116,16 @@ export function worldOf(starting: Promise<Engine>, stage: LabStage, options: Lab
   const safely = (run: () => void) => { try { run() } catch (e) { host.reportError(e) } }
   const cost = (t: Thing) => (t.gone || t.broken ? 0 : t.gel ? Math.ceil(t.gel.body.numParticles() / POINTS_A_THING) : t.fixed ? 0 : 1)
   const loose = () => things.reduce((sum, t) => sum + cost(t), 0)
-  const fires = firesOf(stage, burntOut)
   const field = fieldOf(stage, clock)
+  const fires = firesOf(stage, burntOut, (x, z) => field.without(loose3, () => field.ignite(x, z)))
   if (around.air <= 0) shares.vacuum = true
   /** What a cause that goes out has met already: each thing is thrown once. */
   let met = { id: 0, things: new Set<number>() }
   const loose3: LabReactor = {
+    ignite(x, z) {
+      for (const t of things) if (!t.gone && !t.broken && Math.hypot(t.p.x - x, t.p.z - z) < t.radius + metre) fires.light(t, around)
+    },
+    fire: (x, z, within) => fires.near(x, z, within),
     react({ id, x, z, radius, force, heat }) {
       if (!world) return
       if (met.id !== id) met = { id, things: new Set() }
@@ -398,7 +402,7 @@ export function worldOf(starting: Promise<Engine>, stage: LabStage, options: Lab
     around.thick = shares.liquids?.length ? thickAt : null
     dams(things, metre)
     things.forEach((t, i) => {
-      if (around.thick && (steps + i) % TURNS === 0) scorch(t)
+      if ((steps + i) % TURNS === 0) scorch(t)
       if (!t.moves) return
       const was = t.wet
       if (t.gel) actSoft(t, around, pulls, STEP, steps + i)
@@ -425,7 +429,13 @@ export function worldOf(starting: Promise<Engine>, stage: LabStage, options: Lab
   /** What is hot lights what can burn. */
   function scorch(t: Thing) {
     if (t.burning || t.gone || t.broken || !t.stuff.burns || !t.radius) return
-    const felt = thickAt(t.p.x, t.p.z)
+    // A fire that runs over the ground lights what stands by it.
+    if (t.p.y - t.half.y < (shares.land?.heightAt(t.p.x, t.p.z) ?? 0) + 2 * metre) {
+      let near = false
+      field.without(loose3, () => { near = !!field.fire(t.p.x, t.p.z, t.radius) })
+      if (near) return void fires.light(t, around)
+    }
+    const felt = around.thick && thickAt(t.p.x, t.p.z)
     if (felt && felt.heat > LIGHTS && miredIn(t, felt)) fires.light(t, around)
   }
   /** Reads where a thing is now. */
@@ -575,7 +585,7 @@ export function worldOf(starting: Promise<Engine>, stage: LabStage, options: Lab
     // The rest of the scene is told of it; the things of this world have had it.
     field.without(loose3, () => {
       if (shares.city) return void shares.city.hit(from.x, from.z, reach, power)
-      field.strike({ id: field.next(), x: from.x, z: from.z, radius: reach, force: (far) => (far > reach ? 0 : power * (1 - (0.75 * far) / reach)) })
+      field.strike({ id: field.next(), x: from.x, z: from.z, radius: reach, heat: fire && !around.submerged && around.air > 0 ? reach * 0.55 : 0, force: (far) => (far > reach ? 0 : power * (1 - (0.75 * far) / reach)) })
     })
     return struck.filter((t) => !t.gone)
   }

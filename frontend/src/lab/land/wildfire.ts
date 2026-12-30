@@ -59,7 +59,7 @@ export function wildfireOf(stage: LabStage, ground: LabWildfireGround): LabWildf
     return wooded[i]! > 0 ? 'wood' : ground.bare ? null : 'grass'
   }
   function light(i: number) {
-    if (i < 0 || state[i] !== State.Green || !fuel(i) || (shares.rain ?? 0) > DOUSES) return false
+    if (i < 0 || shares.vacuum || state[i] !== State.Green || !fuel(i) || (shares.rain ?? 0) > DOUSES) return false
     state[i] = State.Burning
     age[i] = 0
     burning.push(i)
@@ -137,6 +137,20 @@ export function wildfireOf(stage: LabStage, ground: LabWildfireGround): LabWildf
       return Number.isFinite(x + z) && light(indexOf(x, z))
     },
     spent,
+    /** The nearest square that burns within so far of a place: only the squares that close are looked at. */
+    near(x: number, z: number, within: number) {
+      if (!burning.length) return null
+      const reach = Math.max(1, Math.ceil(within / cell))
+      const [ci, ck] = [Math.floor((x + ground.size / 2) / cell), Math.floor((z + ground.size / 2) / cell)]
+      let [found, least] = [-1, within + cell / 2]
+      for (let k = Math.max(0, ck - reach); k <= Math.min(n - 1, ck + reach); k++) for (let i = Math.max(0, ci - reach); i <= Math.min(n - 1, ci + reach); i++) {
+        const c = k * n + i
+        const far = state[c] === State.Burning ? Math.hypot(xOf(c) - x, zOf(c) - z) : Infinity
+        if (far < least) [found, least] = [c, far]
+      }
+      return found < 0 ? null : { x: xOf(found), z: zOf(found) }
+    },
+    scorched(x: number, z: number) { return state[indexOf(x, z)] === State.Burnt },
     get burning() { return burning.length },
     reset() {
       state.fill(State.Green)

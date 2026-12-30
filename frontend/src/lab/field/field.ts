@@ -10,6 +10,8 @@ const FLEES = 2.2
 const GONE = 0.85
 /** As hard as this brings down what stands: the last wooden house of a great blast. Nobody is left there; where it is less they can still make off. */
 const WRECKS = 0.599
+/** So near to what burns, in metres, nothing that lives stays. */
+const NEAR_FIRE = 14
 /** So many harms are remembered; past that the smallest is forgotten. */
 const MOST = 24
 
@@ -53,7 +55,15 @@ export function fieldOf(stage: LabStage, clock = (globalThis as { labClock?: Lab
       for (const r of heard()) r.react?.(cause)
     },
     dig(x, z, radius) { heard().some((r) => r.dig?.(x, z, radius)) },
-    ignite(x, z) { for (const r of heard()) r.ignite?.(x, z) },
+    ignite(x, z) { if (!shares.vacuum && Number.isFinite(x + z)) for (const r of heard()) r.ignite?.(x, z) },
+    fire(x, z, within) {
+      for (const r of heard()) {
+        const found = r.fire?.(x, z, within)
+        if (found) return found
+      }
+      return null
+    },
+    scorched: (x, z) => heard().some((r) => r.scorched?.(x, z)),
     frighten,
     alarm(x, z) {
       let near: (typeof harms)[number] | null = null
@@ -62,7 +72,9 @@ export function fieldOf(stage: LabStage, clock = (globalThis as { labClock?: Lab
         if (far < h.gone) return { x: h.x, z: h.z, gone: true }
         if (!near && far < h.radius * FLEES) near = h
       }
-      return near && { x: near.x, z: near.z, gone: false }
+      if (near) return { x: near.x, z: near.z, gone: false }
+      const burns = field.fire(x, z, NEAR_FIRE * metre())
+      return burns && { x: burns.x, z: burns.z, gone: false }
     },
     without(reactor, run) {
       const was = quiet.has(reactor)

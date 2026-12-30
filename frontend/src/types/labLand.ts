@@ -168,6 +168,9 @@ export interface LabWildfire {
   ignite: (x: number, z: number) => boolean
   /** Nothing is left to burn within so far of a place. */
   spent: (x: number, z: number, radius: number) => void
+  /** The nearest of what burns within so far of a place. */
+  near: (x: number, z: number, within: number) => { x: number; z: number } | null
+  scorched: (x: number, z: number) => boolean
   readonly burning: number
   reset: () => void
 }

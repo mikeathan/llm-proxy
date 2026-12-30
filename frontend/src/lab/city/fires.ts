@@ -1,4 +1,4 @@
-import type { LabPuff, LabStage } from '../../types/lab'
+import type { LabPuff, LabSceneShares, LabStage } from '../../types/lab'
 import type { LabCityBuilding } from '../../types/labCity'
 
 // Houses that burn (city.burn): flames at their foot and a column of smoke over them, for as long as they are told to, whatever set them alight.
@@ -9,6 +9,8 @@ const A_CALL = 9
 const FLAMES_S = 0.12
 const SMOKE_S = 0.42
 const USUAL_S = 90
+/** Rain harder than this puts a house out before long. */
+const DOUSES = 0.25
 
 interface Cloud { emit(puff: LabPuff): void; clear(): void }
 type Particles = (stage: LabStage, options: { kind: string; max: number }) => Cloud
@@ -23,6 +25,7 @@ export function cityFires(stage: LabStage, metre: number) {
     get burning() { return burning.length },
     /** Sets some of these houses alight for so many seconds. */
     light(houses: readonly LabCityBuilding[], seconds = USUAL_S) {
+      if ((stage.scene.userData as LabSceneShares).vacuum) return
       const fresh = houses.filter((b) => b && !burning.some((f) => f.house === b))
       const some = Math.min(A_CALL, MOST - burning.length, Math.ceil(fresh.length / 6))
       for (let n = 0; n < some; n++) {
@@ -31,10 +34,17 @@ export function cityFires(stage: LabStage, metre: number) {
         burning.push({ house, left: seconds * (0.7 + 0.6 * part), flames: part * FLAMES_S, smoke: part * SMOKE_S, wide: Math.max(9, Math.min(20, (Math.min(house.width, house.depth) / metre) * 0.8)) * metre })
       }
     },
-    step(dt: number) {
+    /** The nearest house that burns within so far of a place, in the city's own units. */
+    near(x: number, z: number, within: number) {
+      return burning.find((f) => Math.hypot(f.house.x - x, f.house.z - z) < within + f.wide)?.house ?? null
+    },
+    /** `awash` says whether water runs over a house: it goes out, as it does in heavy rain. */
+    step(dt: number, awash: (house: LabCityBuilding) => boolean = () => false) {
       if (!burning.length) return
+      const rain = (stage.scene.userData as LabSceneShares).rain ?? 0
       for (const f of burning) {
-        f.left -= dt
+        f.left -= awash(f.house) ? f.left : dt * (rain > DOUSES ? 1 + 20 * rain : 1)
+        if (f.left <= 0) continue
         const { house: b, wide } = f
         const low = Math.min(1, f.left / 10)
         f.flames -= dt

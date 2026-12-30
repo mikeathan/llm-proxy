@@ -193,7 +193,11 @@ export function liquid(stage: LabStage, given: LabLiquidOptions = {}): LabLiquid
       const block = Math.floor(i / n / BLOCK) * blocks + Math.floor((i % n) / BLOCK)
       if (burnt[block]) continue
       burnt[block] = 1
-      if (cools) land.burn?.(flow.xOf(i), flow.zOf(i), BLOCK * cell * 1.3)
+      if (cools) {
+        // Lit before the ground is blackened: nothing catches on what is black already.
+        shares.field?.ignite(flow.xOf(i), flow.zOf(i))
+        land.burn?.(flow.xOf(i), flow.zOf(i), BLOCK * cell * 1.3)
+      }
       else land.fell?.(flow.xOf(i), flow.zOf(i), BLOCK * cell * 1.1, flow.runX[i]!, flow.runZ[i]!)
     }
   }

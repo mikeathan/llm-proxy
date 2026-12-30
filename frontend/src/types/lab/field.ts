@@ -23,6 +23,10 @@ export interface LabReactor {
   /** Takes a hole out of the ground; false where this ground is not the one that is there. */
   dig?(x: number, z: number, radius: number): boolean
   ignite?(x: number, z: number): void
+  /** The nearest of what burns within so far of a place. */
+  fire?(x: number, z: number, within: number): { x: number; z: number } | null
+  /** Whether a fire has left the ground black there. */
+  scorched?(x: number, z: number): boolean
 }
 
 /** What a living thing knows of a place: where the harm came from, and whether it is so great there that nobody is left. */
@@ -34,6 +38,8 @@ export interface LabField {
   strike(cause: LabCause): void
   dig(x: number, z: number, radius: number): void
   ignite(x: number, z: number): void
+  fire(x: number, z: number, within: number): { x: number; z: number } | null
+  scorched(x: number, z: number): boolean
   /** Harm that was done at a place by whatever did it: it is not calm there again until the scene is put back. */
   frighten(x: number, z: number, radius: number): void
   alarm(x: number, z: number): LabAlarm | null
