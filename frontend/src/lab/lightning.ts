@@ -142,6 +142,8 @@ export function lightning(stage: LabStage, now = (globalThis as { labClock?: Lab
     age = 0
     bolt.visible = true
     shine()
+    // What it strikes in a wood or on grass catches, unless it rains.
+    shares.land?.ignite?.(to.x, to.z)
     return to
   }
   function shine() {

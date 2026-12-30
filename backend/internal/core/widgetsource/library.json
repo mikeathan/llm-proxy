@@ -14,7 +14,7 @@
   "fx.beam": ["aim", "group", "mesh", "power", "turn", "turns"],
   "fx.space": ["facts", "planet", "reset", "speed", "sun"],
   "fx.world": ["add", "blast", "floor", "join", "look", "metre", "onBreak", "onHit", "place", "pull", "ready", "reset", "things", "wind"],
-  "fx.land": ["burn", "crater", "group", "heightAt", "level", "reset", "shoreAt", "size", "summit", "treeHeight"],
+  "fx.land": ["burn", "burning", "crater", "group", "heightAt", "ignite", "level", "reset", "shoreAt", "size", "summit", "treeHeight"],
   "fx.life": ["flee", "members", "mesh", "metre", "remove", "reset"],
   "fx.city": ["buildings", "burn", "change", "crater", "group", "heightAt", "hit", "metre", "night", "real", "reset", "roads", "size", "street", "sway", "view"],
   "pen": ["arrow", "at", "circle", "color", "ctx", "curve", "dot", "heat", "label", "line", "rect", "text", "view"]

@@ -174,6 +174,8 @@ const PAINT = `
   ground *= 1.0 + 0.09 * ripples * ripple * (1.0 - smoothstep(0.15, 0.45, pxm)) * (1.0 - steep1) * (1.0 - stony);
   ground *= 0.72 + 0.56 * mix(fine1.g, 0.5, smoothstep(3.0, 9.0, off1 / wide));
   vec3 ash = mix(vec3(0.028, 0.024, 0.021), vec3(0.12, 0.105, 0.09), fine1.r * fine1.g * 1.6);
+  // Lightly touched, it is buried in grey-brown dust and broken stuff; only what burnt hard is black.
+  ash = mix(mix(vec3(0.085, 0.07, 0.052), vec3(0.2, 0.172, 0.135), fine1.r * fine1.g * 1.6), ash, smoothstep(0.65, 0.95, vState.x));
   ground = mix(ground, ash, 0.95 * smoothstep(0.05, 0.6, vState.x + rough1 * 0.5 * step(0.01, vState.x)));
   // Over all that the land has been made into lies its water, with a pale shore.
   float off2 = known > 0.5 ? (kind == 1.0 ? -12.0 : 1e4) : lakeOff(vLand.xz) / metre;

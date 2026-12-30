@@ -14,6 +14,8 @@ const SCOURS = 1
 const MUD_KEPT = 0.93
 /** Less of them than this is not seen. */
 const [FAINT_FOAM, FAINT_MUD] = [0.01, 0.02]
+/** What is left a second later of the mud that a flood leaves on the land: it is seen for minutes. */
+const STAIN_KEPT = 0.996
 /** It does so on the bed of a sea too, where that is shallower than this share of its deepest. */
 const SHOAL = 0.2
 /** A thin sheet that pours down ground steeper than this is not drawn white: it showed as stripes down every hill. */
@@ -23,6 +25,12 @@ const SHEET = 25
 /** Foam and mud are made by the flow and go along with it. `tops` is the surface of the water. */
 export function carriedBy(flow: LabFlowingWater, n: number, tops: Float32Array) {
   const [foam, mud, was, runs] = [new Float32Array(n * n), new Float32Array(n * n), new Float32Array(n * n), new Float32Array(n * n * 2)]
+  /** Where water has stood on land that is dry at rest, and how long ago. */
+  const stain = new Float32Array(n * n)
+  // Mud is left on a country, not on a rock in the sea: how strongly goes by how much of the water's square is land that is dry at rest.
+  const inland = Math.max(0, Math.min(1, (flow.rest.reduce((dry, d) => dry + (d === 0 ? 1 : 0), 0) / flow.rest.length - 0.2) / 0.3))
+  // And the sea stirs up little on a rock in it, where big waves would else turn the whole of it to mud.
+  const churns = 0.15 + 0.85 * inland
   const { cell, depth, rest } = flow
   const shoal = SHOAL * rest.reduce((most, d) => Math.max(most, d), DRY)
   /** Each cell takes what was where its water came from. */
@@ -40,7 +48,7 @@ export function carriedBy(flow: LabFlowingWater, n: number, tops: Float32Array) 
   /** Whether any foam or mud is left that is seen to fade. */
   let fading = false
   return {
-    foam, mud, runs,
+    foam, mud, runs, stain,
     get still() { return !fading },
     update(dt: number) {
       fading = false
@@ -54,8 +62,10 @@ export function carriedBy(flow: LabFlowingWater, n: number, tops: Float32Array) 
       along(foam, dt)
       along(mud, dt)
       const [foamKept, mudKept] = [FOAM_KEPT ** dt, MUD_KEPT ** dt]
+      const stained = STAIN_KEPT ** dt
       for (let i = 0; i < depth.length; i++) {
         const d = depth[i]!
+        stain[i] = rest[i] === 0 && d > flow.film ? Math.min(1, stain[i]! + d / flow.film * dt * inland) : stain[i]! * stained
         if (d <= DRY) continue
         const x = i % n
         const [l, r, b, f] = [x > 0 ? i - 1 : i, x < n - 1 ? i + 1 : i, i >= n ? i - n : i, i < n * (n - 1) ? i + n : i]
@@ -74,11 +84,11 @@ export function carriedBy(flow: LabFlowingWater, n: number, tops: Float32Array) 
         const body = Math.min(1, d / (3 * flow.film)) * (1 - sheet)
         foam[i] = Math.min(MOST_FOAM, Math.max(foam[i]! * foamKept * (1 - sheet), Math.min(MOST_FOAM, breaks + races) * body))
         const scour = Math.max(0, 1 - rest[i]! / shoal) * Math.min(1, Math.max(0, speed - SCOURS) / 3) * body
-        mud[i] = Math.min(1, mud[i]! * mudKept + scour * dt * 1.6)
+        mud[i] = Math.min(churns, mud[i]! * mudKept + scour * dt * 1.6)
         fading ||= foam[i]! > FAINT_FOAM || mud[i]! > FAINT_MUD
       }
     },
-    reset() { for (const field of [foam, mud, runs]) field.fill(0); fading = false },
+    reset() { for (const field of [foam, mud, runs, stain]) field.fill(0); fading = false },
   }
 }
 

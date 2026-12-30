@@ -1,5 +1,6 @@
 import { BufferAttribute, BufferGeometry, Color, DepthTexture, LineSegments, type Material, Mesh, MeshStandardMaterial, type Object3D, OrthographicCamera, Points, ShaderMaterial, UnsignedIntType, Vector2, Vector3, WebGLRenderTarget } from 'three'
 import { lightning } from './lightning'
+import { isSmall } from './small'
 import { vec } from './vec'
 import type { LabSceneShares, LabStage, LabWeatherOptions } from '../types/lab'
 import type { LabPoint } from '../types/labPhysics'
@@ -8,7 +9,8 @@ import type { LabPoint } from '../types/labPhysics'
 // scene from above, taken a few times a second, says what lies under a roof: there nothing falls, nothing gets wet and no snow lies.
 
 const DROPS = 9000
-const FLAKES = 9000
+/** Fewer on a phone, which draws each of them over the whole picture again. */
+const FLAKES = { full: 15000, few: 9000 }
 const GRAINS = 2600
 /** How wide the falling square is, for how far off the camera stands, and in what steps it follows: else every zoom would make all of it swim. */
 const WIDE = 1.5
@@ -21,14 +23,17 @@ const PICTURE = 512
 /** How far outward of a wall it is asked what hangs over it, as a share of the width of the picture from above: two of its points. */
 const WALL_REACH = (2 / PICTURE).toFixed(6)
 const LOOKS_EVERY = 0.25
-/** Snow that falls as hard as it can has covered all in so many seconds; rain wets, and washes snow off, sooner. */
-const COVERS = 25
+/** Snow that falls as hard as it can has covered all in so many seconds, and the lightest snow in a few times that; rain wets, and washes snow off, sooner. */
+const COVERS = 10
+const THINNEST = 0.4
+/** What lies, and how wet it is, where it already snows or rains as the scene begins. */
+const [BEGUN, BEGUN_WET] = [0.35, 0.6]
 const WETS = 6
 const MELTS = 10
 const DRIES = 40
 const CALM_DUST = 4
 /** The widest a flake or a cloud of dust is drawn, as a share of the picture's height. */
-const MOST_SHARE = { snow: 0.011, dust: 0.16 }
+const MOST_SHARE = { snow: 0.018, dust: 0.16 }
 
 const PLACE = `
 uniform float time; uniform float wide; uniform vec3 middle; uniform vec3 going; uniform sampler2D above; uniform vec4 seen; uniform float amount; uniform float ground;
@@ -66,8 +71,7 @@ const LAID_VERTEX = `#include <project_vertex>
 #endif
   vWeather = (modelMatrix * weatherAt).xyz; }`
 /** What faces the sky and has nothing over it is covered with snow, or shines with water. */
-const LAID_COLOUR = `#include <color_fragment>
-{ vec3 face = normalize(cross(dFdx(vWeather), dFdy(vWeather)));
+const LAID_COLOUR = `{ vec3 face = normalize(cross(dFdx(vWeather), dFdy(vWeather)));
   // A wall asks just outward of itself: right over it is the edge of its own roof, which the picture from above hits and misses by turns, in bands.
   vec2 beside = vWeather.xz + face.xz * weatherSeen.z * ${WALL_REACH};
   vec2 uvW = vec2((beside.x - weatherSeen.x) / weatherSeen.z + 0.5, 0.5 - (beside.y - weatherSeen.y) / weatherSeen.z);
@@ -76,11 +80,31 @@ const LAID_COLOUR = `#include <color_fragment>
   float open = 1.0 - smoothstep(0.004, 0.02, (roof - vWeather.y) / weatherSeen.z);
   // Which way a face looks is not told by its corners: seen from above it is its upper side.
   float up = abs(face.y) * step(0.0, (cameraPosition.y - vWeather.y) + weatherSeen.z);
-  float ragged = fract(sin(dot(floor(vWeather.xz / weatherSeen.z * 700.0), vec2(12.9898, 78.233))) * 43758.5453) * 0.25;
-  weatherSnow = smoothstep(0.3, 0.75, up * open * 1.0 - ragged * (1.0 - weatherLaid.x)) * smoothstep(0.0, 1.0, weatherLaid.x);
+  // Drifts: thicker in some places than in others, which fill in first and are lit from the side.
+  vec2 patchW = vWeather.xz / (weatherMetre * 3.5);
+  float drift = weatherNoise(patchW) * 0.65 + weatherNoise(patchW * 3.7) * 0.35;
+  weatherSnow = smoothstep(0.18, 0.62, up * open - (1.0 - weatherLaid.x) * (0.15 + 0.6 * (1.0 - drift))) * smoothstep(0.0, 0.3, weatherLaid.x);
   // Rain is driven against walls, under an overhang too: a dry strip the whole way down beneath one read as a fault.
   weatherWet = mix(0.85, open, up) * weatherLaid.y;
-  diffuseColor.rgb = mix(diffuseColor.rgb * (1.0 - 0.38 * weatherWet), vec3(0.9, 0.93, 0.98), weatherSnow); }`
+  // Water stands in the hollows of what is flat, and drops make rings in it.
+  float level = smoothstep(0.93, 0.99, up) * open * (1.0 - weatherSnow);
+  weatherPool = smoothstep(0.6, 0.74, weatherNoise(vWeather.xz / (weatherMetre * 2.2) + 17.0)) * smoothstep(0.3, 1.0, weatherLaid.y) * level * (1.0 - smoothstep(0.1, 0.4, fwidth(vWeather.x / weatherMetre)));
+  float ring = 0.0;
+  if (weatherRain > 0.0 && level > 0.0) {
+    vec2 drop = vWeather.xz / (weatherMetre * 0.7);
+    vec2 cell = floor(drop);
+    float chance = weatherHash(cell);
+    float age = fract(weatherTime * (1.3 + chance) + chance * 7.0);
+    float far = length(fract(drop) - 0.25 - 0.5 * vec2(weatherHash(cell + 3.1), weatherHash(cell + 8.7)));
+    // Gone where a ring would be finer than a point of the picture, or the ground glitters.
+    ring = (1.0 - smoothstep(0.0, 0.07, abs(far - age * 0.45))) * (1.0 - age) * weatherRain * level * (1.0 - smoothstep(0.08, 0.3, fwidth(drop.x)));
+  }
+  vec3 wetColour = diffuseColor.rgb * (1.0 - 0.45 * weatherWet) * (1.0 - 0.45 * weatherPool) + ring * 0.16;
+  diffuseColor.rgb = mix(wetColour, vec3(0.9, 0.93, 0.98) * (0.86 + 0.14 * drift), weatherSnow); }`
+
+const LAID_HEAD = `varying vec3 vWeather; uniform vec2 weatherLaid; uniform sampler2D weatherAbove; uniform vec4 weatherSeen; uniform float weatherMiddle; uniform float weatherMetre; uniform float weatherTime; uniform float weatherRain; float weatherSnow = 0.0; float weatherWet = 0.0; float weatherPool = 0.0;
+float weatherHash(vec2 p) { return fract(sin(dot(p, vec2(12.9898, 78.233))) * 43758.5453); }
+float weatherNoise(vec2 p) { vec2 i = floor(p), f = fract(p); f = f * f * (3.0 - 2.0 * f); return mix(mix(weatherHash(i), weatherHash(i + vec2(1.0, 0.0)), f.x), mix(weatherHash(i + vec2(0.0, 1.0)), weatherHash(i + vec2(1.0, 1.0)), f.x), f.y); }`
 
 const share = (v: unknown) => (typeof v === 'number' && Number.isFinite(v) ? Math.max(0, Math.min(1, v)) : 0)
 
@@ -122,7 +146,7 @@ export function weather(stage: LabStage, options: LabWeatherOptions = {}) {
   })
   const falls = {
     rain: new LineSegments(seeds(DROPS, 2), made(false, '#b8c8d8', {})),
-    snow: new Points(seeds(FLAKES), made(true, '#ffffff', { size: { value: 0.0035 }, most: { value: MOST_SHARE.snow }, sways: { value: 0.006 }, dense: { value: 0.9 } })),
+    snow: new Points(seeds(isSmall() ? FLAKES.few : FLAKES.full), made(true, '#ffffff', { size: { value: 0.0055 }, most: { value: MOST_SHARE.snow }, sways: { value: 0.006 }, dense: { value: 0.9 } })),
     dust: new Points(seeds(GRAINS), made(true, '#b89468', { size: { value: 0.075 }, most: { value: MOST_SHARE.dust }, sways: { value: 0.02 }, dense: { value: 0.09 } })),
   }
   const kinds = ['rain', 'snow', 'dust'] as const
@@ -136,7 +160,8 @@ export function weather(stage: LabStage, options: LabWeatherOptions = {}) {
 
   // Every solid surface of the scene can be snowed on. A material that the scene gets later is taken in when it is next looked at.
   const taken = new WeakSet<Material>()
-  const uniforms = { weatherLaid: { value: laid }, weatherAbove: above, weatherSeen: { value: seen }, weatherMiddle: seenMiddle }
+  const [metre, falling] = [{ value: 1 }, { value: 0 }]
+  const uniforms = { weatherLaid: { value: laid }, weatherAbove: above, weatherSeen: { value: seen }, weatherMiddle: seenMiddle, weatherMetre: metre, weatherTime: shared.time, weatherRain: falling }
   function lay(material: Material) {
     if (taken.has(material) || !(material instanceof MeshStandardMaterial) || material.transparent) return
     taken.add(material)
@@ -148,9 +173,9 @@ export function weather(stage: LabStage, options: LabWeatherOptions = {}) {
       Object.assign(shader.uniforms, uniforms)
       shader.vertexShader = shader.vertexShader.replace('void main() {', 'varying vec3 vWeather;\nvoid main() {').replace('#include <project_vertex>', LAID_VERTEX)
       shader.fragmentShader = shader.fragmentShader
-        .replace('void main() {', 'varying vec3 vWeather; uniform vec2 weatherLaid; uniform sampler2D weatherAbove; uniform vec4 weatherSeen; uniform float weatherMiddle; float weatherSnow = 0.0; float weatherWet = 0.0;\nvoid main() {')
-        .replace('#include <color_fragment>', LAID_COLOUR)
-        .replace('#include <roughnessmap_fragment>', '#include <roughnessmap_fragment>\nroughnessFactor = mix(mix(roughnessFactor, 0.18, weatherWet * 0.8), 0.95, weatherSnow);')
+        .replace('void main() {', `${LAID_HEAD}\nvoid main() {`)
+        // Not after the surface's own colour: what a material paints there itself (the ground, a street, a wall) comes after that and covered the snow.
+        .replace('#include <roughnessmap_fragment>', `${LAID_COLOUR}\n#include <roughnessmap_fragment>\nroughnessFactor = mix(mix(mix(roughnessFactor, 0.4, weatherWet * 0.6), 0.16, weatherPool), 0.95, weatherSnow);`)
         .replace('#include <metalnessmap_fragment>', '#include <metalnessmap_fragment>\nmetalnessFactor *= 1.0 - weatherSnow;')
     }
     material.customProgramCacheKey = () => `${key()}/weather`
@@ -206,6 +231,8 @@ export function weather(stage: LabStage, options: LabWeatherOptions = {}) {
   let bolts = first.lightning ? lightning(stage) : null
   const struck = () => (bolts ??= lightning(stage))
 
+  const begin = () => { laid.set(first.snow ? BEGUN : 0, first.rain ? BEGUN_WET : 0) }
+  begin()
   const buffered = new Vector2()
   let since = Infinity
   /** The first look is taken whatever the weather: it makes every surface ready, which would hold up the picture in which it begins to rain. */
@@ -229,9 +256,11 @@ export function weather(stage: LabStage, options: LabWeatherOptions = {}) {
     shared.time.value = time
     shared.tall.value = renderer.getDrawingBufferSize(buffered).y
     shares.rain = now.rain
+    falling.value = now.rain
+    metre.value = shares.metre ?? shares.land?.metre ?? 1
     shares.murk = Math.max(now.rain, now.snow, now.dust)
     bolts?.step(dt, now.lightning)
-    laid.x = Math.max(0, Math.min(1, laid.x + (now.snow / COVERS - now.rain / MELTS) * dt))
+    laid.x = Math.max(0, Math.min(1, laid.x + ((now.snow ? THINNEST + (1 - THINNEST) * now.snow : 0) / COVERS - now.rain / MELTS) * dt))
     laid.y = Math.max(0, Math.min(1, laid.y + (now.rain > 0 ? now.rain / WETS : -1 / DRIES) * dt))
     aim()
     for (const kind of kinds) fall(kind, now[kind])
@@ -246,7 +275,7 @@ export function weather(stage: LabStage, options: LabWeatherOptions = {}) {
     Object.assign(now, { rain: first.rain, snow: first.snow, dust: first.dust, lightning: first.lightning })
     bolts?.reset()
     wind.copy(first.wind)
-    laid.set(0, 0)
+    begin()
     time = 0
     since = Infinity
   }

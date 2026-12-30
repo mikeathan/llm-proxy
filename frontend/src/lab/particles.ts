@@ -14,6 +14,7 @@ const KINDS: Record<LabParticleKind, Kind> = {
 }
 const DEFAULT_MAX = 2000
 const MOST = 8000
+const PLAIN = [1, 1, 1] as const
 const FADE_IN = 0.08
 /** How fast a puff takes on the speed of the air it is in, a second. */
 const CARRIED = 4
@@ -65,7 +66,7 @@ const point = (v: LabPuff['position'] | undefined, into: Vector3) => (Array.isAr
 export function particles(stage: LabStage, options: LabParticleOptions = {}) {
   const kind = KINDS[options.kind ?? 'smoke'] ?? KINDS.smoke
   const max = Math.min(MOST, options.max ?? DEFAULT_MAX)
-  const { gravity, drag = kind.drag, turbulence = kind.turbulence, flow } = options
+  const { gravity, drag = kind.drag, turbulence = kind.turbulence, flow, tone, lit = 0 } = options
   const [at, speed, colour] = [new Float32Array(max * 3), new Float32Array(max * 3), new Float32Array(max * 3)]
   const [age, life, wide, grow, dense, seed, heat] = Array.from({ length: 7 }, () => new Float32Array(max)) as [Float32Array, Float32Array, Float32Array, Float32Array, Float32Array, Float32Array, Float32Array]
   const depth = new Float32Array(max)
@@ -98,7 +99,7 @@ export function particles(stage: LabStage, options: LabParticleOptions = {}) {
       material.uniforms.light!.value.copy(stage.sun.position).sub(stage.sun.target.position).transformDirection(stage.camera.matrixWorldInverse)
       // What does not shine of itself has only the light there is: by night it is dim, and in the colour of a low sun it is not white.
       const { intensity, color } = stage.sun
-      material.uniforms.dim!.value = kind.shines ? Math.min(1.1, 0.35 + intensity * 0.3) : Math.min(1.1, 0.1 + intensity * 0.36 * (0.3 * color.r + 0.6 * color.g + 0.1 * color.b))
+      material.uniforms.dim!.value = Math.max(lit, kind.shines ? Math.min(1.1, 0.35 + intensity * 0.3) : Math.min(1.1, 0.1 + intensity * 0.36 * (0.3 * color.r + 0.6 * color.g + 0.1 * color.b)))
     }
   }
   stage.scene.add(points)
@@ -191,7 +192,8 @@ export function particles(stage: LabStage, options: LabParticleOptions = {}) {
       const part = Number.isFinite(life[i]!) ? age[i]! / life[i]! : FADE_IN
       const fade = Math.min(1, part / FADE_IN) * (Number.isFinite(life[i]!) ? (1 - part * part) : 1)
       position.setXYZ(n, at[i * 3]!, at[i * 3 + 1]!, at[i * 3 + 2]!)
-      tint.setXYZW(n, colour[i * 3]!, colour[i * 3 + 1]!, colour[i * 3 + 2]!, dense[i]! * fade)
+      const [r, g, b] = tone ? tone(at[i * 3]!, at[i * 3 + 1]!, at[i * 3 + 2]!) : PLAIN
+      tint.setXYZW(n, colour[i * 3]! * r, colour[i * 3 + 1]! * g, colour[i * 3 + 2]! * b, dense[i]! * fade)
       state.setXYZW(n, widthOf(wide[i]!, grow[i]!, Number.isFinite(life[i]!) ? part : 0), seed[i]!, age[i]!, heat[i]! * (1 - part) ** 2)
     })
     geometry.setDrawRange(0, order.length)

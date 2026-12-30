@@ -1,6 +1,6 @@
-import { type BufferGeometry, BoxGeometry, CircleGeometry, Color, DodecahedronGeometry, Euler, Group, InstancedMesh, Matrix4, Mesh, MeshStandardMaterial, PlaneGeometry, Quaternion, Vector3 } from 'three'
+import { type BufferGeometry, BoxGeometry, CircleGeometry, Color, Euler, Group, InstancedMesh, Matrix4, Mesh, MeshStandardMaterial, PlaneGeometry, Quaternion, Vector3 } from 'three'
 import type { LabSceneShares, LabStage, LabWaterFelt } from '../types/lab'
-import type { LabLoose, LabStanding } from '../types/labPhysics'
+import type { LabCityForce, LabLoose, LabStanding } from '../types/labPhysics'
 import type { CityPlan, CityStyle, LabCityBuilding, LabCityOptions } from '../types/labCity'
 import { blocksOf, NEAR } from './city/blocks'
 import { debrisOf } from './city/debris'
@@ -39,8 +39,14 @@ const RISES_FROM = 4.5
 const HIGH = { real: 0.15, invented: 0.42 }
 /** Beyond this harm a building comes down. */
 const FALLS = 0.45
-const RUBBLE = 4
-const MOST_RUBBLE = 6000
+const RUBBLE = 5
+const MOST_RUBBLE = { full: 14_000, few: 6000 }
+/** Of the large houses that a great blast meets hardest, about so many in a hundred are left as shells. */
+const SHELLS = 0.14
+/** How burnt a great blast leaves the ground (ground.ts): grey-brown with what fell on it, black in patches. */
+const BURIED = 0.8
+/** How much farther its front has to have come for that to be worked out again. */
+const GROWS = 1.08
 /** What is left of a house that is hit hardest, in metres: a stump of its walls, no two alike. */
 const STUMP = { least: 1.5, more: 3, share: 0.4 }
 /** A crater without a depth of its own: a share of its radius. */
@@ -134,8 +140,8 @@ function city(stage: LabStage, options: LabCityOptions = {}) {
 
   const soil = groundOf(plan.half)
   root.add(soil.group)
-  const lay = (geometry: BufferGeometry, color: string, nearer: number, look?: Parameters<typeof pave>[1], roughness = 0.95) => {
-    const material = soil.dress(new MeshStandardMaterial({ color, roughness, polygonOffset: true, polygonOffsetUnits: -nearer }))
+  const lay = (geometry: BufferGeometry, color: string, nearer: number, look?: Parameters<typeof pave>[1], roughness = 0.95, as: 'town' | 'water' = 'town') => {
+    const material = soil.dress(new MeshStandardMaterial({ color, roughness, polygonOffset: true, polygonOffsetUnits: -nearer }), as)
     const mesh = new Mesh(geometry, look ? pave(material, look) : material)
     mesh.receiveShadow = true
     // Plain and flat as it is: streets and parks on a coarse grid would be gone.
@@ -149,14 +155,14 @@ function city(stage: LabStage, options: LabCityOptions = {}) {
     size: plan.half * 2, reach: AROUND / (plan.half * 2), level: null, climate: 'meadow', seed: seed % 97, town: country ? plan.half : plan.half * BUILT, scale: metre, parent: root, colors: {}, paint: undefined,
     height: country ? realHeight(country, plan.half, LEVEL.ground) : riseOf(plan.half, real ? HIGH.real : HIGH.invented, seed, wet), map: country, trees: 0.55, rocks: 0.1, grass: 0, treeHeight: 14, fields: 0.9, lakes: share(options.lakes, real ? 0 : 0.6), forests: share(options.forests, 0.5), parks: 0.5, metre: 1, villages: country ? 0 : 1, suburbs: { seed, half: plan.half, mapped: real, flats: style === 'modern' || real },
     // Round a real city its real country begins at the edge of its square.
-    allows: (x, z) => (country ? Math.max(Math.abs(x), Math.abs(z)) > plan.half * 1.03 : Math.hypot(x, z) > plan.half * (BUILT + 0.08) * outline.reach(x, z)) && !wet(x, z), dress: soil.dress,
+    allows: (x, z) => (country ? Math.max(Math.abs(x), Math.abs(z)) > plan.half * 1.03 : Math.hypot(x, z) > plan.half * (BUILT + 0.08) * outline.reach(x, z)) && !wet(x, z), dress: (m: MeshStandardMaterial) => soil.dress(m, 'land'),
   }) : null
   if (!around) lay((open ? new CircleGeometry(plan.half * 40, 64) : new PlaneGeometry(plan.half * 2, plan.half * 2)).rotateX(-Math.PI / 2).translate(0, LEVEL.ground, 0), GROUND, NEARER.ground)
   lay(flatOf(plan.green, LEVEL.green), '#55693a', NEARER.green, 'park')
   if (!real && style !== 'low') lay(ribbonsOf(pathsOf(plan.green), 0, LEVEL.path), '#a3937a', NEARER.path, 'path')
   lay(ribbonsOf(plan.roads.filter((r) => r.width >= 8), 6, LEVEL.pavement), '#8f8c85', NEARER.pavement, 'pavement')
-  lay(flatOf(plan.water, LEVEL.water), '#2b4c5c', NEARER.water, undefined, 0.12)
-  if (plan.streams?.length) lay(ribbonsOf(plan.streams, 0, LEVEL.water), '#2b4c5c', NEARER.water, undefined, 0.12)
+  lay(flatOf(plan.water, LEVEL.water), '#2b4c5c', NEARER.water, undefined, 0.12, 'water')
+  if (plan.streams?.length) lay(ribbonsOf(plan.streams, 0, LEVEL.water), '#2b4c5c', NEARER.water, undefined, 0.12, 'water')
   lay(streetsOf(plan.roads, LEVEL.street), '#46474a', NEARER.street, 'street')
   const thicker = AIR.thicker * share(options.haze, 0)
   if (open && options.haze !== 0 && !stage.scene.fog) hazeOver(stage.scene, root, air.horizon, size * (AIR.clear - thicker), size * (AIR.fades - thicker))
@@ -184,10 +190,11 @@ function city(stage: LabStage, options: LabCityOptions = {}) {
   const cars = carsOf(plan, share(options.traffic, 0.5), random)
   const trees = treesOf(plan, (x, z) => topAt(x, z) > 0, random)
   const debris = debrisOf(() => randomOf(seed + 2000))
-  const rubble = new InstancedMesh(new DodecahedronGeometry(1, 0), new MeshStandardMaterial({ roughness: 1 }), Math.min(MOST_RUBBLE, buildings.length * RUBBLE))
-  // A large town has fewer stones for each house, and larger ones.
-  const stones = Math.max(1, Math.min(RUBBLE, Math.floor(MOST_RUBBLE / (buildings.length || 1))))
-  const larger = Math.sqrt(RUBBLE / stones)
+  // Broken walls and floors, as slabs. A house has its share of them from when it first falls, so that they lie where houses came down.
+  const most = Math.min(isSmall() ? MOST_RUBBLE.few : MOST_RUBBLE.full, houses.length * RUBBLE)
+  const rubble = new InstancedMesh(new BoxGeometry(1, 1, 1), new MeshStandardMaterial({ roughness: 1 }), most)
+  const stones = Math.max(3, Math.min(RUBBLE, Math.floor(most / (houses.length || 1))))
+  const slots = new Map<LabCityBuilding, number>()
   for (const mesh of [...cars.meshes, debris.mesh, rubble]) {
     mesh.frustumCulled = false
     mesh.castShadow = mesh.receiveShadow = true
@@ -195,7 +202,7 @@ function city(stage: LabStage, options: LabCityOptions = {}) {
     root.add(mesh)
   }
   const [m, q, none, stone] = [new Matrix4(), new Quaternion(), new Matrix4().makeScale(0, 0, 0), new Color()]
-  const clean = () => { for (let i = 0; i < rubble.count; i++) rubble.setMatrixAt(i, none); rubble.visible = false }
+  const clean = () => { slots.clear(); for (let i = 0; i < rubble.count; i++) rubble.setMatrixAt(i, none); rubble.visible = false }
   for (let i = 0; i < rubble.count; i++) rubble.setColorAt(i, stone.set(['#5f5850', '#48433d', '#6d665c', '#38342f', '#6b4636'][i % 5]!))
   clean()
 
@@ -227,6 +234,7 @@ function city(stage: LabStage, options: LabCityOptions = {}) {
   const fires = cityFires(stage, metre)
   const lending = () => (shares.world ? lend : undefined)
   const changed = new Set<number>()
+  let buried = 0
   const standing = buildings.map((b): LabStanding => ({ x: b.x, z: b.z, width: b.width, depth: b.depth, turn: b.turn, get height() { return b.stands } }))
   const own = new Map(houses.map((b, k) => [b, k]))
   const falling = new Map<LabCityBuilding, Fall>()
@@ -238,11 +246,14 @@ function city(stage: LabStage, options: LabCityOptions = {}) {
   function pile(b: LabCityBuilding, grown: number) {
     const k = own.get(b)!
     const s = solids[b.index]!
-    for (let r = 0; r < stones && k * stones + r < rubble.count; r++) {
-      const [a, off] = [r * 2.4 + k, Math.sqrt((r + 0.5) / stones) * 0.6]
-      const big = larger * grown * Math.min(9, 2.2 + s.height * 0.05) * (0.7 + 0.3 * Math.sin(r * 5 + k))
-      m.compose(new Vector3(s.x + Math.cos(a) * off * s.width, big * 0.2, s.z + Math.sin(a) * off * s.depth), q.setFromEuler(new Euler(a, a * 2, r)), new Vector3(big, big * 0.5, big * 0.8))
-      rubble.setMatrixAt(k * stones + r, m)
+    const first = slots.get(b) ?? slots.size * stones
+    if (first + stones > rubble.count) return
+    slots.set(b, first)
+    for (let r = 0; r < stones; r++) {
+      const [a, off] = [r * 2.4 + k, Math.sqrt((r + 0.5) / stones) * 0.8]
+      const big = grown * Math.min(14, Math.max(2.5 + s.height * 0.06, Math.min(s.width, s.depth) * 0.45)) * (0.7 + 0.3 * Math.sin(r * 5 + k))
+      m.compose(new Vector3(s.x + Math.cos(a) * off * s.width, big * 0.12, s.z + Math.sin(a) * off * s.depth), q.setFromEuler(new Euler(Math.sin(a) * 0.5, a * 2, Math.cos(a * 3) * 0.5)), new Vector3(big, big * 0.25, big * 0.65))
+      rubble.setMatrixAt(first + r, m)
     }
     // Until something has fallen, none of it is drawn at all.
     rubble.visible = rubble.instanceMatrix.needsUpdate = true
@@ -292,14 +303,16 @@ function city(stage: LabStage, options: LabCityOptions = {}) {
     return d > radius ? 0 : power * (1 - 0.75 * Math.min(1, d / reach))
   }
   /** Harms one house as hard as `force` says, away from x, z; what is hit hard comes down as time goes on. Says whether it was newly harmed. */
-  function harm(b: LabCityBuilding, x: number, z: number, force: number, swept: boolean): boolean {
+  function harm(b: LabCityBuilding, x: number, z: number, force: number, swept: boolean, shells = false): boolean {
     const luck = (own.get(b)! * 0.618034) % 1
     const hard = Math.min(1, force * (0.85 + 0.3 * luck))
     if (hard <= b.harm + 0.02) return false
     b.harm = hard
     if (hard > FALLS) {
       const stump = Math.min(STUMP.share, (STUMP.least + STUMP.more * luck) * metre / b.height)
-      const left = b.height * (hard > 0.8 ? Math.max(0.04, stump) : hard > 0.6 ? 0.18 + 0.3 * luck : 0.6 + 0.35 * luck)
+      // Not every large house goes down to a stump, however hard it is met: walls and frames stand here and there.
+      const shell = shells && b.height / metre > 8 && (own.get(b)! * 0.7548776662) % 1 < SHELLS
+      const left = b.height * (shell ? 0.5 + 0.3 * luck : hard > 0.8 ? Math.max(0.04, stump) : hard > 0.6 ? 0.18 + 0.3 * luck : 0.6 + 0.35 * luck)
       const [dx, dz] = [b.x - x, b.z - z]
       const lean = (0.03 + 0.14 * ((own.get(b)! * 0.37) % 1)) / (Math.hypot(dx, dz) || 1)
       const give = lending()
@@ -312,24 +325,30 @@ function city(stage: LabStage, options: LabCityOptions = {}) {
   }
   const flees = (x: number, z: number, radius: number) => folk?.strike(x / metre, z / metre, (radius / metre) * 0.85, (radius / metre) * 2.2)
   /** Harms all that stands within a distance of a place, less the farther off; what is hit hard comes down as time goes on. Gives back what was newly harmed. */
-  function hit(x: number, z: number, radius: number, power = 1, reach = Math.max(radius, size / 2)) {
-    if ([x, z, radius, power, reach].some((v) => Number.isNaN(Number(v)))) return []
-    const force = forceOf(x, z, radius, power, reach)
+  function hit(x: number, z: number, radius: number, power: number | LabCityForce = 1, reach = Math.max(radius, size / 2)) {
+    const blast = typeof power === 'function' ? power : null
+    if ([x, z, radius, blast ? 0 : power, reach].some((v) => Number.isNaN(Number(v)))) return []
+    const force = blast ? (px: number, pz: number) => { const d = Math.hypot(px - x, pz - z); return d > radius ? 0 : blast(d) } : forceOf(x, z, radius, power as number, reach)
     const now: LabCityBuilding[] = []
     let any = false
     for (const b of houses) {
-      if (!harm(b, x, z, force(b.x, b.z), false)) continue
+      if (!harm(b, x, z, force(b.x, b.z), false, !!blast)) continue
       any = true
       if (known.has(b.index)) now.push(b)
     }
+    // A blast's front comes by many times: ground, trees and cars are gone over again only when it is well beyond where it was, or each look holds up the picture.
+    const reached = blast ? Math.min(radius, blast.ground ?? radius) : 0
+    const again = !blast || reached > buried * GROWS || reached < buried
+    if (again) buried = reached
     // A blast wider than the city scorches the land beyond, also where no house is left to harm.
-    if (any || radius / metre > plan.half) {
+    if (again && (any || radius / metre > plan.half)) {
       // A page harms the houses a flood has reached in the same way as those of a blast: nothing round them burns, as the water has the cars, and the trees.
       if (!waterAt(x / metre, z / metre)?.flood) {
         cars.strike((px, pz) => force(px * metre, pz * metre) > 0.35)
-        soil.burn(x / metre, z / metre, radius / metre, (px, pz) => force(px * metre, pz * metre))
+        // A blast buries rather than burns: only here and there, and in the crater's own reach, is the ground charred.
+        soil.burn(x / metre, z / metre, radius / metre, (px, pz) => Math.min(blast ? BURIED : 1, force(px * metre, pz * metre)))
         trees.strike((px, pz) => force(px * metre, pz * metre) > 0.4)
-        around?.burn(x / metre, z / metre, radius / metre, Math.min(1, power))
+        around?.burn(x / metre, z / metre, (blast ? reached : radius) / metre, blast ? 0.7 : Math.min(1, power as number))
       }
       flees(x, z, radius)
     }
@@ -351,8 +370,8 @@ function city(stage: LabStage, options: LabCityOptions = {}) {
     for (const b of houses) {
       if (!within(b.x / metre, b.z / metre)) continue
       change(b, { harm: 1, height: 0 })
-      const k = own.get(b)!
-      for (let r = 0; r < stones && k * stones + r < rubble.count; r++) rubble.setMatrixAt(k * stones + r, none)
+      const first = slots.get(b)
+      if (first !== undefined) for (let r = 0; r < stones; r++) rubble.setMatrixAt(first + r, none)
     }
     rubble.instanceMatrix.needsUpdate = true
     cars.lose(within)
@@ -402,6 +421,7 @@ function city(stage: LabStage, options: LabCityOptions = {}) {
     },
     reset() {
       falling.clear()
+      buried = 0
       table.clear()
       look.sway.value.set(0, 0)
       houses.forEach((b, k) => { if (b.stands !== b.height && k < buildings.length) changed.add(k); b.harm = 0; b.stands = b.height })

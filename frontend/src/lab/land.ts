@@ -1,3 +1,4 @@
+import { wildfireOf } from './land/wildfire'
 import { Box3, BoxGeometry, BufferGeometry, Color, Float32BufferAttribute, Group, type InstancedMesh, Matrix4, Mesh, MeshStandardMaterial, Object3D, type PerspectiveCamera, Vector3 } from 'three'
 import type { LabSceneSetting, LabSceneShares, LabStage } from '../types/lab'
 import type { LabLandForm, LabLandOptions, LabLandPatch, LabLandPlan } from '../types/labLand'
@@ -189,6 +190,10 @@ export function landOf(stage: LabStage, plan: LabLandPlan) {
     },
     fell: plants.fell,
     wash: plants.wash,
+    eachTree: plants.eachTree,
+    /** Burns the ground at a place without harm to what stands there, which the fire sees to. */
+    scorch: (x: number, z: number, radius: number) => soil.burn(x, z, radius, 1),
+    char: plants.char,
     dig(x: number, z: number, radius: number, depth: number) {
       if (!(radius > 0) || !Number.isFinite(x + z + radius + depth)) return
       soil.dig(x, z, radius, depth)
@@ -230,7 +235,8 @@ export function land(stage: LabStage, sky: Sky, given: LabLandOptions = {}) {
     allows: (x, z) => !(typeof clear === 'function' && clear(x, z)),
   })
   const scaled = amount(options.treeHeight, 0) / TREE || undefined
-  shares.land = { current: form === 'river' ? riverCurrent(size, seed, treeHeight / TREE) : undefined, size, level, metre: treeHeight / TREE, scaled, taken: made.taken, get dug() { return made.dug }, heightAt: made.heightAt, burn: made.burn, crater: (x, z, radius) => { made.dig(x, z, radius, radius * 0.32) }, fell: made.fell, wash: made.wash }
+  const fire = wildfireOf(stage, { size, level, treeHeight, bare: ['desert', 'snow', 'volcanic', 'moon', 'mars'].includes(climate), heightAt: made.heightAt, eachTree: made.eachTree, scorch: made.scorch, char: made.char })
+  shares.land = { ignite: fire.ignite, current: form === 'river' ? riverCurrent(size, seed, treeHeight / TREE) : undefined, size, level, metre: treeHeight / TREE, scaled, taken: made.taken, get dug() { return made.dug }, heightAt: made.heightAt, burn: made.burn, crater: (x, z, radius) => { made.dig(x, z, radius, radius * 0.32) }, fell: made.fell, wash: made.wash }
   // A scene of nothing but its land is framed by this; where the page has a thing of its own, that is. It is no mesh: nothing draws it, points at it or lies under it.
   // An island in the sea is framed by its shores and its summit, not by the square of water it lies in.
   const shore = form === 'island' || form === 'volcano' || form === 'great-island' ? shorePoints(size, level ?? 0, made.heightAt) : []
@@ -268,6 +274,10 @@ export function land(stage: LabStage, sky: Sky, given: LabLandOptions = {}) {
     burn: made.burn,
     /** Digs a hole with a rim, and burns what is round it. */
     crater: (x: number, z: number, radius: number, depth = radius * 0.32) => made.dig(x, z, radius, amount(depth, radius * 0.32)),
-    reset: made.reset,
+    /** Lights a fire at a place: it runs through the woods and grass by itself, with the wind, until nothing is left or rain puts it out. */
+    ignite: fire.ignite,
+    /** How many squares of it burn now; 0 when it is out. */
+    get burning() { return fire.burning },
+    reset() { fire.reset(); made.reset() },
   }
 }

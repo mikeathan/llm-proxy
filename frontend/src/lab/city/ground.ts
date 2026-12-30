@@ -24,16 +24,24 @@ const EMBERS = 0.12
 
 interface Crater { x: number; z: number; radius: number; depth: number; age: number; mesh: Mesh; heat: { value: number } }
 
+/** A crater is a hole in all that lies flat, water too. */
+const HOLES = `
+  for (int i = 0; i < ${MOST_CRATERS}; i++) if (holes[i].z > 0.0 && distance(vGround, holes[i].xy) < holes[i].z) discard;`
 const PAINT = `
-  float hurt = texture2D(harmed, vGround / ${'SPAN'} + 0.5).r;
+  float hurt = texture2D(harmed, vGround / ${'SPAN'} + 0.5).r * THINS;
   if (hurt > 0.004) {
     float rough1 = n2(vGround * 0.045) * 0.6 + n2(vGround * 0.21) * 0.4, fine = n2(vGround * 0.9);
     float on = clamp(hurt * 1.5 - (1.0 - hurt) * rough1 * 1.1, 0.0, 1.0);
     vec3 ash = mix(vec3(0.030, 0.026, 0.023), vec3(0.135, 0.118, 0.100), rough1 * rough1 + 0.25 * fine);
     ash = mix(ash, vec3(0.185, 0.165, 0.142), smoothstep(0.74, 0.86, n2(vGround * 0.33 + 9.0)) * step(0.45, fine));
-    diffuseColor.rgb = mix(diffuseColor.rgb, ash, on * 0.94);
-  }
-  for (int i = 0; i < ${MOST_CRATERS}; i++) if (holes[i].z > 0.0 && distance(vGround, holes[i].xy) < holes[i].z) discard;`
+    // Away from the worst of it the ground is not burnt but buried: broken stone, brick and dust, in lumps that from far off blur into one.
+    float lump = mix(n2(vGround * 0.37) * 0.55 + h1(floor(vGround / 3.0)) * 0.45, 0.5, smoothstep(1.5, 7.0, fwidth(vGround.x) + fwidth(vGround.y)));
+    vec3 dust = mix(vec3(0.075, 0.062, 0.050), vec3(0.270, 0.235, 0.190), lump) * (0.65 + 0.7 * n2(vGround * 0.031));
+    // Broad drifts and bare swathes, which still show from kilometres off.
+    dust *= 0.55 + 0.9 * (n2(vGround * 0.0045 + 17.0) * 0.6 + n2(vGround * 0.014) * 0.4);
+    float charred = smoothstep(0.72, 0.98, hurt + (rough1 - 0.5) * 0.45);
+    diffuseColor.rgb = mix(diffuseColor.rgb, mix(dust, ash, charred), on * 0.95);
+  }`
 
 /** How high a crater stands at a distance from its middle, both in its radii, for a depth of 1. */
 export function craterAt(q: number): number {
@@ -52,14 +60,17 @@ export function groundOf(half: number) {
   const group = new Group()
   let craters: Crater[] = []
 
-  /** Lets a flat part of the city show what is done to it. */
-  function dress(material: MeshStandardMaterial) {
+  /** Lets a flat part of the city show what is done to it. Water is holed by a crater like the rest, and neither burns nor is buried. The land round the town thins out what is strewn on it before the picture of the
+   * harm ends, or a blast wider than that leaves a square on the fields; the town itself is buried to its last street. */
+  function dress(material: MeshStandardMaterial, as: 'town' | 'water' | 'land' = 'town') {
     material.onBeforeCompile = (s) => {
       Object.assign(s.uniforms, { harmed: { value: harmed }, holes: { value: holes } })
       s.vertexShader = s.vertexShader.replace('#include <common>', '#include <common>\nvarying vec2 vGround;').replace('#include <begin_vertex>', '#include <begin_vertex>\nvGround = position.xz;')
       s.fragmentShader = s.fragmentShader.replace('#include <common>', `#include <common>\nuniform sampler2D harmed; uniform vec4 holes[${MOST_CRATERS}]; varying vec2 vGround;${HELP}`)
-        .replace('#include <color_fragment>', `#include <color_fragment>${PAINT.replace('SPAN', span.toFixed(1))}`)
+        .replace('#include <color_fragment>', `#include <color_fragment>${as === 'water' ? '' : PAINT.replace('SPAN', span.toFixed(1)).replace('THINS', as === 'land' ? `clamp((1.0 - length(vGround) / ${(span / 2).toFixed(1)}) * 2.5, 0.0, 1.0)` : '1.0')}${HOLES}`)
     }
+    // Or they would be taken for one program.
+    if (as !== 'town') material.customProgramCacheKey = () => `lab-ground-${as}`
     return material
   }
   /** Burns the ground round a place, by how hard it is hit there (0 to 1). What is burnt stays so. */
@@ -70,7 +81,8 @@ export function groundOf(half: number) {
     for (let k = to(z - radius); k <= to(z + radius); k++) for (let i = to(x - radius); i <= to(x + radius); i++) {
       // The last ones stay clean: beyond them the picture goes on as it ends.
       if (!i || !k || i === SIDE - 1 || k === SIDE - 1) continue
-      const hard = Math.round(255 * Math.max(0, Math.min(1, force((i + 0.5) * cell - span / 2, (k + 0.5) * cell - span / 2))))
+      const [px, pz] = [(i + 0.5) * cell - span / 2, (k + 0.5) * cell - span / 2]
+      const hard = Math.round(255 * Math.max(0, Math.min(1, force(px, pz))))
       if (hard <= data[k * SIDE + i]!) continue
       data[k * SIDE + i] = hard
       any = true

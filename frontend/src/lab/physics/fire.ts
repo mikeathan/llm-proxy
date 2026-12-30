@@ -1,5 +1,5 @@
 import { Color, Vector3 } from 'three'
-import type { LabPuff, LabStage } from '../../types/lab'
+import type { LabPuff, LabSceneShares, LabStage } from '../../types/lab'
 import type { LabBurst, LabBurstOptions } from '../../types/labBurst'
 import type { LabAround as Around } from '../../types/labPhysics'
 import type { Thing } from './thing'
@@ -9,7 +9,7 @@ import type { Thing } from './thing'
 /** Fire is looked at so often, in seconds. */
 const EVERY = 0.1
 /** How far off it heats, in metres past the thing itself, and how much more over it and down the wind. */
-const NEAR = 0.5
+const NEAR = 1.5
 const RISES = 1.6
 const LEANS = 0.12
 /** The air it needs, in kilograms a cubic metre, and the share of water that puts it out. */
@@ -20,6 +20,8 @@ const DRIES = 0.12
 const SMALL = 0.25
 const MOST_PUFFS = 24
 const SMOKES = 0.2
+/** How often, at each look, what burns near the ground lights it, and how large it has to be for that, in metres from its middle: a campfire or a torch stays itself. */
+const [CATCHES, BIG] = [0.02, 1.5]
 
 interface Cloud { emit(puff: LabPuff): void; clear(): void }
 type Particles = (stage: LabStage, options: { kind: string; max: number }) => Cloud
@@ -87,6 +89,9 @@ export function firesOf(stage: LabStage, over: (thing: Thing) => void) {
         warm(thing, things, around)
         thing.part.char(Math.min(1, 1 - thing.fuel / thing.stuff.burns))
         show(thing, around.metre, puffs)
+        // What burns on the ground sets the grass and the woods beside it alight.
+        const { land } = stage.scene.userData as LabSceneShares
+        if (land?.ignite && thing.radius >= BIG * around.metre && Math.random() < CATCHES && thing.p.y - thing.half.y - land.heightAt(thing.p.x, thing.p.z) < 2 * around.metre) land.ignite(thing.p.x, thing.p.z)
         if (thing.fuel <= 0) { thing.burning = false; over(thing) }
       }
     },

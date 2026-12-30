@@ -156,6 +156,10 @@ export interface LabWorldShare {
 }
 /** One building or another box that stands, in the scene's units. */
 export interface LabStanding { x: number; z: number; width: number; depth: number; height: number; turn: number }
+/** How hard a place so far from a blast is met: over 1 nothing is left to stand, under 0.45 nothing comes down. */
+/** `ground` is how far the land round a town is buried so far. */
+export type LabCityForce = ((distance: number) => number) & { ground?: number }
+
 export interface LabCityShare {
   /** `dug` counts its craters; with one, its ground is no longer flat (`heightAt`). */
   ground: { half: number; open: boolean; readonly dug: number; heightAt(x: number, z: number): number }
@@ -164,7 +168,8 @@ export interface LabCityShare {
   standing: readonly LabStanding[]
   /** Those that have another height since the world last asked; one that comes down is in it when it lies. */
   changed: Set<number>
-  hit(x: number, z: number, radius: number, power: number, reach?: number): unknown[]
+  /** `power` is how hard, or how hard at each distance from x, z (a great blast, strike.ts); with the latter `reach` says nothing. */
+  hit(x: number, z: number, radius: number, power: number | LabCityForce, reach?: number): unknown[]
   /** Water brings down one of them, by its number in `standing`, coming from x, z: it takes the pieces, and nothing burns. */
   wash(house: number, x: number, z: number, power: number): void
   /** Digs a hole and takes what stood there; false where none can be dug. */

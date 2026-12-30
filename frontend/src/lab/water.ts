@@ -33,10 +33,12 @@ const BEHIND = 2.2
 const SIDES = ['left', 'right', 'back', 'front'] as const
 /** How long the sides beside a wave take to give way again once it is through, in seconds. */
 const EASES = 4
-/** A film thinner than this share of the size soaks into land that is dry at rest, by this much of itself in a second. In a scene of real sizes that share may be
- * metres deep (9 in a town on a sea of 3 kilometres), so there the film is set instead (`filmOf`). */
+/** Water on land that is dry at rest seeps into it, slowly: what is thinner than this share of the size, by so much of itself in a second, and only the merest wet
+ * floor fast. In a scene of real sizes that share may be metres deep (9 in a town on a sea of 3 kilometres), so there the film is set instead (`filmOf`). Soaked
+ * away fast, a flood was gone from a village half a minute after it came. */
 const FILM = 3e-3
 const SOAKS = 0.8
+const SEEPS = 0.03
 /** The most a film of water is, in metres, and the least it can be for the edge of the water to be drawn. */
 const FILM_METRES = 0.4
 const LEAST_FILM = 2 * DRY
@@ -138,8 +140,8 @@ export function shallowWater(size: number, n: number, level: number, ground: Non
         // A lake filled above the sea ends here: it does not run off over the edge.
         if (!lift && start[i]! > rest[i]!) continue
         if (rest[i]! <= 0) {
-          // The land goes on beyond the edge: what floods it runs on, and does not stand there as against a wall.
-          depth[i]! *= 1 - Math.min(1, (h * Math.sqrt(gravity * depth[i]!)) / cell)
+          // The land goes on beyond the edge: what floods it runs on, and does not stand there as against a wall. Not where it rises to the edge, which holds it.
+          if (land[i]! <= land[i + within]! + FLAT * cell) depth[i]! *= 1 - Math.min(1, (h * Math.sqrt(gravity * depth[i]!)) / cell)
           continue
         }
         const still = Math.sqrt(gravity * rest[i]!)
@@ -249,7 +251,7 @@ export function shallowWater(size: number, n: number, level: number, ground: Non
       const z = (i - x) / n
       const came = (x > 0 ? alongX[i - 1]! : 0) - alongX[i]! + (z > 0 ? alongZ[i - n]! : 0) - alongZ[i]!
       depth[i] = Math.max(0, depth[i]! + (came * h) / area)
-      if (rest[i] === 0 && depth[i]! < film) depth[i]! *= 1 - Math.min(1, SOAKS * h)
+      if (rest[i] === 0 && depth[i]! < film) depth[i]! *= 1 - Math.min(1, (depth[i]! < LEAST_FILM ? SOAKS : SEEPS) * h)
       if (!drawnIn(i)) continue
       const edge = shoreOf(x, z)
       if (edge <= 0) continue

@@ -38,7 +38,7 @@ describe('fx.weather', () => {
   it('lets snow lie little by little, washes it off by rain, and begins anew', () => {
     const { w, run } = sky({ snow: 1 })
     run(5)
-    expect(w.lies).toBeGreaterThan(0.1)
+    expect(w.lies).toBeGreaterThan(0.5)
     run(30)
     expect(w.lies).toBe(1)
     w.snow = 0
@@ -47,7 +47,26 @@ describe('fx.weather', () => {
     expect(w.lies).toBe(0)
     expect(w.wet).toBe(1)
     w.reset()
-    expect([w.snow, w.rain, w.lies, w.wet]).toEqual([1, 0, 0, 0])
+    expect([w.snow, w.rain, w.wet]).toEqual([1, 0, 0])
+    // A winter's day does not begin on bare ground.
+    expect(w.lies).toBeGreaterThan(0)
+    expect(w.lies).toBeLessThan(0.5)
+  })
+  it('lays snow and water over what a surface paints itself, or the ground would cover them again', () => {
+    const { scene, run } = sky({ snow: 1 })
+    const own = new Mesh(new BoxGeometry(), new MeshStandardMaterial())
+    own.material.onBeforeCompile = (s) => { s.fragmentShader = s.fragmentShader.replace('#include <color_fragment>', '#include <color_fragment>\n diffuseColor.rgb = ground;') }
+    own.material.userData.weather = false
+    scene.add(own)
+    run(1)
+    const shader = { uniforms: {}, vertexShader: 'void main() { #include <project_vertex> }', fragmentShader: 'void main() {\n#include <color_fragment>\n#include <roughnessmap_fragment>\n#include <metalnessmap_fragment>\n}' }
+    own.material.onBeforeCompile(shader as never, {} as never)
+    expect(shader.fragmentShader.indexOf('weatherSnow = smoothstep')).toBeGreaterThan(shader.fragmentShader.indexOf('diffuseColor.rgb = ground'))
+  })
+  it('covers the ground within half a minute even when little snow falls', () => {
+    const { w, run } = sky({ snow: 0.15 })
+    run(30)
+    expect(w.lies).toBeGreaterThan(0.9)
   })
   it('looks from above a few times a second, through what is see-through, and leaves the scene as it was', () => {
     const { run, seen, glass, renderer } = sky({ rain: 1 })
@@ -97,7 +116,7 @@ describe('fx.weather', () => {
     const { scene } = sky({ snow: 1, dust: 1 })
     const most = scene.children.flatMap((o) => ((o as Mesh).material as { uniforms?: { most?: { value: number } } } | undefined)?.uniforms?.most?.value ?? [])
     const [snow, dust] = most as [number, number]
-    expect(snow).toBeLessThanOrEqual(0.015)
+    expect(snow).toBeLessThanOrEqual(0.02)
     expect(dust).toBeGreaterThan(snow)
   })
   it('takes a wind that is a vector', () => {
