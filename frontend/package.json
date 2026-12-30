@@ -8,7 +8,10 @@
     "build": "npm run check && npm run bundle",
     "check": "npm run lint && vue-tsc -b",
     "bundle": "vite build",
-    "lint": "eslint . && node scripts/check-palette.mjs && node scripts/check-contrast.cjs",
+    "lint": "eslint . && npm run lint:theme",
+    "lint:theme": "node scripts/check-palette.mjs && node scripts/check-contrast.cjs",
+    "lint:cached": "eslint --cache --cache-strategy content --cache-location node_modules/.cache/eslint/ . && npm run lint:theme",
+    "types:cached": "vue-tsc -p tsconfig.app.json --noEmit --incremental && vue-tsc -p tsconfig.node.json --noEmit --incremental",
     "test": "vitest run",
     "test:visual": "playwright test",
     "preview": "vite preview"

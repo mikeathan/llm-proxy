@@ -223,6 +223,7 @@ run_update() { # $1 = installed binary, $2 = built binary ("" = the build fails)
     check_env() { :; }
     [[ -z "${on_tty:-}" ]] || on_terminal() { :; }
     helper_installed() { return 1; }
+    eval "${more:-}"
     getent() { return 1; }
     journalctl() { echo 'panic: the reason'; }
     build_command() { if [[ -n "$built" ]]; then printf 'printf %%s %q > %q; chmod +x %q' "$built" "$dir/backend/llm-proxy" "$dir/backend/llm-proxy"; else echo 'echo "@@progress 58 Compiling the service"; exit 1'; fi; }
@@ -277,7 +278,7 @@ on_tty=1
 rows() { sed -e 's/\x1b\[[?0-9;]*[A-Za-z]//g' -e 's/.*\r//' <<<"$out"; } # what stays on the screen
 run_update 'good v1' 'good v2'
 expect 'an update on a terminal' 0 'good v2' 'Done'
-shown="$(rows | sed '1,/^└/d' | grep .)"
+shown="$(rows | sed '1,/HOST SETUP/d' | grep .)"
 grep -v '^  ! ' <<<"$shown" | wc -l | grep -qx 3 || { echo "FAIL: more than a bar and the closing lines"; echo "$shown"; exit 1; }
 [[ "$shown" == *'100%  Done'*'up to date and running'*'logs: journalctl'* && "$(grep -c '%' <<<"$shown")" == 1 ]] || { echo "FAIL: one bar"; echo "$shown"; exit 1; }
 last=0
@@ -294,7 +295,45 @@ run_update 'good v1' ''
 expect 'a failed build on a terminal' 1 'good v1' 'build failed at "Compiling the service"'
 [[ "$out" != *'100%'* ]] || { echo 'FAIL: a failed build shown as done'; exit 1; }
 rm -rf "$dir"
+# The privileged helper installer talks a lot. None of it lands on the line; when it fails, all of it is shown.
+# shellcheck disable=SC2016 # expanded inside the run
+helper_rig='HELPER=1; mkdir -p "$dir/scripts"; printf "#!/bin/sh\nexit 0\n" > "$dir/backend/llm-proxy-helper"
+  printf "#!/bin/sh\necho helper chatter\necho helper stderr >&2\nexit %s\n" "$helper_status" > "$dir/scripts/install-helper.sh"
+  chmod +x "$dir/backend/llm-proxy-helper" "$dir/scripts/install-helper.sh"'
+export helper_status=0; more="$helper_rig"
+run_update 'good v1' 'good v2'
+expect 'an update with the helper' 0 'good v2' 'declare a scan range'
+[[ "$out" != *'helper chatter'* && "$out" != *'helper stderr'* && "$(rows | grep -c '%')" == 1 ]] || { echo 'FAIL: the helper broke the line'; echo "$out"; exit 1; }
+rm -rf "$dir"
+export helper_status=1
+run_update 'good v1' 'good v2'
+expect 'a helper that fails' 1 'good v2' 'helper install failed'
+[[ "$out" == *'helper chatter'* && "$out" == *'helper stderr'* && "$out" != *'100%'* ]] || { echo 'FAIL: the helper failure is hidden'; echo "$out"; exit 1; }
+rm -rf "$dir"
+# A warning gets its own row, and the line is drawn again under it.
+more='getent() { return 1; }; start_service() { warn "look at this"; }'
+run_update 'good v1' 'good v2'
+expect 'a warning on the line' 0 'good v2' 'look at this'
+[[ "$(sed -n '/look at this/,$p' <<<"$out")" == *%*%* ]] || { echo 'FAIL: the line is not drawn again after a warning'; echo "$out"; exit 1; }
+rm -rf "$dir"
+# An unattended reinstall ends briefly; a first install still says how to sign in.
+more='UPDATE=0'
+run_update 'good v1' 'good v2'
+expect 'a reinstall' 0 'good v2' 'llm-proxy is running'
+[[ "$out" == *'auth setup-code'* ]] || { echo 'FAIL: a reinstall does not name the way in'; echo "$out"; exit 1; }
+[[ "$out" != *'Install complete'* ]] || { echo 'FAIL: a reinstall repeats the first-time text'; echo "$out"; exit 1; }
+rm -rf "$dir"
+more='UPDATE=0; UNIT_FILE="$dir/new-unit"; SVC_USER="$(id -un)"; SVC_ROOT="$dir/data"; INSTALL_BIN="$dir/bin/llm-proxy"'
+run_update 'good v1' 'good v2'
+expect 'a first install' 0 'good v2' 'auth setup-code'
+rm -rf "$dir"
 on_tty=""
+# Away from a terminal (a log, CI) the helper installer says all it has to say.
+export helper_status=0; more="$helper_rig"
+run_update 'good v1' 'good v2'
+expect 'the helper in a log' 0 'good v2' 'helper chatter'
+rm -rf "$dir"
+more=""
 # No room: refused before anything is replaced.
 if out="$(free_mb() { echo 1; }; SRC_BIN=setup.sh; INSTALL_BIN=/usr/local/bin/llm-proxy; check_install_space 2>&1)"; then echo 'FAIL: a full disk accepted'; exit 1; fi
 [[ "$out" == *'only 1 MB is free'* ]] || { echo "FAIL: a full disk not explained ($out)"; exit 1; }
@@ -318,6 +357,24 @@ for tool in bash dirname find grep df awk mktemp rm; do ln -s "$(command -v "$to
 printf '#!/bin/sh\necho 18.0.0\n' > "$dir/node"; printf '#!/bin/sh\n' > "$dir/npm"; chmod +x "$dir/node" "$dir/npm"
 if out="$(PATH="$dir" HOME="$dir" BUILD_INLINE=1 bash scripts/build.sh 2>&1)"; then echo 'FAIL: a build without its tools'; exit 1; fi
 [[ "$out" == *'not ready for a build'* && "$out" == *'Node.js 18.0.0 is too old'* ]] || { echo "FAIL: missing tools not named ($out)"; exit 1; }
+rm -rf "$dir"
+
+# The build runs lint, types and the bundle side by side; any one of them failing fails the build and shows why, and nothing is
+# compiled. Run in a scratch copy with stand-ins for npm, node and go.
+dir="$(mktemp -d)"; mkdir -p "$dir/scripts" "$dir/frontend/node_modules" "$dir/backend" "$dir/stubs"
+cp -R scripts/build.sh scripts/lib "$dir/scripts/"
+printf '#!/bin/sh\necho 24.0.0\n' > "$dir/stubs/node"
+printf '#!/bin/sh\nexit 0\n' > "$dir/stubs/git"
+printf '#!/bin/sh\necho "$*" >> "%s/go-calls"\n: > backend-built\nwhile [ $# -gt 0 ]; do [ "$1" = -o ] && : > "$2"; shift; done\n' "$dir" > "$dir/stubs/go"
+printf '#!/bin/sh\n[ "$2" != "$FAILING" ] || { echo "the reason: $2"; exit 1; }\n' > "$dir/stubs/npm"
+chmod +x "$dir"/stubs/*
+build_with() { PATH="$dir/stubs:$PATH" FAILING="$1" BUILD_INLINE=1 BUILD_SKIP_TAG_FETCH=1 bash "$dir/scripts/build.sh" 2>&1; }
+out="$(build_with none)" || { echo "FAIL: a good build ($out)"; exit 1; }
+for bad in lint:cached types:cached bundle; do
+  rm -f "$dir/go-calls"
+  if out="$(build_with "$bad")"; then echo "FAIL: a build passed with $bad failing"; exit 1; fi
+  [[ "$out" == *"the reason: $bad"* && ! -e "$dir/go-calls" ]] || { echo "FAIL: $bad failing is not explained, or the build went on ($out)"; exit 1; }
+done
 rm -rf "$dir"
 
 # --- the master key held by systemd ---------------------------------------------------------------------------------
