@@ -212,6 +212,8 @@ export function seaRound(size: number, n: number, level: number, fathom: number,
   /** False at first, so that it takes on the depth at the square's edge before anything moves: shallows ended at a straight line there. */
   let calm = false
   const lifts = new Float32Array(across * across)
+  /** Whether water stands at a cell that is sea at rest. A lake or a flood on land ends with its square: beyond it lies land, and not more of them. */
+  const open = (c: number) => flow!.rest[c]! > 0 && flow!.depth[c]! > DRY
   /** `tops` is the surface of the square; what it carries is given on. */
   function update(tops: Float32Array, carried: LabCarried) {
     if (!flow) return
@@ -221,13 +223,13 @@ export function seaRound(size: number, n: number, level: number, fathom: number,
       if (comes.right && x > e) return comes.right(x - e)
       if (comes.back && z < -e) return comes.back(-z - e)
       if (comes.front && z > e) return comes.front(z - e)
-      return flow.depth[c]! > DRY ? tops[c]! - level : 0
+      return open(c) ? tops[c]! - level : 0
     }
     let moved = false
     drawn.forEach((i, v) => {
       const c = beside[v]!
       const lift = liftOf(position.getX(v), position.getZ(v), c) * fade[v]!
-      const mud = carried.mud[c]! * fade[v]! ** 2
+      const mud = open(c) ? carried.mud[c]! * fade[v]! ** 2 : 0
       if (Math.abs(lift) > 1e-4 || mud > 1e-3) moved = true
       lifts[i] = lift
       own.mud.setX(v, mud)
@@ -237,7 +239,7 @@ export function seaRound(size: number, n: number, level: number, fathom: number,
     // The line of cells just inside the edge, for the slope at the edge.
     for (let k = 0; k < n; k++) for (const [a, b] of [[1, k], [n - 2, k], [k, 1], [k, n - 2]] as const) {
       const c = b * n + a
-      if (within(a + out) && within(b + out)) lifts[(b + out) * across + a + out] = flow.depth[c]! > DRY ? tops[c]! - level : 0
+      if (within(a + out) && within(b + out)) lifts[(b + out) * across + a + out] = open(c) ? tops[c]! - level : 0
     }
     drawn.forEach((i, v) => {
       const [a, b, c] = [i % across, Math.floor(i / across), beside[v]!]

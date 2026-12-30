@@ -370,8 +370,9 @@ function water(stage: LabStage, options: LabWaterOptions = {}) {
       const dx = (beside(x < n - 1, i + 1) - beside(x > 0, i - 1)) / (2 * cell)
       const dz = (beside(i < n * (n - 1), i + n) - beside(i >= n, i - n)) / (2 * cell)
       const long = 1 / Math.hypot(dx, 1, dz)
-      // What is left on the land lies a little over it, or the land's finer shape hides it.
-      at.setY(i, carried && flow!.depth[i]! <= DRY && carried.stain[i]! > 0 && top <= flow!.land[i]! ? top + cell * STAIN_LIFT : top)
+      // What is left on the land, or lies on it as a film, is a little over it, or the land's finer shape hides it in pieces.
+      const wet = !!carried && carried.stain[i]! > 0 && (flow!.depth[i]! > DRY ? flow!.depth[i]! < flow!.film : top <= flow!.land[i]!)
+      at.setY(i, wet ? Math.max(top, flow!.land[i]!) + cell * STAIN_LIFT : top)
       normal.setXYZ(i, -dx * long, long, -dz * long)
       if (!carried) own.foam.setX(i, Math.min(MOST_FOAM, Math.max(own.foam.getX(i) * FOAM_KEPT ** dt, (Math.hypot(dx, dz) - STEEP) / STEEP)))
     }

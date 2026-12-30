@@ -337,6 +337,17 @@ describe('the edge of the water', () => {
 })
 
 describe('the sea round the water', () => {
+  it('does not carry a lake that stands on land out beyond its square', () => {
+    const water = shallowWater(SIZE, CELLS, 0, () => 2)
+    water.fill(0, 0, 200, 200, 5)
+    const tops = new Float32Array(CELLS * CELLS)
+    for (let i = 0; i < tops.length; i++) tops[i] = water.land[i]! + water.depth[i]!
+    expect(water.depth[water.indexOf(SIZE / 2, 0)]).toBeGreaterThan(1)
+    const sea = seaRound(SIZE, CELLS, 0, 4, water)
+    sea.update(tops, { foam: new Float32Array(CELLS * CELLS), mud: new Float32Array(CELLS * CELLS).fill(1), runs: new Float32Array(CELLS * CELLS * 2), stain: new Float32Array(CELLS * CELLS) })
+    const { position, mud } = sea.geometry.attributes
+    for (let v = 0; v < position!.count; v++) expect([position!.getY(v), mud!.getX(v)]).toEqual([0, 0])
+  })
   it('shows a wave on its way, joined to the edge, and is flat again when it is gone', () => {
     const water = shallowWater(SIZE, CELLS, 0, () => -4)
     const tops = new Float32Array(CELLS * CELLS)
