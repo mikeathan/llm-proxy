@@ -12,8 +12,8 @@ const SCENES = ['dam', 'tsunami', 'quake', 'forest-fire', 'nuclear', 'river', 'v
 const RUNS_MS = 12_000
 /** What a scene's own report was about, asked of the scene itself. */
 const HOLDS: Record<string, string> = {
-  // Its lake was filled under the ground, and there was no water at all.
-  dam: 'sea.depthAt((LAKE_START + lakeEnd) / 2, lakeZCenter) > 1',
+  // Its lake was filled under the ground, and there was no water at all. Its village was made under the valley floor, with only its roofs to be seen.
+  dam: 'sea.depthAt((LAKE_START + lakeEnd) / 2, lakeZCenter) > 1 && city.group.position.y >= land.heightAt(0, 0) - 0.1',
 }
 
 // One after another: they are whole worlds, and seven at once starve every other spec.
