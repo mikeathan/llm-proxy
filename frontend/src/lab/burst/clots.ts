@@ -1,6 +1,6 @@
 import { DynamicDrawUsage, IcosahedronGeometry, InstancedBufferAttribute, InstancedMesh, Matrix4, MeshStandardMaterial, Quaternion, Vector3 } from 'three'
 import type { LabClot, LabClotsAround } from '../../types/labBurst'
-import { HEAT_GLSL } from '../heat'
+import { HEAT_GLSL } from '../looks/heat'
 
 // The solid pieces a burst throws out: each flies its own arc, drawn out along its way as the eye sees it, lands, and lies there while it cools. They are not
 // things of fx.world: hundreds at a time would be too much for it, and nobody follows a single one.

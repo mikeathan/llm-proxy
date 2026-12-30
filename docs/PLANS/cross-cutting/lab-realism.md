@@ -10,9 +10,9 @@ evidence: Owner, 2026-12-28 - the water is not realistic; cities, towns and vill
 
 # A more realistic Lab: what game engines do, and what of it we take
 
-**State:** built (SPEC-003 2.186): the flood front (`lab/bore.ts`), wreckage (`lab/wreckage.ts`), rooms behind
+**State:** built (SPEC-003 2.186): the flood front (`lab/water/bore.ts`), wreckage (`lab/water/wreckage.ts`), rooms behind
 windows (`lab/city/look.ts`), fuller village houses (`lab/land/houses.ts`), towns and villages that are not round
-(`lab/outline.ts`), shadows that follow the view and a camera jolt. The rest is not started.
+(`lab/land/outline.ts`), shadows that follow the view and a camera jolt. The rest is not started.
 
 Engine code and assets are licensed for use inside their engines, so none is copied. The methods are published and are built
 here. The Lab draws with `three.js` (WebGL) in a sandboxed page, on phones as well, and solid things already move on Rapier
@@ -31,8 +31,8 @@ here. The Lab draws with `three.js` (WebGL) in a sandboxed page, on phones as we
 | Unity practice | Source | In the Lab |
 |---|---|---|
 | A fixed physics step, sleeping bodies, continuous collision for what is small or fast | [Physics CPU optimisation](https://docs.unity3d.com/Manual/physics-optimization-cpu.html) | Had all three (`lab/physics/world.ts`) |
-| Screen-space ambient occlusion | [HDRP features](https://docs.unity3d.com/Packages/com.unity.render-pipelines.high-definition@16.0/manual/HDRP-Features.html) | Had it (`lab/shade.ts`) |
-| Shadows kept sharp over a shadow distance, in cascades | HDRP features, as above | One cascade that follows the view built (`lab/shadowReach.ts`). More cascades: not built, they draw the shadows several times over |
+| Screen-space ambient occlusion | [HDRP features](https://docs.unity3d.com/Packages/com.unity.render-pipelines.high-definition@16.0/manual/HDRP-Features.html) | Had it (`lab/stage/shade.ts`) |
+| Shadows kept sharp over a shadow distance, in cascades | HDRP features, as above | One cascade that follows the view built (`lab/stage/shadowReach.ts`). More cascades: not built, they draw the shadows several times over |
 | A camera impulse from an explosion (Cinemachine Impulse) | Unity's Cinemachine package (no page read) | Built (`lab/impulse.ts`) |
 | Height fog and aerial perspective | HDRP features, as above | Haze by distance only. Height fog not built |
 | Instancing, levels of detail, leaving out what is hidden | [Draw call methods](https://docs.unity3d.com/Manual/optimizing-draw-calls-choose-method.html) | Instancing and far stand-ins had; occlusion culling not built |

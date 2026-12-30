@@ -18,7 +18,7 @@ export interface LabInput {
   options?: string[]
 }
 
-/** A canvas of a stage, and how it is drawn at once (src/lab/picture.ts). The parts of the library are built apart, so they share it on the global. */
+/** A canvas of a stage, and how it is drawn at once (src/lab/stage/picture.ts). The parts of the library are built apart, so they share it on the global. */
 export interface LabOfferedPicture { canvas: HTMLCanvasElement; draw: () => boolean }
 export interface LabPictureHost { labPictures?: LabOfferedPicture[] }
 
@@ -32,7 +32,7 @@ export type LabPageMessage =
   | { type: 'lab-room'; height: number | null; most?: number; grow?: boolean; wide?: boolean }
   | { type: 'lab-picture'; ask: number; width: number }
 
-/** What a page of the Lab writes for an input (src/lab/inputs.ts). */
+/** What a page of the Lab writes for an input (src/lab/page/inputs.ts). */
 export interface LabInputOptions { value?: number | string | boolean; min?: number; max?: number; step?: number; unit?: string; options?: string[] }
 export type LabInputRun = (value: never) => void
 export interface LabInputHandle { value: number | string | boolean | undefined }

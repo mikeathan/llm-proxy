@@ -1,5 +1,5 @@
 import { type InstancedMesh, Matrix4, Mesh, MeshStandardMaterial, type Object3D, Quaternion, Vector3 } from 'three'
-import { ruinsOf } from '../ruin'
+import { ruinsOf } from '../events/ruin'
 import type RAPIER from '@dimforge/rapier3d-compat'
 import type { LabFrameClock, LabSceneShares, LabStage } from '../../types/lab'
 import type { LabAround as Around, LabBlastOptions, LabEngine as Engine, LabHit, LabJoined as Joined, LabJoinOptions, LabKeeper as Keeper, LabLoose, LabLooseHandle, LabPart, LabPoint, LabPull as Pull, LabStanding, LabThing, LabThingOptions, LabWorld, LabWorldOptions } from '../../types/labPhysics'

@@ -69,7 +69,7 @@ rules of step 1 hold for what the engine knows.
 ## Large waves (#6)
 
 Recommended: let a new build offer a slider far past real values, with the library capping only what breaks the picture or the solver; for a saved
-experiment, "Change" asks for the option. Today `lab/inputs.ts` holds a value to the page's own minimum and maximum. Not built.
+experiment, "Change" asks for the option. Today `lab/page/inputs.ts` holds a value to the page's own minimum and maximum. Not built.
 
 ## Start here after the merge
 

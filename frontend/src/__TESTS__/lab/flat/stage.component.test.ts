@@ -1,5 +1,5 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
-import { stage2d } from '../../../lab/flat'
+import { stage2d } from '../../../lab/flat/flat'
 import { plot2d } from '../../../lab/flat/plot'
 
 type Call = [string, ...unknown[]]

@@ -1,6 +1,6 @@
 import { Color, type Material, type Mesh } from 'three'
 import type { Thing } from './thing'
-import { heatColour, ownColour } from '../heat'
+import { heatColour, ownColour } from '../looks/heat'
 
 // Things that are hot when they come into the world (ADR-0193): a stone from a crater, a piece of molten metal, an ember. They glow and cool, sooner in water,
 // and the pieces of one that breaks have its material, so they go on cooling with it.

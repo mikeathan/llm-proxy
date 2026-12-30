@@ -2,7 +2,7 @@ import { expect, type Page, test } from '@playwright/test'
 import { frameOf, openLab, openStill } from './support/lab'
 import { inFrame } from './support/widgetFrame'
 
-// A tap on a scene of the Lab: what is there already answers (lab/touch.ts).
+// A tap on a scene of the Lab: what is there already answers (lab/touch/touch.ts).
 
 // A house of parts in the middle of the picture, and a sky over a stage that asked for no light of its own.
 const HOUSE = `<div id="box"></div><script>

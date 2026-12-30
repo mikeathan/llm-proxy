@@ -1,5 +1,5 @@
 import { craterAt } from '../city/ground'
-import { noise } from '../noise'
+import { noise } from '../looks/noise'
 import type { LabAround } from '../../types/labLand'
 import { formShape } from './forms'
 

@@ -1,4 +1,4 @@
-import { noise } from '../noise'
+import { noise } from '../looks/noise'
 import type { LabLandPatch } from '../../types/labLand'
 
 /** How far a patch reaches so far round: its edge is ragged, and a round one looked planted with a compass. */

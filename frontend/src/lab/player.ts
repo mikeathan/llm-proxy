@@ -1,6 +1,6 @@
-import { clockOf } from './clock'
-import { handOverNotes } from './notes'
-import { answerPictures } from './picture'
+import { clockOf } from './page/clock'
+import { handOverNotes } from './page/notes'
+import { answerPictures } from './stage/picture'
 import { watchSpace } from '../utils/ui/spaceKey'
 import type { LabClock, LabPlayerOrder } from '../types/lab'
 

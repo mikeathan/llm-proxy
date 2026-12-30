@@ -1,4 +1,4 @@
-// The flat stage of the Lab's frame (src/lab/flat.ts, ADR-0203).
+// The flat stage of the Lab's frame (src/lab/flat/flat.ts, ADR-0203).
 
 export type LabRange = readonly [number, number]
 export type LabPoint2 = readonly [number, number]

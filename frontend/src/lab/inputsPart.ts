@@ -1,4 +1,4 @@
-import { inputsOf } from './inputs'
+import { inputsOf } from './page/inputs'
 import type { LabFrameClock } from '../types/lab'
 
 // The part of the frame's library that an experiment with inputs is handed: the global `inputs` (inputs.ts).

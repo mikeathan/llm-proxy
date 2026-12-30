@@ -1,4 +1,4 @@
-import { noise } from '../noise'
+import { noise } from '../looks/noise'
 import type { LabLiquidSource, LabThickFlow, LabThickFlowOptions } from '../../types/labLiquid'
 
 // A thick liquid on a ground (ADR-0197): a layer on a square grid that creeps downhill by the cube of its depth, as thick liquids do, and not at all where the

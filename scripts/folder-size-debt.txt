@@ -42,7 +42,6 @@
 25 frontend/src/composables/ui
 48 frontend/src/constants
 30 frontend/src/domain
-79 frontend/src/lab
 68 frontend/src/types
 16 frontend/src/utils
 17 frontend/src/utils/canvas

@@ -1,11 +1,11 @@
 import { BufferAttribute, BufferGeometry, Color, Mesh, MeshStandardMaterial, Vector3, Vector4 } from 'three'
 import { craterAt } from '../city/ground'
-import { noise, noisePicture } from '../noise'
+import { noise, noisePicture } from '../looks/noise'
 import type { LabLandPlan, LabLandUse } from '../../types/labLand'
 import { CLIMATES } from './climates'
 import { smooth } from './relief'
 import { NET as STREETS, type settleOf } from './settle'
-import { LEAST_REACH, MOST_REACH, NARROW, outlineOf } from '../outline'
+import { LEAST_REACH, MOST_REACH, NARROW, outlineOf } from './outline'
 import { USE_GLSL } from './use'
 
 // The ground of the land: one net of points, close together where the scene stands and ever wider apart towards the horizon, and one shader that gives it grass,

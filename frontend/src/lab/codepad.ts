@@ -1,4 +1,4 @@
-import { answerPictures } from './picture'
+import { answerPictures } from './stage/picture'
 import type { LabCodepadOptions, LabSliderOptions } from '../types/lab'
 
 // A small editor with a terminal, for an experiment that is code to read, change and run (ADR-0188). The code is JavaScript and runs here, in the closed frame,

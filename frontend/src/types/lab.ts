@@ -87,13 +87,13 @@ export type LabIcon = 'tools' | 'close' | 'closer' | 'farther' | 'pan' | 'reset'
 /** The light a stage is seen in; none leaves the lights to the experiment. */
 export type LabLight = 'studio' | 'sunset' | 'night' | 'space' | 'none'
 
-/** What the one who looks does to what they tap (lab/touch.ts). */
+/** What the one who looks does to what they tap (lab/touch/touch.ts). */
 export type LabTouchKind = 'push' | 'break' | 'burn'
 /** What a tap met, how far off and where. */
 export interface LabTouch { on: 'thing' | 'object' | 'growth' | 'water' | 'city' | 'land'; away: number; at: Vector3; object?: Object3D; thing?: LabThing
   /** Where the one copy of what grows that was tapped stands. */
   root?: { x: number; z: number } }
-/** Flames and pushes on single things (lab/single.ts). */
+/** Flames and pushes on single things (lab/touch/single.ts). */
 export interface LabSingles {
   flames(where: (out: Vector3) => Vector3, wide: number, end?: () => void): void
   /** False where it has burnt already. */
@@ -104,7 +104,7 @@ export interface LabSingles {
 /** Whether anything came of a tap, and what to say of it. */
 export interface LabTouched { done: boolean; words: string }
 
-/** How one kind of light looks (lab/stageLight.ts). */
+/** How one kind of light looks (lab/stage/stageLight.ts). */
 export interface LabStageLight { sky: number; floor: number; fill: number; key: number; power: number; elevation: number; room: number }
 
 export interface LabStageOptions {
@@ -119,7 +119,7 @@ export interface LabStageOptions {
   poly?: 'low' | 'high'
 }
 
-/** The ready stage a script in the Lab's frame gets from stage3d (src/lab/stage.ts). */
+/** The ready stage a script in the Lab's frame gets from stage3d (src/lab/stage/stage.ts). */
 export interface LabStage {
   scene: Scene
   camera: PerspectiveCamera
@@ -142,7 +142,7 @@ export interface LabStage {
 export type LabPlace3 = [number, number, number] | Vector3 | Object3D
 export type LabStep = (dt: number, time: number) => void
 
-/** The time of the Lab's frame (src/lab/clock.ts). */
+/** The time of the Lab's frame (src/lab/page/clock.ts). */
 export interface LabFrameClock {
   playing: boolean
   speed: number
@@ -206,11 +206,11 @@ export interface LabPuff {
 export interface LabSkyOptions { top?: ColorRepresentation; horizon?: ColorRepresentation; sun?: [number, number, number] | Vector3; sunColor?: ColorRepresentation; clouds?: number; stars?: number }
 /** The colours of the air and where its sun stands, shared by all that shows them. */
 export interface LabAir { top: Color; horizon: Color; sun: Vector3; sunColor: Color }
-/** What a sky may turn into (lab/skyChange.ts). `light` is the share of the stage's own light that is left. */
+/** What a sky may turn into (lab/sky/skyChange.ts). `light` is the share of the stage's own light that is left. */
 export interface LabSkyChange extends LabSkyOptions { light?: number }
-/** Rain, snow and dust from 0 to 1, and the wind in metres a second (lab/weather.ts). */
+/** Rain, snow and dust from 0 to 1, and the wind in metres a second (lab/sky/weather.ts). */
 export interface LabWeatherOptions { rain?: number; snow?: number; dust?: number; wind?: [number, number, number] | Vector3; lightning?: number }
-/** A soft cone of light seen in the air (lab/beam.ts): from a place, towards one or in a direction. */
+/** A soft cone of light seen in the air (lab/sky/beam.ts): from a place, towards one or in a direction. */
 export interface LabBeamOptions {
   at?: [number, number, number] | Vector3
   to?: [number, number, number] | Vector3
@@ -242,7 +242,7 @@ export type LabSplash = (at: { x: number; y: number; z: number; speed: number; r
 export interface LabSceneShares {
   /** Gives a stage that was asked for without light the light of a sky, 1 as bright as a day's. */
   daylight?: (bright: number) => void
-  /** Set by fx.water: what it does where a thing comes into it (lab/splash.ts). */
+  /** Set by fx.water: what it does where a thing comes into it (lab/water/splash.ts). */
   splash?: LabSplash
   /** The flowing water of the scene; null beyond its square. */
   water?: (x: number, z: number) => LabWaterFelt | null
@@ -268,26 +268,26 @@ export interface LabSceneShares {
   murk?: number
   /** Lightning just now: how bright, and where from; `last` is when it last struck, in real milliseconds. The sky shows it (lab/effects.ts). */
   flash?: { value: number; from: Vector3; last?: number }
-  /** The top of the ground or the water at a place, as the camera knows it (lab/cameraFloor.ts). */
+  /** The top of the ground or the water at a place, as the camera knows it (lab/camera/cameraFloor.ts). */
   topAt?: (x: number, z: number) => number | null
   /** The light the page chose for its stage, and whether it left the background as it was. */
   setting?: LabSceneSetting
   /** The colours of the sky, where there is one. */
   air?: LabAir
   land?: LabLandShare
-  /** The picture of the sky that lights the scene, where one does (lab/skyLight.ts). */
+  /** The picture of the sky that lights the scene, where one does (lab/sky/skyLight.ts). */
   skyLight?: { dispose(): void }
-  /** The share of its pixels the stage draws with just now: under 1 this computer does not keep up (lab/pace.ts). */
+  /** The share of its pixels the stage draws with just now: under 1 this computer does not keep up (lab/stage/pace.ts). */
   pace?: number
   world?: LabWorldShare
   city?: LabCityShare
-  /** The sky of the scene, for what darkens it (lab/strike.ts). */
+  /** The sky of the scene, for what darkens it (lab/events/strike.ts). */
   sky?: { change(asked: LabSkyChange, seconds?: number): void; reset(): void }
-  /** How many times farther the haze is seen through than usual, while a great blast is drawn from far off (lab/haze.ts). */
+  /** How many times farther the haze is seen through than usual, while a great blast is drawn from far off (lab/sky/haze.ts). */
   seesFar?: number
-  /** The one who looks holds the view: nothing moves it by itself (lab/hold.ts). */
+  /** The one who looks holds the view: nothing moves it by itself (lab/camera/hold.ts). */
   held?: boolean
-  /** What breaks what a page built (lab/ruin.ts). */
+  /** What breaks what a page built (lab/events/ruin.ts). */
   ruins?: LabRuins
   /** The fixed things of fx.world that can break, for what runs against them. */
   sturdy?: () => LabSturdy[]
@@ -306,7 +306,7 @@ export interface LabRuins {
 }
 /** Something solid in flowing water, which may be taken away again. */
 export interface LabWaterWall { remove(): void }
-/** Water that flows, on a square grid (lab/water.ts). */
+/** Water that flows, on a square grid (lab/water/water.ts). */
 export interface LabFlowingWater {
   cell: number
   /** Less water than this on dry land is only a wet film. It may be set where the scale of the scene is known. */
@@ -375,7 +375,7 @@ export type LabUndo = (() => void) & { more: () => void }
 /** One wave as numbers: how it goes across x and z, how fast its phase runs, and half its height. */
 export type LabWaveNumbers = [kx: number, kz: number, turn: number, half: number]
 
-/** A ship's hull (lab/hull.ts): its shapes, and the half width and height of its deck at a place along it. */
+/** A ship's hull (lab/craft/hull.ts): its shapes, and the half width and height of its deck at a place along it. */
 export interface LabHull {
   beam(x: number): number
   deck(x: number): number

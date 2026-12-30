@@ -46,7 +46,7 @@ const moves = ref(false)
 const inputs = ref<LabInput[]>([])
 /** What the experiment writes of itself, shown under the controls and as text. */
 const notes = ref<string[]>([])
-/** What a grown picture hid of the experiment's own words and figures (lab/phoneRoom.ts). */
+/** What a grown picture hid of the experiment's own words and figures (lab/page/phoneRoom.ts). */
 const figures = ref<string[]>([])
 const beside = ref<InstanceType<typeof LabInputs> | null>(null)
 const playerBar = ref<InstanceType<typeof LabPlayer> | null>(null)

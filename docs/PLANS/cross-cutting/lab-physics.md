@@ -26,12 +26,12 @@ The core knows things (shape, size, weight, material) and forces. It knows no gr
 ## Decisions in it
 1. **A part of its own**, `physics`, handed only to a page that names `fx.world`. It costs 4.3 MB as text, 1.66 MB compressed, once per visit; every other page loads nothing new.
 2. **The page writes as if it were ready at once.** Rapier starts asynchronously (`init()`; its public package offers no other way), but a page's code runs in one go. So `world.add` only notes down what is asked, the world is made when Rapier is there, and the frame's clock
-   (`lab/clock.ts`) opens after that. The 30 seconds an experiment has to start hold for this too.
+   (`lab/page/clock.ts`) opens after that. The 30 seconds an experiment has to start hold for this too.
 3. **Steps of a sixtieth of a second, always.** The clock hands out steps of many lengths (speed, hurrying, 1e-6 s for a moved input), so the world saves time up and takes whole steps; what is drawn lies between the last two. Then Start again gives the same fall each time.
 4. **Start again builds the world anew** from what was noted down, and frees the old one. No snapshot.
 5. **One gravity and one scale in a scene.** Today the water falls at 9.8 *units* a second squared, whatever a unit is; in a city of the usual size a unit is 10 m, so its water runs about three times too fast. A page with `fx.world` has one gravity, 9.8 m/s² in the scale of the scene
    (`metre` of `LabSceneShares`; a unit is a metre where nobody says), and its water takes that one too. A page without it keeps the water it has, so no saved experiment changes.
-6. **Water, both ways.** A thing is lifted and carried by what `feltIn` (`lab/surf.ts`) says of the water at its place. It pushes water aside by a new call of its own: `block` is for what never moves, it takes the water of a cell away for good.
+6. **Water, both ways.** A thing is lifted and carried by what `feltIn` (`lab/water/surf.ts`) says of the water at its place. It pushes water aside by a new call of its own: `block` is for what never moves, it takes the water of a cell away for good.
 7. **Limits that are said.** At most 1,000 loose things; a thing that rests sleeps; more than that is refused with a line under the picture, not a slow page.
 
 ## Slices

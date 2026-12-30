@@ -1,5 +1,5 @@
 import type { viewOf } from './view'
-import { box, iconButton, TAP } from '../viewButtons'
+import { box, iconButton, TAP } from '../stage/viewButtons'
 
 // The owner's hand on a flat picture: a wheel or two fingers zoom to what they point at, a drag shifts the view, and the buttons do the same.
 

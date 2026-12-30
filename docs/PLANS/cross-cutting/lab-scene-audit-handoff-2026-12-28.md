@@ -96,4 +96,4 @@ visual tests fail now and then, on `85f3661b` as well. Left, in order:
 - Measure the dam scene with its buttons pressed: it is the one that loads water, physics and a city together.
 
 ## Open first
-`frontend/src/lab/washaway.ts` and `frontend/src/lab/physics/dams.ts`.
+`frontend/src/lab/water/washaway.ts` and `frontend/src/lab/physics/dams.ts`.

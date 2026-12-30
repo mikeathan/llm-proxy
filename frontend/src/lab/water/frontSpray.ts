@@ -1,0 +1,50 @@
+import { particles } from '../looks/particles'
+import { isSmall } from '../small'
+import type { LabStage } from '../../types/lab'
+
+// The spray and mist of water that breaks: the front of a tsunami, the rush below a dam, surf on a shore (ADR-0210). The surface alone is a smooth sheet with
+// white painted on it; what says that it moves with force is what is thrown off it.
+
+/** How white, how many films deep and how fast (in cells a second) water has to be to throw anything. */
+const [WHITE, DEEP, FAST] = [0.3, 4, 0.6]
+/** Places looked at in a step, and the most puffs a second. */
+const [LOOKS, MOST] = [700, 650]
+const PUFFS = 1600
+
+interface Flowing { n: number; film: number; foam: Float32Array; depth: Float32Array; runs: Float32Array; cell?: number }
+
+/** How hard the water breaks at a cell, 0 to 1; 0 where it throws nothing. */
+export function breakingAt({ film, foam, depth, runs, cell = 1 }: Flowing, i: number): number {
+  if (foam[i]! < WHITE || depth[i]! < DEEP * film) return 0
+  const speed = Math.hypot(runs[2 * i]!, runs[2 * i + 1]!) / cell
+  if (speed < FAST) return 0
+  return Math.min(1, ((foam[i]! - WHITE) / 0.4) * (speed / (FAST * 4)) + 0.15)
+}
+
+export function frontSpray(stage: LabStage) {
+  const share = isSmall() ? 0.5 : 1
+  let puffs: ReturnType<typeof particles> | null = null
+  let owed = 0
+  return {
+    step(dt: number, water: Flowing & { cell: number; tops: Float32Array; size: number; gravity: number }) {
+      const { n, cell, size, depth, runs, tops, gravity } = water
+      owed = Math.min(owed + MOST * share * dt, MOST * share * 0.2)
+      for (let k = 0; k < LOOKS * share && owed >= 1; k++) {
+        const i = Math.floor(Math.random() * depth.length)
+        const hard = breakingAt(water, i)
+        if (!hard || Math.random() > hard) continue
+        owed--
+        // As high as a fall of this water's own depth would throw it, and not far beyond a cell.
+        const up = Math.sqrt(2 * gravity * Math.min(depth[i]!, cell * 2.5) * (0.2 + hard * Math.random()))
+        puffs ??= particles(stage, { kind: 'spray', max: Math.round(PUFFS * share), gravity: () => gravity })
+        const mist = Math.random() < 0.3
+        puffs.emit({
+          position: [(i % n) * cell - size / 2 + (Math.random() - 0.5) * cell, tops[i]!, Math.floor(i / n) * cell - size / 2 + (Math.random() - 0.5) * cell],
+          velocity: [runs[2 * i]! * 0.8, mist ? up * 0.35 : up, runs[2 * i + 1]! * 0.8],
+          scatter: up * 0.3, size: cell * (mist ? 0.9 : 0.35), grow: mist ? 2 : 1.2, life: mist ? 1.8 : 1, opacity: mist ? 0.3 : 0.75,
+        })
+      }
+    },
+    reset() { owed = 0; puffs?.clear() },
+  }
+}

@@ -4,7 +4,7 @@ import { redraw } from '../../utils/canvas/redraw'
 import type { LabPageMessage } from '../../types/labFrame'
 
 /**
- * Asks the frame of an experiment for its picture (ADR-0206; the frame's end is src/lab/picture.ts). The answer comes from code the owner did not write, so it is only ever
+ * Asks the frame of an experiment for its picture (ADR-0206; the frame's end is src/lab/stage/picture.ts). The answer comes from code the owner did not write, so it is only ever
  * drawn anew here, and what is kept, saved or sent is this page's own copy. Null when the experiment has no picture, or does not answer.
  */
 export function useLabPicture(tell: (message: LabPageMessage) => void) {

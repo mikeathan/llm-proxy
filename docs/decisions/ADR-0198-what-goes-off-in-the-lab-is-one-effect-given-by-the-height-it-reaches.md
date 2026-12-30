@@ -33,4 +33,4 @@ We will add `fx.burst`, one effect for whatever is thrown out with force: an eru
 - **Pieces as things of `fx.world`**: true hits, but some forty at a time and not four hundred.
 
 ## Links
-- Extends ADR-0188, ADR-0193 and ADR-0197. Code: `frontend/src/lab/burst.ts`, `frontend/src/lab/burst/`.
+- Extends ADR-0188, ADR-0193 and ADR-0197. Code: `frontend/src/lab/burst/burst.ts`, `frontend/src/lab/burst/`.

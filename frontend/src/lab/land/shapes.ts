@@ -1,7 +1,7 @@
 import { BufferAttribute, BufferGeometry, Color, ConeGeometry, CylinderGeometry, IcosahedronGeometry, Matrix4, SphereGeometry, Vector3 } from 'three'
 import { mergeGeometries } from 'three/examples/jsm/utils/BufferGeometryUtils.js'
 import { randomOf } from '../city/invent'
-import { noise } from '../noise'
+import { noise } from '../looks/noise'
 import type { LabPlant, LabPlantShapes } from '../../types/labLand'
 
 // What grows and lies about on the land, each one unit high and with two shapes: one of some hundred faces for near and one of a few for far. A crown is

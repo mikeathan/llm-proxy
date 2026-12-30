@@ -2,7 +2,7 @@ import type { BufferGeometry, ColorRepresentation, InstancedMesh, MeshStandardMa
 import type { LabStage } from './lab'
 import type { CityLand } from './labCity'
 
-// The land round a scene of the Lab (ADR-0195, lab/land.ts).
+// The land round a scene of the Lab (ADR-0195, lab/land/land.ts).
 
 export type LabClimate = 'meadow' | 'autumn' | 'tropical' | 'savanna' | 'desert' | 'snow' | 'volcanic' | 'moon' | 'mars'
 export type LabAround = 'plain' | 'hills' | 'mountains' | 'sea'
@@ -174,7 +174,7 @@ export interface LabWildfire {
 export interface LabLandShare { /** As the land was before anything happened to it. */ reset?(): void; /** Lights a fire there, which spreads by itself; false where nothing there would burn. */ ignite?(x: number, z: number): boolean | void; /** Which way and how fast, in units a second, a river runs at a place; 0 off its course. */ current?(x: number, z: number): { x: number; z: number }; size: number; level: number | null; /** One metre, in the scene's units, by its trees. */ metre: number; /** The same, where the page said how high its trees are: it then means a size. */ scaled?: number | undefined; /** Whether something of the page stands within so far of a place, as it was when this was first asked. */ taken?(x: number, z: number, room: number): boolean; readonly dug: number; heightAt(x: number, z: number): number; burn?(x: number, z: number, radius: number, power?: number): void; /** Knocks trees over, the way something goes, and says how many. */ fell?(x: number, z: number, radius: number, goesX: number, goesZ: number): number | void; /** The one thing that stands at a root. */ one?(x: number, z: number): LabStanding | null; /** Digs a hole, and burns what is round it. */ crater?(x: number, z: number, radius: number): void; /** The same of water, which when `hard` takes the houses too. */ wash?(x: number, z: number, radius: number, goesX: number, goesZ: number, hard: boolean): number | void }
 /** The land as a city stands on it: made from a plan, in the units of its parent. */
 export type LabLandMaker = (stage: LabStage, plan: LabLandPlan) => { mesh: Object3D; heightAt(x: number, z: number): number; burn(x: number, z: number, radius: number, power?: number): void; reset(): void }
-/** The edge of a town or a village (lab/outline.ts). */
+/** The edge of a town or a village (lab/land/outline.ts). */
 export interface LabOutline { /** Height and turn of each wave. */ waves: [number, number][]; /** Which way each arm goes, and how far beyond the rest. */ arms: [number, number][]; /** How far it reaches towards a place, in times the usual. */ reach(x: number, z: number): number }
 
 export type LabRoadLine = readonly [number, number, number, number]

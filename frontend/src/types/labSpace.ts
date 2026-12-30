@@ -1,7 +1,7 @@
 import type { ColorRepresentation, Group, Mesh, Vector3, Vector4 } from 'three'
 import type { LabPoint } from './labPhysics'
 
-// Space for the Lab's stage (src/lab/space.ts, ADR-0201).
+// Space for the Lab's stage (src/lab/space/space.ts, ADR-0201).
 
 export type LabWorldName = 'mercury' | 'venus' | 'earth' | 'moon' | 'mars' | 'jupiter' | 'saturn' | 'uranus' | 'neptune' | 'pluto'
 /** Worlds that are not of our sun. */

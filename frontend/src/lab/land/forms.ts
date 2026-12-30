@@ -1,4 +1,4 @@
-import { noise } from '../noise'
+import { noise } from '../looks/noise'
 import type { LabAround, LabLandForm, LabLandShape, LabLandShaping } from '../../types/labLand'
 import { smooth } from './relief'
 
