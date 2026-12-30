@@ -114,12 +114,26 @@ function growing(size: number) {
   }
 }
 
-/** A building as it is seen from far off: the box round it, as tall and as roofed, with nothing on its roof. */
+/** Less air than this under a part is a seam of the map, and no gap; a floating part narrower than this is a piece of a frame and no house; its colour. */
+const [SEAM, SLENDER, STEEL] = [0.5, 12, 0xc5c9cd]
+/** Whether all that stands on this foot hangs in the air: a piece of a wheel, a bridge of a frame, and no building. */
+const hangs = (s: CitySolid) => s.parts.every((p) => p.base > SEAM)
+/** Whether nothing carries it: it begins over the street, and no other part on its foot reaches up to it. */
+const floats = (part: CityPart, all: readonly CityPart[]) => part.base > SEAM && !all.some((o) => o !== part && o.base < part.base && o.height >= part.base - SEAM)
+
+/** A building as it is seen from far off: the box round it, as tall and as roofed, with nothing on its roof. Where there is air between its parts there is air
+ * between the boxes: one box from the street up would turn a wheel or an arch into a tower. */
 export function farOf(s: CitySolid): CitySolid {
   const [c, k] = [Math.cos(s.turn) / 2, Math.sin(s.turn) / 2]
   const ring = [[-1, -1], [1, -1], [1, 1], [-1, 1]].flatMap(([u, v]) => [s.x + u! * s.width * c + v! * s.depth * k, s.z - u! * s.width * k + v! * s.depth * c])
   const top = s.parts.reduce((a, b) => (b.height > a.height ? b : a))
-  return { ...s, parts: [{ rings: [ring], base: 0, height: s.height, color: top.color, pitched: top.pitched }] }
+  const levels: { base: number; height: number }[] = []
+  for (const part of [...s.parts].sort((a, b) => a.base - b.base)) {
+    const under = levels[levels.length - 1]
+    if (under && part.base <= under.height + SEAM) under.height = Math.max(under.height, part.height)
+    else levels.push({ base: part.base > SEAM ? part.base : 0, height: part.height })
+  }
+  return { ...s, parts: levels.map((l, i) => ({ rings: [ring], ...l, color: top.color, pitched: i === levels.length - 1 && top.pitched })) }
 }
 
 /** `whoOf`: the number each has in the city's table, where these are only some of them. `bare`: with nothing on the flat roofs. */
@@ -165,11 +179,13 @@ export function shapeOf(solids: readonly CitySolid[], whoOf: (i: number) => numb
       const [sx, sz] = [outline[0]!, outline[1]!]
       const seed = chance(s.x, s.z, k ? 1 : 0)
       const tall = s.height > TOWER
-      const c = part.color >= 0 ? part.color : tall && seed < 0.7 ? GLASS[Math.floor(seed * 97) % GLASS.length]! : WALLS[Math.floor(seed * 971) % WALLS.length]!
-      // Blue-grey walls of something high are glass.
-      const kind = tall && (c & 255) >= ((c >> 16) & 255) ? KIND.glass : KIND.wall
-      const four = part.pitched && outline.length === 8 && part.rings.length === 1
       const span = boxOf(outline)
+      const open = floats(part, s.parts)
+      const bar = (open || hangs(s)) && Math.min(span.width, span.depth) < SLENDER
+      const c = part.color >= 0 ? part.color : bar ? STEEL : tall && seed < 0.7 ? GLASS[Math.floor(seed * 97) % GLASS.length]! : WALLS[Math.floor(seed * 971) % WALLS.length]!
+      // Blue-grey walls of something high are glass.
+      const kind = bar ? KIND.plain : tall && (c & 255) >= ((c >> 16) & 255) ? KIND.glass : KIND.wall
+      const four = part.pitched && outline.length === 8 && part.rings.length === 1
       const rise = four ? Math.min(Math.min(span.width, span.depth) * 0.42, (part.height - part.base) * 0.45, 5) : 0
       const top = part.height - rise
       const rings = part.rings.map((ring, r) => {
@@ -185,6 +201,18 @@ export function shapeOf(solids: readonly CitySolid[], whoOf: (i: number) => numb
         const l = [run, kind, seed, top]
         const at = [point(p.x, part.base, p.y, n, c, [0, part.base], l), point(q.x, part.base, q.y, n, c, [run, part.base], l), point(q.x, top, q.y, n, c, [run, top], l), point(p.x, top, p.y, n, c, [0, top], l)] as const
         index.push(at[0], at[1], at[2], at[0], at[2], at[3])
+      }
+      // Seen from below, what floats would else be open.
+      if (open) {
+        const all = rings.flat()
+        const from = position.count
+        const [first, ...holes] = rings as [Vector2[], ...Vector2[][]]
+        for (const p of all) point(p.x, part.base, p.y, [0, -1, 0], c, [p.x, p.y], [0, KIND.plain, seed, part.height])
+        for (const [a, b, d] of ShapeUtils.triangulateShape(first, holes) as [number, number, number][]) {
+          const [p, q, r] = [all[a]!, all[b]!, all[d]!]
+          const down = (q.x - p.x) * (r.y - p.y) - (q.y - p.y) * (r.x - p.x) > 0
+          index.push(from + a, from + (down ? b : d), from + (down ? d : b))
+        }
       }
       if (four) {
         // The ridge runs the long way, from the middle of one short side to that of the other.
@@ -212,7 +240,7 @@ export function shapeOf(solids: readonly CitySolid[], whoOf: (i: number) => numb
         index.push(from + a, from + (up ? b : d), from + (up ? d : b))
       }
       // What stands on a flat roof: a lift's housing, plant, a mast on the highest.
-      if (bare || part.height < 9 || span.width * span.depth < 110 || part.height < s.height || Math.abs(sx) + Math.abs(sz) > 1700) return
+      if (bare || bar || part.height < 9 || span.width * span.depth < 110 || part.height < s.height || Math.abs(sx) + Math.abs(sz) > 1700) return
       for (let b = 0; b < 1 + (Math.abs(sx) + Math.abs(sz) > 1100 ? 0 : 1 + 5 * chance(sx, sz, 3)) * Math.min(1, (span.width * span.depth) / 420); b++) {
         const [u, v] = [(chance(sx, sz, b + 5) - 0.5) * 0.72 * span.width, (chance(sx, sz, b + 9) - 0.5) * 0.72 * span.depth]
         const [cos, sin] = [Math.cos(span.turn), Math.sin(span.turn)]

@@ -2,7 +2,7 @@ import RAPIER from '@dimforge/rapier3d-compat'
 import { Box3, BoxGeometry, Color, Euler, Fog, Group, type InstancedMesh, Matrix4, Mesh, type Object3D, PerspectiveCamera, Quaternion, Scene, Vector3, type WebGLRenderer } from 'three'
 import { beforeAll, describe, expect, it, vi } from 'vitest'
 import { invent } from '../../lab/city/invent'
-import { areasOf, flatOf, shapeOf, solidsOf } from '../../lab/city/shapes'
+import { areasOf, farOf, flatOf, KIND, shapeOf, solidsOf } from '../../lab/city/shapes'
 import { worldOf } from '../../lab/physics/world'
 import type { LabStage, LabStep, LabWaterFelt } from '../../types/lab'
 import type { CityPart, CityPlan, CityStyle } from '../../types/labCity'
@@ -43,6 +43,36 @@ describe('the shapes of a city', () => {
       const outside = Math.max(Math.abs(p[0]), Math.abs(p[2])) > 4
       expect(Math.sign(n[0] * p[0] + n[2] * p[2])).toBe(outside ? 1 : -1)
     }
+  })
+
+  /** What a wheel is made of: two pieces of a few metres on one foot, one near the street and one high over it, with nothing between. */
+  const wheel = () => solidsOf([part([box(0, 0, 6)], { base: 1, height: 9 }), part([box(1, 1, 4)], { base: 100, height: 108 })])
+  const faces = (g: ReturnType<typeof shapeOf>) => Array.from({ length: g.index!.count / 3 }, (_v, i) => {
+    const corners = [0, 1, 2].map((k) => g.index!.getX(i * 3 + k))
+    return { n: at(g, 'normal', corners[0]!), y: corners.map((c) => at(g, 'position', c)[1]), kind: g.attributes.look!.getY(corners[0]!) }
+  })
+
+  it('closes what floats from below, and paints no windows on the small pieces of it', () => {
+    const all = faces(shapeOf(wheel(), undefined, true))
+    for (const base of [1, 100]) expect(all.some((f) => f.n[1] < -0.9 && f.y.every((y) => Math.abs(y - base) < 1e-3))).toBe(true)
+    expect(all.filter((f) => f.kind === KIND.wall)).toEqual([])
+    // A storey that stands on the one under it is a wall as any other, and needs no underside.
+    const house = faces(shapeOf(solidsOf([part([box(0, 0, 20)], { height: 9 }), part([box(2, 2, 14)], { base: 9, height: 15 })]), undefined, true))
+    expect(house.filter((f) => f.n[1] < -0.9)).toEqual([])
+    expect(house.some((f) => f.kind === KIND.wall && f.y.some((y) => y > 9))).toBe(true)
+  })
+
+  it('paints no windows on a rim whose pieces rest on each other and never reach the ground', () => {
+    const rim = solidsOf([part([box(0, 0, 6)], { base: 40, height: 48 }), part([box(1, 1, 4)], { base: 48, height: 56 })])
+    expect(rim).toHaveLength(1)
+    expect(faces(shapeOf(rim, undefined, true)).filter((f) => f.kind === KIND.wall)).toEqual([])
+  })
+
+  it('keeps the air under what floats when it is seen from far off', () => {
+    const far = farOf(wheel()[0]!)
+    expect(far.parts.map((p) => [p.base, p.height])).toEqual([[1, 9], [100, 108]])
+    const whole = farOf(solidsOf([part([box(0, 0, 20)], { height: 9 }), part([box(2, 2, 14)], { base: 9, height: 15 })])[0]!)
+    expect(whole.parts.map((p) => [p.base, p.height])).toEqual([[0, 15]])
   })
 
   it('has a pitched roof that covers its house and no more', () => {

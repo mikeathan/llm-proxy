@@ -19,6 +19,9 @@ were **not** run.
 
 **First step:** `gh pr view` on the branch for its checks.
 
+**Since (2026-12-30, in the follow-up pull request #582):** SPEC-003 2.194, the blast cloud and floating city parts. Reported and not reproduced:
+clipping at some angles (ask for a picture; a camera can still enter a building).
+
 **Left**
 1. The owner: merge the follow-up, deploy, look on the phone. Speed on a real phone was not measured.
 2. Saved scenes with their own logic keep it: the forest scene starts its rain after 36 s or 42 trees (its request asked for it), so a longer fire needs a

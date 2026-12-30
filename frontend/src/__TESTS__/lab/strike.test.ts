@@ -1,4 +1,4 @@
-import { type Mesh, PerspectiveCamera, Scene, Vector3 } from 'three'
+import { type Mesh, PerspectiveCamera, type Points, Scene, Vector3 } from 'three'
 import { describe, expect, it, vi } from 'vitest'
 import { strike } from '../../lab/strike'
 import type { LabFrameClock, LabSceneShares, LabStage, LabStep } from '../../types/lab'
@@ -102,6 +102,29 @@ describe('fx.strike', () => {
       for (let i = 1; i < all.length; i++) expect(all[i]!).toBeGreaterThan(all[i - 1]! * 1.05)
     }
   })
+  it('lets the mushroom cloud break up and drift off, its stem first, so that none of it stands for ever', () => {
+    const s = scene({ kilotons: 1000 })
+    s.out.go()
+    /** The puffs of the cloud that are alive: how many, where their middle is along the wind, and how many stand low by the axis. */
+    const cloud = () => {
+      const points = s.stage.scene.children.find((o) => (o as Points).isPoints && (o as Points).geometry.getAttribute('position').count === 2900) as Points
+      const [at, n] = [points.geometry.getAttribute('position'), points.geometry.drawRange.count]
+      let [x, top] = [0, 0]
+      for (let i = 0; i < n; i++) { x += at.getX(i) / n; top = Math.max(top, at.getY(i)) }
+      let low = 0
+      for (let i = 0; i < n; i++) if (at.getY(i) < top * 0.25) low++
+      return { n, x, low }
+    }
+    s.run(20)
+    const risen = cloud()
+    expect(risen.low).toBeGreaterThan(20)
+    s.run(45)
+    const later = cloud()
+    expect(later.low).toBeLessThan(risen.low * 0.15)
+    expect(later.x - risen.x).toBeGreaterThan(s.out.size.fireball * 0.1)
+    s.run(50)
+    expect(cloud().n).toBeLessThan(risen.n * 0.03)
+  }, 60_000)
   it('puts the sky and the camera back at Start again', () => {
     const s = scene({ kilotons: 1000 })
     const home = s.camera.position.clone()

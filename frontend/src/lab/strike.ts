@@ -55,7 +55,12 @@ const PUFFS = { cap: 2200, stem: 700, ground: 1600, pall: 220 }
 /** For so many seconds the cloud is brown with what the fire ball made of the air, and glows from within; then it turns white where water freezes in it. */
 const [BROWN_S, GLOW_S] = [14, 7]
 /** So long the stem is fed after the cloud has climbed, by so many puffs a second. */
-const [FED_S, FEEDS] = [60, 14]
+const [FED_S, FEEDS] = [30, 14]
+/** Once up, the ring stops rolling over so many seconds and the wind takes the cloud: the higher the faster, so that it leans, tears and thins away. A real one
+ * takes an hour; here all of it is gone within two minutes. */
+const ROLLS_S = 10
+/** How fast the wind takes the head where the page has none of its own, as a share of what is seen a second. */
+const DRIFTS_OFF = 0.012
 const DUSK = 0.65
 const FLASH_S = 1.4
 /** A meteor is seen to fall for so long, from so far up in what is seen, at this slant. */
@@ -107,19 +112,31 @@ export function strike(stage: LabStage, given: LabStrikeOptions = {}, clock = (g
     const t = Math.min(1, age / CLIMBS_S)
     return { high: shape.height * eased(t), wide: shape.wide * (0.25 + 0.75 * eased(t)) + shape.wide * 0.005 * Math.max(0, age - CLIMBS_S), rises: (2 * shape.height * (1 - t)) / CLIMBS_S }
   }
+  /** How much the ring still rolls, how fast the wind takes the head, and how far it has taken it. */
+  const blown = () => {
+    const since = Math.max(0, age - CLIMBS_S)
+    const rolling = Math.exp(-since / ROLLS_S)
+    const wind = shares.wind
+    const speed = wind?.lengthSq() ? Math.hypot(wind.x, wind.z) * metre() : shape.seen * DRIFTS_OFF
+    const [east, south] = wind?.lengthSq() ? [wind.x * metre() / speed, wind.z * metre() / speed] : [1, 0]
+    return { rolling, speed, east, south, far: speed * (since - ROLLS_S * (1 - rolling)) }
+  }
   const air: [number, number, number] = [0, 0, 0]
   function rolls(x: number, y: number, z: number) {
     const { high, wide, rises } = climb()
-    const [dx, dz] = [x - at.x, z - at.z]
+    const { rolling, speed, east, south, far } = blown()
+    const [dx, dz] = [x - at.x - east * far, z - at.z - south * far]
     const out = Math.hypot(dx, dz) || 1e-6
     const up = y - at.y
     const [vr, vy] = up > high * 0.62
       // Round a ring two thirds of the way out.
       ? [(up - high) * 0.55 + (out / wide) * wide * 0.04, rises - (out - wide * 0.55) * 0.55]
       : [(wide * 0.14 - out) * 0.6, rises * 0.9 + shape.height * 0.025]
-    air[0] = (dx / out) * vr
-    air[1] = vy
-    air[2] = (dz / out) * vr
+    // The air higher up is faster: the head runs ahead of its own stem.
+    const along = (1 - rolling) * speed * Math.max(0.2, Math.min(1.6, up / (high || 1)))
+    air[0] = (dx / out) * vr * rolling + east * along
+    air[1] = vy * rolling
+    air[2] = (dz / out) * vr * rolling + south * along
     return air
   }
   const none = () => 0
@@ -129,7 +146,8 @@ export function strike(stage: LabStage, given: LabStrikeOptions = {}, clock = (g
     const { high, wide } = climb()
     const under = Math.max(0, Math.min(1, 0.5 + (y - at.y - high) / (wide * 0.7)))
     const stem = y - at.y < high - wide * 0.45
-    const side = Math.max(-1, Math.min(1, (x - at.x) / (wide || 1)))
+    const { east, far } = blown()
+    const side = Math.max(-1, Math.min(1, (x - at.x - east * far) / (wide || 1)))
     const light = (stem ? 0.72 : 0.45 + 0.75 * under) + 0.18 * side
     const brown = Math.max(0, 1 - age / BROWN_S)
     // The fire inside shows underneath and in the middle.
@@ -213,7 +231,7 @@ export function strike(stage: LabStage, given: LabStrikeOptions = {}, clock = (g
       const dome = Math.random() < 0.22
       const r = dome ? wide * 0.6 * out : wide * (0.62 + 0.36 * out * Math.cos(round))
       const y = dome ? wide * (0.12 + 0.3 * Math.sqrt(1 - out * out)) : wide * 0.3 * out * Math.sin(round)
-      cap.emit({ position: [at.x + Math.cos(a) * r, middle + y, at.z + Math.sin(a) * r], size: shape.wide * (0.055 + 0.075 * Math.random()), grow: 0.45, life: 80, color: y > 0 && Math.random() < 0.7 ? PALE : GREY, opacity: 0.85, spread: wide * 0.04 })
+      cap.emit({ position: [at.x + Math.cos(a) * r, middle + y, at.z + Math.sin(a) * r], size: shape.wide * (0.055 + 0.075 * Math.random()), grow: 1.6, life: 45 + 45 * Math.random(), color: y > 0 && Math.random() < 0.7 ? PALE : GREY, opacity: 0.85, spread: wide * 0.04 })
     }
     // The fire that goes up with it and dies down inside the smoke.
     if (now < CLIMBS_S * 0.6) for (let n = Math.round(dt * 130 * share); n > 0; n--) {
@@ -225,7 +243,7 @@ export function strike(stage: LabStage, given: LabStrikeOptions = {}, clock = (g
     for (let n = due(PUFFS.stem, was, now) + fed; n > 0; n--) {
       const up = Math.random()
       const p = around(wide * (0.1 + 0.34 * (1 - up) ** 3))
-      cap.emit({ position: [p.x, at.y + up * high * 0.85, p.z], size: shape.wide * (0.045 + 0.06 * Math.random()), grow: 1, life: 55, color: Math.random() < 0.6 ? DUST : ASH, opacity: 0.75 })
+      cap.emit({ position: [p.x, at.y + up * high * 0.85, p.z], size: shape.wide * (0.045 + 0.06 * Math.random()), grow: 1.5, life: 18 + 17 * Math.random(), color: Math.random() < 0.6 ? DUST : ASH, opacity: 0.75 })
     }
     drift(was, now)
     // The smoke of what burns, over all of it, once the front is through.
