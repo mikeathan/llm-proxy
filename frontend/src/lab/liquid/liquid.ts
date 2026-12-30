@@ -154,7 +154,10 @@ export function liquid(stage: LabStage, given: LabLiquidOptions = {}): LabLiquid
     flow.survey()
     rises()
   }
+  /** Whether anything of it is hot enough to burn, until it is drawn anew. */
+  let hot: boolean | null = null
   function draw() {
+    hot = null
     // Rounded a little, so that its edge does not follow the squares.
     for (let i = 0; i < total.length; i++) {
       const x = i % n
@@ -298,7 +301,8 @@ export function liquid(stage: LabStage, given: LabLiquidOptions = {}): LabLiquid
   // What is hot enough to burn is feared as fire is.
   if (cools) ruinsOf(stage)
   if (cools) fieldOf(stage).add({
-    burning: () => depth.some((d, i) => d > THINNEST * usual && warmth(i) >= BURNS),
+    // Asked for by every loose thing in turn: looked for once for each drawing of the flow.
+    burning: () => (hot ??= depth.some((d, i) => d > THINNEST * usual && warmth(i) >= BURNS)),
     fire(x, z, within) {
       for (const [u, v] of [[0, 0], [1, 0], [-1, 0], [0, 1], [0, -1]] as const) {
         const [px, pz] = [x + u * within, z + v * within]
