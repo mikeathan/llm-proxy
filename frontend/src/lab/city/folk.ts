@@ -16,7 +16,7 @@ const SWEPT = 0.5
 const KERB = 0.14
 
 interface Walk { road: CityRoad; leg: number; at: number; way: number; side: number; pace: number }
-type Around = Pick<CityWaters, 'waterAt' | 'topAt' | 'alarm'>
+type Around = Pick<CityWaters, 'waterAt' | 'topAt' | 'alarm' | 'shaken'>
 
 export function folkOf(herd: LabHerd, plan: CityPlan, draw: () => () => number) {
   const paces = draw()
@@ -62,9 +62,9 @@ export function folkOf(herd: LabHerd, plan: CityPlan, draw: () => () => number) 
     const [ax, az, bx, bz] = legOf(w)
     return ((bx - ax) * (m.x - from.x) + (bz - az) * (m.z - from.z)) * w.way >= 0
   }
-  function walk(m: LabMember, w: Walk, dt: number, from: { x: number; z: number } | null) {
+  function walk(m: LabMember, w: Walk, dt: number, from: { x: number; z: number } | null, shaken: boolean) {
     if (from && !away(w, m, from)) w.way = -w.way
-    m.speed = from ? RUNS : w.pace
+    m.speed = from || shaken ? RUNS : w.pace
     w.at += w.way * m.speed * dt
     const [ax, az, bx, bz] = legOf(w)
     const long = Math.hypot(bx - ax, bz - az)
@@ -99,7 +99,7 @@ export function folkOf(herd: LabHerd, plan: CityPlan, draw: () => () => number) 
         // At the start all of them, and later a few at a time.
         if (m.gone) { if (!seen || tries-- > 0) settle(m, w, x, z, around); return }
         const harm = around.alarm?.(m.x, m.z) ?? null
-        walk(m, w, dt, harm)
+        walk(m, w, dt, harm, !!around.shaken?.())
         if ((around.waterAt(m.x, m.z)?.depth ?? 0) > SWEPT || harm?.gone) m.gone = true
       })
       seen = now

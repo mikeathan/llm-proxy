@@ -12,6 +12,10 @@ const GONE = 0.85
 const WRECKS = 0.599
 /** So near to what burns, in metres, nothing that lives stays. */
 const NEAR_FIRE = 14
+/** The ground swings so far, in metres at 100 m of height, before anything that lives takes notice. */
+const FELT = 0.2
+/** So long after the last of it, in seconds, the ground is still. */
+const STOPS = 0.5
 /** So many harms are remembered; past that the smallest is forgotten. */
 const MOST = 24
 
@@ -34,6 +38,8 @@ export function fieldOf(stage: LabStage, clock = (globalThis as { labClock?: Lab
   let harms: { x: number; z: number; radius: number; gone: number }[] = []
   const quiet = new Set<LabReactor>()
   let ids = 0
+  /** Seconds for which the ground is still taken to move: a quake is told of at every step. */
+  let moving = 0
   const heard = () => reactors.filter((r) => !quiet.has(r))
   const metre = () => shares.metre ?? shares.land?.metre ?? 1
 
@@ -66,6 +72,12 @@ export function fieldOf(stage: LabStage, clock = (globalThis as { labClock?: Lab
     scorched: (x, z) => heard().some((r) => r.scorched?.(x, z)),
     flood(force, seconds, spill) { for (const r of heard()) r.flood?.(force, seconds, spill) },
     dry() { for (const r of heard()) r.dry?.() },
+    shake(metres, seconds) {
+      if (!(metres > FELT) || !(seconds > 0)) return
+      moving = STOPS
+      for (const r of heard()) r.shake?.(metres, seconds)
+    },
+    shaking: () => moving > 0,
     frighten,
     alarm(x, z) {
       let near: (typeof harms)[number] | null = null
@@ -84,8 +96,9 @@ export function fieldOf(stage: LabStage, clock = (globalThis as { labClock?: Lab
       try { run() } finally { if (!was) quiet.delete(reactor) }
     },
     next: () => ++ids,
-    clear() { harms = [] },
+    clear() { harms = []; moving = 0 },
   }
+  stage.onFrame?.((dt) => { moving = Math.max(0, moving - dt) })
   stage.onRestart?.(field.clear)
   clock?.beforeRestart(field.clear)
   shares.field = field

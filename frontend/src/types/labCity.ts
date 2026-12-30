@@ -67,6 +67,8 @@ export interface CityWaters {
   topAt: (x: number, z: number) => number
   /** The harm the scene has known at a place (lab/field/field.ts). */
   alarm?: ((x: number, z: number) => LabAlarm | null) | undefined
+  /** Whether the ground moves. */
+  shaken?: (() => boolean) | undefined
   /** Where the scene has a world (fx.world): hands it a box of the city, in metres, for it to move. */
   lend?: ((spec: LabLoose) => LabLooseHandle | null) | undefined
 }

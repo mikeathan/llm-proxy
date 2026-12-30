@@ -282,7 +282,8 @@ function city(stage: LabStage, options: LabCityOptions = {}) {
   let aimed = false
   const shake = shakeOf(look.sway.value, metre)
   stage.onFrame((dt, time) => {
-    shake.step(dt)
+    const swings = shake.step(dt)
+    if (swings) field.shake(swings, dt)
     const shadow = stage.sun?.shadow
     if (!aimed && shadow) {
       aimed = true
@@ -293,7 +294,7 @@ function city(stage: LabStage, options: LabCityOptions = {}) {
     }
     cars.drive(dt, { waterAt, topAt, alarm, lend: lending() })
     trees.stands.blow(time, shares.wind)
-    folk?.step(dt, root.worldToLocal(eye.setFromMatrixPosition(stage.camera.matrixWorld)), root.worldToLocal(aim.copy(stage.controls.target)), { waterAt, topAt, alarm })
+    folk?.step(dt, root.worldToLocal(eye.setFromMatrixPosition(stage.camera.matrixWorld)), root.worldToLocal(aim.copy(stage.controls.target)), { waterAt, topAt, alarm, shaken: field.shaking })
     fall(dt)
     soil.step(dt)
     fires.step(dt, (b) => awash(b.x / metre, b.z / metre))

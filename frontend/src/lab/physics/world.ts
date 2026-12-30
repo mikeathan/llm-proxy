@@ -119,6 +119,7 @@ export function worldOf(starting: Promise<Engine>, stage: LabStage, options: Lab
   const field = fieldOf(stage, clock)
   const fires = firesOf(stage, burntOut, (x, z) => field.without(loose3, () => field.ignite(x, z)))
   if (around.air <= 0) shares.vacuum = true
+  const shove3 = new Vector3()
   /** What a cause that goes out has met already: each thing is thrown once. */
   let met = { id: 0, things: new Set<number>() }
   const loose3: LabReactor = {
@@ -126,6 +127,13 @@ export function worldOf(starting: Promise<Engine>, stage: LabStage, options: Lab
       for (const t of things) if (!t.gone && !t.broken && Math.hypot(t.p.x - x, t.p.z - z) < t.radius + metre) fires.light(t, around)
     },
     fire: (x, z, within) => fires.near(x, z, within),
+    shake(metres, seconds) {
+      if (!world) return
+      // What lies or stands loose is shifted to and fro by the ground under it.
+      const push = Math.min(3, metres) * metre * seconds * 2
+      const turn = steps * STEP * 9
+      for (const t of things) if (!t.gone && !t.broken && !t.fixed && t.moves) t.kick(shove3.set(Math.sin(turn + t.id) * push, 0, Math.cos(turn * 1.3 + t.id) * push))
+    },
     react({ id, x, z, radius, force, heat }) {
       if (!world) return
       if (met.id !== id) met = { id, things: new Set() }

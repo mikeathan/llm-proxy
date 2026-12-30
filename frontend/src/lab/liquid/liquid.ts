@@ -1,3 +1,4 @@
+import { fieldOf } from '../field/field'
 import { BufferAttribute, Color, Mesh, MeshStandardMaterial, PlaneGeometry } from 'three'
 import type { LabSceneShares, LabStage } from '../../types/lab'
 import type { LabLiquid, LabLiquidOptions, LabLiquidSource, LabPourOptions, LabThickFelt } from '../../types/labLiquid'
@@ -293,6 +294,16 @@ export function liquid(stage: LabStage, given: LabLiquidOptions = {}): LabLiquid
     return { top: floor + depth[i]!, floor, depth: Math.max(depth[i]!, rock[i]! * 1e-3), runX: flow.runX[i]!, runZ: flow.runZ[i]!, heat: warmth(i), dense: kind.dense }
   }
   ;(shares.liquids ??= []).push(felt)
+  // What is hot enough to burn is feared as fire is.
+  if (cools) fieldOf(stage).add({
+    fire(x, z, within) {
+      for (const [u, v] of [[0, 0], [1, 0], [-1, 0], [0, 1], [0, -1]] as const) {
+        const [px, pz] = [x + u * within, z + v * within]
+        if (over(px, pz) && depth[flow.indexOf(px, pz)]! > THINNEST * usual && warmth(flow.indexOf(px, pz)) >= BURNS) return { x: px, z: pz }
+      }
+      return null
+    },
+  })
 
   // The city may be made after it.
   let towns = !!shares.city

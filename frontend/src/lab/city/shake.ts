@@ -18,8 +18,9 @@ export function shakeOf(moved: Vector2, metre: number) {
       const share = Math.min(1, MOST / (Math.hypot(a, b) || 1))
       ;[x, z] = [a * share, b * share]
     },
+    /** Moves the walls on, and says by how many metres they swing. */
     step(dt: number) {
-      if (!x && !z) return
+      if (!x && !z) return 0
       time += dt
       const turn = time * SWINGS * Math.PI * 2
       // Not quite in step along the two, so that it goes round rather than to and fro on one line.
@@ -27,6 +28,7 @@ export function shakeOf(moved: Vector2, metre: number) {
       const left = Math.exp(-DIES * dt)
       ;[x, z] = Math.hypot(x, z) * left < 0.01 ? [0, 0] : [x * left, z * left]
       if (!x && !z) moved.set(0, 0)
+      return Math.hypot(x, z)
     },
     reset() {
       ;[x, z, time] = [0, 0, 0]

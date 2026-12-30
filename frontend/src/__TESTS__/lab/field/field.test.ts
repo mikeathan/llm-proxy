@@ -239,6 +239,27 @@ describe('water', () => {
   })
 })
 
+describe('shaking', () => {
+  it('brings down what a page built when it is strong and goes on, and leaves it when it is slight', () => {
+    const s = scene()
+    const built = house(0)
+    s.stage.scene.add(built)
+    ruinsOf(s.stage)
+    for (let i = 0; i < 100; i++) s.field.shake(0.5, 0.05)
+    expect(built.visible).toBe(true)
+    for (let i = 0; i < 400; i++) s.field.shake(5, 0.05)
+    expect(built.visible).toBe(false)
+  })
+
+  it('is felt while it goes on and not after', () => {
+    const s = scene()
+    s.field.shake(2, 0.05)
+    expect(s.field.shaking()).toBe(true)
+    s.run(1)
+    expect(s.field.shaking()).toBe(false)
+  })
+})
+
 describe('laws that do not hold yet', () => {
   it.fails('shields what stands behind something solid from a blast (not built)', () => {
     const s = scene()

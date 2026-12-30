@@ -17,8 +17,10 @@ const [HARMLESS, BREAKS, PLAIN] = [1, 6, 6]
 const [BLOCK, CUTS, PIECES] = [2, 12, 70]
 const MOST = { full: 500, few: 180 }
 const FALLS = 9.8
+/** A swing below this, in metres at 100 m, leaves a house standing; what is above it adds up until this much has brought down one of the plain height. */
+const [SWAYS, SHAKEN] = [1, 6]
 interface Piece { mesh: Mesh; speed: Vector3; spin: Vector3; still: boolean; half: number; floats: boolean }
-interface Standing { root: Object3D; centre: Vector3; size: Vector3; harm: number }
+interface Standing { root: Object3D; centre: Vector3; size: Vector3; harm: number; shaken: { harm: number } }
 
 export function ruinsOf(stage: LabStage): LabRuins {
   const shares = stage.scene.userData as LabSceneShares
@@ -32,6 +34,7 @@ export function ruinsOf(stage: LabStage): LabRuins {
   let gone: { root: Object3D; lights: Light[] }[] = []
   const cut: BufferGeometry[] = []
   const sturdyHarm = new Map<number, number>()
+  const shakenHarm = new Map<number, number>()
   /** How many fixed things of the world have come apart into pieces: they keep their share of the room. */
   let taken = 0
   const [box, size, centre] = [new Box3(), new Vector3(), new Vector3()]
@@ -56,7 +59,7 @@ export function ruinsOf(stage: LabStage): LabRuins {
       // Too large to be one building: it may be a street or a village put together, so look at what it holds.
       if (size.y > HIGH || long > WIDE) return root.children.forEach(look)
       if (size.y < LOW || short < NARROW || Math.abs(box.min.y - ground(centre.x, centre.z)) > SUNK * m) return
-      out.push({ root, centre: centre.clone(), size: size.clone().multiplyScalar(m), harm: 0 })
+      out.push({ root, centre: centre.clone(), size: size.clone().multiplyScalar(m), harm: 0, shaken: { harm: 0 } })
     }
     stage.scene.children.forEach(look)
     return out
@@ -214,6 +217,24 @@ export function ruinsOf(stage: LabStage): LabRuins {
         if (s.root.visible && wears(force, s.centre, s.size.x, s.size.z, s.size.y, s, seconds)) wreck(s.root, run, share())
       }
     },
+    shake(metres, seconds) {
+      const over = Math.max(0, metres - SWAYS) * seconds
+      if (!over) return
+      const m = metre()
+      // Weak and tall things fail first: the higher of the houses come down sooner, by the chance of where each stands.
+      const gives = (so: { harm: number }, at: { x: number; z: number }, height: number) => {
+        so.harm += over * Math.min(2, height / m / PLAIN) * (0.5 + Math.abs(Math.sin(at.x * 12.9 + at.z * 78.2)))
+        if (so.harm <= SHAKEN) return false
+        run.set(Math.sin(at.x), 0, Math.cos(at.z))
+        return true
+      }
+      shares.sturdy?.().filter(housed).forEach((t) => {
+        const so = { harm: shakenHarm.get(t.id) ?? 0 }
+        if (gives(so, t, t.height)) fells(t, share())
+        shakenHarm.set(t.id, so.harm)
+      })
+      for (const s of (standing ??= found())) if (s.root.visible && gives(s.shaken, s.centre, s.size.y)) wreck(s.root, run, share())
+    },
     blast(x, z, radius) {
       /** Whether the blast reaches a place; if it does, `run` is how it throws what stands there. */
       const reaches = (at: { x: number; z: number }) => {
@@ -239,6 +260,7 @@ export function ruinsOf(stage: LabStage): LabRuins {
       standing = null
       taken = 0
       sturdyHarm.clear()
+      shakenHarm.clear()
     },
   }
   stage.onFrame(step)
@@ -246,6 +268,7 @@ export function ruinsOf(stage: LabStage): LabRuins {
     react: (cause) => ruins.blast(cause.x, cause.z, wrecksTo(cause)),
     flood: (force, seconds) => ruins.flood(force, seconds),
     dry: () => ruins.reset(),
+    shake: (metres, seconds) => ruins.shake(metres, seconds),
   })
   shares.ruins = ruins
   return ruins

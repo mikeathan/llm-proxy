@@ -34,6 +34,8 @@ export interface LabReactor {
   scorched?(x: number, z: number): boolean
   /** Water has run over the scene for so long. */
   flood?(force: LabFloodForce, seconds: number, spill?: LabSpill): void
+  /** The ground moves: by how many metres what is 100 m high swings, at this step. */
+  shake?(metres: number, seconds: number): void
   /** The water starts anew: what it did before is forgotten. */
   dry?(): void
 }
@@ -51,6 +53,10 @@ export interface LabField {
   scorched(x: number, z: number): boolean
   flood(force: LabFloodForce, seconds: number, spill?: LabSpill): void
   dry(): void
+  /** Told at every step of a quake. */
+  shake(metres: number, seconds: number): void
+  /** Whether the ground moved just now. */
+  shaking(): boolean
   /** Harm that was done at a place by whatever did it: it is not calm there again until the scene is put back. */
   frighten(x: number, z: number, radius: number): void
   alarm(x: number, z: number): LabAlarm | null

@@ -133,6 +133,8 @@ export function life(stage: LabStage, given: LabLifeOptions = {}) {
       if (harm?.gone || (harm && flies)) { m.gone = true; return }
       if (flies) return fly(m, i, time, dt)
       if (harm) Object.assign(minds[i]!, { fear: FEARS_S, fromX: harm.x, fromZ: harm.z })
+      // The ground moves under all of them: each makes off its own way.
+      else if (shares.field?.shaking() && minds[i]!.fear <= 0) Object.assign(minds[i]!, { fear: FEARS_S, fromX: m.x - Math.cos(i * 2.4), fromZ: m.z - Math.sin(i * 2.4) })
       walk(m, minds[i]!, dt)
       m.y = groundAt(m.x, m.z)
     })
