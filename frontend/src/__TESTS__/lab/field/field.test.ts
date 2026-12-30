@@ -1,0 +1,160 @@
+import { BoxGeometry, type InstancedMesh, Group, Mesh, MeshStandardMaterial, Scene, Vector3 } from 'three'
+import { describe, expect, it } from 'vitest'
+import { carsOf } from '../../../lab/city/moving'
+import { folkOf } from '../../../lab/city/folk'
+import { ruinsOf } from '../../../lab/events/ruin'
+import { fieldOf } from '../../../lab/field/field'
+import { life } from '../../../lab/life/life'
+import { herdOf } from '../../../lab/life/herd'
+import type { CityPlan } from '../../../types/labCity'
+import type { LabSceneShares, LabStage, LabStep } from '../../../types/lab'
+import type { LabCause } from '../../../types/lab/field'
+
+// The laws of the one engine (docs/PLANS/cross-cutting/lab-one-engine.md) on small made-up set-ups: a cause is written into the field and no kind of thing is
+// called. A law that is known not to hold is marked `it.fails`, so that it says so here and has to be unmarked once it does.
+
+function scene(metre = 1) {
+  const steps: LabStep[] = []
+  const again: (() => void)[] = []
+  const stage = { scene: new Scene(), onFrame: (s: LabStep) => { steps.push(s) }, onRestart: (r: () => void) => { again.push(r) } } as unknown as LabStage
+  const shares = stage.scene.userData as LabSceneShares
+  shares.metre = metre
+  const field = fieldOf(stage)
+  let time = 0
+  const run = (seconds: number) => { for (let t = 0; t < seconds; t += 0.05) { time += 0.05; for (const s of steps) s(0.05, time) } }
+  return { stage, shares, field, run, restart: () => { for (const r of again) r() } }
+}
+/** A blast that is as hard everywhere it reaches. */
+const blast = (more: Partial<LabCause> = {}): LabCause => ({ id: 1, x: 0, z: 0, radius: 30, force: () => 1, ...more })
+const far = (m: { x: number; z: number }) => Math.hypot(m.x, m.z)
+
+/** A house of five parts, as a page builds one. */
+function house(x: number) {
+  const group = new Group()
+  for (let i = 0; i < 5; i++) {
+    const part = new Mesh(new BoxGeometry(6, 0.8, 4), new MeshStandardMaterial())
+    part.position.y = 0.4 + 0.8 * i
+    group.add(part)
+  }
+  group.position.x = x
+  return group
+}
+
+const plan = { half: 300, parts: [], water: [], green: [], roads: [{ width: 12, line: [-300, 0, 0, 0, 300, 0] }] } as unknown as CityPlan
+const steady = () => { let k = 0; return () => ((k += 0.618034) % 1) }
+const dry = { waterAt: () => null, topAt: () => 0 }
+
+describe('a blast meets every kind of thing', () => {
+  it('brings down what a page built, though nothing names it', () => {
+    const s = scene()
+    const near = house(10)
+    const off = house(100)
+    s.stage.scene.add(near, off)
+    ruinsOf(s.stage)
+    s.field.strike(blast())
+    expect([near.visible, off.visible]).toEqual([false, true])
+  })
+
+  it('leaves no animal that is calm within its reach, however long after', () => {
+    const s = scene()
+    const herd = life(s.stage, { kind: 'sheep', count: 30, spread: 60, seed: 2 })
+    s.run(1)
+    s.field.strike(blast())
+    s.run(60)
+    for (const m of herd.members.filter((m) => !m.gone)) expect(far(m)).toBeGreaterThan(30 * 0.85)
+    // Those within its sight have made off and none has come back.
+    s.run(60)
+    for (const m of herd.members.filter((m) => !m.gone)) expect(far(m)).toBeGreaterThan(30 * 0.85)
+  })
+
+  it('has no one come out strolling where it was, and puts the calm back only with the scene', () => {
+    const s = scene()
+    const folk = folkOf(herdOf('person', 30, 1, 1), plan, steady)
+    const around = { ...dry, alarm: s.field.alarm }
+    const [eye, aim] = [new Vector3(0, 20, 60), new Vector3()]
+    const here = () => folk.herd.members.filter((m) => !m.gone)
+    const walk = (seconds: number) => { for (let t = 0; t < seconds; t += 0.1) folk.step(0.1, eye, aim, around) }
+    walk(1)
+    s.field.strike(blast({ radius: 60 }))
+    walk(40)
+    for (const m of here()) expect(far(m)).toBeGreaterThan(60 * 0.85)
+    s.restart()
+    folk.reset()
+    walk(1)
+    expect(here().some((m) => far(m) < 50)).toBe(true)
+  })
+
+  it('stops the traffic where it was, and nowhere else', () => {
+    const s = scene()
+    const cars = carsOf(plan, 1, steady())
+    const around = { ...dry, alarm: s.field.alarm }
+    const body = cars.meshes[0] as InstancedMesh
+    const where = () => Array.from({ length: body.count }, (_v, i) => body.instanceMatrix.array[i * 16 + 12]!)
+    cars.drive(0.1, around)
+    s.field.strike(blast({ radius: 40 }))
+    const before = where()
+    cars.drive(1, around)
+    const moved = where().map((x, i) => [before[i]!, x !== before[i]] as const)
+    expect(moved.filter(([x]) => Math.abs(x) < 70).every(([, on]) => !on)).toBe(true)
+    expect(moved.filter(([x]) => Math.abs(x) > 100).some(([, on]) => on)).toBe(true)
+  })
+
+  it('has no wave without air: only what it strikes is thrown', () => {
+    const s = scene()
+    s.shares.vacuum = true
+    const reached: number[] = []
+    s.field.add({ react: (c) => { reached.push(c.radius) } })
+    s.field.strike(blast({ wave: true, crater: 4 }))
+    s.field.strike(blast({ wave: true, id: 2 }))
+    expect(reached).toEqual([4])
+  })
+
+  it('is heard by what is registered, once, whatever caused it', () => {
+    const s = scene()
+    const heard: string[] = []
+    const own = { react: () => { heard.push('own') } }
+    s.field.add(own)
+    s.field.add({ react: () => { heard.push('other') } })
+    s.field.without(own, () => s.field.strike(blast()))
+    s.field.strike(blast())
+    expect(heard).toEqual(['other', 'own', 'other'])
+  })
+
+  it('digs the ground that was there first', () => {
+    const s = scene()
+    const dug: string[] = []
+    s.field.add({ dig: () => { dug.push('land'); return true } })
+    s.field.add({ dig: () => { dug.push('city'); return false } }, true)
+    s.field.dig(0, 0, 5)
+    expect(dug).toEqual(['city', 'land'])
+  })
+
+  it('takes no number that is none, and no blast that reaches nowhere', () => {
+    const s = scene()
+    let told = 0
+    s.field.add({ react: () => { told++ } })
+    s.field.strike(blast({ x: NaN }))
+    s.field.strike(blast({ radius: 0 }))
+    expect(told).toBe(0)
+    expect(s.field.alarm(0, 0)).toBeNull()
+  })
+})
+
+describe('laws that do not hold yet', () => {
+  it.fails('shields what stands behind something solid from a blast (not built)', () => {
+    const s = scene()
+    const wall = new Mesh(new BoxGeometry(1, 20, 40), new MeshStandardMaterial())
+    wall.position.set(8, 10, 0)
+    const behind = house(16)
+    s.stage.scene.add(wall, behind)
+    ruinsOf(s.stage)
+    s.field.strike(blast())
+    expect(behind.visible).toBe(true)
+  })
+
+  it.fails('has the living flee from fire (fire does not write into the field yet)', () => {
+    const s = scene()
+    s.field.ignite(0, 0)
+    expect(s.field.alarm(1, 1)).not.toBeNull()
+  })
+})

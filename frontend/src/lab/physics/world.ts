@@ -1,5 +1,4 @@
 import { type InstancedMesh, Matrix4, Mesh, MeshStandardMaterial, type Object3D, Quaternion, Vector3 } from 'three'
-import { ruinsOf } from '../events/ruin'
 import type RAPIER from '@dimforge/rapier3d-compat'
 import type { LabFrameClock, LabSceneShares, LabStage } from '../../types/lab'
 import type { LabAround as Around, LabBlastOptions, LabEngine as Engine, LabHit, LabJoined as Joined, LabJoinOptions, LabKeeper as Keeper, LabLoose, LabLooseHandle, LabPart, LabPoint, LabPull as Pull, LabStanding, LabThing, LabThingOptions, LabWorld, LabWorldOptions } from '../../types/labPhysics'
@@ -8,6 +7,9 @@ import { vec } from '../vec'
 import { colliderOf, slipOf, thickened } from './bodies'
 import { damsOf } from './dams'
 import { firesOf } from './fire'
+import { fieldOf } from '../field/field'
+import { ruinsOf } from '../events/ruin'
+import type { LabReactor } from '../../types/lab/field'
 import { act, actSoft, miredIn } from './forces'
 import { glowingOf } from './glowing'
 import { joinedBy } from './joins'
@@ -115,6 +117,26 @@ export function worldOf(starting: Promise<Engine>, stage: LabStage, options: Lab
   const cost = (t: Thing) => (t.gone || t.broken ? 0 : t.gel ? Math.ceil(t.gel.body.numParticles() / POINTS_A_THING) : t.fixed ? 0 : 1)
   const loose = () => things.reduce((sum, t) => sum + cost(t), 0)
   const fires = firesOf(stage, burntOut)
+  const field = fieldOf(stage, clock)
+  if (around.air <= 0) shares.vacuum = true
+  /** What a cause that goes out has met already: each thing is thrown once. */
+  let met = { id: 0, things: new Set<number>() }
+  const loose3: LabReactor = {
+    react({ id, x, z, radius, force, heat }) {
+      if (!world) return
+      if (met.id !== id) met = { id, things: new Set() }
+      for (const t of [...things]) {
+        if (t.gone || t.broken || t.fixed || met.things.has(t.id)) continue
+        const at = t.position
+        const far = Math.hypot(at.x - x, at.z - z)
+        const hard = far > radius ? 0 : Math.min(1, force(far))
+        if (!hard) continue
+        met.things.add(t.id)
+        shove(t, new Vector3(x, at.y, z), radius, hard * hard, !!heat && far < heat)
+      }
+    },
+  }
+  field.add(loose3)
   const glowing = glowingOf()
   const keeper: Keeper = {
     get metre() { return metre },
@@ -539,34 +561,44 @@ export function worldOf(starting: Promise<Engine>, stage: LabStage, options: Lab
     const from = vec(at).clone()
     if (!world) { later(() => { blast(from, { reach, power, fire }) }); return [] }
     fires.ball(from, reach, fire && !around.submerged && around.air > 0)
+    // Plain things a page built beside its world are met by it too: their reader is there from the first blast.
+    ruinsOf(stage)
     const struck: Thing[] = []
     for (const t of [...things]) {
       if (t.gone || t.broken || (t.fixed && t.breaks === Infinity)) continue
       const away = t.position.add(t.gel ? push.set(0, 0, 0) : push.copy(t.middle).applyQuaternion(t.q)).sub(from)
-      const far = away.length()
-      const near = 1 - Math.max(0, far - t.radius * 0.5) / reach
+      const near = 1 - Math.max(0, away.length() - t.radius * 0.5) / reach
       if (near <= 0) continue
-      const way = far > 1e-6 ? away.clone().divideScalar(far) : new Vector3(0, 1, 0)
-      let share = near * near * power
-      const wall = far > 0.1 * metre ? world.castRay(new R!.Ray(from, way), far, true, undefined, undefined, undefined, t.rigid ?? undefined, (c) => { const o = byCollider.get(c.handle); return !o || (o.fixed && o !== t) }) : null
-      if (wall && wall.timeOfImpact > 0) share *= SHIELDED
       struck.push(t)
-      free(t)
-      // From below, as the ground gives it back.
-      way.y += 0.25
-      const area = Math.PI * (t.radius / metre) ** 2 * 0.6
-      const fast = Math.min(FASTEST_BLOWN, (BLAST * share * area) / (t.kilos || 1)) * metre
-      const spin = chanceOf(t.id + 77)
-      const hard = BLAST_HITS * share
-      if (hard >= t.breaks) for (const p of breakUp(t, 0)) hurl(p, from, reach, fast)
-      else if (t.moves) {
-        t.kick(way.multiplyScalar(fast))
-        if (t.rigid) t.spin = t.ang.clone().add(new Vector3(spin() - 0.5, spin() - 0.5, spin() - 0.5).multiplyScalar(Math.min(12, fast / (t.radius || 1))))
-      }
-      if (fire && near > 0.45 && !wall) fires.light(t, around)
+      shove(t, from, reach, near * near * power, fire && near > 0.45)
     }
-    shares.city?.hit(from.x, from.z, reach, power)
+    // The rest of the scene is told of it; the things of this world have had it.
+    field.without(loose3, () => {
+      if (shares.city) return void shares.city.hit(from.x, from.z, reach, power)
+      field.strike({ id: field.next(), x: from.x, z: from.z, radius: reach, force: (far) => (far > reach ? 0 : power * (1 - (0.75 * far) / reach)) })
+    })
     return struck.filter((t) => !t.gone)
+  }
+  /** Meets one thing with a blast from a place, as hard as `hard`: less behind something fixed. */
+  function shove(t: Thing, from: Vector3, reach: number, hard: number, sets: boolean) {
+    if (!world) return
+    const away = t.position.add(t.gel ? push.set(0, 0, 0) : push.copy(t.middle).applyQuaternion(t.q)).sub(from)
+    const far = away.length()
+    const way = far > 1e-6 ? away.clone().divideScalar(far) : new Vector3(0, 1, 0)
+    const wall = far > 0.1 * metre ? world.castRay(new R!.Ray(from, way), far, true, undefined, undefined, undefined, t.rigid ?? undefined, (c) => { const o = byCollider.get(c.handle); return !o || (o.fixed && o !== t) }) : null
+    const share = wall && wall.timeOfImpact > 0 ? hard * SHIELDED : hard
+    free(t)
+    // From below, as the ground gives it back.
+    way.y += 0.25
+    const area = Math.PI * (t.radius / metre) ** 2 * 0.6
+    const fast = Math.min(FASTEST_BLOWN, (BLAST * share * area) / (t.kilos || 1)) * metre
+    const spin = chanceOf(t.id + 77)
+    if (BLAST_HITS * share >= t.breaks) for (const p of breakUp(t, 0)) hurl(p, from, reach, fast)
+    else if (t.moves) {
+      t.kick(way.multiplyScalar(fast))
+      if (t.rigid) t.spin = t.ang.clone().add(new Vector3(spin() - 0.5, spin() - 0.5, spin() - 0.5).multiplyScalar(Math.min(12, fast / (t.radius || 1))))
+    }
+    if (sets && !wall) fires.light(t, around)
   }
   function hurl(piece: Thing, from: Vector3, reach: number, fast: number) {
     const away = piece.position.sub(from)

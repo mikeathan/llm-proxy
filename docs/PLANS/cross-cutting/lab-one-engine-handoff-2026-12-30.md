@@ -73,23 +73,22 @@ experiment, "Change" asks for the option. Today `lab/page/inputs.ts` holds a val
 
 ## Start here after the merge
 
-Restart the branch from the latest `main` and work on both approved plans, each step its own pull request, in this order (step 1 is built;
-start at step 2 once it is merged):
+Built in one pull request (the owner asked for one branch, 2026-12-30): folder grouping phases 1 and 2, the blast laws, and the field with blast as
+its first cause (ADR-0215). Next, from the latest `main`: the rest of [one engine](lab-one-engine.md) (its Remaining Work), then
+[folder grouping](folder-grouping.md) phases 3 and 4.
 
-1. [Folder grouping](folder-grouping.md) phase 1: a harness check for folder size with a debt list that may only shrink, and the frontend rule.
-2. Folder grouping phase 2: `frontend/src/lab`, moves only. First file: `frontend/vite/frameLibrary.ts`, which builds the frame scripts from it.
-3. [One engine](lab-one-engine.md) phase 1: each law of the design as a test on a small generated set-up, space included; then the saved scenes as
-   alarms. Write down which laws fail. Expect #7 and #8 above among them.
-4. One engine phase 2: the register and the fields, blast first, its old wiring deleted in the same change, and the ADR.
+The file to open first: `frontend/src/lab/field/field.ts`.
 
 **Saved scenes** are read with `GET /admin/api/lab/experiments/{id}/versions/{n}`. Ask the owner before copying any into the repo if it may describe
 their home (the Wi-Fi plan).
 
 ## Branch and checks
 
-#585 is merged and deployed; the owner's look on a phone is not recorded, and its run did not include the browser specs outside the Lab.
-Folder grouping phase 1 is on `worktree-bridge-cse_01LKRSuNav1D6BAUszK2NDTb`, **not committed or pushed**. The harness passed with its four
-new failure cases tried; `shellcheck` was not run (not installed; CI runs it).
+Branch `worktree-bridge-cse_01LKRSuNav1D6BAUszK2NDTb`. #585 is merged and deployed; the owner's look on a phone is not recorded. `npm test`, the build and
+the harness passed; `shellcheck` was not run.
+Lab browser specs, desktop and mobile: 141 passed, 10 skipped, 3 failed, both failing specs flaky: "a scene that is paused or still is hardly
+drawn" (3 of 12 runs here and on `main`) and "the picture is saved as a file". Report 7 (the dam) is not fixed;
+report 8 (calm people after a blast) is.
 
 **Traps:** Lab browser specs reuse whatever serves port 5199. In the #585 run, "the picture is saved as a file" failed about one run in five
 (not tried on `main` before the merge).

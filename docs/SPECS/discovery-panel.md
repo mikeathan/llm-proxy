@@ -1,7 +1,7 @@
 ---
 id: SPEC-003
 title: Admin UI (formerly Discovery Panel)
-version: "2.195"
+version: "2.196"
 status: stable
 last_updated: 2026-12-30
 constitution_references: []
@@ -13,6 +13,10 @@ supersedes:
 
 ## Changelog
 
+- **2.196 (2026-12-30)** — **A blast in a Lab scene meets everything through one field (ADR-0215; amends 2.193).** (a) *One cause, every kind.* `fx.strike`,
+  `city.hit` and `world.blast` reach the city, the land, what a page built, `fx.life` and the loose things of `fx.world`, whichever of them the page
+  used. (b) *No calm where harm was done.* People and animals do not come back to it, or appear in it, and traffic stops there, until Start again.
+  (c) *Water and air.* What stands in flood water does not burn; where there is no air a strike throws only what is within its crater.
 - **2.195 (2026-12-30)** — **The one who looks can tap a Lab scene, and a sky lights a stage that asked for no light (ADR-0214).** (a) *Touch.* The tools on a 3D picture have a
   **Touch** kind with **Push**, **Break** and **Burn**, one at a time and never with **Measure**. A tap (a press that moved at most 4 px, 12 px for a finger, one finger only) acts on the nearest thing
   there: a thing of `fx.world` is pushed, broken or set alight where it is not fixed and its material allows; something the page built, up to a building's size, comes apart into its parts; a tree falls or burns; water splashes; a house of

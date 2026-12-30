@@ -1,0 +1,45 @@
+/** Something that goes out from a place and harms by how far off a thing is (lab/field/field.ts). In the units of the scene. */
+export interface LabCause {
+  /** The same for a cause that is told of again as its front goes out. */
+  id: number
+  x: number
+  z: number
+  /** How far it has reached. */
+  radius: number
+  /** How hard a place so far off is met: above 1 at the middle of a great blast, 0 past the radius. */
+  force: (far: number) => number
+  /** Within this, what burns is set alight. */
+  heat?: number
+  /** The ground is gone over only so far: the front that is seen. */
+  ground?: number
+  /** Carried by the air, which a place without air has none of; `crater` is what it still does there. */
+  wave?: boolean
+  crater?: number
+}
+
+/** A kind of thing that the causes of a scene act on. It is registered once and names no cause. */
+export interface LabReactor {
+  react?(cause: LabCause): void
+  /** Takes a hole out of the ground; false where this ground is not the one that is there. */
+  dig?(x: number, z: number, radius: number): boolean
+  ignite?(x: number, z: number): void
+}
+
+/** What a living thing knows of a place: where the harm came from, and whether it is so great there that nobody is left. */
+export interface LabAlarm { x: number; z: number; gone: boolean }
+
+export interface LabField {
+  /** `early` digs before what was registered without it: a city before the land round it. */
+  add(reactor: LabReactor, early?: boolean): void
+  strike(cause: LabCause): void
+  dig(x: number, z: number, radius: number): void
+  ignite(x: number, z: number): void
+  /** Harm that was done at a place by whatever did it: it is not calm there again until the scene is put back. */
+  frighten(x: number, z: number, radius: number): void
+  alarm(x: number, z: number): LabAlarm | null
+  /** Runs what would reach a reactor a second time, without it. */
+  without(reactor: LabReactor, run: () => void): void
+  /** An id for a cause that is new. */
+  next(): number
+  clear(): void
+}

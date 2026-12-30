@@ -1,4 +1,5 @@
 import { ruinsOf } from './ruin'
+import { fieldOf } from '../field/field'
 import { IcosahedronGeometry, Mesh, MeshStandardMaterial, PointLight, Vector3 } from 'three'
 import { bombSize, meteorSize } from './blastSize'
 import { burst } from '../burst/burst'
@@ -37,7 +38,7 @@ const HARD = [1.25, 0.8, 0.6, 0.2]
 const [DRIFTS_S, DRIFTS] = [75, 10]
 /** Pale smoke goes up from so many places in the ruin for as long, so many puffs a second: from far off it is what shows that the ground is wreckage. */
 const [COLUMNS, SMOKES] = [8, 16]
-/** How often what stands is harmed as the front goes on. */
+/** How often the front is told of as it goes on. */
 const EVERY = 0.12
 /** The camera draws back to see so much from the middle, in metres, at least and at most. */
 const SEEN = { least: 700, plain: 4000, more: 0.25, most: 13_000 }
@@ -66,7 +67,6 @@ const FLASH_S = 1.4
 /** A meteor is seen to fall for so long, from so far up in what is seen, at this slant. */
 const FALLS_S = 2.6
 const FROM = 1.6
-const FIRES = 90
 const [HOT, WARM, DUST, SOOT, ASH] = ['#ffd9a0', '#ff6a1e', '#a8957c', '#5c534b', '#8a7d70']
 const [PALE, GREY, FRONT] = ['#e9e2d8', '#bfb4a7', '#d8ccb6']
 
@@ -88,6 +88,8 @@ const sizeOf = (o: LabStrikeOptions): LabBlastSize => {
 export function strike(stage: LabStage, given: LabStrikeOptions = {}, clock = (globalThis as { labClock?: LabFrameClock }).labClock): LabStrike {
   const shares = stage.scene.userData as LabSceneShares
   const ruins = ruinsOf(stage)
+  const field = fieldOf(stage, clock)
+  let shot = 0
   let options: LabStrikeOptions = given ?? {}
   let size = sizeOf(options)
   const metre = () => shares.metre ?? shares.land?.metre ?? 1
@@ -105,7 +107,6 @@ export function strike(stage: LabStage, given: LabStrikeOptions = {}, clock = (g
   const at = new Vector3()
   let age = -1
   let since = 0
-  let lit = 0
 
   /** The air of the cloud: up the middle and out over the top, down outside and in below, round a ring that climbs and widens. */
   const climb = () => {
@@ -190,21 +191,11 @@ export function strike(stage: LabStage, given: LabStrikeOptions = {}, clock = (g
     if (i <= 0) return i ? 0 : HARD[0]!
     return HARD[i - 1]! + (HARD[i]! - HARD[i - 1]!) * ((distance - far[i - 1]!) / (far[i]! - far[i - 1]!))
   }
+  /** Says how far the blast has come; what is there reads it, each thing by what it is. */
   function harm(radius: number) {
-    const flat = size.flattened * metre()
-    const { city, land } = shares
-    if (city) {
-      // The land is buried as the front that is seen gets there, also where the houses have had all they get.
-      force.ground = Math.min(front(age), flat)
-      const newly = city.hit(at.x, at.z, radius, force) as { x: number; z: number }[]
-      if (newly.length && lit < FIRES) {
-        const some = newly.filter((b, i) => i % 7 === 0 && Math.hypot(b.x - at.x, b.z - at.z) < size.fire * metre()).slice(0, FIRES - lit)
-        lit += some.length
-        city.burn(some, 90)
-      }
-    }
-    land?.burn?.(at.x, at.z, Math.min(radius, size.fire * metre()))
-    ruins.blast(at.x, at.z, Math.min(radius, flat))
+    // The land is buried as the front that is seen gets there, also where the houses have had all they get.
+    const ground = Math.min(front(age), size.flattened * metre())
+    field.strike({ id: shot, x: at.x, z: at.z, radius, force, ground, heat: size.fire * metre(), wave: true, crater: size.crater * metre() })
   }
   function dust(radius: number, was: number, dt: number) {
     const fade = 1 - radius / (shape.seen * OUT_OF_SIGHT)
@@ -325,12 +316,10 @@ export function strike(stage: LabStage, given: LabStrikeOptions = {}, clock = (g
     shares.seesFar = Math.max(1, Math.min(CLEAREST, (size.windows * metre()) / (shape.seen * 0.3)))
     light.position.copy(at).setY(at.y + shape.seen * 0.25)
     ball()
-    if (size.crater > 0) {
-      const radius = size.crater * metre()
-      if (!(shares.city?.crater as ((x: number, z: number, r: number) => boolean) | undefined)?.(at.x, at.z, radius)) shares.land?.crater?.(at.x, at.z, radius)
-    }
+    shot = field.next()
+    if (size.crater > 0) field.dig(at.x, at.z, size.crater * metre())
     // Beyond what the flash leaves black, woods and grass catch and burn on by themselves.
-    for (let k = 0; k < 8; k++) shares.land?.ignite?.(at.x + Math.cos((k / 8) * 2 * Math.PI) * size.fire * metre() * 1.05, at.z + Math.sin((k / 8) * 2 * Math.PI) * size.fire * metre() * 1.05)
+    for (let k = 0; k < 8; k++) field.ignite(at.x + Math.cos((k / 8) * 2 * Math.PI) * size.fire * metre() * 1.05, at.z + Math.sin((k / 8) * 2 * Math.PI) * size.fire * metre() * 1.05)
     thrown.height = Math.min(shape.height * 0.55, Math.max(size.fireball * metre() * 1.5, shape.seen * 0.12))
     thrown.go(0.9, at)
     shares.sky?.change({ light: DUSK }, FLATTENS_S)
@@ -368,7 +357,7 @@ export function strike(stage: LabStage, given: LabStrikeOptions = {}, clock = (g
     age = falling = -1
     rock.visible = false
     trail.clear()
-    since = lit = light.intensity = 0
+    since = light.intensity = 0
     delete shares.seesFar
     cap.clear()
     ground.clear()

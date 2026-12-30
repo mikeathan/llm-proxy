@@ -51,6 +51,8 @@ export function life(stage: LabStage, given: LabLifeOptions = {}) {
   const free = (m: LabMember, x: number, z: number) => {
     if (flies) return true
     const long = Math.hypot(x - m.x, z - m.z) || 1
+    // Nobody who is out of it goes back to where harm was done.
+    if (shares.field?.alarm(x, z) && !shares.field.alarm(m.x, m.z)) return false
     return Math.abs(groundAt(x, z) - m.y) / long < STEEP && dry(x, z) && !shares.land?.taken?.(x, z, 0.35 * metre)
   }
   const somewhere = () => { const [far, turn] = [spread * Math.sqrt(random()), random() * Math.PI * 2]; return [middleX + Math.cos(turn) * far, middleZ + Math.sin(turn) * far] as const }
@@ -125,7 +127,10 @@ export function life(stage: LabStage, given: LabLifeOptions = {}) {
     if (!settled) settle()
     herd.members.forEach((m, i) => {
       if (m.gone) return
+      const harm = shares.field?.alarm(m.x, m.z)
+      if (harm?.gone) { m.gone = true; return }
       if (flies) return fly(m, i, time, dt)
+      if (harm) Object.assign(minds[i]!, { fear: FEARS_S, fromX: harm.x, fromZ: harm.z })
       walk(m, minds[i]!, dt)
       m.y = groundAt(m.x, m.z)
     })

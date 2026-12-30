@@ -1,6 +1,7 @@
 import { type Mesh, PerspectiveCamera, type Points, Scene, Vector3 } from 'three'
 import { describe, expect, it, vi } from 'vitest'
 import { strike } from '../../../lab/events/strike'
+import { fieldOf } from '../../../lab/field/field'
 import type { LabFrameClock, LabSceneShares, LabStage, LabStep } from '../../../types/lab'
 import type { LabStrikeOptions } from '../../../types/labStrike'
 
@@ -16,10 +17,13 @@ function scene(options: LabStrikeOptions = {}) {
     scene: new Scene(), camera, sun: null, controls: { target: new Vector3(), update() {} },
     onFrame: (step: LabStep) => { steps.push(step) }, fly: (to: Vector3) => { flights.push(to.clone()); camera.position.copy(to) },
   } as unknown as LabStage
-  const city = { hit: vi.fn(() => [] as unknown[]), crater: vi.fn(() => true), burn: vi.fn(), ground: { heightAt: () => 0 } }
+  const city = { hit: vi.fn((..._: unknown[]) => [] as unknown[]), crater: vi.fn(() => true), burn: vi.fn(), ground: { heightAt: () => 0 } }
   const sky = { change: vi.fn(), reset: vi.fn() }
   Object.assign(stage.scene.userData, { metre: 0.1, city, sky } as unknown as LabSceneShares)
-  const out = strike(stage, options, { beforeRestart: (run: () => void) => { restarts.push(run) } } as unknown as LabFrameClock)
+  const clock = { beforeRestart: (run: () => void) => { restarts.push(run) } } as unknown as LabFrameClock
+  // Stands for a city in the field: it is told how far the blast has come and is asked for the hole.
+  fieldOf(stage, clock).add({ react: (c) => { city.hit(c.x, c.z, c.radius, Object.assign(c.force, { ground: c.ground })) }, dig: city.crater })
+  const out = strike(stage, options, clock)
   let time = 0
   const run = (seconds: number) => { for (let t = 0; t < seconds - 1e-9; t += 1 / 30) { time += 1 / 30; for (const s of steps) s(1 / 30, time) } }
   return { stage, out, run, city, sky, camera, flights, restart: () => { for (const r of restarts) r() } }

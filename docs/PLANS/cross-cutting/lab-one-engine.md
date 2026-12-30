@@ -1,5 +1,5 @@
 ---
-status: approved
+status: partial
 date: 2026-12-30
 last_reviewed: 2026-12-30
 related_specs: [SPEC-003]
@@ -10,7 +10,8 @@ evidence: Owner, 2026-12-30 - scenes break each time something is fixed; one eng
 
 # The Lab: one engine for every scene
 
-**Status:** approved. The owner approved the laws on 2026-12-30 (with space added) and the recommendation on 3D water.
+**Status:** partial. The owner approved the laws on 2026-12-30 (with space added) and the recommendation on 3D water. Phase 2 (blast) is built; phase 1 is
+built for blast and living things only.
 
 The reports behind it, and why fixes break each other, are in the [handoff](lab-one-engine-handoff-2026-12-30.md).
 
@@ -98,6 +99,18 @@ Space joins in phase 2 (register and fields) and its laws are part of phase 1.
 - No engine makes every prompt work. The promise is the laws, for what the engine knows.
 - Approval changes SPEC-003, ADR-0193 and the builder's prompt; phase 2 writes the ADR.
 
+## Built (2026-12-30)
+
+- Phase 2: the field and its readers, blast first (ADR-0215). The old calls from `strike.ts` and from the city to its people are gone.
+- Phase 1, in part: `frontend/src/__TESTS__/lab/field/field.test.ts` holds the blast, living, air and restart laws. Water, fire, weather and building
+  laws have tests of their own in the Lab's test folders, not yet gathered or completed as laws.
+
+Laws known to fail: nothing shields what stands behind something solid from a blast (outside `fx.world`); fire does not write into the field, so the
+living do not flee it.
+
 ## Remaining Work
 
-All phases. First: phase 1.
+1. Finish phase 1: tests for the laws of fire, water, weather, wind, shaking, lava and space; the owner's saved scenes as alarms (needs the owner's yes
+   to copy them).
+2. Phases 3 to 8, in order. Shielding goes with phase 2's field when a register of solid things exists.
+3. A look at a blast on a phone, and its frame rate there.

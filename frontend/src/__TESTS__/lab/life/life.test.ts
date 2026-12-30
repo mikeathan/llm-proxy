@@ -4,6 +4,7 @@ import { folkOf } from '../../../lab/city/folk'
 import { life } from '../../../lab/life/life'
 import { BEINGS, bodyOf } from '../../../lab/life/bodies'
 import { herdOf } from '../../../lab/life/herd'
+import { fieldOf } from '../../../lab/field/field'
 import type { LabSceneShares, LabStage, LabStep, LabWaterFelt } from '../../../types/lab'
 import type { LabLifeOptions } from '../../../types/labLife'
 
@@ -106,6 +107,7 @@ describe('fx.life', () => {
 describe('the people of a city', () => {
   const plan = { half: 300, parts: [], water: [], green: [], roads: [{ width: 10, line: [-300, 0, 0, 0, 300, 0] }, { width: 12, line: [0, -300, 0, 300] }] }
   const dry = { waterAt: () => null, topAt: () => 0 }
+  const harm = () => fieldOf({ scene: new Scene() } as unknown as LabStage)
   const people = () => folkOf(herdOf('person', 30, 1, 1), plan, () => { let k = 0; return () => ((k += 0.618034) % 1) })
   const here = (f: ReturnType<typeof people>) => f.herd.members.filter((m) => !m.gone)
   it('are on the pavements near what is looked at, and nowhere when that is far below', () => {
@@ -119,10 +121,13 @@ describe('the people of a city', () => {
   it('are gone where it is hit, run near there, and come back with the next start', () => {
     const f = people()
     const [eye, aim] = [new Vector3(0, 20, 60), new Vector3()]
-    f.step(0.05, eye, aim, dry)
-    f.strike(0, 0, 60, 200)
-    for (let i = 0; i < 20; i++) f.step(0.05, eye, aim, dry)
+    const field = harm()
+    const around = { ...dry, alarm: field.alarm }
+    f.step(0.05, eye, aim, around)
+    field.frighten(0, 0, 70)
+    for (let i = 0; i < 20; i++) f.step(0.05, eye, aim, around)
     for (const m of here(f)) expect(Math.hypot(m.x, m.z)).toBeGreaterThan(59)
+    field.clear()
     f.reset()
     f.step(0.05, eye, aim, dry)
     expect(here(f).some((m) => Math.hypot(m.x, m.z) < 60)).toBe(true)

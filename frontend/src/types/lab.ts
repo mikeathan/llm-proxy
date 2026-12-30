@@ -1,3 +1,4 @@
+import type { LabField } from './lab/field'
 import type { BufferGeometry, Color, ColorRepresentation, DirectionalLight, MeshStandardMaterialParameters, Object3D, PerspectiveCamera, Scene, Vector3, WebGLRenderer } from 'three'
 import type { OrbitControls } from 'three/examples/jsm/controls/OrbitControls.js'
 import type { ScriptBuildStage, ScriptBuildView } from './agentHousekeeping'
@@ -268,6 +269,10 @@ export interface LabSceneShares {
   murk?: number
   /** Lightning just now: how bright, and where from; `last` is when it last struck, in real milliseconds. The sky shows it (lab/effects.ts). */
   flash?: { value: number; from: Vector3; last?: number }
+  /** What happens in the scene and what reads it (lab/field/field.ts). */
+  field?: LabField
+  /** A place with no air (fx.world on the moon or in space): no wave goes out there. */
+  vacuum?: boolean
   /** The top of the ground or the water at a place, as the camera knows it (lab/camera/cameraFloor.ts). */
   topAt?: (x: number, z: number) => number | null
   /** The light the page chose for its stage, and whether it left the background as it was. */

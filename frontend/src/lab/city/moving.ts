@@ -177,7 +177,8 @@ export function carsOf(plan: CityPlan, traffic: number, random: () => number) {
           if (car.swept && car.lent) return car.lent.free()
         }
         if (car.swept) return drift(car, i, dt, around)
-        if (car.stopped) return
+        // Nobody drives on where harm was done.
+        if (car.stopped || around.alarm?.(car.x, car.z)) return
         car.at = (car.at + car.speed * dt) % car.lane.long
         place(car, i)
       })

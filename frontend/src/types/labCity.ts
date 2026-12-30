@@ -1,3 +1,4 @@
+import type { LabAlarm } from './lab/field'
 import type { LabWaterFelt } from './lab'
 import type { MapTile } from './places'
 import type { LabLoose, LabLooseHandle } from './labPhysics'
@@ -64,6 +65,8 @@ export interface LabCityOptions {
 export interface CityWaters {
   waterAt: (x: number, z: number) => LabWaterFelt | null
   topAt: (x: number, z: number) => number
+  /** The harm the scene has known at a place (lab/field/field.ts). */
+  alarm?: ((x: number, z: number) => LabAlarm | null) | undefined
   /** Where the scene has a world (fx.world): hands it a box of the city, in metres, for it to move. */
   lend?: ((spec: LabLoose) => LabLooseHandle | null) | undefined
 }
