@@ -1,0 +1,119 @@
+<style>
+  #readout { margin-top: 10px; }
+  #words { margin: 0 0 6px; line-height: 1.45; color: var(--text); }
+  #stats { margin: 0; line-height: 1.55; color: var(--muted); font-size: 0.92em; }
+</style>
+
+<div id="view"></div>
+
+<div id="readout">
+  <p id="words"></p>
+  <p id="stats"></p>
+</div>
+
+<script>
+const stage = stage3d(document.getElementById('view'), {
+  height: 560,
+  background: '#10141c',
+  light: 'studio',
+  glow: true
+});
+
+const sky = fx.sky(stage, {
+  top: '#2a68b8',
+  horizon: '#bcd6e8',
+  sun: [0.5, 0.6, -0.4],
+  sunColor: '#fff2d8',
+  clouds: 0.35,
+  stars: 0
+});
+
+const city = fx.city(stage, {
+  width: 4000,
+  style: 'modern',
+  river: true,
+  park: 0.5,
+  traffic: 0.7,
+  people: 0.45,
+  night: 0
+});
+
+const bombNames = Object.keys(fx.bombs);
+const startBomb = bombNames.find((n) => /hiroshima|little/i.test(n)) || bombNames[0];
+
+const strike = fx.strike(stage, { at: [0, 0, 0], bomb: startBomb });
+
+city.view(0);
+
+let detonated = false;
+
+const wordsEl = document.getElementById('words');
+const statsEl = document.getElementById('stats');
+
+function dist(m) {
+  if (typeof m !== 'number' || !isFinite(m)) return null;
+  if (m >= 1000) {
+    const k = m / 1000;
+    return (k >= 10 ? Math.round(k) : k.toFixed(1)) + ' km';
+  }
+  return Math.round(m) + ' m';
+}
+
+function updateReadout() {
+  const w = strike.words;
+  wordsEl.textContent = typeof w === 'string' ? w : '';
+
+  const s = strike.size || {};
+  const parts = [];
+
+  if (typeof s.kilotons === 'number') {
+    const kt = s.kilotons >= 1000 ? Math.round(s.kilotons).toLocaleString('en-US') : Math.round(s.kilotons * 10) / 10;
+    let yieldText = kt + ' kt';
+    if (typeof s.hiroshimas === 'number' && s.hiroshimas >= 1.5) {
+      yieldText += ' (' + Math.round(s.hiroshimas).toLocaleString('en-US') + ' \u00d7 Hiroshima)';
+    }
+    parts.push(yieldText);
+  }
+
+  const fb = dist(s.fireball);
+  if (fb) parts.push('Fireball radius ' + fb);
+  const fl = dist(s.flattened);
+  if (fl) parts.push('Houses flattened to ' + fl);
+  const fi = dist(s.fire);
+  if (fi) parts.push('Fires start to ' + fi);
+  const wi = dist(s.windows);
+  if (wi) parts.push('Windows broken to ' + wi);
+  const cr = dist(s.crater);
+  if (cr) parts.push('Crater radius ' + cr);
+
+  statsEl.textContent = parts.join('  \u00b7  ');
+}
+
+const bombChoice = inputs.choice('Bomb', { options: bombNames, value: startBomb }, (v) => {
+  strike.set({ bomb: v });
+  if (detonated) {
+    if (typeof strike.reset === 'function') strike.reset();
+    city.reset();
+    sky.reset();
+    detonated = false;
+    city.view(0);
+  }
+  updateReadout();
+});
+
+inputs.button('Set it off', () => {
+  strike.go();
+  detonated = true;
+});
+
+onRestart(() => {
+  detonated = false;
+  city.reset();
+  sky.reset();
+  strike.set({ bomb: bombChoice.value });
+  updateReadout();
+  city.view(0);
+});
+
+updateReadout();
+</script>

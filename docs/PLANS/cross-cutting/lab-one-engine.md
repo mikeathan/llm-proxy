@@ -125,14 +125,20 @@ one thread. Budget set before measuring: 4 ms of CPU for a 1/60 s frame.
 | 4 000 | 500 l | 24.5 |
 | 8 000 | 1 000 l | 57.9 |
 
-It was unoptimised single-threaded JavaScript, so this is a first figure and no hard limit. It misses the budget from 2 000 particles: a bucket or two, not a flooded room, and a phone is slower again. Nothing of it is in the code or the
-prompt. Coupling to the grid water (conserving volume) was not tried. **Owner's choice:** drop it, try it on the GPU, or accept small pours only.
+It was unoptimised single-threaded JavaScript, so this is a first figure and no hard limit. It misses the budget from 2 000 particles: a bucket or two, not a flooded room, and a phone is slower again. Nothing of it is in the code or the prompt. **Decided (owner, 2026-12-30): dropped.** Water stays one depth per place, and is made to look and behave
+as well as it can at the same cost.
+
+## The water's look (2026-12-30, instead of phase 8)
+
+In the water's shader only: fast water is white along its thin lip and on a steep face in the shallows; shallow clean water shows its bed; a thin
+muddy sheet shows the ground, deeper flood water covers it as before; no bare strip between water and the ground it wetted. Render time on the
+desktop's AMD graphics (856×704, 200 renders, three test scenes) was 3.3 / 3.3 / 5.4 ms before and 2.7 / 3.0 / 4.0 ms after: no dearer.
 
 ## Remaining Work
 
-1. Phase 8, on the owner's choice above.
-2. Laws not held: nothing shields what stands behind something solid from a blast, outside `fx.world` (`it.fails`); rain and snow do not collect in
+1. Laws not held: nothing shields what stands behind something solid from a blast, outside `fx.world` (`it.fails`); rain and snow do not collect in
    the ground's hollows or run off its slopes (puddles are patches of noise). Tried: comparing a point's height with four points 3 m off in the
    weather's picture from above; it left blocky, patchy edges in a 1.5 m pit and was taken out.
-3. Finish phase 1: one table of every cause against every kind, the space laws, and the owner's saved scenes as alarms (needs the owner's yes).
+2. Finish phase 1: one table of every cause against every kind, and the space laws.
+3. The saved scenes (`frontend/e2e/lab-scenes.visual.spec.ts`) are run for errors, and the dam for its water; give each the check of its own event.
 4. A look on a phone and in Safari, frame rates there, and a build by a real model with the new prompt.

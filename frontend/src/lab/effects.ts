@@ -203,6 +203,11 @@ void main() {
     lace = mix(lace, laceAt(q) * 0.65 + laceAt(q * 2.7 + 0.19) * 0.45, 0.75);
   }
   float foam = max(vFoam, ringsAt(place.xz, slope) * 0.9);
+  // Water that arrives is white along its edge, and a face that stands steep in the shallows breaks.
+  float going = smoothstep(0.4, 2.5, speed / metre);
+  float edge = 1.0 - smoothstep(film, film * 2.5, vDeep);
+  float breaks = smoothstep(0.03, 0.16, 1.0 - up.y) * (1.0 - smoothstep(fathom * 0.05, fathom * 0.4, vDeep));
+  foam = max(foam, max(edge * 0.65, breaks * 0.7) * going);
   vec2 beyond = side > 0.0 ? swellBeyond(place, far) : vec2(0.0);
   vec3 n = normalize(up - vec3(beyond.x, 0.0, beyond.y) + vec3(slope.x, 0.0, slope.y) + vec3(slope.x, 0.0, slope.y) * vFoam * 2.0);
   float fresnel = 0.02 + 0.98 * pow(1.0 - max(dot(n, view), 0.0), 5.0);
@@ -215,9 +220,11 @@ void main() {
   // Its edge is as ragged as the water is.
   float dirt = clamp(vMud * 1.25 + (lace - 0.55) * 1.6 * (1.0 - vMud) * step(0.02, vMud), 0.0, 1.0);
   // Muddy water is no flat paint: it swirls in clouds of soil, and is darker where it is deep.
-  float swirl = mix(laceAt(pa * 0.17), laceAt(pb * 0.17), turn);
-  vec3 soil = silt * (light + 0.12) * (0.45 + 1.1 * swirl) * (0.8 + 0.4 * lace) * (1.12 - 0.5 * thick);
-  body = mix(body, soil, dirt * 0.92);
+  if (dirt > 0.0) {
+    float swirl = mix(laceAt(pa * 0.17), laceAt(pb * 0.17), turn);
+    vec3 soil = silt * (light + 0.12) * (0.45 + 1.1 * swirl) * (0.8 + 0.4 * lace) * (1.12 - 0.5 * thick);
+    body = mix(body, soil, dirt * 0.92);
+  }
   vec3 colour = mix(body, mirror, fresnel * (0.85 - 0.45 * dirt));
   colour += sunColor * pow(max(dot(r, sun), 0.0), 220.0) * 1.1 * (1.0 - dirt * 0.8);
   // Foam is torn, not a sheet: thin threads where there is little, and where there is most a churned white with darker hollows.
@@ -226,8 +233,15 @@ void main() {
   vec3 froth = mix(mix(vec3(0.95), sunColor, 0.35), silt * 1.5, dirt * 0.45) * (0.4 + 0.5 * max(dot(n, sun), 0.0)) * (0.55 + 0.6 * torn);
   colour = mix(colour, froth, white * 0.94);
   colour = mix(colour, horizon, smoothstep(unit * 2.0, unit * 9.0, far) * 0.92);
-  float clear = mix(0.45, 1.0, smoothstep(0.0, 0.9, thick));
-  gl_FragColor = vec4(colour, max(max(white, vMud * 0.93), clear) * smoothstep(0.0, film, vDeep));${FINISH}
+  // Shallow clean water shows its bed, and so does the thin sheet at the edge of a muddy one.
+  float clear = mix(mix(0.18, 0.45, clamp(vMud * 2.0, 0.0, 1.0)), 1.0, smoothstep(0.0, 0.9, thick));
+  float muddy = vMud * 0.93 * smoothstep(film * 0.25, film * 1.5, vDeep);
+  float there = max(max(white, muddy), clear) * smoothstep(0.0, film, vDeep);
+  // Under water too thin to see, the ground it wetted is seen as it is where there is none.
+  float wetted = min(0.8, vStain) * step(0.05, vStain) * (1.0 - smoothstep(film * 0.5, film * 3.0, vDeep)) * smoothstep(0.1, 0.55, lace + vStain * 0.3);
+  float both = there + wetted * (1.0 - there);
+  vec3 under = silt * (0.22 + 0.4 * max(sun.y, 0.0)) * (0.7 + 0.6 * lace);
+  gl_FragColor = vec4((colour * there + under * wetted * (1.0 - there)) / max(both, 0.001), both);${FINISH}
 }`
 
 const WATER_CELLS = 128

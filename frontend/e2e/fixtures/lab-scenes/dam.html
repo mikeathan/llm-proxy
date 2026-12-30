@@ -1,0 +1,598 @@
+<div id="view"></div>
+<p class="muted">Simplified: the dam’s breach is opened by releasing its central fixed panels; the flood, floating cars, crates, felled trees and settling water come from the water and physics solvers.</p>
+
+<script>
+const clamp = (v, a, b) => Math.max(a, Math.min(b, v));
+
+const stage = stage3d(document.getElementById('view'), {
+  height: 560,
+  background: '#10141c',
+  light: 'studio',
+  glow: true
+});
+
+stage.camera.position.set(165, 98, 235);
+stage.controls.target.set(-30, 4, 0);
+stage.controls.update();
+
+const world = fx.world(stage, { place: 'earth', metre: 0.5 });
+
+function mixHex(a, b, t) {
+  const c = new THREE.Color(a);
+  c.lerp(new THREE.Color(b), clamp(t, 0, 1));
+  return '#' + c.getHexString();
+}
+
+function computeSky(hour, rain) {
+  const dayT = clamp((hour - 6) / 14, 0, 1);
+  const alt = Math.max(0.02, Math.sin(Math.PI * dayT));
+  const low = clamp(1 - alt / 0.45, 0, 1);
+  const x = Math.cos(Math.PI * dayT);
+  const y = 0.12 + alt * 0.9;
+  const z = 0.36;
+  const len = Math.hypot(x, y, z);
+
+  let top = mixHex('#2a68b8', '#34416b', low * 0.8);
+  let horizon = mixHex('#bcd6e8', '#e5a06f', low);
+  top = mixHex(top, '#4e5962', rain * 0.8);
+  horizon = mixHex(horizon, '#8d969c', rain * 0.7);
+
+  let sunColor = mixHex('#fff2d8', '#ffb070', low);
+  sunColor = mixHex(sunColor, '#d8dde2', rain * 0.6);
+
+  return {
+    top,
+    horizon,
+    sun: [x / len, y / len, z / len],
+    sunColor,
+    clouds: clamp(0.05 + 0.35 * low + 0.75 * rain, 0, 1),
+    light: (0.45 + 0.55 * alt) * (1 - 0.48 * rain)
+  };
+}
+
+const initialRain = 0.2;
+const initialHour = 11;
+const initialSky = computeSky(initialHour, initialRain);
+const sky = fx.sky(stage, {
+  top: initialSky.top,
+  horizon: initialSky.horizon,
+  sun: initialSky.sun,
+  sunColor: initialSky.sunColor,
+  clouds: initialSky.clouds,
+  stars: 0
+});
+
+const LAND_SIZE = 460;
+const WATER_SIZE = 480;
+const CREST = 9.2;
+const LAKE_MAX = 7.2;
+const CITY_W = 300;
+const CITY_HALF = 75;
+
+const land = fx.land(stage, {
+  form: 'valley',
+  size: LAND_SIZE,
+  climate: 'meadow',
+  trees: 0.7,
+  rocks: 0.35,
+  villages: 0.25,
+  treeHeight: 4,
+  clear: (x, z) => {
+    if (Math.abs(x) < 86 && Math.abs(z) < 86) return true;
+    if (x < -94 && x > -230 && Math.abs(z) < 48) return true;
+    return false;
+  }
+});
+
+const baseLevel = Number.isFinite(land.level) ? land.level : 0;
+const riverLevel = baseLevel - 0.8;
+
+const sea = fx.water(stage, {
+  size: WATER_SIZE,
+  level: riverLevel,
+  deep: '#06304a',
+  shallow: '#2fa39c',
+  ripples: 1,
+  ground: (x, z) => land.heightAt(x, z)
+});
+
+function bankAtHeight(x, sign, hTarget) {
+  for (let d = 1; d <= 132; d += 0.5) {
+    const z = sign * d;
+    if (land.heightAt(x, z) >= hTarget) return z;
+  }
+  return sign * 135;
+}
+
+let best = { x: -130, zn: -30, zp: 30, span: 60, score: 1e9 };
+for (let x = -182; x <= -102; x += 4) {
+  const zn = bankAtHeight(x, -1, CREST - 0.15);
+  const zp = bankAtHeight(x, 1, CREST - 0.15);
+  const sp = zp - zn;
+  if (sp < 14 || sp > 180) continue;
+  const score = Math.abs(sp - 58) + Math.abs(x + 136) * 0.05;
+  if (score < best.score) best = { x, zn, zp, span: sp, score };
+}
+
+const DAM_X = best.x;
+const zNeg = best.zn;
+const zPos = best.zp;
+const span = Math.max(14, zPos - zNeg);
+const zCenter = (zNeg + zPos) / 2;
+
+const znLake = bankAtHeight(DAM_X, -1, LAKE_MAX + 0.1);
+const zpLake = bankAtHeight(DAM_X, 1, LAKE_MAX + 0.1);
+const lakeSpan = Math.max(12, Math.min(span, zpLake - znLake));
+const lakeZCenter = (znLake + zpLake) / 2;
+const LAKE_START = -WATER_SIZE / 2 + 12;
+const lakeEnd = DAM_X - 2;
+const lakeLen = Math.max(24, lakeEnd - LAKE_START);
+const lakeCenterX = (LAKE_START + lakeEnd) / 2;
+
+let minGround = 999;
+for (let z = zNeg; z <= zPos; z += 1) {
+  minGround = Math.min(minGround, land.heightAt(DAM_X, z));
+}
+if (!Number.isFinite(minGround)) minGround = -1;
+const yBottom = minGround - 2.2;
+const splitY = yBottom + (CREST - yBottom) * 0.42;
+
+const concreteMat = fx.surface('concrete', { color: '#989a93', color2: '#73756e' });
+const concreteLight = fx.surface('concrete', { color: '#b1b0a6', color2: '#8a8b82' });
+const concreteDark = fx.surface('concrete', { color: '#797b76', color2: '#5c5f5a' });
+const asphaltMat = fx.surface('asphalt', { color: '#3b3d40', color2: '#2b2d30' });
+const steelMat = fx.surface('metal', { color: '#5f676b', color2: '#30373a' });
+const woodMat = fx.surface('wood', { color: '#9a6a3e', color2: '#6e4729' });
+const woodDark = fx.surface('wood', { color: '#6d4a2d', color2: '#4b301c' });
+const darkGlass = new THREE.MeshStandardMaterial({ color: '#182731', roughness: 0.18, metalness: 0.45 });
+const roofMat = new THREE.MeshStandardMaterial({ color: '#3d4346', roughness: 0.65, metalness: 0.25 });
+
+const lampMat = new THREE.MeshStandardMaterial({
+  color: '#fff2c8',
+  emissive: new THREE.Color('#ffcf78'),
+  emissiveIntensity: 0.8,
+  roughness: 0.3
+});
+const beaconMat = new THREE.MeshStandardMaterial({
+  color: '#ff3222',
+  emissive: new THREE.Color('#ff1a08'),
+  emissiveIntensity: 0.9,
+  roughness: 0.35
+});
+const markerMat = new THREE.MeshStandardMaterial({
+  color: '#e57b22',
+  emissive: new THREE.Color('#4f2404'),
+  emissiveIntensity: 0.35,
+  roughness: 0.5
+});
+
+function addBox(parent, w, h, d, x, y, z, mat, edge) {
+  const m = new THREE.Mesh(fx.box(w, h, d, edge === undefined ? 0.06 : edge), mat);
+  m.position.set(x, y, z);
+  parent.add(m);
+  return m;
+}
+
+function addCylinder(parent, rTop, rBot, h, x, y, z, mat, seg) {
+  const m = new THREE.Mesh(new THREE.CylinderGeometry(rTop, rBot, h, seg || 16), mat);
+  m.position.set(x, y, z);
+  parent.add(m);
+  return m;
+}
+
+const N = Math.max(10, Math.min(21, Math.round(span / 3.2)));
+const segW = span / N;
+const segments = [];
+
+for (let i = 0; i < N; i++) {
+  const zc = zNeg + (i + 0.5) * segW;
+  const g = new THREE.Group();
+  g.position.set(DAM_X, 0, zc);
+
+  const mainMat = (i % 4 === 0) ? concreteLight : concreteMat;
+  const lowerH = splitY - yBottom;
+  const upperH = CREST - splitY;
+
+  addBox(g, 7.6, lowerH, segW - 0.04, 0, (yBottom + splitY) / 2, 0, mainMat, 0.09);
+  addBox(g, 4.8, upperH, segW - 0.04, 0, (splitY + CREST) / 2, 0, mainMat, 0.08);
+  addBox(g, 2.3, lowerH + 0.6, segW - 0.7, 4.7, (yBottom + splitY) / 2 + 0.3, 0, concreteDark, 0.08);
+  addBox(g, 3.2, 0.18, segW - 0.02, 0, CREST + 0.11, 0, asphaltMat, 0.03);
+  addBox(g, 0.32, 0.78, segW - 0.02, -1.78, CREST + 0.55, 0, concreteDark, 0.04);
+  addBox(g, 0.32, 0.78, segW - 0.02, 1.78, CREST + 0.55, 0, concreteDark, 0.04);
+  addBox(g, 0.07, 0.08, segW - 0.02, -1.78, CREST + 1.02, 0, steelMat, 0.015);
+  addBox(g, 0.07, 0.08, segW - 0.02, 1.78, CREST + 1.02, 0, steelMat, 0.015);
+
+  if (i % 3 === 1) {
+    addCylinder(g, 0.055, 0.065, 0.85, 1.78, CREST + 1.42, zc - zc, steelMat, 8);
+    const lamp = new THREE.Mesh(new THREE.SphereGeometry(0.16, 10, 8), lampMat);
+    lamp.position.set(1.78, CREST + 1.9, 0);
+    g.add(lamp);
+  }
+
+  stage.scene.add(g);
+  const thing = world.add(g, { fixed: true, breaks: false });
+  segments.push({ group: g, thing, zc });
+}
+
+function addAbutment(z, flip) {
+  const g = new THREE.Group();
+  g.position.set(DAM_X, 0, z);
+  const h = CREST - yBottom + 1.6;
+  addBox(g, 8.8, h, 5.6, 0, yBottom + h / 2 - 0.1, 0, concreteDark, 0.12);
+  addBox(g, 6.4, 2.4, 3.2, flip ? -2.0 : 2.0, CREST + 0.1, 0, concreteMat, 0.08);
+  stage.scene.add(g);
+}
+addAbutment(zNeg - 2.3, false);
+addAbutment(zPos + 2.3, true);
+
+const towerGroup = new THREE.Group();
+const towerX = DAM_X - 8.6;
+const towerZ = zNeg + span * 0.17;
+const towerBottom = yBottom + 0.2;
+const towerTop = CREST + 3.2;
+const towerH = towerTop - towerBottom;
+addCylinder(towerGroup, 2.15, 2.55, towerH, towerX, (towerBottom + towerTop) / 2, towerZ, concreteMat, 20);
+addCylinder(towerGroup, 2.48, 2.52, 0.28, towerX, CREST - 1.9, towerZ, concreteLight, 20);
+addCylinder(towerGroup, 2.48, 2.52, 0.28, towerX, CREST + 0.2, towerZ, concreteLight, 20);
+addCylinder(towerGroup, 2.72, 2.72, 0.36, towerX, towerTop + 0.18, towerZ, concreteLight, 20);
+addCylinder(towerGroup, 1.35, 1.35, 1.3, towerX, towerTop + 0.85, towerZ, concreteLight, 16);
+const towerCap = new THREE.Mesh(new THREE.ConeGeometry(1.75, 1.05, 16), roofMat);
+towerCap.position.set(towerX, towerTop + 2.02, towerZ);
+towerGroup.add(towerCap);
+
+for (let k = -1; k <= 1; k++) {
+  addBox(towerGroup, 0.14, 0.9, 0.52, towerX + 2.18, CREST + 1.35, towerZ + k * 0.62, darkGlass, 0.02);
+}
+addBox(towerGroup, 0.16, 1.65, 1.1, towerX + 2.24, CREST + 0.35, towerZ, steelMat, 0.03);
+
+const bridgeLen = Math.max(4, towerX + 2.0 - DAM_X + 0.4);
+const bridgeCenter = DAM_X - bridgeLen / 2 + 0.2;
+addBox(towerGroup, bridgeLen, 0.28, 1.45, bridgeCenter, CREST + 0.25, towerZ, concreteLight, 0.06);
+addBox(towerGroup, bridgeLen, 0.07, 0.08, bridgeCenter, CREST + 0.72, towerZ - 0.68, steelMat, 0.015);
+addBox(towerGroup, bridgeLen, 0.07, 0.08, bridgeCenter, CREST + 0.72, towerZ + 0.68, steelMat, 0.015);
+addBox(towerGroup, 0.17, 0.6, 0.17, towerX + 1.9, CREST + 0.9, towerZ, concreteDark, 0.03);
+
+addCylinder(towerGroup, 0.055, 0.055, 2.1, towerX, towerTop + 2.95, towerZ, steelMat, 8);
+const towerBeacon = new THREE.Mesh(new THREE.SphereGeometry(0.18, 10, 8), beaconMat);
+towerBeacon.position.set(towerX, towerTop + 4.08, towerZ);
+towerGroup.add(towerBeacon);
+stage.scene.add(towerGroup);
+
+const crackMat = new THREE.LineBasicMaterial({ color: '#171717' });
+const crackGroup = new THREE.Group();
+stage.scene.add(crackGroup);
+
+const markA = new THREE.Group();
+const markB = new THREE.Group();
+function fillMarker(m) {
+  const cone = new THREE.Mesh(new THREE.CylinderGeometry(0.13, 0.3, 0.85, 10), markerMat);
+  cone.position.y = 0;
+  m.add(cone);
+  const band = new THREE.Mesh(new THREE.CylinderGeometry(0.2, 0.23, 0.15, 10), new THREE.MeshStandardMaterial({ color: '#f1eee3', roughness: 0.55 }));
+  band.position.y = 0.03;
+  m.add(band);
+  m.position.set(DAM_X + 0.1, CREST + 0.73, 0);
+  stage.scene.add(m);
+}
+fillMarker(markA);
+fillMarker(markB);
+
+let breachHalfUnits = Math.min(32 * 0.25, span * 0.32);
+markA.position.z = zCenter - breachHalfUnits;
+markB.position.z = zCenter + breachHalfUnits;
+
+const city = fx.city(stage, {
+  style: 'old',
+  width: CITY_W,
+  tallest: 16,
+  park: 0.1,
+  ground: false,
+  night: 0,
+  traffic: 0.55,
+  people: 0.45
+});
+
+const air = fx.weather(stage, {
+  rain: initialRain,
+  snow: 0,
+  dust: 0,
+  wind: [1.2, 0, 0.35]
+});
+
+const dust = fx.particles(stage, { kind: 'dust', max: 900 });
+
+const herdPos = fx.life(stage, {
+  kind: 'person',
+  count: 8,
+  at: [0, 84],
+  spread: 4.5,
+  ground: (x, z) => land.heightAt(x, z),
+  metre: 0.5
+});
+
+const herdNeg = fx.life(stage, {
+  kind: 'person',
+  count: 8,
+  at: [0, -84],
+  spread: 4.5,
+  ground: (x, z) => land.heightAt(x, z),
+  metre: 0.5
+});
+
+function pointXZ(p) {
+  if (Array.isArray(p)) return { x: p[0], z: p[2] === undefined ? p[1] : p[2] };
+  if (p && typeof p === 'object') return { x: p.x || 0, z: p.z || 0 };
+  return { x: 0, z: 0 };
+}
+
+let streetFrom = { x: -20, z: 0 };
+let streetTo = { x: 20, z: 0 };
+try {
+  const st = city.street(0);
+  if (st && st.from && st.to) {
+    streetFrom = pointXZ(st.from);
+    streetTo = pointXZ(st.to);
+  }
+} catch (e) {}
+
+function makeCrate(size) {
+  const g = new THREE.Group();
+  addBox(g, size, size, size, 0, 0, 0, woodMat, 0.03);
+  const t = size * 0.14;
+  const p = size * 0.5 - t * 0.4;
+  for (const sx of [-1, 1]) {
+    for (const sz of [-1, 1]) {
+      addBox(g, t, size * 1.06, t, sx * p, 0, sz * p, woodDark, 0.015);
+    }
+  }
+  for (const sy of [-1, 1]) {
+    for (const sz of [-1, 1]) {
+      addBox(g, size * 1.04, t, t, 0, sy * p, sz * p, woodDark, 0.015);
+    }
+    for (const sx of [-1, 1]) {
+      addBox(g, t, t, size * 1.04, sx * p, sy * p, 0, woodDark, 0.015);
+    }
+  }
+  return g;
+}
+
+const crates = [];
+for (let i = 0; i < 5; i++) {
+  const t = 0.3 + i * 0.075;
+  const side = (i % 2 === 0 ? 1 : -1) * (0.35 + (i % 3) * 0.18);
+  const bx = streetFrom.x + (streetTo.x - streetFrom.x) * t;
+  const bz = streetFrom.z + (streetTo.z - streetFrom.z) * t;
+  const dx = streetTo.x - streetFrom.x;
+  const dz = streetTo.z - streetFrom.z;
+  const dl = Math.max(0.001, Math.hypot(dx, dz));
+  const px = bx - (dz / dl) * side;
+  const pz = bz + (dx / dl) * side;
+  const size = 0.72 + (i % 3) * 0.08;
+  const crate = makeCrate(size);
+  crate.position.set(px, 0.6 + size * 0.5, pz);
+  crate.rotation.y = (i * 0.73) % Math.PI;
+  stage.scene.add(crate);
+  const thing = world.add(crate, { material: 'wood' });
+  crates.push(thing);
+}
+
+let broken = false;
+let released = false;
+let releaseTimer = -1;
+let plannedHalfW = 0;
+let timeSinceBreak = 0;
+let refleeDone = false;
+let debris = [];
+
+function clearCracks() {
+  while (crackGroup.children.length) {
+    const c = crackGroup.children.pop();
+    if (c.geometry) c.geometry.dispose();
+  }
+}
+
+function fillLake(level) {
+  sea.reset();
+  sea.fill(lakeCenterX, lakeZCenter, lakeLen, lakeSpan + 5, level);
+}
+
+fillLake(LAKE_MAX * 0.75);
+
+function updateBreachMarks(widthMetres) {
+  breachHalfUnits = Math.min(widthMetres * 0.25, span * 0.32);
+  markA.position.z = zCenter - breachHalfUnits;
+  markB.position.z = zCenter + breachHalfUnits;
+}
+
+function buildCracks(halfW) {
+  clearCracks();
+  const pos = [];
+  for (const seg of segments) {
+    if (Math.abs(seg.zc - zCenter) > halfW + segW * 0.55) continue;
+    const zc = seg.zc;
+    let prev = null;
+    for (let y = CREST - 0.45; y > yBottom + 1.2; y -= 1.05) {
+      const xf = (y < splitY ? DAM_X + 6.0 : DAM_X + 2.47) + 0.025;
+      const zz = zc + Math.sin(y * 2.7 + zc) * Math.min(segW * 0.26, 0.58);
+      const p = [xf, y, zz];
+      if (prev) pos.push(prev[0], prev[1], prev[2], p[0], p[1], p[2]);
+      prev = p;
+    }
+    const xh = DAM_X + 2.5;
+    const yh = CREST - 0.72;
+    const z0 = zc - segW * 0.48;
+    const z1 = zc + segW * 0.48;
+    const zm = zc + Math.sin(zc * 1.7) * 0.25;
+    pos.push(xh, yh, z0, xh, yh + 0.09, zm);
+    pos.push(xh, yh + 0.09, zm, xh, yh - 0.05, z1);
+  }
+  if (pos.length) {
+    const geo = new THREE.BufferGeometry();
+    geo.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3));
+    crackGroup.add(new THREE.LineSegments(geo, crackMat));
+  }
+}
+
+function emitDamDust(halfW) {
+  const n = 9;
+  for (let i = 0; i < n; i++) {
+    const z = zCenter + (Math.random() * 2 - 1) * halfW * 0.95;
+    const y = 1.5 + Math.random() * (CREST - 1.5);
+    dust.emit({
+      position: [DAM_X + 4.6 + Math.random() * 1.5, y, z],
+      velocity: [2.2 + Math.random() * 2.2, 0.7 + Math.random() * 1.0, (Math.random() - 0.5) * 1.6],
+      count: 3,
+      spread: 1.1,
+      scatter: 1.3,
+      life: 3.4 + Math.random() * 2.2,
+      size: 1.05,
+      grow: 3.5,
+      color: '#b9b5ab',
+      opacity: 0.45
+    });
+  }
+}
+
+function spawnDebris(halfW) {
+  for (let i = 0; i < 16; i++) {
+    const w = 0.7 + Math.random() * 1.7;
+    const h = 0.55 + Math.random() * 1.35;
+    const d = 0.65 + Math.random() * 1.6;
+    const mat = Math.random() < 0.5 ? concreteMat : concreteDark;
+    const mesh = new THREE.Mesh(fx.box(w, h, d, 0.12), mat);
+    const z = zCenter + (Math.random() * 2 - 1) * halfW * 0.95;
+    const y = 1.2 + Math.random() * (CREST - 1.2);
+    mesh.position.set(DAM_X + 1.8 + Math.random() * 3.0, y, z);
+    mesh.rotation.set(Math.random() * 0.5, Math.random() * Math.PI, Math.random() * 0.5);
+    stage.scene.add(mesh);
+    const thing = world.add(mesh, {
+      material: 'concrete',
+      breaks: false,
+      speed: [2.6 + Math.random() * 3.2, -0.7, (Math.random() - 0.5) * 2.2],
+      spin: [(Math.random() - 0.5) * 1.4, (Math.random() - 0.5) * 1.2, (Math.random() - 0.5) * 1.4]
+    });
+    debris.push(thing);
+  }
+}
+
+function releaseDam() {
+  released = true;
+  for (const seg of segments) {
+    if (Math.abs(seg.zc - zCenter) <= plannedHalfW + segW * 0.48) {
+      seg.group.visible = false;
+      try { seg.thing.hold(false); } catch (e) {}
+      try { seg.thing.remove(); } catch (e) {}
+    }
+  }
+  crackGroup.visible = false;
+  markA.visible = false;
+  markB.visible = false;
+  spawnDebris(plannedHalfW);
+  emitDamDust(plannedHalfW);
+}
+
+function breakDam() {
+  if (broken) return;
+  broken = true;
+  released = false;
+  timeSinceBreak = 0;
+  refleeDone = false;
+  plannedHalfW = Math.max(2, Math.min(breachWidth.value * 0.25, span * 0.32));
+  buildCracks(plannedHalfW);
+  crackGroup.visible = true;
+  releaseTimer = 0.9;
+  herdPos.flee(0, 0, 140);
+  herdNeg.flee(0, 0, 140);
+  stage.fly([105, 78, 205], [-32, 3, 0], 4);
+}
+
+function updateLampLevels(light) {
+  const dim = clamp(1 - light, 0, 1);
+  lampMat.emissiveIntensity = 0.35 + dim * 3.8;
+  beaconMat.emissiveIntensity = 0.65 + dim * 3.5;
+  markerMat.emissiveIntensity = 0.25 + dim * 1.2;
+}
+
+function refreshSky(seconds) {
+  const h = Number(hour.value);
+  const r = Number(rain.value);
+  const s = computeSky(h, r);
+  sky.change({
+    top: s.top,
+    horizon: s.horizon,
+    sun: s.sun,
+    sunColor: s.sunColor,
+    clouds: s.clouds,
+    light: s.light
+  }, seconds);
+  updateLampLevels(s.light);
+}
+
+const fullLake = inputs.slider('Lake level', { min: 20, max: 100, step: 5, value: 75, unit: '%' }, (v) => {
+  if (!broken) fillLake(LAKE_MAX * (v / 100));
+});
+
+const breachWidth = inputs.slider('Breach width', { min: 8, max: 80, step: 4, value: 32, unit: 'm' }, (v) => {
+  if (!broken) updateBreachMarks(v);
+});
+
+const rain = inputs.slider('Rain', { min: 0, max: 1, step: 0.05, value: initialRain, unit: '' }, (v) => {
+  air.rain = v;
+  air.wind = [0.6 + v * 5.0, 0, 0.25 + v * 0.6];
+  refreshSky(1.0);
+});
+
+const hour = inputs.slider('Hour of day', { min: 7, max: 19, step: 0.25, value: initialHour, unit: 'h' }, (v) => {
+  refreshSky(1.0);
+});
+
+inputs.button('Break the dam', () => breakDam());
+
+updateLampLevels(initialSky.light);
+updateBreachMarks(32);
+
+stage.onFrame((dt, time) => {
+  if (broken && !released) {
+    releaseTimer -= dt;
+    if (releaseTimer <= 0) releaseDam();
+  }
+  if (released) {
+    timeSinceBreak += dt;
+    if (!refleeDone && timeSinceBreak > 11) {
+      herdPos.flee(0, 0, 140);
+      herdNeg.flee(0, 0, 140);
+      refleeDone = true;
+    }
+  }
+});
+
+onRestart(() => {
+  broken = false;
+  released = false;
+  releaseTimer = -1;
+  timeSinceBreak = 0;
+  refleeDone = false;
+  plannedHalfW = 0;
+  debris = [];
+
+  clearCracks();
+  crackGroup.visible = false;
+  markA.visible = true;
+  markB.visible = true;
+  for (const seg of segments) seg.group.visible = true;
+
+  dust.clear();
+  land.reset();
+  city.reset();
+
+  fillLake(LAKE_MAX * (Number(fullLake.value) / 100));
+  updateBreachMarks(Number(breachWidth.value));
+
+  air.reset();
+  air.rain = Number(rain.value);
+  air.wind = [0.6 + Number(rain.value) * 5.0, 0, 0.25 + Number(rain.value) * 0.6];
+
+  sky.reset();
+  refreshSky(0.7);
+});
+</script>

@@ -1,0 +1,863 @@
+<div id="view"></div>
+<p class="muted" id="status">A quiet morning in the old town by the river. Set the magnitude and press Start the earthquake.</p>
+<p class="muted">The earthquake is a simplified model: one envelope drives the shaking, collapses use the city's hit model at random spots, and the river is the simulated water of the stage.</p>
+
+<script>
+const stage = stage3d(document.getElementById('view'), { height: 560, background: '#10161f', light: 'studio', glow: true });
+
+function clamp(v, a, b) { return v < a ? a : (v > b ? b : v); }
+function sstep(a, b, x) { const t = clamp((x - a) / (b - a), 0, 1); return t * t * (3 - 2 * t); }
+function mulberry32(seed) {
+  return function () {
+    let t = seed += 0x6D2B79F5;
+    t = Math.imul(t ^ (t >>> 15), t | 1);
+    t ^= t + Math.imul(t ^ (t >>> 7), t | 61);
+    return ((t ^ (t >>> 14)) >>> 0) / 4294967296;
+  };
+}
+const rnd = mulberry32(20240917);
+const TAU = Math.PI * 2;
+const stateEl = document.getElementById('status');
+function say(s) { if (stateEl.textContent !== s) stateEl.textContent = s; }
+
+const sky = fx.sky(stage, { top: '#3d77bd', horizon: '#cbdde9', sun: [0.55, 0.58, 0.32], sunColor: '#fff0d4', clouds: 0.38, stars: 0 });
+
+const WATER_LEVEL = -0.45;
+function riverZ(x) { return -31.5 + 1.4 * Math.sin(x * 0.045 + 0.5); }
+function cutDepth(x, z) {
+  const d = Math.abs(z - riverZ(x));
+  const BOT = 1.15, BANK = 3.25, DEP = 2.35;
+  if (d >= BOT + BANK) return 0;
+  if (d <= BOT) return DEP;
+  const t = (d - BOT) / BANK;
+  return DEP * (1 - t * t * (3 - 2 * t));
+}
+function landHeight(x, z) {
+  const rr = Math.hypot(x, z + 5);
+  const rim = sstep(30, 66, rr);
+  const und = fx.noise(x * 0.028 + 1.7, 0.42, z * 0.028 - 2.1) * 0.5 + 0.5;
+  const fac = 0.22 + 0.78 * sstep(7, 24, Math.abs(z - riverZ(x)));
+  let h = rim * (9.0 + 2.6 * und) * fac;
+  h += sstep(30, 46, rr) * (fx.noise(x * 0.07 + 4.2, 1.1, z * 0.07 + 3.3) * 0.5 + 0.5) * 0.9 * fac;
+  const fade = 1 - sstep(33, 49, Math.abs(x));
+  h -= cutDepth(x, z) * fade;
+  return h;
+}
+
+const farmSpots = [];
+(function () {
+  const cands = [];
+  for (let x = -52; x <= 52; x += 2) {
+    for (let z = -62; z <= 46; z += 2) {
+      const dr = Math.hypot(x, z + 6);
+      if (dr < 34 || dr > 58) continue;
+      if (Math.abs(z - riverZ(x)) < 9) continue;
+      const h = landHeight(x, z);
+      if (h < 0.3 || h > 6.5) continue;
+      const sl = Math.max(Math.abs(landHeight(x + 1.5, z) - h), Math.abs(landHeight(x, z + 1.5) - h));
+      if (sl > 0.85) continue;
+      const pref = (z < -34 ? -0.25 : 0) + (Math.abs(x) < 30 ? 0 : 0.1);
+      cands.push({ x: x, z: z, h: h, score: sl + pref });
+    }
+  }
+  cands.sort(function (a, b) { return a.score - b.score; });
+  for (const c of cands) {
+    if (farmSpots.length >= 6) break;
+    if (farmSpots.every(function (s) { return Math.hypot(s.x - c.x, s.z - c.z) > 15; })) farmSpots.push(c);
+  }
+})();
+
+const fieldDefs = [];
+farmSpots.forEach(function (f, fi) {
+  const base = Math.atan2(f.z + 8, f.x);
+  const cols = ['#bda55d', '#93a05d', '#c8b169', '#8e9b57'];
+  let made = 0;
+  for (let k = 0; k < 4 && made < 2; k++) {
+    const a = base + Math.PI / 2 + k * Math.PI / 2;
+    const cx = f.x + Math.cos(a) * 4.6;
+    const cz = f.z + Math.sin(a) * 4.6;
+    const rr = Math.hypot(cx, cz + 5);
+    if (rr < 34 || rr > 64) continue;
+    if (Math.abs(cz - riverZ(cx)) < 8.5) continue;
+    if (landHeight(cx, cz) < 0.12) continue;
+    fieldDefs.push({ cx: cx, cz: cz, ang: a, hw: 2.9, hd: 1.8, color: cols[(fi + made) % cols.length] });
+    made++;
+  }
+});
+
+function inField(x, z, f, m) {
+  const dx = x - f.cx, dz = z - f.cz;
+  const ca = Math.cos(f.ang), sa = Math.sin(f.ang);
+  const u = dx * ca + dz * sa, v = -dx * sa + dz * ca;
+  return Math.abs(u) < f.hw + m && Math.abs(v) < f.hd + m;
+}
+function clearMask(x, z) {
+  if (Math.abs(x) < 20 && z > -28 && z < 20) return true;
+  if (x > 6.5 && x < 11.5 && z < -16 && z > -40) return true;
+  if (Math.abs(z - riverZ(x)) < 6.2) return true;
+  for (const f of farmSpots) if (Math.hypot(x - f.x, z - f.z) < 2.9) return true;
+  for (const f of fieldDefs) if (inField(x, z, f, 0.25)) return true;
+  return false;
+}
+function paintField(x, z) {
+  for (const f of fieldDefs) if (inField(x, z, f, 0)) return f.color;
+  return null;
+}
+
+const land = fx.land(stage, {
+  size: 160, height: landHeight, climate: 'meadow', around: 'hills',
+  trees: 0.34, rocks: 0.18, villages: 0.35, clear: clearMask, paint: paintField
+});
+
+const sea = fx.water(stage, { size: 110, level: WATER_LEVEL, deep: '#123e4d', shallow: '#5b9a86', ripples: 0.8, ground: landHeight });
+
+const city = fx.city(stage, { style: 'old', size: 32, tallest: 22, park: 0.27, traffic: 0.08, people: 0.85, ground: false });
+const METRE = city.metre || 0.1;
+
+const world = fx.world(stage, { place: 'earth', metre: METRE });
+const dust = fx.particles(stage, { kind: 'dust', max: 2400 });
+
+const MAT = {
+  stone: fx.surface('stone', { color: '#b6aa93', color2: '#887d69' }),
+  stoneDark: fx.surface('stone', { color: '#8b8476', color2: '#655e52' }),
+  brick: fx.surface('brick', { color: '#9c5d47', color2: '#c6b49f' }),
+  tile: fx.surface('tiles', { color: '#8f4e3e', color2: '#5f322a', repeat: 2 }),
+  slate: fx.surface('tiles', { color: '#586961', color2: '#37443e', repeat: 2 }),
+  wood: fx.surface('wood', { color: '#7b5a39', color2: '#4d361f' }),
+  woodDark: fx.surface('wood', { color: '#59402a', color2: '#372717' }),
+  pave: fx.surface('stone', { color: '#9a9286', color2: '#736c62' }),
+  plaster: fx.surface('concrete', { color: '#d9ceb7', color2: '#b0a389' }),
+  earth: fx.surface('earth', { color: '#8a7452', color2: '#66543a' }),
+  fabricA: fx.surface('fabric', { color: '#a8322c', color2: '#ecdfc1', repeat: 2 }),
+  fabricB: fx.surface('fabric', { color: '#2f5d8a', color2: '#ecdfc1', repeat: 2 }),
+  fabricC: fx.surface('fabric', { color: '#c79a2e', color2: '#f0e6c8', repeat: 2 }),
+  gold: fx.surface('metal', { color: '#c9a34e', color2: '#8a6a28' }),
+  iron: fx.surface('metal', { color: '#3d4144', color2: '#202327' })
+};
+const glassMat = new THREE.MeshStandardMaterial({ color: '#1a2736', roughness: 0.28, metalness: 0.45 });
+const darkMat = new THREE.MeshStandardMaterial({ color: '#141210', roughness: 0.9 });
+const clockMat = new THREE.MeshStandardMaterial({ color: '#e8dfc6', roughness: 0.7 });
+const PM = {
+  green: new THREE.MeshStandardMaterial({ color: '#6a8f3c', roughness: 0.85 }),
+  red: new THREE.MeshStandardMaterial({ color: '#a8342b', roughness: 0.8 }),
+  yellow: new THREE.MeshStandardMaterial({ color: '#d8b04a', roughness: 0.8 }),
+  orange: new THREE.MeshStandardMaterial({ color: '#c97a2b', roughness: 0.8 }),
+  brown: new THREE.MeshStandardMaterial({ color: '#9a6a3a', roughness: 0.85 }),
+  cream: new THREE.MeshStandardMaterial({ color: '#e6d8ba', roughness: 0.85 }),
+  terracotta: new THREE.MeshStandardMaterial({ color: '#b0603a', roughness: 0.8 }),
+  cloth: new THREE.MeshStandardMaterial({ color: '#d7c9a8', roughness: 0.9 }),
+  hay: new THREE.MeshStandardMaterial({ color: '#c8ab58', roughness: 0.95 })
+};
+
+const geoCache = new Map();
+function boxGeo(w, h, d) {
+  const k = w + '|' + h + '|' + d;
+  let g = geoCache.get(k);
+  if (!g) {
+    g = Math.min(w, h, d) < 0.075 ? new THREE.BoxGeometry(w, h, d) : fx.box(w, h, d);
+    geoCache.set(k, g);
+  }
+  return g;
+}
+function bx(parent, w, h, d, x, y, z, mat, rx, ry, rz) {
+  const m = new THREE.Mesh(boxGeo(w, h, d), mat);
+  m.position.set(x, y, z);
+  if (rx) m.rotation.x = rx;
+  if (ry) m.rotation.y = ry;
+  if (rz) m.rotation.z = rz;
+  m.castShadow = true; m.receiveShadow = true;
+  parent.add(m);
+  return m;
+}
+function cyl(parent, rt, rb, h, seg, x, y, z, mat, rx, ry, rz) {
+  const m = new THREE.Mesh(new THREE.CylinderGeometry(rt, rb, h, seg), mat);
+  m.position.set(x, y, z);
+  if (rx) m.rotation.x = rx;
+  if (ry) m.rotation.y = ry;
+  if (rz) m.rotation.z = rz;
+  m.castShadow = true; m.receiveShadow = true;
+  parent.add(m);
+  return m;
+}
+function prismGeo(w, h, len, fit) {
+  const sh = new THREE.Shape();
+  sh.moveTo(-w / 2, 0); sh.lineTo(w / 2, 0); sh.lineTo(0, h); sh.lineTo(-w / 2, 0);
+  const g = new THREE.ExtrudeGeometry(sh, { depth: len, bevelEnabled: false, steps: 1 });
+  g.translate(0, 0, -len / 2);
+  g.rotateY(Math.PI / 2);
+  if (fit) fx.fit(g, fit);
+  return g;
+}
+
+const BL = 19.0, BW = 1.2, BZ0 = -18.5, BX = 9.0;
+function bTop(s) { return 0.16 + 1.0 * Math.sin(Math.PI * clamp(s / BL, 0, 1)); }
+
+const bridgeGroup = new THREE.Group();
+bridgeGroup.position.set(BX, 0, BZ0);
+bridgeGroup.rotation.y = Math.PI / 2;
+stage.scene.add(bridgeGroup);
+(function buildBridge() {
+  const sh = new THREE.Shape();
+  const N = 28;
+  sh.moveTo(0, bTop(0));
+  for (let i = 1; i <= N; i++) { const s = BL * i / N; sh.lineTo(s, bTop(s)); }
+  for (let i = N; i >= 0; i--) { const s = BL * i / N; sh.lineTo(s, bTop(s) - 0.2); }
+  sh.closePath();
+  const dg = new THREE.ExtrudeGeometry(sh, { depth: BW, bevelEnabled: false, steps: 1 });
+  dg.translate(0, 0, -BW / 2);
+  fx.fit(dg, 1.6);
+  const deck = new THREE.Mesh(dg, MAT.pave);
+  deck.castShadow = true; deck.receiveShadow = true;
+  bridgeGroup.add(deck);
+
+  const spans = 5, spanLen = BL / 5, ph = 0.34;
+  const ws = new THREE.Shape();
+  ws.moveTo(0, bTop(0));
+  for (let i = 1; i <= N; i++) { const s = BL * i / N; ws.lineTo(s, bTop(s)); }
+  const pts = [];
+  pts.push([BL, -0.6]);
+  let haveR = false;
+  for (let i = spans - 1; i >= 0; i--) {
+    const a = i * spanLen, b = a + spanLen;
+    const aL = a + (i === 0 ? 0.28 : ph);
+    const aR = b - (i === spans - 1 ? 0.28 : ph);
+    const crown = bTop((a + b) / 2) - 0.46;
+    const rise = Math.min(1.5, Math.max(0.55, crown + 0.55));
+    const spring = crown - rise;
+    if (!haveR) pts.push([aR, -0.6]);
+    pts.push([aR, spring]);
+    const mid = (aL + aR) / 2, r = (aR - aL) / 2;
+    for (let k = 1; k <= 12; k++) {
+      const th = Math.PI * k / 12;
+      pts.push([mid + r * Math.cos(th), spring + rise * Math.sin(th)]);
+    }
+    if (i > 0) {
+      const pb = (a >= 3.4 && a <= BL - 3.4) ? -2.8 : -1.4;
+      pts.push([aL, pb]);
+      pts.push([a - ph, pb]);
+      haveR = true;
+    } else {
+      pts.push([aL, -0.6]);
+      pts.push([0, -0.6]);
+    }
+  }
+  for (const p of pts) ws.lineTo(p[0], p[1]);
+  ws.closePath();
+  const wg = new THREE.ExtrudeGeometry(ws, { depth: 0.14, bevelEnabled: false, steps: 1 });
+  wg.translate(0, 0, -0.07);
+  fx.fit(wg, 1.6);
+  for (const zo of [-(BW / 2 - 0.07), BW / 2 - 0.07]) {
+    const m = new THREE.Mesh(wg, MAT.stoneDark);
+    m.position.z = zo;
+    m.castShadow = true; m.receiveShadow = true;
+    bridgeGroup.add(m);
+  }
+
+  for (const s of [7.6, 11.4, 15.2]) {
+    for (const zo of [-0.56, 0.56]) {
+      const cw = new THREE.Mesh(boxGeo(0.55, 1.7, 0.5), MAT.stoneDark);
+      cw.position.set(s, -0.75, zo);
+      cw.rotation.y = Math.PI / 4;
+      cw.castShadow = true; cw.receiveShadow = true;
+      bridgeGroup.add(cw);
+    }
+  }
+
+  const parGeo = fx.box(0.7, 0.26, 0.13);
+  const im = new THREE.InstancedMesh(parGeo, MAT.stoneDark, 40);
+  const dummy = new THREE.Object3D();
+  let idx = 0;
+  for (const side of [-1, 1]) {
+    for (let k = 0; k < 20; k++) {
+      const s = 0.5 + k * ((BL - 1.0) / 19);
+      dummy.position.set(s, bTop(s) + 0.15, side * (BW / 2 - 0.05));
+      dummy.rotation.set(0, 0, 0);
+      dummy.updateMatrix();
+      im.setMatrixAt(idx++, dummy.matrix);
+    }
+  }
+  im.instanceMatrix.needsUpdate = true;
+  im.castShadow = true; im.receiveShadow = true;
+  bridgeGroup.add(im);
+})();
+for (const s of [7.6, 11.4, 15.2]) sea.block(BX, BZ0 - s, 1.35, 0.85, 0);
+
+const roadA = bx(stage.scene, 1.4, 0.06, 2.4, BX, 0.03, -17.3, MAT.pave);
+const roadB = bx(stage.scene, 1.4, 0.08, 2.0, BX, 0.04, -38.4, MAT.pave);
+
+const SQX = 2.2, SQZ = -21.2;
+const paving = bx(stage.scene, 6.6, 0.06, 5.8, SQX, 0.02, SQZ, MAT.pave);
+
+const churchGroup = new THREE.Group();
+churchGroup.position.set(-6.8, 0, -20.9);
+stage.scene.add(churchGroup);
+bx(churchGroup, 4.3, 0.14, 1.55, -0.65, 0.07, 0, MAT.stoneDark);
+bx(churchGroup, 0.6, 0.1, 0.8, -2.55, 0.05, 0, MAT.stoneDark);
+bx(churchGroup, 3.2, 0.9, 1.0, -0.65, 0.59, 0, MAT.stone);
+(function () {
+  const g = prismGeo(1.12, 0.5, 3.34, 0.7);
+  const m = new THREE.Mesh(g, MAT.tile);
+  m.position.set(-0.65, 1.04, 0);
+  m.castShadow = true; m.receiveShadow = true;
+  churchGroup.add(m);
+  const gg = new THREE.Mesh(prismGeo(0.98, 0.46, 0.07), MAT.stone);
+  gg.position.set(-2.2, 1.04, 0);
+  gg.castShadow = true; gg.receiveShadow = true;
+  churchGroup.add(gg);
+})();
+for (let i = 0; i < 4; i++) {
+  const x = -2.0 + i * 0.78;
+  for (const zs of [-1, 1]) bx(churchGroup, 0.14, 0.62, 0.2, x, 0.47, zs * 0.57, MAT.stoneDark);
+}
+for (const wx of [-1.9, -1.15, -0.4]) {
+  for (const zs of [-1, 1]) {
+    bx(churchGroup, 0.34, 0.5, 0.05, wx, 0.66, zs * 0.505, MAT.stoneDark);
+    bx(churchGroup, 0.22, 0.38, 0.06, wx, 0.64, zs * 0.51, glassMat);
+    bx(churchGroup, 0.4, 0.06, 0.08, wx, 0.39, zs * 0.52, MAT.stoneDark);
+    bx(churchGroup, 0.4, 0.07, 0.08, wx, 0.93, zs * 0.52, MAT.stoneDark);
+  }
+}
+bx(churchGroup, 0.46, 0.64, 0.08, -2.265, 0.42, 0, MAT.stoneDark);
+bx(churchGroup, 0.3, 0.5, 0.1, -2.275, 0.38, 0, MAT.woodDark);
+(function () {
+  const ring = new THREE.Mesh(new THREE.TorusGeometry(0.15, 0.028, 6, 16), MAT.stoneDark);
+  ring.position.set(-2.262, 0.86, 0); ring.rotation.y = Math.PI / 2;
+  ring.castShadow = true; churchGroup.add(ring);
+  const disc = new THREE.Mesh(new THREE.CircleGeometry(0.14, 16), glassMat);
+  disc.position.set(-2.258, 0.86, 0); disc.rotation.y = -Math.PI / 2;
+  churchGroup.add(disc);
+})();
+
+const towerGroup = new THREE.Group();
+towerGroup.position.set(0.95, 0, 0);
+churchGroup.add(towerGroup);
+bx(towerGroup, 0.92, 0.22, 0.92, 0, 0.11, 0, MAT.stoneDark);
+for (const sx of [-1, 1]) for (const sz of [-1, 1]) bx(towerGroup, 0.15, 1.9, 0.15, sx * 0.36, 0.95, sz * 0.36, MAT.stoneDark);
+bx(towerGroup, 0.7, 2.4, 0.7, 0, 1.42, 0, MAT.stone);
+bx(towerGroup, 0.84, 0.08, 0.84, 0, 2.62, 0, MAT.stoneDark);
+bx(towerGroup, 0.78, 0.95, 0.78, 0, 3.13, 0, MAT.stone);
+bx(towerGroup, 0.92, 0.1, 0.92, 0, 3.66, 0, MAT.stoneDark);
+for (let side = 0; side < 4; side++) {
+  const ang = side * Math.PI / 2;
+  const dx = Math.sin(ang), dz = Math.cos(ang);
+  const op = bx(towerGroup, 0.3, 0.56, 0.04, dx * 0.385, 3.1, dz * 0.385, darkMat);
+  op.rotation.y = ang;
+  for (const sy of [0, 0.18]) {
+    const sl = bx(towerGroup, 0.3, 0.035, 0.05, dx * 0.39, 2.98 + sy, dz * 0.39, MAT.stoneDark);
+    sl.rotation.y = ang;
+  }
+}
+for (const face of [[0, 1, 0], [1, 0, Math.PI / 2]]) {
+  const nx = face[0], nz = face[1], ry = face[2];
+  const cg = new THREE.Group();
+  cg.position.set(nx * 0.355, 2.18, nz * 0.355);
+  cg.rotation.y = ry;
+  towerGroup.add(cg);
+  const f = new THREE.Mesh(new THREE.CircleGeometry(0.13, 18), clockMat);
+  f.position.z = 0.004; f.castShadow = false; cg.add(f);
+  const r = new THREE.Mesh(new THREE.TorusGeometry(0.14, 0.022, 6, 18), MAT.stoneDark);
+  r.position.z = 0.008; cg.add(r);
+  bx(cg, 0.018, 0.085, 0.012, 0, 0.035, 0.014, darkMat, 0, 0, 0.55);
+  bx(cg, 0.018, 0.06, 0.012, 0.022, -0.005, 0.014, darkMat, 0, 0, -1.15);
+}
+
+const SPX = -6.8 + 0.95, SPZ = -20.9, SPY = 3.72;
+const spireGroup = new THREE.Group();
+(function () {
+  const coneG = new THREE.ConeGeometry(0.64, 1.6, 4, 1);
+  coneG.rotateY(Math.PI / 4);
+  const cone = new THREE.Mesh(coneG, MAT.slate);
+  cone.position.y = 0.8;
+  cone.castShadow = true; cone.receiveShadow = true;
+  spireGroup.add(cone);
+  const orb = new THREE.Mesh(new THREE.SphereGeometry(0.07, 10, 8), MAT.gold);
+  orb.position.y = 1.68; orb.castShadow = true; spireGroup.add(orb);
+  bx(spireGroup, 0.035, 0.26, 0.035, 0, 1.86, 0, MAT.gold);
+  bx(spireGroup, 0.17, 0.035, 0.035, 0, 1.9, 0, MAT.gold);
+})();
+spireGroup.position.set(SPX, SPY, SPZ);
+const spireBody = world.add(spireGroup, { material: 'stone' });
+spireBody.hold(true);
+const chunkBodies = [];
+for (const cp of [[0.3, 0.24], [-0.27, -0.2]]) {
+  const m = new THREE.Mesh(fx.box(0.2, 0.16, 0.18), MAT.stoneDark);
+  m.position.set(SPX + cp[0], 3.76, SPZ + cp[1]);
+  m.castShadow = true; m.receiveShadow = true;
+  const w = world.add(m, { material: 'stone' });
+  w.hold(true);
+  chunkBodies.push(w);
+}
+
+const chimneys = [];
+const chimneyByBuilding = new Map();
+(function () {
+  const all = (city.buildings || []).filter(function (b) {
+    return b.height > 0.55 && b.height < 2.6 && Math.abs(b.x) < 14 && Math.abs(b.z) < 14.5 && b.stands !== false;
+  });
+  for (let i = all.length - 1; i > 0; i--) {
+    const j = Math.floor(rnd() * (i + 1));
+    const t = all[i]; all[i] = all[j]; all[j] = t;
+  }
+  const use = all.slice(0, 12);
+  for (const b of use) {
+    const g = new THREE.Group();
+    const body = new THREE.Mesh(fx.box(0.12, 0.32, 0.12), MAT.brick);
+    body.castShadow = true; body.receiveShadow = true;
+    g.add(body);
+    for (const px of [-0.026, 0.026]) {
+      const pot = new THREE.Mesh(new THREE.CylinderGeometry(0.022, 0.027, 0.075, 8), PM.terracotta);
+      pot.position.set(px, 0.19, 0);
+      pot.castShadow = true;
+      g.add(pot);
+    }
+    g.position.set(b.x, b.height + 0.05, b.z);
+    const w = world.add(g, { material: 'brick' });
+    w.hold(true);
+    chimneyByBuilding.set(b, chimneys.length);
+    chimneys.push({ w: w, down: false, b: b, x: b.x, z: b.z });
+  }
+})();
+
+const stoneBodies = [];
+for (const s of [10.2, 11.5, 12.7, 13.6]) {
+  const m = new THREE.Mesh(fx.box(0.16, 0.14, 0.36), MAT.stoneDark);
+  m.position.set(BX + 0.57, bTop(s) + 0.34, BZ0 - s);
+  m.castShadow = true; m.receiveShadow = true;
+  const w = world.add(m, { material: 'stone' });
+  w.hold(true);
+  stoneBodies.push({ w: w, down: false });
+}
+
+const geoBall = new THREE.SphereGeometry(0.034, 8, 6);
+const geoLoaf = fx.box(0.085, 0.036, 0.05);
+const geoCrate = fx.box(0.105, 0.055, 0.08);
+const geoBarrel = new THREE.CylinderGeometry(0.052, 0.055, 0.13, 10);
+const geoCheese = new THREE.CylinderGeometry(0.058, 0.058, 0.045, 12);
+const geoPot = new THREE.CylinderGeometry(0.033, 0.048, 0.09, 8);
+
+function makeStall(variant) {
+  const g = new THREE.Group();
+  const aw = [MAT.fabricA, MAT.fabricB, MAT.fabricC][variant % 3];
+  for (const sx of [-1, 1]) {
+    bx(g, 0.03, 0.26, 0.03, sx * 0.16, 0.13, -0.1, MAT.woodDark);
+    bx(g, 0.03, 0.21, 0.03, sx * 0.16, 0.105, 0.11, MAT.woodDark);
+    bx(g, 0.03, 0.09, 0.03, sx * 0.14, 0.045, 0.07, MAT.woodDark);
+  }
+  bx(g, 0.35, 0.045, 0.13, 0, 0.105, 0.035, MAT.wood);
+  bx(g, 0.12, 0.05, 0.11, -0.09, 0.035, -0.02, MAT.woodDark);
+  const awn = bx(g, 0.4, 0.016, 0.27, 0, 0.245, 0, aw, 0.24, 0, 0);
+  awn.castShadow = true;
+  bx(g, 0.4, 0.05, 0.012, 0, 0.19, 0.128, aw);
+  bx(g, 0.4, 0.045, 0.012, 0, 0.265, -0.128, aw);
+  if (variant % 4 === 0) {
+    for (const cx of [-0.09, 0.09]) {
+      const cr = new THREE.Mesh(geoCrate, MAT.wood);
+      cr.position.set(cx, 0.15, 0.035);
+      cr.castShadow = true; g.add(cr);
+      for (let k = 0; k < 3; k++) {
+        const b = new THREE.Mesh(geoBall, k === 2 ? PM.red : PM.green);
+        b.position.set(cx + (k - 1) * 0.028, 0.185, 0.035 + (k % 2) * 0.02 - 0.01);
+        b.castShadow = false; g.add(b);
+      }
+    }
+    const br = new THREE.Mesh(geoBarrel, MAT.wood);
+    br.position.set(0.23, 0.065, -0.02); br.castShadow = true; g.add(br);
+  } else if (variant % 4 === 1) {
+    for (let k = 0; k < 4; k++) {
+      const lf = new THREE.Mesh(geoLoaf, PM.brown);
+      lf.position.set(-0.11 + k * 0.07, 0.15, 0.04 + (k % 2) * 0.02);
+      lf.castShadow = false; g.add(lf);
+    }
+    cyl(g, 0.07, 0.06, 0.05, 10, 0.1, 0.15, 0.02, PM.cloth);
+    for (let k = 0; k < 3; k++) {
+      const b = new THREE.Mesh(geoBall, PM.yellow);
+      b.position.set(0.08 + k * 0.03, 0.19, 0.01 + (k % 2) * 0.025);
+      b.castShadow = false; g.add(b);
+    }
+  } else if (variant % 4 === 2) {
+    for (let k = 0; k < 3; k++) {
+      const ch = new THREE.Mesh(geoCheese, PM.yellow);
+      ch.position.set(-0.09 + k * 0.08, 0.152 + (k === 1 ? 0.045 : 0), 0.035);
+      ch.castShadow = false; g.add(ch);
+    }
+    bx(g, 0.09, 0.045, 0.06, 0.1, 0.15, 0.035, PM.cream);
+    const cl = cyl(g, 0.035, 0.045, 0.08, 8, -0.22, 0.065, 0.03, PM.cream);
+  } else {
+    for (let k = 0; k < 3; k++) {
+      const p = new THREE.Mesh(geoPot, k === 1 ? PM.yellow : PM.terracotta);
+      p.position.set(-0.1 + k * 0.085, 0.175, 0.035);
+      p.castShadow = false; g.add(p);
+    }
+    const jg = cyl(g, 0.028, 0.045, 0.11, 8, 0.22, 0.06, -0.02, PM.terracotta);
+  }
+  return g;
+}
+const stalls = [];
+for (let i = 0; i < 9; i++) {
+  const a = (i / 9) * TAU + 0.18;
+  const x = SQX + Math.cos(a) * 2.15;
+  const z = SQZ + Math.sin(a) * 1.94;
+  const g = makeStall(i);
+  g.position.set(x, 0.055, z);
+  g.rotation.y = Math.atan2(SQX - x, SQZ - z);
+  stage.scene.add(g);
+  stalls.push({ group: g, phase: i * 1.37, toppled: false, toppleT: 0, toppleDir: 1 });
+}
+
+const props = [];
+const wellGroup = new THREE.Group();
+wellGroup.position.set(SQX, 0.055, SQZ);
+stage.scene.add(wellGroup);
+cyl(wellGroup, 0.42, 0.44, 0.32, 16, 0, 0.16, 0, fx.surface('stone', { color: '#9a9286', color2: '#6e675d', repeat: 2 }));
+cyl(wellGroup, 0.3, 0.3, 0.02, 16, 0, 0.325, 0, darkMat);
+for (const sx of [-1, 1]) bx(wellGroup, 0.06, 0.95, 0.06, sx * 0.36, 0.475, 0, MAT.woodDark);
+bx(wellGroup, 0.84, 0.06, 0.07, 0, 0.9, 0, MAT.woodDark);
+const winch = cyl(wellGroup, 0.045, 0.045, 0.5, 10, 0, 0.63, 0, MAT.wood, 0, 0, Math.PI / 2);
+bx(wellGroup, 0.5, 0.02, 0.34, 0, 1.02, 0.16, MAT.tile, 0.72, 0, 0);
+bx(wellGroup, 0.5, 0.02, 0.34, 0, 1.02, -0.16, MAT.tile, -0.72, 0, 0);
+cyl(wellGroup, 0.07, 0.06, 0.1, 10, 0.14, 0.42, 0, MAT.wood);
+props.push({ group: wellGroup, phase: 0.6 });
+
+function makeCart() {
+  const g = new THREE.Group();
+  bx(g, 0.44, 0.05, 0.26, 0, 0.17, 0, MAT.wood);
+  bx(g, 0.44, 0.09, 0.03, 0, 0.23, 0.125, MAT.woodDark);
+  bx(g, 0.44, 0.09, 0.03, 0, 0.23, -0.125, MAT.woodDark);
+  bx(g, 0.03, 0.09, 0.25, -0.215, 0.23, 0, MAT.woodDark);
+  for (const sz of [-1, 1]) {
+    const wh = new THREE.Mesh(new THREE.CylinderGeometry(0.13, 0.13, 0.045, 12), MAT.woodDark);
+    wh.position.set(0.02, 0.13, sz * 0.15);
+    wh.rotation.x = Math.PI / 2;
+    wh.castShadow = true; g.add(wh);
+    bx(g, 0.4, 0.03, 0.03, 0.36, 0.2, sz * 0.11, MAT.woodDark);
+  }
+  for (let k = 0; k < 4; k++) {
+    const p = new THREE.Mesh(geoBall, PM.orange);
+    p.scale.set(1.5, 1.35, 1.5);
+    p.position.set(-0.12 + (k % 2) * 0.14, 0.25 + (k > 1 ? 0.08 : 0), -0.06 + Math.floor(k / 2) * 0.12);
+    p.castShadow = true; g.add(p);
+  }
+  return g;
+}
+for (const cp of [[SQX - 2.45, SQZ + 2.1, 0.5], [SQX + 2.55, SQZ - 2.1, -0.7]]) {
+  const g = makeCart();
+  g.position.set(cp[0], 0.055, cp[1]);
+  g.rotation.y = cp[2];
+  stage.scene.add(g);
+  props.push({ group: g, phase: cp[2] + 2.1 });
+}
+
+farmSpots.forEach(function (f, i) {
+  const g = new THREE.Group();
+  g.position.set(f.x, f.h - 0.04, f.z);
+  g.rotation.y = Math.atan2(f.z + 8, f.x) + Math.PI / 2 + (i % 2 ? 0.4 : -0.3);
+  stage.scene.add(g);
+  bx(g, 2.1, 0.5, 1.9, 0, 0, 0, MAT.earth);
+  bx(g, 0.62, 0.45, 0.5, -0.5, 0.47, 0.18, MAT.plaster);
+  const r1 = new THREE.Mesh(prismGeo(0.62, 0.3, 0.72, 0.8), MAT.tile);
+  r1.position.set(-0.5, 0.695, 0.18); r1.castShadow = true; r1.receiveShadow = true; g.add(r1);
+  bx(g, 0.14, 0.24, 0.05, -0.5, 0.36, 0.44, MAT.woodDark);
+  bx(g, 0.1, 0.34, 0.1, -0.33, 0.82, 0.18, MAT.brick);
+  bx(g, 0.8, 0.38, 0.55, 0.55, 0.44, -0.25, MAT.wood);
+  const r2 = new THREE.Mesh(prismGeo(0.66, 0.3, 0.9, 0.8), MAT.slate);
+  r2.position.set(0.55, 0.63, -0.25); r2.castShadow = true; r2.receiveShadow = true; g.add(r2);
+  bx(g, 0.22, 0.26, 0.05, 0.55, 0.38, 0.04, MAT.woodDark);
+  cyl(g, 0.02, 0.24, 0.36, 9, 1.12, 0.43, 0.5, PM.hay);
+});
+
+function puff(x, y, z, size, life, opacity, vx, vy, vz, grow, scatter) {
+  const cols = ['#b9ac96', '#a99c87', '#c4b7a2', '#b2a58f'];
+  const col = cols[(rnd() * cols.length) | 0];
+  dust.emit({ position: [x, y, z], velocity: [vx, vy, vz], count: 1, spread: size * 0.45, scatter: scatter, life: life, size: size, grow: grow, color: col, opacity: opacity, heat: 0 });
+}
+const dustSources = [];
+function addDustSource(x, z, r, h) {
+  if (dustSources.length >= 18) dustSources.shift();
+  const s = { x: x, z: z, r: Math.max(0.55, r), h: Math.max(0.45, h), t: 0, life: 2.4 + rnd() * 1.4, acc: 0 };
+  dustSources.push(s);
+  for (let i = 0; i < 3; i++) {
+    const a = rnd() * TAU, rr = Math.sqrt(rnd()) * s.r;
+    puff(x + Math.cos(a) * rr, 0.15 + rnd() * s.h * 0.5, z + Math.sin(a) * rr, 0.36 + rnd() * 0.34, 2.3 + rnd() * 1.4, 0.5, Math.cos(a) * (0.15 + rnd() * 0.3), 0.3 + rnd() * 0.35, Math.sin(a) * (0.15 + rnd() * 0.3), 2.7, 0.3);
+  }
+}
+
+const quake = {
+  active: false, t: 0, M: 6.8, D: 11, total: 18, inten: 0.6,
+  events: [], pushes: [], bumps: [], chimneyEvents: [], stoneEvents: [], stallEvents: [],
+  eventIdx: 0, pushIdx: 0, chimIdx: 0, stoneIdx: 0, stallIdx: 0,
+  spireAt: -1, spireFired: false, msgHit: false, msgRiver: false
+};
+let spireDown = false, streetAcc = 0, hitCool = 0;
+
+function toppleChimney(i, vx, vz) {
+  const c = chimneys[i];
+  if (!c || c.down) return;
+  c.down = true;
+  c.w.hold(false);
+  c.w.kick([vx, 0.1, vz]);
+  puff(c.x, c.b.height + 0.1, c.z, 0.24 + rnd() * 0.16, 1.6 + rnd() * 1.0, 0.4, vx * 0.4, 0.15, vz * 0.4, 2.2, 0.2);
+}
+function toppleSpire() {
+  if (spireDown) return;
+  spireDown = true;
+  spireBody.hold(false);
+  spireBody.kick([0.55, 0.14, 0.3]);
+  for (const c of chunkBodies) {
+    c.hold(false);
+    c.kick([0.45 + rnd() * 0.4, 0.18, 0.2 + rnd() * 0.4]);
+  }
+  for (let i = 0; i < 10; i++) {
+    puff(SPX + (rnd() - 0.5) * 0.7, 3.7 + rnd() * 0.5, SPZ + (rnd() - 0.5) * 0.7, 0.35 + rnd() * 0.35, 2.4 + rnd() * 1.6, 0.5, (rnd() - 0.5) * 0.5, 0.25 + rnd() * 0.4, (rnd() - 0.5) * 0.5, 2.6, 0.3);
+  }
+  say('The church spire sways, cracks and comes crashing down...');
+}
+function fireHit(e) {
+  const res = city.hit(e.x, e.z, e.r, e.power);
+  let list = [];
+  if (Array.isArray(res)) list = res;
+  else if (res && Array.isArray(res.buildings)) list = res.buildings;
+  else if (res) list = [res];
+  let any = false;
+  for (const b of list) {
+    if (!b || typeof b.x !== 'number') continue;
+    any = true;
+    const rad = Math.max(0.7, (Math.max(b.width || 1.4, b.depth || 1.4) * 0.5));
+    const hgt = Math.max(0.6, Math.min(b.height || 1.4, 3.0));
+    addDustSource(b.x, b.z, rad, hgt);
+    const ci = chimneyByBuilding.get(b);
+    if (ci !== undefined) toppleChimney(ci, (rnd() - 0.5) * 0.7, (rnd() - 0.5) * 0.7);
+  }
+  if (!any) addDustSource(e.x, e.z, 0.8, 0.7);
+  if (!quake.msgHit) { quake.msgHit = true; say('Walls crack and chimneys come down in clouds of dust...'); }
+}
+
+function startQuake() {
+  if (quake.active) return;
+  const M = Number(mag.value);
+  quake.M = M;
+  quake.t = 0;
+  quake.active = true;
+  quake.D = 8.5 + (M - 4) * 1.0;
+  quake.total = quake.D + 7.4;
+  quake.inten = clamp((M - 3.8) / 5.2, 0.05, 1);
+  quake.events = []; quake.pushes = []; quake.bumps = []; quake.chimneyEvents = []; quake.stoneEvents = []; quake.stallEvents = [];
+  quake.eventIdx = 0; quake.pushIdx = 0; quake.chimIdx = 0; quake.stoneIdx = 0; quake.stallIdx = 0;
+  quake.msgHit = false; quake.msgRiver = false;
+  quake.spireAt = (M >= 6.2 && !spireDown) ? 1.8 + rnd() * 2.2 : -1;
+  quake.spireFired = false;
+
+  const dmg = clamp((M - 4.3) / 4.7, 0, 1);
+  const nCol = Math.round(Math.pow(dmg, 1.5) * 30);
+  for (let i = 0; i < nCol; i++) {
+    quake.events.push({
+      t: 1.5 + Math.pow(rnd(), 0.85) * (quake.D - 1.2),
+      x: (rnd() * 2 - 1) * 13.5, z: (rnd() * 2 - 1) * 14.5,
+      r: 1.4 + rnd() * 1.7,
+      power: clamp(0.45 + 0.5 * quake.inten + rnd() * 0.25, 0, 1)
+    });
+  }
+  const nAft = 2 + Math.round(rnd() * 2);
+  for (let i = 0; i < nAft; i++) {
+    const tb = quake.D + 0.8 + rnd() * 3.6;
+    quake.bumps.push({ t: tb, amp: 0.16 + rnd() * 0.24, tau: 0.5 + rnd() * 0.5 });
+    if (dmg > 0.25 && rnd() < 0.8) {
+      quake.events.push({ t: tb + 0.15, x: (rnd() * 2 - 1) * 12, z: (rnd() * 2 - 1) * 13, r: 1.1 + rnd() * 1.2, power: 0.35 + 0.3 * quake.inten });
+    }
+  }
+  quake.events.sort(function (a, b) { return a.t - b.t; });
+
+  const nP = 6 + Math.round(12 * quake.inten);
+  for (let i = 0; i < nP; i++) {
+    const x = -12 + rnd() * 28;
+    quake.pushes.push({
+      t: 1.2 + rnd() * (quake.D + 0.4), x: x, z: riverZ(x) + 0.7 + rnd() * 1.2,
+      r: 5.2 + rnd() * 4.0,
+      amt: (0.55 + rnd() * 1.55) * (0.4 + 0.65 * quake.inten)
+    });
+  }
+  quake.pushes.sort(function (a, b) { return a.t - b.t; });
+
+  const pC = clamp((M - 4.8) / 4.5, 0, 0.85);
+  chimneys.forEach(function (c, i) {
+    if (rnd() < pC) quake.chimneyEvents.push({ t: 1.6 + rnd() * (quake.D - 0.4), i: i, vx: (rnd() - 0.5) * 0.7, vz: (rnd() - 0.5) * 0.7 });
+  });
+  quake.chimneyEvents.sort(function (a, b) { return a.t - b.t; });
+
+  const pS = clamp((M - 5.2) / 2.8, 0, 0.9);
+  stoneBodies.forEach(function (st, i) {
+    if (!st.down && rnd() < pS) quake.stoneEvents.push({ t: 1.8 + rnd() * (quake.D - 0.5), i: i });
+  });
+  quake.stoneEvents.sort(function (a, b) { return a.t - b.t; });
+
+  const nStall = Math.round(clamp((M - 5.3) / 2.5, 0, 1) * 3);
+  for (let i = 0; i < nStall; i++) {
+    quake.stallEvents.push({ t: 2.0 + rnd() * (quake.D - 0.8), idx: Math.floor(rnd() * stalls.length), dir: rnd() < 0.5 ? 1 : -1 });
+  }
+  quake.stallEvents.sort(function (a, b) { return a.t - b.t; });
+
+  say(quake.inten < 0.25 ? 'A faint tremor runs through the old town...' : 'The ground begins to shake...');
+}
+
+function settleProps() {
+  churchGroup.rotation.x = 0; churchGroup.rotation.z = 0;
+  towerGroup.rotation.x = 0; towerGroup.rotation.z = 0;
+  bridgeGroup.rotation.x = 0; bridgeGroup.rotation.z = 0;
+  for (const s of stalls) if (!s.toppled) { s.group.rotation.x = 0; s.group.rotation.z = 0; }
+  for (const p of props) { p.group.rotation.x = 0; p.group.rotation.z = 0; }
+}
+
+let dustAcc = 0;
+stage.onFrame(function (dt) {
+  const d = Math.min(0.05, dt);
+  hitCool = Math.max(0, hitCool - d);
+
+  for (let i = dustSources.length - 1; i >= 0; i--) {
+    const s = dustSources[i];
+    s.t += d;
+    if (s.t > s.life + 1.0) { dustSources.splice(i, 1); continue; }
+    if (s.t > s.life) continue;
+    const rate = (1.8 + s.h * 1.3) * (1 - 0.35 * s.t / s.life);
+    s.acc += d * rate;
+    while (s.acc > 1) {
+      s.acc -= 1;
+      const a = rnd() * TAU, rr = Math.sqrt(rnd()) * s.r;
+      const px = s.x + Math.cos(a) * rr, pz = s.z + Math.sin(a) * rr;
+      const py = 0.12 + rnd() * s.h * 1.15;
+      puff(px, py, pz, 0.3 + rnd() * 0.34, 2.2 + rnd() * 1.6, 0.42 + rnd() * 0.16, Math.cos(a) * (0.18 + rnd() * 0.3) + (rnd() - 0.5) * 0.15, 0.22 + rnd() * 0.34, Math.sin(a) * (0.18 + rnd() * 0.3) + (rnd() - 0.5) * 0.15, 2.4 + rnd() * 1.2, 0.3);
+    }
+  }
+
+  if (!quake.active) return;
+  quake.t += d;
+  const t = quake.t, D = quake.D;
+
+  let env;
+  if (t < 0.8) env = 0.14 * (t / 0.8);
+  else if (t < 1.7) env = 0.14 + 0.86 * sstep(0.8, 1.7, t);
+  else if (t < D) env = 0.9 + 0.1 * Math.sin(t * 2.7) * Math.sin(t * 1.3 + 0.5);
+  else env = Math.exp(-(t - D) / 2.4);
+  for (const b of quake.bumps) if (t > b.t) env += b.amp * Math.exp(-(t - b.t) / b.tau) * 0.7;
+  const A = clamp(env * (0.32 + 0.68 * quake.inten), 0, 1.4);
+
+  while (quake.eventIdx < quake.events.length && quake.events[quake.eventIdx].t <= t) fireHit(quake.events[quake.eventIdx++]);
+  while (quake.pushIdx < quake.pushes.length && quake.pushes[quake.pushIdx].t <= t) {
+    const p = quake.pushes[quake.pushIdx++];
+    sea.push(p.x, p.z, p.r, p.amt);
+    if (!quake.msgRiver) { quake.msgRiver = true; say('The river slops over its banks...'); }
+  }
+  while (quake.chimIdx < quake.chimneyEvents.length && quake.chimneyEvents[quake.chimIdx].t <= t) {
+    const e = quake.chimneyEvents[quake.chimIdx++];
+    toppleChimney(e.i, e.vx, e.vz);
+  }
+  while (quake.stoneIdx < quake.stoneEvents.length && quake.stoneEvents[quake.stoneIdx].t <= t) {
+    const e = quake.stoneEvents[quake.stoneIdx++];
+    const sb = stoneBodies[e.i];
+    if (sb && !sb.down) {
+      sb.down = true;
+      sb.w.hold(false);
+      sb.w.kick([0.28 + rnd() * 0.25, 0.12, (rnd() - 0.5) * 0.2]);
+    }
+  }
+  while (quake.stallIdx < quake.stallEvents.length && quake.stallEvents[quake.stallIdx].t <= t) {
+    const e = quake.stallEvents[quake.stallIdx++];
+    const s = stalls[e.idx];
+    if (s && !s.toppled) {
+      s.toppled = true; s.toppleT = t; s.toppleDir = e.dir;
+      for (let k = 0; k < 4; k++) puff(s.group.position.x + (rnd() - 0.5) * 0.4, 0.15 + rnd() * 0.2, s.group.position.z + (rnd() - 0.5) * 0.4, 0.22 + rnd() * 0.2, 1.5 + rnd() * 0.9, 0.35, (rnd() - 0.5) * 0.3, 0.2, (rnd() - 0.5) * 0.3, 2.2, 0.2);
+    }
+  }
+  if (quake.spireAt > 0 && !quake.spireFired && t >= quake.spireAt) { quake.spireFired = true; toppleSpire(); }
+
+  if (A > 0.03) city.sway(2.5, -7.0);
+
+  churchGroup.rotation.x = A * 0.0045 * Math.sin(t * 10.2);
+  churchGroup.rotation.z = A * 0.006 * Math.sin(t * 8.6 + 0.7);
+  towerGroup.rotation.x = A * 0.013 * Math.sin(t * 10.9 + 1.1);
+  towerGroup.rotation.z = A * 0.015 * Math.sin(t * 8.9);
+  bridgeGroup.rotation.x = A * 0.0016 * Math.sin(t * 9.4);
+  wellGroup.rotation.x = A * 0.02 * Math.sin(t * 9.8 + 0.2);
+  wellGroup.rotation.z = A * 0.022 * Math.sin(t * 11.3);
+
+  for (const s of stalls) {
+    if (s.toppled) {
+      const u = clamp((t - s.toppleT) / 0.65, 0, 1);
+      const e = u * u * (3 - 2 * u);
+      s.group.rotation.x = s.toppleDir * 1.22 * e;
+      s.group.rotation.z = 0.08 * e;
+    } else {
+      s.group.rotation.x = A * 0.026 * Math.sin(t * 11.5 + s.phase);
+      s.group.rotation.z = A * 0.03 * Math.sin(t * 9.7 + s.phase * 1.7);
+    }
+  }
+  for (const pr of props) {
+    pr.group.rotation.x = A * 0.02 * Math.sin(t * 10.1 + pr.phase);
+    pr.group.rotation.z = A * 0.022 * Math.sin(t * 9.1 + pr.phase * 1.3);
+  }
+
+  streetAcc += d * (2.5 + 8 * quake.inten) * Math.min(1, A);
+  while (streetAcc > 1) {
+    streetAcc -= 1;
+    const x = (rnd() * 2 - 1) * 15, z = (rnd() * 2 - 1) * 15;
+    if (Math.hypot(x, z) > 16) continue;
+    puff(x, 0.06 + rnd() * 0.14, z, 0.18 + rnd() * 0.26, 1.3 + rnd() * 1.0, 0.3, (rnd() - 0.5) * 0.35, 0.18 + rnd() * 0.2, (rnd() - 0.5) * 0.35, 2.2, 0.2);
+  }
+
+  if (t > quake.total) {
+    quake.active = false;
+    settleProps();
+    say('The shaking dies away. Dust settles over the ruins while the river calms.');
+  }
+});
+
+world.onHit(function (hit) {
+  if (!hit || hitCool > 0) return;
+  if ((hit.speed || 0) < 1.2) return;
+  const pa = hit.a && hit.a.position, pb = hit.b && hit.b.position;
+  let px, py, pz;
+  if (pa && pb) { px = (pa.x + pb.x) * 0.5; py = (pa.y + pb.y) * 0.5; pz = (pa.z + pb.z) * 0.5; }
+  else if (pa) { px = pa.x; py = pa.y; pz = pa.z; }
+  else if (pb) { px = pb.x; py = pb.y; pz = pb.z; }
+  else return;
+  if (py < -0.2 || py > 8) return;
+  if (Math.abs(px) > 45 || Math.abs(pz) > 45) return;
+  hitCool = 0.07;
+  for (let i = 0; i < 3; i++) {
+    puff(px + (rnd() - 0.5) * 0.3, py + 0.08, pz + (rnd() - 0.5) * 0.3, 0.3 + rnd() * 0.3, 1.8 + rnd() * 1.4, 0.5, (rnd() - 0.5) * 0.7, 0.25 + rnd() * 0.3, (rnd() - 0.5) * 0.7, 2.6, 0.25);
+  }
+});
+
+const mag = inputs.slider('Magnitude', { min: 4, max: 9, step: 0.1, value: 6.8, unit: 'M' }, function (v) { });
+inputs.button('Start the earthquake', function () { startQuake(); });
+
+const folk = fx.life(stage, { kind: 'person', count: 18, at: [SQX, SQZ], spread: 2.5, ground: function (x, z) { return 0.055; }, metre: METRE });
+const birds = fx.life(stage, { kind: 'bird', count: 12, at: [3, -26], spread: 18, ground: function (x, z) { return 0; }, metre: METRE });
+
+stage.camera.fov = 44;
+stage.camera.updateProjectionMatrix();
+stage.camera.position.set(17.5, 11.5, 21.0);
+stage.controls.target.set(-0.6, 2.4, -11.0);
+stage.controls.update();
+
+onRestart(function () {
+  quake.active = false;
+  quake.t = 0;
+  quake.events = []; quake.pushes = []; quake.bumps = []; quake.chimneyEvents = []; quake.stoneEvents = []; quake.stallEvents = [];
+  quake.eventIdx = 0; quake.pushIdx = 0; quake.chimIdx = 0; quake.stoneIdx = 0; quake.stallIdx = 0;
+  quake.spireAt = -1; quake.spireFired = false; quake.msgHit = false; quake.msgRiver = false;
+  dustSources.length = 0;
+  streetAcc = 0; dustAcc = 0; hitCool = 0;
+  spireDown = false;
+  for (const c of chimneys) c.down = false;
+  for (const sb of stoneBodies) sb.down = false;
+  for (const s of stalls) { s.toppled = false; s.toppleT = 0; s.group.rotation.x = 0; s.group.rotation.z = 0; }
+  for (const p of props) { p.group.rotation.x = 0; p.group.rotation.z = 0; }
+  churchGroup.rotation.x = 0; churchGroup.rotation.z = 0;
+  towerGroup.rotation.x = 0; towerGroup.rotation.z = 0;
+  bridgeGroup.rotation.x = 0; bridgeGroup.rotation.z = 0;
+  city.reset();
+  land.reset();
+  sea.reset();
+  dust.clear();
+  say('A quiet morning in the old town by the river. Set the magnitude and press Start the earthquake.');
+});
+</script>

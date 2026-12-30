@@ -73,8 +73,8 @@ experiment, "Change" asks for the option. Today `lab/page/inputs.ts` holds a val
 
 ## Start here
 
-Ask the owner two things: what to do about 3D water (the plan's trial table), and whether their saved scenes may be copied as alarm tests. Then the
-[plan](lab-one-engine.md)'s Remaining Work, then [folder grouping](folder-grouping.md) phases 3 and 4.
+3D water is dropped (owner, 2026-12-30). Seven of the owner's scenes are in `frontend/e2e/fixtures/lab-scenes/` with their leave; the repo is public,
+so put nothing there that says where or who they are. Next: the [plan](lab-one-engine.md)'s Remaining Work, then [folder grouping](folder-grouping.md) phases 3 and 4.
 
 The file to open first: `frontend/src/lab/field/field.ts`.
 

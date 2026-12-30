@@ -1,0 +1,576 @@
+<div id="view"></div>
+<p class="muted">The forest fire uses the land's own tree-by-tree burn model; lightning, rain and wind drive it, while extra smoke and sparks are added as particles. Start again resets the fire, weather, water and wildlife.</p>
+
+<script>
+const stage = stage3d(document.getElementById('view'), {
+  height: 560,
+  background: '#10141c',
+  light: 'studio',
+  glow: true
+});
+
+function hexToRgb(hex) {
+  const n = parseInt(hex.replace('#', ''), 16);
+  return [(n >> 16) & 255, (n >> 8) & 255, n & 255];
+}
+
+function lerpColor(a, b, t) {
+  const A = hexToRgb(a);
+  const B = hexToRgb(b);
+  const r = Math.round(A[0] + (B[0] - A[0]) * t);
+  const g = Math.round(A[1] + (B[1] - A[1]) * t);
+  const bl = Math.round(A[2] + (B[2] - A[2]) * t);
+  return 'rgb(' + r + ',' + g + ',' + bl + ')';
+}
+
+let hour = 11.5;
+let windSpeed = 8;
+let windDir = 20;
+let weatherPhase = 0;
+
+function skyConfig(phase) {
+  const theta = ((hour - 6) / 14) * Math.PI;
+  const s = Math.sin(theta);
+  const elev = Math.max(0.06, s);
+  const sun = [Math.cos(theta) * 0.9, elev * 0.9 + 0.08, -0.35];
+  const day = Math.max(0, Math.min(1, s * 1.35));
+
+  let top;
+  let horizon;
+  let sunColor;
+  let light;
+  let clouds;
+
+  if (phase === 0) {
+    top = lerpColor('#364d70', '#2a68b8', day);
+    horizon = lerpColor('#f2a56a', '#bcd6e8', day);
+    sunColor = lerpColor('#ffb070', '#fff2d8', day);
+    light = 0.72 + 0.28 * day;
+    clouds = 0.25;
+  } else if (phase === 1) {
+    top = '#2c3e55';
+    horizon = '#7b8796';
+    sunColor = '#d9d0c0';
+    light = 0.55;
+    clouds = 0.92;
+  } else {
+    top = '#141c26';
+    horizon = '#4b5560';
+    sunColor = '#b0b8c0';
+    light = 0.4;
+    clouds = 1.0;
+  }
+
+  return { top: top, horizon: horizon, sun: sun, sunColor: sunColor, clouds: clouds, stars: 0, light: light };
+}
+
+const initialSky = skyConfig(0);
+const sky = fx.sky(stage, {
+  top: initialSky.top,
+  horizon: initialSky.horizon,
+  sun: initialSky.sun,
+  sunColor: initialSky.sunColor,
+  clouds: initialSky.clouds,
+  stars: 0
+});
+
+const clearings = [
+  { x: -38, z: 34, r: 14 },
+  { x: 14, z: -32, r: 15 },
+  { x: 56, z: 52, r: 14 },
+  { x: 32, z: 40, r: 12 }
+];
+
+function isClearing(x, z) {
+  for (let i = 0; i < clearings.length; i++) {
+    const c = clearings[i];
+    const dx = x - c.x;
+    const dz = z - c.z;
+    if (dx * dx + dz * dz < c.r * c.r) return true;
+  }
+  return false;
+}
+
+const woods = [
+  { x: -62, z: 45, radius: 34, density: 0.82, kind: 'conifer' },
+  { x: -18, z: 52, radius: 32, density: 0.76, kind: 'broadleaf' },
+  { x: 28, z: 48, radius: 34, density: 0.8, kind: 'conifer' },
+  { x: 68, z: 40, radius: 32, density: 0.76, kind: 'broadleaf' },
+  { x: -65, z: -42, radius: 34, density: 0.78, kind: 'broadleaf' },
+  { x: -22, z: -50, radius: 34, density: 0.82, kind: 'conifer' },
+  { x: 24, z: -48, radius: 36, density: 0.82, kind: 'broadleaf' },
+  { x: 66, z: -40, radius: 32, density: 0.76, kind: 'conifer' },
+  { x: -45, z: -22, radius: 26, density: 0.74, kind: 'conifer' },
+  { x: 44, z: 24, radius: 26, density: 0.74, kind: 'broadleaf' },
+  { x: -8, z: 26, radius: 26, density: 0.74, kind: 'broadleaf' },
+  { x: 8, z: -24, radius: 26, density: 0.76, kind: 'conifer' }
+];
+
+const land = fx.land(stage, {
+  size: 180,
+  form: 'river',
+  climate: 'meadow',
+  trees: 0.25,
+  rocks: 0.35,
+  villages: 0,
+  woods: woods,
+  clear: isClearing,
+  treeHeight: 9,
+  rough: 0.55,
+  cliffs: 0.15,
+  beach: 0.4
+});
+
+const river = fx.water(stage, {
+  size: 180,
+  level: land.level,
+  deep: '#123a4a',
+  shallow: '#5aa7b0',
+  ripples: 0.9,
+  ground: function (x, z) { return land.heightAt(x, z); }
+});
+
+const woodMats = [
+  fx.surface('wood', { color: '#7c5636', color2: '#4b2f18' }),
+  fx.surface('wood', { color: '#6e4b2d', color2: '#3d2615' }),
+  fx.surface('wood', { color: '#86603c', color2: '#52341c' })
+];
+
+const woodGableMats = woodMats.map(function (m) {
+  const c = m.clone();
+  c.side = THREE.DoubleSide;
+  return c;
+});
+
+const woodDark = fx.surface('wood', { color: '#4a3321', color2: '#2b1c10' });
+const stoneMat = fx.surface('stone', { color: '#7b766f', color2: '#4b4742' });
+const roofMats = [
+  fx.surface('tiles', { color: '#604036', color2: '#3a241f' }),
+  fx.surface('tiles', { color: '#4e4540', color2: '#2e2825' }),
+  fx.surface('tiles', { color: '#6b4338', color2: '#402720' })
+];
+const metalMat = fx.surface('metal', { color: '#4a4a4f', color2: '#2a2a2e' });
+const glassMat = new THREE.MeshStandardMaterial({
+  color: '#2a3b4a',
+  roughness: 0.2,
+  metalness: 0.5,
+  emissive: '#ffb060',
+  emissiveIntensity: 0.12
+});
+const glowMat = new THREE.MeshStandardMaterial({
+  color: '#ffcf8a',
+  emissive: '#ff9a3c',
+  emissiveIntensity: 2.0,
+  roughness: 0.4
+});
+
+const W = 5.2;
+const D = 4.0;
+const wallH = 2.4;
+const wallTop = 3.0;
+const RH = 1.45;
+
+const geoFoundation = fx.box(5.6, 0.6, 4.4, 0.08, 0.5);
+const geoBody = fx.box(5.2, 2.4, 4.0, 0.06, 0.5);
+const geoPost = new THREE.CylinderGeometry(0.14, 0.17, 2.5, 8);
+const geoLogStrip = fx.box(5.24, 0.045, 0.06, 0.01, 0.2);
+const geoRoof = fx.box(6.1, 0.16, 3.08, 0.05, 0.5);
+const geoRidge = fx.box(6.2, 0.12, 0.28, 0.04, 0.3);
+
+const gableShape = new THREE.Shape();
+gableShape.moveTo(-D / 2, 0);
+gableShape.lineTo(D / 2, 0);
+gableShape.lineTo(0, RH);
+gableShape.closePath();
+const geoGable = new THREE.ShapeGeometry(gableShape);
+
+const geoDoor = fx.box(0.86, 1.75, 0.08, 0.03, 0.3);
+const geoDoorV = fx.box(0.09, 1.9, 0.1, 0.02, 0.2);
+const geoDoorTop = fx.box(1.05, 0.09, 0.1, 0.02, 0.2);
+const geoHandle = new THREE.SphereGeometry(0.055, 8, 6);
+const geoChimney = fx.box(0.55, 2.2, 0.55, 0.04, 0.3);
+const geoChimneyCap = fx.box(0.72, 0.12, 0.72, 0.03, 0.25);
+const geoPorchDeck = fx.box(2.8, 0.15, 1.0, 0.03, 0.3);
+const geoPorchPost = fx.box(0.12, 2.0, 0.12, 0.02, 0.2);
+const geoPorchRoof = fx.box(3.2, 0.1, 1.2, 0.03, 0.3);
+const geoStep = fx.box(1.4, 0.18, 0.5, 0.03, 0.3);
+const geoLog = new THREE.CylinderGeometry(0.11, 0.11, 0.85, 8);
+const geoLantern = fx.box(0.16, 0.24, 0.12, 0.02, 0.2);
+const geoLanternGlow = fx.box(0.09, 0.13, 0.02, 0.01, 0.1);
+const windowGlassGeo = fx.box(0.72, 0.66, 0.06, 0.02, 0.2);
+const windowFrameHGeo = fx.box(0.92, 0.08, 0.10, 0.02, 0.2);
+const windowFrameVGeo = fx.box(0.08, 0.80, 0.10, 0.02, 0.2);
+
+function addWindow(group, x, y, z, rotY) {
+  const win = new THREE.Group();
+
+  win.add(new THREE.Mesh(windowGlassGeo, glassMat));
+
+  const top = new THREE.Mesh(windowFrameHGeo, woodDark);
+  top.position.y = 0.37;
+  win.add(top);
+
+  const bottom = new THREE.Mesh(windowFrameHGeo, woodDark);
+  bottom.position.y = -0.37;
+  win.add(bottom);
+
+  const left = new THREE.Mesh(windowFrameVGeo, woodDark);
+  left.position.x = -0.42;
+  win.add(left);
+
+  const right = new THREE.Mesh(windowFrameVGeo, woodDark);
+  right.position.x = 0.42;
+  win.add(right);
+
+  win.position.set(x, y, z);
+  win.rotation.y = rotY;
+  group.add(win);
+}
+
+function makeCabin(index) {
+  const g = new THREE.Group();
+  const wood = woodMats[index % 3];
+  const roof = roofMats[index % 3];
+  const gableMat = woodGableMats[index % 3];
+
+  function add(geo, mat, x, y, z, rx, ry, rz) {
+    const m = new THREE.Mesh(geo, mat);
+    m.position.set(x, y, z);
+    m.rotation.set(rx || 0, ry || 0, rz || 0);
+    g.add(m);
+    return m;
+  }
+
+  add(geoFoundation, stoneMat, 0, 0.3, 0);
+  add(geoBody, wood, 0, 1.8, 0);
+
+  for (let sx = -1; sx <= 1; sx += 2) {
+    for (let sz = -1; sz <= 1; sz += 2) {
+      add(geoPost, woodDark, sx * (W / 2 - 0.06), 1.8, sz * (D / 2 - 0.06));
+    }
+  }
+
+  for (let side = -1; side <= 1; side += 2) {
+    const zz = side * (D / 2 + 0.012);
+    add(geoLogStrip, woodDark, 0, 1.05, zz);
+    add(geoLogStrip, woodDark, 0, 1.55, zz);
+    add(geoLogStrip, woodDark, 0, 2.05, zz);
+    add(geoLogStrip, woodDark, 0, 2.55, zz);
+  }
+
+  const slopeH = D / 2 + 0.55;
+  const ridgeY = wallTop + RH;
+  const eaveY = wallTop - 0.1;
+  const slopeV = ridgeY - eaveY;
+  const angle = Math.atan2(slopeV, slopeH);
+  const centerY = (ridgeY + eaveY) / 2;
+  const centerZ = slopeH / 2;
+
+  add(geoRoof, roof, 0, centerY, centerZ, angle, 0, 0);
+  add(geoRoof, roof, 0, centerY, -centerZ, -angle, 0, 0);
+  add(geoRidge, metalMat, 0, ridgeY + 0.06, 0);
+
+  for (let sx = -1; sx <= 1; sx += 2) {
+    const gm = new THREE.Mesh(geoGable, gableMat);
+    gm.position.set(sx * (W / 2 + 0.001), wallTop, 0);
+    gm.rotation.y = Math.PI / 2;
+    g.add(gm);
+  }
+
+  add(geoChimney, stoneMat, -1.55, 4.2, -0.8);
+  add(geoChimneyCap, stoneMat, -1.55, 5.35, -0.8);
+
+  add(geoDoor, woodDark, 0, 1.475, D / 2 + 0.06);
+  add(geoDoorV, woodDark, -0.47, 1.52, D / 2 + 0.07);
+  add(geoDoorV, woodDark, 0.47, 1.52, D / 2 + 0.07);
+  add(geoDoorTop, woodDark, 0, 2.4, D / 2 + 0.07);
+  add(geoHandle, metalMat, 0.28, 1.5, D / 2 + 0.12);
+
+  addWindow(g, -1.75, 1.9, D / 2 + 0.085, 0);
+  addWindow(g, 1.75, 1.9, D / 2 + 0.085, 0);
+  addWindow(g, W / 2 + 0.06, 1.9, 0.4, Math.PI / 2);
+  addWindow(g, -W / 2 - 0.06, 1.9, -0.4, -Math.PI / 2);
+
+  add(geoPorchDeck, wood, 0, 0.525, D / 2 + 0.45);
+  add(geoPorchPost, woodDark, -1.1, 1.6, D / 2 + 0.85);
+  add(geoPorchPost, woodDark, 1.1, 1.6, D / 2 + 0.85);
+  add(geoPorchRoof, roof, 0, 2.78, D / 2 + 0.5, 0.22, 0, 0);
+  add(geoStep, woodDark, 0, 0.27, D / 2 + 1.15);
+
+  const logY0 = 0.14;
+  const logs = [
+    [3.25, logY0, 0.6],
+    [3.48, logY0, 0.6],
+    [3.71, logY0, 0.6],
+    [3.365, logY0 + 0.21, 0.6],
+    [3.585, logY0 + 0.21, 0.6]
+  ];
+  for (let i = 0; i < logs.length; i++) {
+    add(geoLog, woodDark, logs[i][0], logs[i][1], logs[i][2], Math.PI / 2, 0, 0);
+  }
+
+  add(geoLantern, metalMat, 0.82, 2.15, D / 2 + 0.11);
+  add(geoLanternGlow, glowMat, 0.82, 2.15, D / 2 + 0.18);
+
+  return g;
+}
+
+function cabinBaseY(x, z, rot) {
+  const pts = [
+    [0, 0],
+    [2.9, 2.2],
+    [-2.9, 2.2],
+    [2.9, -2.2],
+    [-2.9, -2.2]
+  ];
+  let maxY = -Infinity;
+  const c = Math.cos(rot);
+  const s = Math.sin(rot);
+  for (let i = 0; i < pts.length; i++) {
+    const dx = pts[i][0];
+    const dz = pts[i][1];
+    const wx = x + dx * c + dz * s;
+    const wz = z - dx * s + dz * c;
+    maxY = Math.max(maxY, land.heightAt(wx, wz));
+  }
+  return maxY - 0.12;
+}
+
+const cabinDefs = [
+  { x: -38, z: 34, rot: 0.55 },
+  { x: 14, z: -32, rot: -0.8 },
+  { x: 56, z: 52, rot: 2.0 }
+];
+
+for (let i = 0; i < cabinDefs.length; i++) {
+  const def = cabinDefs[i];
+  const cabin = makeCabin(i);
+  cabin.position.set(def.x, cabinBaseY(def.x, def.z, def.rot), def.z);
+  cabin.rotation.y = def.rot;
+  stage.scene.add(cabin);
+}
+
+function windVector() {
+  const r = windDir * Math.PI / 180;
+  return [Math.cos(r) * windSpeed, 0, Math.sin(r) * windSpeed];
+}
+
+const air = fx.weather(stage, {
+  rain: 0,
+  snow: 0,
+  dust: 0,
+  wind: windVector()
+});
+
+function applyWind() {
+  air.wind = windVector();
+}
+
+const herds = [];
+
+function addHerd(kind, count, at, spread) {
+  const h = fx.life(stage, {
+    kind: kind,
+    count: count,
+    at: at,
+    spread: spread,
+    ground: function (x, z) { return land.heightAt(x, z); }
+  });
+  herds.push(h);
+  return h;
+}
+
+addHerd('deer', 9, [-30, 28], 10);
+addHerd('deer', 8, [30, 41], 11);
+addHerd('deer', 6, [-58, -18], 10);
+addHerd('deer', 5, [48, -20], 9);
+
+addHerd('person', 4, [-38, 34], 6);
+addHerd('person', 3, [14, -32], 5);
+addHerd('person', 3, [56, 52], 5);
+addHerd('person', 2, [32, 40], 5);
+
+const smoke = fx.particles(stage, { kind: 'smoke', max: 1200 });
+const sparks = fx.particles(stage, { kind: 'sparks', max: 600 });
+
+stage.camera.position.set(88, 48, 98);
+stage.controls.target.set(0, 7, -4);
+stage.controls.update();
+
+const strikeX = -8;
+const strikeZ = -28;
+
+let stormStarted = false;
+let struck = false;
+let strikeTime = 0;
+let rainStarted = false;
+let rainStartTime = 0;
+let rainLevel = 0;
+let smokeAcc = 0;
+let sparkAcc = 0;
+let fleeAcc = 0;
+
+inputs.slider('Wind strength', {
+  min: 0,
+  max: 20,
+  step: 0.5,
+  value: windSpeed,
+  unit: 'm/s'
+}, function (v) {
+  windSpeed = v;
+  applyWind();
+});
+
+inputs.slider('Wind direction', {
+  min: 0,
+  max: 360,
+  step: 15,
+  value: windDir,
+  unit: '°'
+}, function (v) {
+  windDir = v;
+  applyWind();
+});
+
+inputs.slider('Hour of day', {
+  min: 6,
+  max: 20,
+  step: 0.5,
+  value: hour,
+  unit: 'h'
+}, function (v) {
+  hour = v;
+  sky.change(skyConfig(weatherPhase), 1);
+});
+
+function resetSim() {
+  stormStarted = false;
+  struck = false;
+  strikeTime = 0;
+  rainStarted = false;
+  rainStartTime = 0;
+  rainLevel = 0;
+  smokeAcc = 0;
+  sparkAcc = 0;
+  fleeAcc = 0;
+  weatherPhase = 0;
+
+  land.reset();
+  river.reset();
+  air.reset();
+  applyWind();
+  air.rain = 0;
+  air.lightning = 0;
+  smoke.clear();
+  sparks.clear();
+  sky.reset();
+  sky.change(skyConfig(0), 0.2);
+}
+
+onRestart(resetSim);
+
+stage.onFrame(function (dt, time) {
+  if (!stormStarted && time > 0.6) {
+    stormStarted = true;
+    weatherPhase = 1;
+    sky.change(skyConfig(1), 5);
+  }
+
+  if (!struck && time > 5.0) {
+    struck = true;
+    strikeTime = time;
+    const gy = land.heightAt(strikeX, strikeZ);
+    air.strike([strikeX, gy, strikeZ]);
+    land.ignite(strikeX, strikeZ);
+  }
+
+  if (!struck) return;
+
+  const burnElapsed = time - strikeTime;
+
+  if (!rainStarted && burnElapsed > 30) {
+    rainStarted = true;
+    rainStartTime = time;
+    weatherPhase = 2;
+    sky.change(skyConfig(2), 6);
+  }
+
+  if (rainStarted) {
+    rainLevel = Math.min(1, (time - rainStartTime) / 6);
+    air.rain = rainLevel;
+  }
+
+  if (!rainStarted || rainLevel < 0.55) {
+    fleeAcc += dt;
+    if (fleeAcc > 0.6) {
+      fleeAcc = 0;
+      const radius = Math.min(115, 16 + burnElapsed * 2.8);
+      for (let i = 0; i < herds.length; i++) {
+        herds[i].flee(strikeX, strikeZ, radius);
+      }
+    }
+  }
+
+  if (burnElapsed > 0.2 && land.burning > 0 && rainLevel < 0.6) {
+    const wr = windDir * Math.PI / 180;
+    const wx = Math.cos(wr);
+    const wz = Math.sin(wr);
+    const spread = Math.min(78, 4 + burnElapsed * (0.35 + windSpeed * 0.06));
+    const cx = strikeX + wx * spread * 0.35;
+    const cz = strikeZ + wz * spread * 0.35;
+
+    smokeAcc += dt;
+    while (smokeAcc > 0.15) {
+      smokeAcc -= 0.15;
+      const a = Math.random() * Math.PI * 2;
+      const rr = Math.sqrt(Math.random()) * spread * 0.7;
+      const px = cx + Math.cos(a) * rr;
+      const pz = cz + Math.sin(a) * rr;
+      const gy = land.heightAt(px, pz);
+      if (gy < land.level + 0.2) continue;
+
+      smoke.emit({
+        position: [px, gy + 6.0 + Math.random() * 3.0, pz],
+        velocity: [(Math.random() - 0.5) * 0.8, 2.0 + Math.random() * 1.5, (Math.random() - 0.5) * 0.8],
+        count: 1,
+        spread: 0.6,
+        scatter: 0.5,
+        life: 5.5 + Math.random() * 2.5,
+        size: 1.1 + Math.random() * 0.7,
+        grow: 3.0,
+        color: Math.random() < 0.35 ? '#6c6057' : '#48433f',
+        opacity: 0.55,
+        heat: 0
+      });
+    }
+
+    sparkAcc += dt;
+    while (sparkAcc > 0.08) {
+      sparkAcc -= 0.08;
+      const a = Math.random() * Math.PI * 2;
+      const rr = Math.sqrt(Math.random()) * spread * 0.55;
+      const px = cx + Math.cos(a) * rr;
+      const pz = cz + Math.sin(a) * rr;
+      const gy = land.heightAt(px, pz);
+      if (gy < land.level + 0.2) continue;
+
+      sparks.emit({
+        position: [px, gy + 3.0 + Math.random() * 2.5, pz],
+        velocity: [(Math.random() - 0.5) * 2.5, 2.0 + Math.random() * 3.0, (Math.random() - 0.5) * 2.5],
+        count: 2,
+        spread: 0.3,
+        scatter: 0.5,
+        life: 0.9 + Math.random() * 0.9,
+        size: 0.06 + Math.random() * 0.03,
+        grow: 0.4,
+        color: '#ffb347',
+        opacity: 1,
+        heat: 1
+      });
+    }
+  } else {
+    smokeAcc = 0;
+    sparkAcc = 0;
+  }
+});
+</script>

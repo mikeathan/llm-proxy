@@ -22,7 +22,7 @@ by what it is. Living things do not register: they ask the field whether harm wa
 Calls a page already makes (`city.hit`, `city.crater`) stay and write into the field.
 
 Blast, fire, floods, lava and shaking go through it. The water, wildfire and `fx.world` solvers are kept; the field carries what they do to other
-kinds of thing. Water in three dimensions is not part of it (the plan's trial).
+kinds of thing. Water in three dimensions is not part of it: the owner dropped it after the plan's trial (2026-12-30).
 
 ## Consequences
 - A new kind of thing meets every blast by registering; a new cause reaches every kind by writing.
