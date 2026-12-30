@@ -63,6 +63,21 @@ describe('how fast water falls', () => {
   })
 })
 
+describe('a wet film', () => {
+  it('is as deep as a metre of the land says, where nothing else in the scene says how long a metre is', () => {
+    const film = (shares: LabSceneShares) => {
+      const { stage, scene, run } = labStage()
+      Object.assign(scene.userData, shares)
+      const sea = water(stage, { size: 2200, cells: 20, level: 0, ground: () => 1 })
+      run(0.1)
+      return sea.mesh.material.uniforms.film.value as number
+    }
+    expect(film({ land: { metre: 1, size: 2200, level: 0, dug: 0, heightAt: () => 1 } })).toBeCloseTo(0.4)
+    expect(film({ metre: 2, land: { metre: 1, size: 2200, level: 0, dug: 0, heightAt: () => 1 } })).toBeCloseTo(0.8)
+    expect(film({})).toBeCloseTo(6.6)
+  })
+})
+
 describe('waves of the card', () => {
   const waves = [{ height: 1, length: 12, direction: [1, 0] as const }, { height: 0.4, length: 5, direction: [1, 1] as const }]
   it('are as high as asked, move, and are still at the edge of the square and beyond', () => {

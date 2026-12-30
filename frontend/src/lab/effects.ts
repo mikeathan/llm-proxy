@@ -340,7 +340,7 @@ function water(stage: LabStage, options: LabWaterOptions = {}) {
     if (drawn && !flow && !height) return
     // The city may be made after its sea.
     if (flow) {
-      material.uniforms.film!.value = flow.film = filmOf(size, shares.metre)
+      material.uniforms.film!.value = flow.film = filmOf(size, shares.metre ?? shares.land?.metre)
       // Only a world sets it: without one a page's waves cross its square in the time they were written for, whatever its city's scale.
       if (shares.gravity) flow.gravity = shares.gravity
     }
