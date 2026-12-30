@@ -1,4 +1,4 @@
-import { Box3, BoxGeometry, type BufferGeometry, Group, type Light, Mesh, type Object3D, Quaternion, Vector3 } from 'three'
+import { Box3, BoxGeometry, type BufferGeometry, Group, type InstancedMesh, type Light, Matrix4, Mesh, type Object3D, Quaternion, Vector3 } from 'three'
 import type { LabRuins, LabSceneShares, LabStage, LabSturdy, LabWaterForce } from '../types/lab'
 import { isSmall } from './small'
 
@@ -25,7 +25,7 @@ export function ruinsOf(stage: LabStage): LabRuins {
   if (shares.ruins) return shares.ruins
   const most = isSmall() ? MOST.few : MOST.full
   const rubble = new Group()
-  rubble.userData = { backdrop: true }
+  rubble.userData = { backdrop: true, rubble: true }
   stage.scene.add(rubble)
   const pieces: Piece[] = []
   let standing: Standing[] | null = null
@@ -116,12 +116,26 @@ export function ruinsOf(stage: LabStage): LabRuins {
     return count
   }
 
+  /** Each copy of an instanced shape as a part of its own, where it stands. */
+  function copiesOf(of: InstancedMesh): Mesh[] {
+    of.updateWorldMatrix(true, false)
+    const m = new Matrix4()
+    return Array.from({ length: of.count }, (_v, i) => {
+      of.getMatrixAt(i, m)
+      const part = new Mesh(of.geometry, of.material)
+      part.applyMatrix4(m.premultiply(of.matrixWorld))
+      part.updateMatrixWorld()
+      return part
+    }).filter((p) => p.scale.lengthSq() > 0)
+  }
+
   /** A house with no room left for a single piece of it stays as it is: it never just vanishes. */
   function wreck(root: Object3D, run: Vector3, allowed: number): boolean {
     const parts: Mesh[] = []
     const lights: Light[] = []
     root.traverse((o) => {
-      if ((o as Mesh).isMesh && o.visible) parts.push(o as Mesh)
+      if ((o as InstancedMesh).isInstancedMesh && o.visible) parts.push(...copiesOf(o as InstancedMesh))
+      else if ((o as Mesh).isMesh && o.visible) parts.push(o as Mesh)
       else if ((o as Light).isLight && o.visible) lights.push(o as Light)
     })
     let room = Math.min(allowed, most - pieces.length)
@@ -184,7 +198,12 @@ export function ruinsOf(stage: LabStage): LabRuins {
     return so.harm > BREAKS * Math.max(1, height / m / PLAIN)
   }
 
+  /** How fast the parts of a thing knocked over by hand fly, in metres a second. */
+  const KNOCK = 4
   const ruins: LabRuins = {
+    knock(thing, way) {
+      return wreck(thing, run.copy(way).setY(0).setLength(KNOCK * metre()), Math.min(PIECES, most - pieces.length))
+    },
     flood(force, seconds) {
       shares.sturdy?.().filter(housed).forEach((t: LabSturdy) => {
         const so = { harm: sturdyHarm.get(t.id) ?? 0 }

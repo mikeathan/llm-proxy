@@ -150,6 +150,11 @@ export interface LabLoose {
 export interface LabLooseHandle { thing: LabThing; free(speed?: Vector3): void; back(): void }
 /** What a world says to the other parts of the library through the scene. */
 export interface LabWorldShare {
+  /** As the world's own `look`. */
+  look?: LabWorld['look']
+  /** A tap's Break and Burn (touch.ts): false where nothing came of it. */
+  smash?(thing: LabThing): boolean
+  light?(thing: LabThing): boolean
   loose(spec: LabLoose): LabLooseHandle | null
   /** The nearest way out of what is solid there, and how fast that goes; false in the open. */
   outOf(x: number, y: number, z: number, out: Vector3, goes: Vector3): boolean
@@ -176,6 +181,10 @@ export interface LabCityShare {
   crater(x: number, z: number, radius: number): boolean
   /** Sets these of its houses alight, with smoke, for so many seconds. */
   burn(houses: readonly unknown[], seconds: number): void
+  /** Brings down or sets alight the house at a place (touch.ts); false where none stands. */
+  tap(x: number, z: number, burn: boolean): boolean
+  /** Stands the whole city as it was. */
+  reset(): void
 }
 
 // ---- between the files of lab/physics

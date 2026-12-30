@@ -1,4 +1,5 @@
 import { type InstancedMesh, Matrix4, Mesh, MeshStandardMaterial, type Object3D, Quaternion, Vector3 } from 'three'
+import { ruinsOf } from '../ruin'
 import type RAPIER from '@dimforge/rapier3d-compat'
 import type { LabFrameClock, LabSceneShares, LabStage } from '../../types/lab'
 import type { LabAround as Around, LabBlastOptions, LabEngine as Engine, LabHit, LabJoined as Joined, LabJoinOptions, LabKeeper as Keeper, LabLoose, LabLooseHandle, LabPart, LabPoint, LabPull as Pull, LabStanding, LabThing, LabThingOptions, LabWorld, LabWorldOptions } from '../../types/labPhysics'
@@ -725,12 +726,36 @@ export function worldOf(starting: Promise<Engine>, stage: LabStage, options: Lab
   clock?.beforeRestart(reset)
   stage.onFrame(frame)
 
+  /** The widest a house built of parts is, in metres. */
+  const HOUSE_WIDE = 22
+  const DOWNWIND = new Vector3(1, 0, 0)
+  function look(from: LabPoint, way: LabPoint, far = 1e4 * metre) {
+    if (!world || !R) return null
+    const [start, dir] = [vec(from), vec(way).normalize()]
+    const hit = world.castRay(new R.Ray(start, dir), far, true)
+    return hit && { thing: byCollider.get(hit.collider.handle) ?? null, at: start.addScaledVector(dir, hit.timeOfImpact), away: hit.timeOfImpact }
+  }
+
   // A house added only as something fixed to bump into is made of no material that breaks: built of parts, it is a house all the same.
   shares.sturdy = () => things.filter((t) => t.fixed && !t.gone && !t.broken && t.options.breaks !== false && (t.breaks !== Infinity || (t.material === 'ground' && t.solids.length >= BUILT)))
     .map((t) => ({ id: t.id, x: t.p.x, z: t.p.z, width: t.half.x * 2, depth: t.half.z * 2, height: t.half.y * 2, break: () => t.break(),
       // What is built of parts comes apart into its own parts, which look like it (ruin.ts); the world's own pieces of one shape did not.
       ...(t.solids.length >= BUILT && t.part.mesh ? { root: t.part.mesh, take: () => { unbuild(t); t.gone = true } } : {}) }))
+  /** A tap on a thing (touch.ts). What the world holds to be unbreakable stays; a house built of parts comes apart as a flood or a blast has it. */
+  function smash(of: LabThing): boolean {
+    const thing = of as Thing
+    const sturdy = shares.sturdy?.().find((s) => s.id === thing.id)
+    if (sturdy?.root && sturdy.take && Math.max(sturdy.width, sturdy.depth) <= HOUSE_WIDE * metre) {
+      if (!ruinsOf(stage).knock(sturdy.root, DOWNWIND)) return false
+      sturdy.take()
+      return true
+    }
+    return thing.breaks !== Infinity && breakUp(thing, 0).length > 0
+  }
   shares.world = {
+    look,
+    smash,
+    light: (thing) => { thing.burn(); return thing.burning },
     loose(spec): LabLooseHandle | null {
       const thing = enter(looseOf(spec), { material: spec.material, weight: spec.weight, speed: spec.speed, spin: spec.spin }, spec)
       return thing.gone ? null : { thing, free: (speed) => free(thing, speed), back: () => { for (const t of things) if (t === thing || t.origin === thing) drop(t) } }
@@ -771,12 +796,7 @@ export function worldOf(starting: Promise<Engine>, stage: LabStage, options: Lab
     blast,
     onHit: (run) => { hitters.push(run) },
     onBreak: (run) => { breakers.push(run) },
-    look(from, way, far = 1e4 * metre) {
-      if (!world || !R) return null
-      const [start, dir] = [vec(from), vec(way).normalize()]
-      const hit = world.castRay(new R.Ray(start, dir), far, true)
-      return hit && { thing: byCollider.get(hit.collider.handle) ?? null, at: start.addScaledVector(dir, hit.timeOfImpact), away: hit.timeOfImpact }
-    },
+    look,
     reset,
   }
 }

@@ -81,7 +81,7 @@ export function standsOf<K extends string>(size: number) {
       mesh.frustumCulled = false
       mesh.castShadow = casts
       mesh.receiveShadow = true
-      mesh.userData = { shadowed: true, backdrop: true, low: () => {} }
+      mesh.userData = { shadowed: true, backdrop: true, grows: true, low: () => {} }
       // A ray for what is pointed at need not try some thousand leaves.
       mesh.raycast = () => {}
       group.add(mesh)
