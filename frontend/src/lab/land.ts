@@ -236,7 +236,16 @@ export function land(stage: LabStage, sky: Sky, given: LabLandOptions = {}) {
   })
   const scaled = amount(options.treeHeight, 0) / TREE || undefined
   const fire = wildfireOf(stage, { size, level, treeHeight, bare: ['desert', 'snow', 'volcanic', 'moon', 'mars'].includes(climate), heightAt: made.heightAt, eachTree: made.eachTree, scorch: made.scorch, char: made.char })
-  shares.land = { ignite: fire.ignite, current: form === 'river' ? riverCurrent(size, seed, treeHeight / TREE) : undefined, size, level, metre: treeHeight / TREE, scaled, taken: made.taken, get dug() { return made.dug }, heightAt: made.heightAt, burn: made.burn, crater: (x, z, radius) => { made.dig(x, z, radius, radius * 0.32) }, fell: made.fell, wash: made.wash }
+  // What a blast or a crater has blackened has nothing left for a fire: it would else run back over it. Its rim is only scorched.
+  const burn = (x: number, z: number, radius: number, power = 1) => {
+    made.burn(x, z, radius, power)
+    if (power >= 0.5) fire.spent(x, z, radius * 0.75)
+  }
+  const dig = (x: number, z: number, radius: number, depth: number) => {
+    made.dig(x, z, radius, depth)
+    fire.spent(x, z, radius * 1.8)
+  }
+  shares.land = { ignite: fire.ignite, current: form === 'river' ? riverCurrent(size, seed, treeHeight / TREE) : undefined, size, level, metre: treeHeight / TREE, scaled, taken: made.taken, get dug() { return made.dug }, heightAt: made.heightAt, burn, crater: (x, z, radius) => { dig(x, z, radius, radius * 0.32) }, fell: made.fell, wash: made.wash }
   // A scene of nothing but its land is framed by this; where the page has a thing of its own, that is. It is no mesh: nothing draws it, points at it or lies under it.
   // An island in the sea is framed by its shores and its summit, not by the square of water it lies in.
   const shore = form === 'island' || form === 'volcano' || form === 'great-island' ? shorePoints(size, level ?? 0, made.heightAt) : []
@@ -271,9 +280,9 @@ export function land(stage: LabStage, sky: Sky, given: LabLandOptions = {}) {
     /** The height of the ground, in the square and beyond it. */
     heightAt: made.heightAt,
     /** Burns the ground and what grows on it, within a distance of a place. */
-    burn: made.burn,
+    burn,
     /** Digs a hole with a rim, and burns what is round it. */
-    crater: (x: number, z: number, radius: number, depth = radius * 0.32) => made.dig(x, z, radius, amount(depth, radius * 0.32)),
+    crater: (x: number, z: number, radius: number, depth = radius * 0.32) => dig(x, z, radius, amount(depth, radius * 0.32)),
     /** Lights a fire at a place: it runs through the woods and grass by itself, with the wind, until nothing is left or rain puts it out. */
     ignite: fire.ignite,
     /** How many squares of it burn now; 0 when it is out. */

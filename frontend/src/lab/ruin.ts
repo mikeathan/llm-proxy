@@ -32,6 +32,8 @@ export function ruinsOf(stage: LabStage): LabRuins {
   let gone: { root: Object3D; lights: Light[] }[] = []
   const cut: BufferGeometry[] = []
   const sturdyHarm = new Map<number, number>()
+  /** How many fixed things of the world have come apart into pieces: they keep their share of the room. */
+  let taken = 0
   const [box, size, centre] = [new Box3(), new Vector3(), new Vector3()]
   const metre = () => shares.metre ?? shares.land?.metre ?? 1
   const ground = (x: number, z: number) => shares.land?.heightAt?.(x, z) ?? shares.water?.(x, z)?.land ?? 0
@@ -63,7 +65,7 @@ export function ruinsOf(stage: LabStage): LabRuins {
   /** A thing fixed in the world that is of a building's size. */
   const housed = (t: LabSturdy) => t.height >= LOW * metre() * 0.5 && t.height <= HIGH * metre() && Math.max(t.width, t.depth) <= WIDE * metre()
   /** How many pieces one house may come to: all that stand share what there is room for, so that the last to fall leaves rubble too. */
-  const share = () => Math.min(PIECES, Math.floor(most / Math.max(1, (standing ??= found()).length + (shares.sturdy?.().filter(housed).length ?? 0))))
+  const share = () => Math.min(PIECES, Math.floor(most / Math.max(1, (standing ??= found()).length + taken + (shares.sturdy?.().filter(housed).length ?? 0))))
 
   function throwPiece(mesh: Mesh, run: Vector3, push: number) {
     const m = metre()
@@ -164,6 +166,11 @@ export function ruinsOf(stage: LabStage): LabRuins {
   }
 
   const run = new Vector3()
+  /** Ends a fixed thing of the world: built of parts it comes apart into them, else the world breaks it. */
+  function fells(t: LabSturdy, allowed: number) {
+    if (!t.root || !t.take) t.break()
+    else if (wreck(t.root, run, allowed)) { taken++; t.take() }
+  }
   /** Adds what the water does to a thing that stands at a place in this look; true when that is the end of it. */
   function wears(force: LabWaterForce, at: { x: number; z: number }, wide: number, deep: number, height: number, so: { harm: number }, seconds: number): boolean {
     const m = metre()
@@ -181,10 +188,7 @@ export function ruinsOf(stage: LabStage): LabRuins {
     flood(force, seconds) {
       shares.sturdy?.().filter(housed).forEach((t: LabSturdy) => {
         const so = { harm: sturdyHarm.get(t.id) ?? 0 }
-        if (wears(force, t, t.width, t.depth, t.height, so, seconds)) {
-          if (!t.root || !t.take) t.break()
-          else if (wreck(t.root, run, share())) t.take()
-        }
+        if (wears(force, t, t.width, t.depth, t.height, so, seconds)) fells(t, share())
         sturdyHarm.set(t.id, so.harm)
       })
       for (const s of (standing ??= found())) {
@@ -192,13 +196,17 @@ export function ruinsOf(stage: LabStage): LabRuins {
       }
     },
     blast(x, z, radius) {
-      for (const s of (standing ??= found())) {
-        const [dx, dz] = [s.centre.x - x, s.centre.z - z]
+      /** Whether the blast reaches a place; if it does, `run` is how it throws what stands there. */
+      const reaches = (at: { x: number; z: number }) => {
+        const [dx, dz] = [at.x - x, at.z - z]
         const far = Math.hypot(dx, dz)
-        if (!s.root.visible || far > radius) continue
+        if (far > radius) return false
         const hard = 18 * metre() * (1 - (0.6 * far) / radius)
-        wreck(s.root, run.set((dx / (far || 1)) * hard, 0, (dz / (far || 1)) * hard), share())
+        run.set((dx / (far || 1)) * hard, 0, (dz / (far || 1)) * hard)
+        return true
       }
+      shares.sturdy?.().filter(housed).forEach((t) => { if (reaches(t)) fells(t, share()) })
+      for (const s of (standing ??= found())) if (s.root.visible && reaches(s.centre)) wreck(s.root, run, share())
     },
     reset() {
       for (const { root, lights } of gone) {
@@ -210,6 +218,7 @@ export function ruinsOf(stage: LabStage): LabRuins {
       rubble.clear()
       for (const g of cut.splice(0)) g.dispose()
       standing = null
+      taken = 0
       sturdyHarm.clear()
     },
   }

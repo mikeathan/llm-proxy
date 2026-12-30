@@ -12,15 +12,18 @@ subsystems: [admin-ui]
 **Request:** the owner, 2026-12-30: water vanishes, fire stops, blasts look fake after a second, camera shake is bad, snow and rain do not cover, waves do not
 break the lighthouse house; realistic physics in every scene, with user interaction to come later.
 
-**Branch:** `worktree-bridge-cse_01LKRSuQX58rhhUbap6YsQeC`, committed and pushed with a pull request open, not merged. **Built:** SPEC-003 2.193, ADR-0213.
+**Branch:** `worktree-bridge-cse_01LKRSuQX58rhhUbap6YsQeC`, merged as #581. Two fixes found after the merge (fire running back over blasted ground; blasts not breaking fixed houses of `fx.world`) are in a follow-up pull request from the same branch. **Built:** SPEC-003 2.193, ADR-0213.
 
-**Checks:** build, `npm test`, `go test ./...`, complexity and harness passed. Lab browser specs: 136 passed, 10 skipped, 2 failed under load (wheel zoom;
-paused or still hardly drawn) and passed when run alone. The other browser specs were **not** run.
+**Checks:** build, `npm test`, `go test ./...`, complexity and harness passed for #581; the follow-up changes frontend and docs only. The non-Lab browser specs
+were **not** run.
 
 **First step:** `gh pr view` on the branch for its checks.
 
+**Since (2026-12-30, in the follow-up pull request #582):** SPEC-003 2.194, the blast cloud and floating city parts. Reported and not reproduced:
+clipping at some angles (ask for a picture; a camera can still enter a building).
+
 **Left**
-1. The owner: merge, deploy, look on the phone. Speed on a real phone was not measured.
+1. The owner: merge the follow-up, deploy, look on the phone. Speed on a real phone was not measured.
 2. Saved scenes with their own logic keep it: the forest scene starts its rain after 36 s or 42 trees (its request asked for it), so a longer fire needs a
    rebuild (ask first; it is a model build).
 3. Not tried: Safari, a page a model writes with `land.ignite`, flames on a phone.
