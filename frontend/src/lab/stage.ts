@@ -9,7 +9,8 @@ import { holding, keepWhileRun } from './hold'
 import { steadyLights } from './lights'
 import { lowPoly } from './lowPoly'
 import { ownerMoves, quietly, watchListeners } from './ownerMoves'
-import { paceOf } from './pace'
+import { meterOf } from './meter'
+import { paceOf, startOf } from './pace'
 import { restOf, shaderOf } from './rest'
 import { LOWEST_SUN } from './skyChange'
 import { offerPicture } from './picture'
@@ -136,8 +137,10 @@ function makeStage(host: Element, options: LabStageOptions): LabStage {
   const renderer = new three.WebGLRenderer({ canvas, antialias: true })
   configureRenderer(renderer)
   keepHues(renderer)
-  let ratio = Math.min(MAX_PIXEL_RATIO, window.devicePixelRatio || 1)
-  const sharpest = ratio
+  const sharpest = Math.min(MAX_PIXEL_RATIO, window.devicePixelRatio || 1)
+  const start = startOf(sharpest, isSmall())
+  let ratio = start
+  const meter = meterOf()
   renderer.setPixelRatio(ratio)
   const scene = new three.Scene()
   scene.background = new three.Color(options.background || BACKGROUND)
@@ -245,7 +248,7 @@ function makeStage(host: Element, options: LabStageOptions): LabStage {
   let low = options.poly === 'low'
   const drawLow = lowPoly()
   const aim = zoomToThings(stage, () => (opening ? opening.camera.distanceTo(opening.target) : Infinity))
-  const stillOn = addViewTools(box, stage, { aim, take: () => { moves.stop(); flight.hold() }, reset: () => softly(reset), look: (from) => softly(() => lookFrom(from, undefined, thingsOf)), wake, floor, hold: (on) => { shares.held = on; if (on) flight.stop() }, ...(options.poly ? {} : { lower: (on) => { low = on } }) })
+  const stillOn = addViewTools(box, stage, { aim, take: () => { moves.stop(); flight.hold() }, reset: () => softly(reset), look: (from) => softly(() => lookFrom(from, undefined, thingsOf)), wake, floor, speed: meter.watch, hold: (on) => { shares.held = on; if (on) flight.stop() }, ...(options.poly ? {} : { lower: (on) => { low = on } }) })
   const home = { camera: camera.position.clone(), target: controls.target.clone() }
   const moved = () => !camera.position.equals(home.camera) || !controls.target.equals(home.target)
 
@@ -304,12 +307,13 @@ function makeStage(host: Element, options: LabStageOptions): LabStage {
   })
   controls.addEventListener('change', wake)
 
-  const pace = paceOf(ratio)
+  const pace = paceOf(start, sharpest)
   const keepUp = (ms: number) => {
     const next = pace(ms)
     if (next === ratio) return
     ratio = next
-    shares.pace = Math.min(1, ratio / sharpest)
+    // What grows is thinned only below where it started: fewer pixels of choice take no tree away.
+    shares.pace = Math.min(1, ratio / start)
     size()
   }
   // Only while the page has not set its own.
@@ -404,7 +408,10 @@ function makeStage(host: Element, options: LabStageOptions): LabStage {
     stepped = false
     const { rests, turned } = resting(now, moving || moves.goes)
     // Hurrying to a place in time is slow on purpose: it says nothing about the computer.
-    if ((moving || (turned && drawn >= now - gap - 0.5)) && !clock?.seeking) keepUp(gap)
+    if ((moving || (turned && drawn >= now - gap - 0.5)) && !clock?.seeking) {
+      meter.timed(gap, ratio, sharpest)
+      keepUp(gap)
+    }
     if (rests !== fine) {
       fine = rests
       size()

@@ -45,12 +45,14 @@ interface Doing {
   floor: { free: boolean; setFree(on: boolean): void }
   /** Keeps every flight, shake and move of the page off the view, or lets them again. */
   hold: (on: boolean) => void
+  /** Says how fast the stage draws, until what it gives back is called. */
+  speed: (to: (words: string) => void) => () => void
   /** Draws with few, flat faces or as it was made; not there where the page fixed its look. */
   lower?: (on: boolean) => void
 }
 
 /** Puts the tools over the canvas. Gives back what puts the switches that are on upon what the page has added since. */
-export function addViewTools(host: HTMLElement, stage: LabStage, { reset, look, wake, take, aim, floor, hold, lower }: Doing): () => void {
+export function addViewTools(host: HTMLElement, stage: LabStage, { reset, look, wake, take, aim, floor, hold, speed, lower }: Doing): () => void {
   const { scene, camera, controls, renderer } = stage
   const said = box('position:absolute;left:8px;bottom:8px;max-width:calc(100% - 16px);box-sizing:border-box;display:none;padding:4px 8px;font-size:12px;pointer-events:none', 'card')
   said.setAttribute('role', 'status')
@@ -252,6 +254,16 @@ export function addViewTools(host: HTMLElement, stage: LabStage, { reset, look, 
       canvas.removeEventListener('pointerup', end)
       line?.()
       tell('')
+    }
+  }))
+  toggle(see, button('Speed', 'Pictures a second, and how sharp they are drawn'), undone(() => {
+    const line = box('position:absolute;left:8px;bottom:48px;max-width:calc(100% - 16px);padding:4px 8px;font-size:12px;pointer-events:none', 'card')
+    line.setAttribute('role', 'status')
+    host.append(line)
+    const stop = speed((words) => { line.textContent = words })
+    return () => {
+      stop()
+      line.remove()
     }
   }))
   inspecting.append(cut)

@@ -5,7 +5,7 @@ import { isBackdrop } from './framing'
 import { grounded } from './tones'
 import { hazeOver } from './haze'
 import { CLIMATES, climateOf, NEVER } from './land/climates'
-import { FORMS, formShape, shoreOf, summitOf } from './land/forms'
+import { FORMS, formShape, riverCurrent, shoreOf, summitOf } from './land/forms'
 import { patchRadius } from './land/patches'
 import { plantsOf } from './land/plants'
 import { reliefOf } from './land/relief'
@@ -118,6 +118,20 @@ function shorePoints(size: number, level: number, heightAt: (x: number, z: numbe
   return out.length ? [...out, ...top] : []
 }
 
+/** The lowest and the highest of the square, looked at so many times each way: the middle alone says nothing of a mountain beside it. */
+const LOOKS = 24
+function heightsOf(size: number, heightAt: (x: number, z: number) => number): [number, number] {
+  let [low, high] = [Infinity, -Infinity]
+  for (let i = -LOOKS; i <= LOOKS; i++) for (let k = -LOOKS; k <= LOOKS; k++) {
+    const y = heightAt((i / LOOKS) * size * 0.4, (k / LOOKS) * size * 0.4)
+    low = Math.min(low, y)
+    high = Math.max(high, y)
+  }
+  return [Math.max(0, low), Math.max(0, high)]
+}
+/** What a scene of nothing but land is framed by: the middle of its square, from its lowest to its highest ground. */
+const frameBox = (size: number, treeHeight: number, [low, high]: [number, number]) => new BoxGeometry(size * 0.8, high - low + treeHeight, size * 0.8).translate(0, (low + high + treeHeight) / 2, 0)
+
 /** The land itself, for fx.land and for the city: made at once, and planted with the first picture, when the page has set up what it stands. */
 export function landOf(stage: LabStage, plan: LabLandPlan) {
   const { scene } = stage
@@ -211,18 +225,18 @@ export function land(stage: LabStage, sky: Sky, given: LabLandOptions = {}) {
   const lived = share(options.villages, 0) > 0 && level === null && !shape
   const made = landOf(stage, {
     size, level, climate, seed, treeHeight, fine: form === 'great-island', wild: !!shape, isle: ISLES.includes(form!), woods, outcrops, snowline: snowlineOf(CLIMATES[climate].snowline, amount(options.snow, 0) / size || undefined, shape?.snow), town: 0, villages: share(options.villages, 0), lakes: level === null && !shape ? share(options.lakes, lived ? 0.35 : 0) : 0, forests: share(options.forests, lived ? 0.4 : 0), metre: treeHeight / TREE, scale: 1, parent: root, paint: stonyPaint(options.paint, outcrops, String(options.colors?.rock ?? CLIMATES[climate].rock), seed), colors: grounded(options.colors ?? {}),
-    height: reliefOf({ size, height: shape?.height ?? (typeof options.height === 'function' ? options.height : undefined), level, around, seed, pits: CLIMATES[climate].pits ?? 0, beyond: shape?.beyond, endless: shape?.endless }),
+    height: reliefOf({ size, height: shape?.height ?? (typeof options.height === 'function' ? options.height : undefined), level, around, seed, pits: CLIMATES[climate].pits ?? 0, dunes: CLIMATES[climate].dunes, beyond: shape?.beyond, endless: shape?.endless }),
     trees: share(options.trees, 0.5), rocks: share(options.rocks, 0.4), grass: share(options.grass, 0.6),
     allows: (x, z) => !(typeof clear === 'function' && clear(x, z)),
   })
   const scaled = amount(options.treeHeight, 0) / TREE || undefined
-  shares.land = { size, level, metre: treeHeight / TREE, scaled, taken: made.taken, get dug() { return made.dug }, heightAt: made.heightAt, burn: made.burn, crater: (x, z, radius) => { made.dig(x, z, radius, radius * 0.32) }, fell: made.fell, wash: made.wash }
+  shares.land = { current: form === 'river' ? riverCurrent(size, seed, treeHeight / TREE) : undefined, size, level, metre: treeHeight / TREE, scaled, taken: made.taken, get dug() { return made.dug }, heightAt: made.heightAt, burn: made.burn, crater: (x, z, radius) => { made.dig(x, z, radius, radius * 0.32) }, fell: made.fell, wash: made.wash }
   // A scene of nothing but its land is framed by this; where the page has a thing of its own, that is. It is no mesh: nothing draws it, points at it or lies under it.
   // An island in the sea is framed by its shores and its summit, not by the square of water it lies in.
   const shore = form === 'island' || form === 'volcano' || form === 'great-island' ? shorePoints(size, level ?? 0, made.heightAt) : []
   const geometry = shore.length
     ? new BufferGeometry().setAttribute('position', new Float32BufferAttribute(shore, 3))
-    : new BoxGeometry(size * 0.8, treeHeight, size * 0.8).translate(0, made.heightAt(0, 0) + treeHeight / 2, 0)
+: frameBox(size, treeHeight, form ? heightsOf(size, made.heightAt) : [made.heightAt(0, 0), made.heightAt(0, 0)])
   const frame = Object.assign(new Object3D(), { geometry })
   frame.userData = { backdrop: true, frames: true, shore: shore.length > 0 }
   root.add(frame)

@@ -31,6 +31,17 @@ const ONLY_NUMBERS = {
 void main() { vec4 c = texture2D(tDiffuse, at); bool bad = any(isnan(c)) || any(isinf(c)); gl_FragColor = bad ? vec4(0.0, 0.0, 0.0, 1.0) : clamp(c, 0.0, 6.0); }`,
 }
 
+/** Three's high pass takes every surface brighter than its threshold for a light. A white one in full sun passes it, and whole snowfields washed out into a haze
+ * (2026-12-29). This asks more of a surface the less colour it has; what glows in colour, such as lava, is as it was. */
+const LUMA = 'float v = luminance( texel.xyz );'
+export function paleHighPass(fragment: string, pale: number): string {
+  if (!fragment.includes(LUMA)) throw new Error('the high pass of the glow is written another way')
+  return fragment.replace(LUMA, `${LUMA}
+\t\t\tfloat hi = max( texel.r, max( texel.g, texel.b ) );
+\t\t\tfloat grey = 1.0 - clamp( ( hi - min( texel.r, min( texel.g, texel.b ) ) ) / max( hi, 0.001 ) * 2.0, 0.0, 1.0 );
+\t\t\tv -= grey * max( 0.0, ${pale.toFixed(3)} - luminosityThreshold );`)
+}
+
 const SAMPLES = 4
 
 /** Makes the rig, or null when no effect is wanted or the passes cannot be made (the caller then draws plainly). Its targets are multisampled, so the edges stay as smooth as the plain renderer's. */
@@ -50,7 +61,11 @@ export function makeRig(gl: WebGLRenderer, world: ThreeScene, camera: Perspectiv
     composer.setSize(width, height)
     passes.push(new RenderPass(world, camera))
     if (effects.occlusion) passes.push(new GTAOPass(world, camera, width, height))
-    if (effects.bloom) passes.push(new ShaderPass(ONLY_NUMBERS), new UnrealBloomPass(new Vector2(width, height), BLOOM.strength, BLOOM.radius, BLOOM.threshold))
+    if (effects.bloom) {
+      const bloom = new UnrealBloomPass(new Vector2(width, height), BLOOM.strength, BLOOM.radius, BLOOM.threshold)
+      if (effects.pale) bloom.materialHighPassFilter.fragmentShader = paleHighPass(bloom.materialHighPassFilter.fragmentShader, effects.pale)
+      passes.push(new ShaderPass(ONLY_NUMBERS), bloom)
+    }
     passes.push(new OutputPass())
     for (const pass of passes) composer.addPass(pass)
     const made = composer

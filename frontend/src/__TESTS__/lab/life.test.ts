@@ -31,6 +31,15 @@ describe('the bodies of people and animals', () => {
   })
 })
 
+describe('how four legs walk', () => {
+  it.each(['cow', 'horse', 'sheep', 'elephant', 'camel'] as const)('%s puts down one foot after the other, not two at a time', (kind) => {
+    const joint = bodyOf(kind).attributes.joint!
+    const phases = new Set<number>()
+    for (let i = 0; i < joint.count; i++) if (joint.getZ(i) > 0.3) phases.add(Math.round(joint.getW(i) * 100))
+    expect(phases.size).toBe(4)
+  })
+})
+
 describe('fx.life', () => {
   it('goes about its place, on the ground, and not far from it', () => {
     const h = herd({ kind: 'person', count: 20, at: [10, 5], spread: 8, ground: (x) => x * 0.1 })

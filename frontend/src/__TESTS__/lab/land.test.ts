@@ -43,6 +43,15 @@ describe('how large an island of the sea is read', () => {
   })
 })
 
+describe('inland mountains', () => {
+  it('are framed from their foot to their summit, so that the camera does not open inside a slope', () => {
+    const { made, scene } = setting({ size: 200, form: 'mountains', climate: 'snow' })
+    const points = pointsOf(scene)
+    expect(Math.max(...points.map((p) => p.y))).toBeGreaterThanOrEqual(made.summit.y * 0.95)
+    expect(made.summit.y).toBeGreaterThan(20)
+  })
+})
+
 describe('an island in its sea', () => {
   it('is what the picture is filled with, not the whole square of water round it', () => {
     // Framed by the water, an island was a speck in the middle of the picture.

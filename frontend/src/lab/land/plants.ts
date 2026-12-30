@@ -13,7 +13,7 @@ import { CHARRED, FALLEN, GONE, standsOf, WHOLE } from './stands'
 
 /** The most that stand, also beyond a town, where they are small, and the most drawn with their near shape. */
 const MOST = { trees: 7000, beyond: 3600, rocks: 900, tufts: 2600, houses: 6400 }
-const NEAR = { trees: 260, rocks: 90, tufts: 700, houses: 90 }
+const NEAR = { trees: 120, rocks: 90, tufts: 700, houses: 90 }
 const FEW = 0.42
 /** Trees and stones stand out to here, grass to here, in sizes; so many of the first stand about as near as the grass. */
 const TREES_TO = 5
@@ -57,7 +57,8 @@ export function plantsOf(plan: LabLandPlan, few: boolean, woods: (x: number, z: 
   const fields = patched(plan.outcrops ?? [], () => 'rock', PATCH.rocksApart, PATCH.rocks)
   const grow = (kind: LabPlant, general: number, most: number) => {
     const asked = [...forests, ...fields].reduce((sum, p) => sum + (p.kind === kind ? p.count : 0), 0)
-    const stand = stands.add(kind, shapesOf(kind), Math.round(general) + asked, Math.round(most + asked * 0.1), { shadow: kind !== 'tuft', double: kind === 'palm' || kind === 'tuft' })
+    // A kind that grows only where it was asked for has its near shapes too.
+    const stand = stands.add(kind, shapesOf(kind), Math.round(general) + asked, Math.round(most + Math.min(asked, NEAR.trees * share * 0.4)), { shadow: kind !== 'tuft', double: kind === 'palm' || kind === 'tuft' })
     if (stand) planted.push(stand)
   }
   // Up to a half as it always was, and on from there to half as many again at 1.
@@ -104,7 +105,8 @@ export function plantsOf(plan: LabLandPlan, few: boolean, woods: (x: number, z: 
       const steep = plan.wild ? STEEP * 1.6 : STEEP
       return kind === 'rock' || (land.slopeAt(x, z) < (lush && kind !== 'tuft' ? Math.max(steep, JUNGLE_STEEP * lush) : steep) && y / size < (plan.snowline ?? climate.snowline) + (plan.climate === 'snow' ? 1 : 0.02))
     }
-    const highOf = (kind: Kind) => kind === 'tuft' ? 0.07 * (0.6 + 0.8 * random()) : kind === 'rock' ? 0.05 + 0.3 * random() ** 4 : 0.62 + 0.62 * random()
+    // A cactus is mostly shorter than a man or two; a tree is its full height.
+    const highOf = (kind: Kind) => kind === 'tuft' ? 0.07 * (0.6 + 0.8 * random()) : kind === 'rock' ? 0.05 + 0.3 * random() ** 4 : kind === 'cactus' ? 0.22 + 0.5 * random() ** 2 : 0.62 + 0.62 * random()
     const coloursOf = (kind: Kind): readonly string[] => {
       if (kind === 'rock') return [String(plan.colors.rock ?? climate.rock)]
       if (kind === 'tuft') return [climate.tuft]

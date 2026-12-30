@@ -18,6 +18,8 @@ const UP = new Vector3(0, 1, 0)
 /** How high a tree of a street is, in metres; how many are drawn with their near shape; and their colours. */
 const TREE = 10
 const NEAR_TREES = 90
+/** How far from the edge of a road a trunk stands at least, in metres. */
+const ROOM_FOR_A_TRUNK = 0.5
 const LEAVES = ['#4f6638', '#5d7345', '#435834', '#6b7a49']
 const NONE = new Matrix4().makeScale(0, 0, 0)
 
@@ -203,12 +205,28 @@ export function carsOf(plan: CityPlan, traffic: number, random: () => number) {
   }
 }
 
+/** Whether a place is on a road: a tree beside one street may else stand on the one that crosses it. */
+function pavedOf(roads: CityPlan['roads']) {
+  const near = gridOf<[number, number, number, number, number]>(80)
+  for (const { width, line } of roads) for (let i = 0; i + 3 < line.length; i += 2) {
+    const [ax, az, bx, bz] = line.slice(i, i + 4) as [number, number, number, number]
+    const half = width / 2 + ROOM_FOR_A_TRUNK
+    near.add([ax, az, bx, bz, half], [Math.min(ax, bx) - half, Math.min(az, bz) - half, Math.max(ax, bx) + half, Math.max(az, bz) + half])
+  }
+  return (x: number, z: number) => near.at(x, z).some(([ax, az, bx, bz, half]) => {
+    const [dx, dz] = [bx - ax, bz - az]
+    const along = Math.max(0, Math.min(1, ((x - ax) * dx + (z - az) * dz) / (dx * dx + dz * dz || 1)))
+    return Math.hypot(x - ax - dx * along, z - az - dz * along) < half
+  })
+}
+
 export function treesOf(plan: CityPlan, taken: (x: number, z: number) => boolean, random: () => number) {
   const at: [number, number, number][] = []
   const near = (x: number, z: number) => Math.hypot(x, z) < plan.half * 1.3
   const wet = gridOf<number[]>(80)
   for (const [outline] of plan.water) if (outline) wet.add(outline, outline)
-  const free = (x: number, z: number) => near(x, z) && !taken(x, z) && !wet.at(x, z).some((ring) => insideRing(ring, x, z))
+  const paved = pavedOf(plan.roads)
+  const free = (x: number, z: number) => near(x, z) && !taken(x, z) && !paved(x, z) && !wet.at(x, z).some((ring) => insideRing(ring, x, z))
   // A wood is in the green as well, and is planted again far closer.
   const areas = [...plan.green.map((a) => [a, 160] as const), ...(plan.woods ?? []).map((a) => [a, 45] as const)]
   for (const [area, apart] of areas) {

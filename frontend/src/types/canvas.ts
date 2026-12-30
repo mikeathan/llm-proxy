@@ -122,7 +122,12 @@ export interface ContextOwner {
 export interface SceneDetail { round: number; sphere: [number, number]; side: number; torus: [number, number]; curve: number }
 
 /** What a scene gets from post-processing (sceneEffects). */
-export interface SceneEffects { bloom: boolean; occlusion: boolean }
+export interface SceneEffects {
+  bloom: boolean
+  occlusion: boolean
+  /** How bright a grey or white surface must be before it glows, where that is more than a coloured one: sunlit snow is no lamp. */
+  pale?: number
+}
 
 /** A composer for one world, camera and size, and the way to draw it and free it (sceneEffects). */
 export interface SceneRig { render(): void; resize(width: number, height: number): void; dispose(): void }

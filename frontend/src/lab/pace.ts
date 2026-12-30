@@ -19,8 +19,12 @@ const LONGEST_WAIT = 128
 const AWAY_MS = 400
 const GONE_MS = 2500
 
-/** Told how long each picture took, gives back the ratio to draw the next one with. */
-export function paceOf(start: number): (ms: number) => number {
+/** What a phone starts with while it moves: its screen is so fine that the difference is slight, and nearly half the pixels are saved. A picture at rest has all. */
+const PHONE_START = 1.5
+export const startOf = (sharpest: number, small: boolean) => (small ? Math.min(PHONE_START, sharpest) : sharpest)
+
+/** Told how long each picture took, gives back the ratio to draw the next one with. It may go above `start`, up to `sharpest`, where pictures are quick. */
+export function paceOf(start: number, sharpest = start): (ms: number) => number {
   let ratio = start
   let took: number[] = []
   let calm = 0
@@ -44,12 +48,12 @@ export function paceOf(start: number): (ms: number) => number {
     took = []
     sum = 0
     calm = each <= QUICK_MS ? calm + 1 : 0
-    if (calm >= wait && ratio < start) {
+    if (calm >= wait && ratio < sharpest) {
       calm = 0
       tried = true
-      ratio = Math.min(start, ratio / FEWER)
+      ratio = Math.min(sharpest, ratio / FEWER)
       // Back at all of them: the next slow spell is judged by itself.
-      if (ratio === start) [first, helped] = [0, false]
+      if (ratio === sharpest) [first, helped] = [0, false]
       return ratio
     }
     if (each <= SLOW_MS) {

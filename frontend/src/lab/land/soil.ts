@@ -33,7 +33,7 @@ const VERTEX = `
 attribute vec4 laid; attribute vec3 state; varying vec3 vLand; varying vec3 vUp; varying vec4 vLaid; varying vec3 vState;`
 const HELP = `
 uniform sampler2D grain; uniform vec3 cGrass; uniform vec3 cGrass2; uniform vec3 cSoil; uniform vec3 cRock; uniform vec3 cSand; uniform vec3 cSnow; uniform vec3 cWood; uniform vec3 cTown;
-uniform float loose; uniform float sandy; uniform float lush; uniform float wide; uniform float scale; uniform float bare; uniform float snowline; uniform float shore; uniform float town; uniform float fields; uniform vec3 edgeHigh; uniform vec3 edgeTurn; uniform vec4 armWay; uniform vec4 armLong; uniform float edgeLeast;
+uniform float ripples; uniform float loose; uniform float sandy; uniform float lush; uniform float wide; uniform float scale; uniform float bare; uniform float snowline; uniform float shore; uniform float town; uniform float fields; uniform vec3 edgeHigh; uniform vec3 edgeTurn; uniform vec4 armWay; uniform vec4 armLong; uniform float edgeLeast;
 varying vec3 vLand; varying vec3 vUp; varying vec4 vLaid; varying vec3 vState;
 uniform float metre; uniform float netSeed;
 // The same net of streets as in settle.ts.
@@ -95,10 +95,21 @@ const PAINT = `
   float lod = log2(off1 * 0.55), step1 = exp2(-floor(lod));
   vec4 fine1 = mix(grainAt(onto, dx1, dy1, step1), grainAt(onto, dx1, dy1, step1 * 0.5), fract(lod));
   vec4 broad = grainAt(onto + 0.21 * wide, dx1, dy1, 0.45 / wide), patch1 = grainAt(onto.yx, dx1.yx, dy1.yx, 2.3 / wide);
+  // On a steep face a pattern laid on from above is drawn out into streaks: there it is taken from the two sides it faces, more of the one it faces more.
+  float steep1 = smoothstep(0.18, 0.4, 1.0 - up1.y);
+  if (steep1 > 0.0) {
+    vec2 from = pow(abs(up1.xz), vec2(4.0));
+    float more = from.x / max(1e-4, from.x + from.y);
+    vec2 sa = vLand.zy, sb = vLand.xy;
+    vec4 fa = grainAt(sa, dFdx(sa), dFdy(sa), step1), fb = grainAt(sb, dFdx(sb), dFdy(sb), step1);
+    vec4 pa = grainAt(sa, dFdx(sa), dFdy(sa), 2.3 / wide), pb = grainAt(sb, dFdx(sb), dFdy(sb), 2.3 / wide);
+    fine1 = mix(fine1, mix(fb, fa, more), steep1);
+    patch1 = mix(patch1, mix(pb, pa, more), steep1);
+  }
   float slope1 = 1.0 - up1.y, rough1 = fine1.g - 0.5;
   float high = vLand.y / wide;
   vec3 ground = mix(cGrass, cGrass2, smoothstep(0.36, 0.64, broad.r * 0.6 + patch1.g * 0.4 + rough1 * 0.25));
-  ground = mix(ground, cSoil, smoothstep(0.78 - bare * 0.5, 0.92 - bare * 0.4, patch1.r + rough1 * 0.35));
+  ground = mix(ground, cSoil, smoothstep(0.78 - bare * 0.5, 0.92 - bare * 0.4, patch1.r + rough1 * 0.35) * (1.0 - 0.65 * ripples));
   float beach1 = 1.0 - smoothstep(0.010 * sandy, 0.022 * sandy, high - shore);
   // Where the real map covers the place it says what is here; else the sums do.
   vec2 metres = vLand.xz / metre;
@@ -143,7 +154,9 @@ const PAINT = `
   float away = smoothstep(3.0, 11.0, pxm);
   ground = mix(ground, canopy(mat2(0.6, 0.8, -0.8, 0.6) * metres / 6.0 + (vec2(broad.g, patch1.b) - 0.5) * 24.0, pxm / 6.0, ground), crowns * away * (1.0 - stony));
   ground *= 1.0 + crowns * away * 0.7 * (patch1.g * 0.6 + broad.b * 0.4 - 0.5);
-  ground = mix(ground, cRock * (0.72 + 0.6 * fine1.r), stony);
+  // Bare rock lies in beds, which lean and break: a cliff is no one grey.
+  float beds = sin(vLand.y / metre * 0.55 + patch1.g * 7.0 + broad.r * 9.0) * 0.5 + sin(vLand.y / metre * 0.13 + broad.b * 11.0) * 0.5;
+  ground = mix(ground, cRock * (0.72 + 0.6 * fine1.r) * (1.0 + 0.2 * beds * steep1), stony);
   float white = smoothstep(snowline - 0.05, snowline + 0.07, high + (broad.g - 0.5) * 0.12) * (1.0 - smoothstep(0.24, 0.42, slope1 + rough1 * 0.2));
   ground = mix(ground, cSnow, white);
   float beach = 1.0 - smoothstep(0.010 * sandy, 0.022 * sandy, high - shore + rough1 * 0.008 * sandy);
@@ -156,6 +169,9 @@ const PAINT = `
   float built = 1.0 - smoothstep(town * 0.86, town * 1.12, length(vLand.xz) / edge + (patch1.r - 0.5) * town * 0.9);
   ground = mix(ground, cTown, town > 0.0 ? built : 0.0);
   ground = mix(ground, vLaid.rgb, vLaid.a * smoothstep(0.0, 0.35, vLaid.a + rough1 * 0.5));
+  // Small ripples the wind leaves in loose sand, across the way it goes; too fine to be seen far off, and gone there.
+  float ripple = sin(dot(metres, vec2(0.93, 0.37)) * 4.5 + patch1.g * 9.0 + broad.r * 14.0);
+  ground *= 1.0 + 0.09 * ripples * ripple * (1.0 - smoothstep(0.15, 0.45, pxm)) * (1.0 - steep1) * (1.0 - stony);
   ground *= 0.72 + 0.56 * mix(fine1.g, 0.5, smoothstep(3.0, 9.0, off1 / wide));
   vec3 ash = mix(vec3(0.028, 0.024, 0.021), vec3(0.12, 0.105, 0.09), fine1.r * fine1.g * 1.6);
   ground = mix(ground, ash, 0.95 * smoothstep(0.05, 0.6, vState.x + rough1 * 0.5 * step(0.01, vState.x)));
@@ -226,7 +242,7 @@ export function soilOf(plan: LabLandPlan, few: boolean, wooded: (x: number, z: n
     grain: { value: noisePicture() }, cGrass: { value: colour('grass') }, cGrass2: { value: colour('grass2') }, cSoil: { value: colour('soil') }, cRock: { value: colour('rock') }, cSand: { value: colour('sand') }, cSnow: { value: colour('snow') },
     ...edgeOf(plan.suburbs?.seed ?? plan.seed, !!plan.suburbs?.mapped),
     ...use.uniforms,
-    cWood: { value: wood }, cTown: { value: new Color('#6f6d68') }, loose: { value: plan.isle ? 1 : 0 }, sandy: { value: plan.fine ? SANDY : 1 }, lush: { value: plan.wild && level !== null ? (climate.lush ?? 0) : 0 }, wide: { value: size }, scale: { value: plan.scale }, bare: { value: climate.bare }, snowline: { value: plan.snowline ?? climate.snowline }, shore: { value: level === null ? -1e3 : level / size }, town: { value: plan.map ? 0 : plan.town }, fields: { value: plan.fields ?? 0 }, metre: { value: plan.metre }, netSeed: { value: plan.seed },
+    cWood: { value: wood }, cTown: { value: new Color('#6f6d68') }, loose: { value: plan.isle ? 1 : 0 }, sandy: { value: plan.fine ? SANDY : 1 }, lush: { value: plan.wild && level !== null ? (climate.lush ?? 0) : 0 }, wide: { value: size }, ripples: { value: climate.dunes ? 1 : 0 }, scale: { value: plan.scale }, bare: { value: climate.bare }, snowline: { value: plan.snowline ?? climate.snowline }, shore: { value: level === null ? -1e3 : level / size }, town: { value: plan.map ? 0 : plan.town }, fields: { value: plan.fields ?? 0 }, metre: { value: plan.metre }, netSeed: { value: plan.seed },
   }
   const material = new MeshStandardMaterial({ roughness: 0.96, metalness: 0 })
   plan.dress?.(material)

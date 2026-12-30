@@ -787,3 +787,13 @@ describe('water held back by what is fixed', () => {
     expect(standing()).toHaveLength(0)
   })
 })
+
+describe('the land a world stands on', () => {
+  it('is solid well beyond the square, as far as a thing rolls or is thrown', async () => {
+    const land = (shares: LabSceneShares) => { shares.land = { size: 100, level: null, metre: 1, dug: 0, heightAt: () => 2 } }
+    const { world, run } = await scene({}, land)
+    const ball = world.add(box(1, 120, 6, -130), { material: 'wood' })
+    run(3)
+    expect(ball.position.y).toBeCloseTo(2.5, 1)
+  })
+})

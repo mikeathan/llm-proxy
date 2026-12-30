@@ -27,6 +27,8 @@ const WETS = 6
 const MELTS = 10
 const DRIES = 40
 const CALM_DUST = 4
+/** The widest a flake or a cloud of dust is drawn, as a share of the picture's height. */
+const MOST_SHARE = { snow: 0.011, dust: 0.16 }
 
 const PLACE = `
 uniform float time; uniform float wide; uniform vec3 middle; uniform vec3 going; uniform sampler2D above; uniform vec4 seen; uniform float amount; uniform float ground;
@@ -44,14 +46,16 @@ void main() { gl_FragColor = vec4(tint, 0.42 * (1.0 - vEnd));
   #include <colorspace_fragment>
 }`
 const DOT_VERTEX = `${PLACE}
-uniform float tall; uniform float size; uniform float sways; varying float vSeed;
+uniform float tall; uniform float size; uniform float most; uniform float sways; varying float vSeed; varying float vNear;
 void main() { vSeed = seed.w / max(0.01, amount); vec3 p = placed(seed.xyz);
   p.xz += sin(time * (0.6 + seed.xy) + seed.zx * 40.0) * wide * sways;
   vec4 at = viewMatrix * vec4(p, 1.0); gl_Position = hidden(p) > 0.5 ? vec4(2.0, 2.0, 2.0, 1.0) : projectionMatrix * at;
-  gl_PointSize = clamp(tall * wide * size * (0.6 + 0.8 * seed.x) * projectionMatrix[1][1] / max(0.01, -at.z), 1.0, 160.0); }`
+  // What is right before the eye is a great soft disc, not a flake: it is held to a share of the picture's height, and fades as it comes near.
+  vNear = smoothstep(0.03 * wide, 0.16 * wide, -at.z);
+  gl_PointSize = clamp(tall * wide * size * (0.6 + 0.8 * seed.x) * projectionMatrix[1][1] / max(0.01, -at.z), 1.0, max(1.0, tall * most)); }`
 const DOT_FRAGMENT = `
-uniform vec3 tint; uniform float dense; varying float vSeed;
-void main() { float r = length(gl_PointCoord * 2.0 - 1.0); if (r > 1.0) discard; gl_FragColor = vec4(tint, dense * smoothstep(1.0, 0.2, r));
+uniform vec3 tint; uniform float dense; varying float vSeed; varying float vNear;
+void main() { float r = length(gl_PointCoord * 2.0 - 1.0); if (r > 1.0) discard; gl_FragColor = vec4(tint, dense * vNear * smoothstep(1.0, 0.2, r));
   #include <colorspace_fragment>
 }`
 
@@ -118,8 +122,8 @@ export function weather(stage: LabStage, options: LabWeatherOptions = {}) {
   })
   const falls = {
     rain: new LineSegments(seeds(DROPS, 2), made(false, '#b8c8d8', {})),
-    snow: new Points(seeds(FLAKES), made(true, '#ffffff', { size: { value: 0.0035 }, sways: { value: 0.006 }, dense: { value: 0.9 } })),
-    dust: new Points(seeds(GRAINS), made(true, '#b89468', { size: { value: 0.075 }, sways: { value: 0.02 }, dense: { value: 0.09 } })),
+    snow: new Points(seeds(FLAKES), made(true, '#ffffff', { size: { value: 0.0035 }, most: { value: MOST_SHARE.snow }, sways: { value: 0.006 }, dense: { value: 0.9 } })),
+    dust: new Points(seeds(GRAINS), made(true, '#b89468', { size: { value: 0.075 }, most: { value: MOST_SHARE.dust }, sways: { value: 0.02 }, dense: { value: 0.09 } })),
   }
   const kinds = ['rain', 'snow', 'dust'] as const
   for (const kind of kinds) {

@@ -6,7 +6,7 @@ import { floatsOn } from './float'
 import { frontSpray } from './frontSpray'
 import { churn } from './bore'
 import { wreckageOn } from './wreckage'
-import { CALMS, calmAt, MOST_WAVES, WAVES_GLSL, waveAt, wavesOf } from './waves'
+import { CALMS, calmAt, MOST_WAVES, SHARP, WAVES_GLSL, waveAt, wavesOf } from './waves'
 import { burst } from './burst'
 import { BOMBS, strike } from './strike'
 import { liquid } from './liquid'
@@ -38,6 +38,10 @@ void main() { way = position; vec4 at = projectionMatrix * vec4(mat3(viewMatrix)
 const SKY_FRAGMENT = `
 uniform sampler2D grain; uniform vec3 top; uniform vec3 horizon; uniform vec3 sun; uniform vec3 sunColor; uniform float clouds; uniform float stars; uniform float time; uniform float disc; uniform float flash; uniform vec3 flashFrom; uniform float below;
 varying vec3 way;
+// How thick the cloud is over a place of its sheet: great heaps, broken into smaller ones, with a ragged edge.
+float cloudAt(vec2 p) {
+  return texture2D(grain, p + time * 0.0012).r * 1.05 + texture2D(grain, p * 2.7 - time * 0.0016).g * 0.42 + (texture2D(grain, p * 7.9 + time * 0.0009 + 0.37).r - 0.5) * 0.26;
+}
 float speck(vec3 p) { p = fract(p * vec3(0.1031, 0.1030, 0.0973)); p += dot(p, p.yxz + 33.33); return fract((p.x + p.y) * p.z); }
 void main() {
   vec3 d = normalize(way);
@@ -49,13 +53,21 @@ void main() {
   if (stars > 0.0) { vec3 s = d * 260.0; float k = speck(floor(s)); float c = length(fract(s) - 0.5); colour += step(1.0 - 0.006 * stars, k) * smoothstep(0.45, 0.0, c) * (0.4 + 2.0 * fract(k * 991.0)); }
   if (clouds > 0.0 && d.y > 0.015) {
     vec2 p = d.xz / (d.y + 0.12) * 0.09;
-    vec4 a = texture2D(grain, p + time * 0.0012);
-    vec4 b = texture2D(grain, p * 2.7 - time * 0.0016);
-    float full = smoothstep(1.02 - clouds * 0.75, 1.32 - clouds * 0.6, a.r * 1.05 + b.g * 0.42);
-    float lit = 0.62 + 0.5 * clamp(dot(normalize(vec3(a.b - 0.5, 0.35, a.a - 0.5)), sun), 0.0, 1.0);
-    colour = mix(colour, mix(horizon, vec3(1.0), 0.45) * lit * (0.45 + sunColor * 0.65), full * smoothstep(0.015, 0.16, d.y) * 0.92);
+    float thick = cloudAt(p), from = 1.02 - clouds * 0.75;
+    float full = smoothstep(from, from + 0.24 + clouds * 0.1, thick);
+    if (full > 0.0) {
+      // Towards the sun there is less cloud on its lit side and more on its far one; its heart is dull, its thin rim bright.
+      float toward = cloudAt(p + normalize(sun.xz + vec2(1e-4)) * 0.014);
+      float lit = clamp(0.72 - (toward - thick) * 3.2, 0.0, 1.0);
+      float deep = smoothstep(from + 0.12, from + 0.55, thick);
+      vec3 bright = mix(horizon, vec3(1.0), 0.55) * (0.5 + sunColor * 0.68);
+      vec3 dull = mix(horizon, top, 0.35) * 0.82;
+      vec3 puff = mix(dull, bright, lit * (1.0 - 0.55 * deep));
+      puff += sunColor * pow(near, 8.0) * (1.0 - deep) * 0.35;
+      colour = mix(colour, puff, full * smoothstep(0.015, 0.16, d.y) * 0.94);
+    }
     // Lightning lights the clouds from inside, most round where it strikes.
-    colour += vec3(0.72, 0.78, 1.0) * flash * full * smoothstep(0.015, 0.16, d.y) * (0.06 + 0.7 * pow(max(0.0, dot(d, flashFrom)), 9.0)) * (0.4 + a.r);
+    colour += vec3(0.72, 0.78, 1.0) * flash * full * smoothstep(0.015, 0.16, d.y) * (0.06 + 0.7 * pow(max(0.0, dot(d, flashFrom)), 9.0)) * (0.4 + 0.5 * thick);
   }
   colour += vec3(0.5, 0.56, 0.8) * flash * 0.05;
   // As a light it is paler than it looks, and the ground throws some of it back (skyLight.ts).
@@ -143,6 +155,18 @@ float ringsAt(vec2 p, inout vec2 slope) {
   }
   return churn;
 }
+${WAVES_GLSL}
+// The swell goes on past the square, where the sheet is too coarse to be bent by it: there it is in the light alone, and fades before it is finer than a dot.
+vec2 swellBeyond(vec3 at, float far) {
+  float t = clamp((side * 0.5 - max(abs(at.x), abs(at.z))) / (side * ${CALMS.toFixed(2)}), 0.0, 1.0);
+  float out1 = (1.0 - t * t * (3.0 - 2.0 * t)) / (1.0 + far / (side * 2.0));
+  vec2 tilt = vec2(0.0);
+  for (int i = 0; i < ${MOST_WAVES}; i++) {
+    float phase = dot(waves[i].xy, at.xz) - waves[i].z * time;
+    tilt += waves[i].w * ${(SHARP).toFixed(2)} * pow(max(0.0, 0.5 + 0.5 * sin(phase)), ${(SHARP - 1).toFixed(2)}) * cos(phase) * waves[i].xy;
+  }
+  return tilt * out1;
+}
 const float TURN = 1.4;
 vec2 slopeAt(vec2 p) { return (texture2D(grain, p * 1.7 + time * vec2(0.012, 0.008)).ba - 0.5) + (texture2D(grain, p * 5.3 - time * vec2(0.016, 0.021)).ba - 0.5) * 0.7; }
 float laceAt(vec2 p) { return texture2D(grain, p * 4.0).r * 0.3 + texture2D(grain, p * 9.0 + 0.37).g * 0.4 + texture2D(grain, p * 23.0 + 0.71).r * 0.45; }
@@ -162,8 +186,15 @@ void main() {
   slope *= ripples * (0.55 + 0.5 * min(1.0, speed / 6.0) + 0.9 * vMud * min(1.0, speed / 4.0)) / (1.0 + far / unit * 0.7);
   slope += mix(slopeAt(pa * 0.23), slopeAt(pb * 0.23), turn) * ripples * (vMud * 0.6 + 0.5 * min(1.0, speed / 5.0));
   float lace = mix(laceAt(pa), laceAt(pb), turn);
+  if (side > 0.0) {
+    // The foam of a swell is drawn out along its crests and torn across them.
+    vec2 dir = normalize(waves[0].xy + vec2(1e-5, 0.0));
+    vec2 q = vec2(dot(p, dir) * 2.6 - time * 0.02, dot(p, vec2(-dir.y, dir.x)) * 0.8);
+    lace = mix(lace, laceAt(q) * 0.65 + laceAt(q * 2.7 + 0.19) * 0.45, 0.75);
+  }
   float foam = max(vFoam, ringsAt(place.xz, slope) * 0.9);
-  vec3 n = normalize(up + vec3(slope.x, 0.0, slope.y) + vec3(slope.x, 0.0, slope.y) * vFoam * 2.0);
+  vec2 beyond = side > 0.0 ? swellBeyond(place, far) : vec2(0.0);
+  vec3 n = normalize(up - vec3(beyond.x, 0.0, beyond.y) + vec3(slope.x, 0.0, slope.y) + vec3(slope.x, 0.0, slope.y) * vFoam * 2.0);
   float fresnel = 0.02 + 0.98 * pow(1.0 - max(dot(n, view), 0.0), 5.0);
   vec3 r = reflect(-view, n); r.y = abs(r.y);
   vec3 mirror = mix(horizon, top, pow(r.y, 0.5));
@@ -286,6 +317,17 @@ function water(stage: LabStage, options: LabWaterOptions = {}) {
       own.mud.setX(i, mud / wet)
     }
   }
+  /** A river runs on in water that lies still: what is added here is seen to go by, and carries what floats. */
+  const drift = () => {
+    const current = shares.land?.current
+    if (!current) return
+    for (let i = 0; i < tops.length; i++) {
+      if (flow!.depth[i]! <= DRY) continue
+      const way = current(at.getX(i), at.getZ(i))
+      own.runs.array[2 * i] += way.x
+      own.runs.array[2 * i + 1] += way.z
+    }
+  }
   const e = size / 2
   let now = 0
   let drawn = false
@@ -313,6 +355,7 @@ function water(stage: LabStage, options: LabWaterOptions = {}) {
       } else tops[i] = level + (height ? height(at.getX(i), at.getZ(i), time) * calm[i]! : 0)
     }
     carried?.update(dt)
+    if (carried) drift()
     // The front of a flood breaks, and what it brought down floats on it (ADR-0210).
     if (carried) churn({ n, cell, film: flow!.film, depth: flow!.depth, rest: flow!.rest, runs: carried.runs, tops, foam: carried.foam }, time)
     wreckage?.step(dt)
@@ -353,7 +396,9 @@ function water(stage: LabStage, options: LabWaterOptions = {}) {
   }
 }
 
-const glow = (gl: WebGLRenderer, scene: Scene, camera: PerspectiveCamera, width: number, height: number) => makeRig(gl, scene, camera, { bloom: true, occlusion: false }, width, height)
+/** Sunlit snow, sand and white walls stay below this; a white flash or a lamp of emissiveIntensity 2 is above it. */
+const PALE_GLOWS = 1.8
+const glow = (gl: WebGLRenderer, scene: Scene, camera: PerspectiveCamera, width: number, height: number) => makeRig(gl, scene, camera, { bloom: true, occlusion: false, pale: PALE_GLOWS }, width, height)
 
 Object.assign(globalThis, { fx: { sky, water, liquid, particles, burst, strike, bombs: BOMBS, texture, noise, glow, surface, box, fit, weather, beam } })
 // The stage's own, and no name for a page.

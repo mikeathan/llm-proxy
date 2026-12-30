@@ -93,6 +93,13 @@ describe('fx.weather', () => {
     w.reset()
     expect([w.lightning, shares.flash!.value]).toEqual([0, 0])
   })
+  it('draws no flake as a great disc in front of the camera, and lets dust be large', () => {
+    const { scene } = sky({ snow: 1, dust: 1 })
+    const most = scene.children.flatMap((o) => ((o as Mesh).material as { uniforms?: { most?: { value: number } } } | undefined)?.uniforms?.most?.value ?? [])
+    const [snow, dust] = most as [number, number]
+    expect(snow).toBeLessThanOrEqual(0.015)
+    expect(dust).toBeGreaterThan(snow)
+  })
   it('takes a wind that is a vector', () => {
     const { shares } = sky({ wind: new Vector3(4, 0, 2) })
     expect(shares.wind!.toArray()).toEqual([4, 0, 2])

@@ -22,10 +22,10 @@ const COLOUR = `
 { float alive = mix(0.12, 1.0, smoothstep(0.012, 0.04, max(instanceColor.r, max(instanceColor.g, instanceColor.b))));
   vColor.rgb = color * mix(vec3(alive), instanceColor.rgb, own); }`
 /** A plant bends with the wind, whichever way it is turned. One the camera would be inside draws in its height; every other stays, also before what is looked
- * at. The leaves of a crown end raggedly where it is seen from the side. */
+ * at. */
 const VERTEX = `
 #include <begin_vertex>
-{ vLeaf = position; vLeafy = leaf;
+{ vLeaf = position; vLeafy = leaf; vCard = card;
   vec3 root = instanceMatrix[3].xyz;
   float high1 = length(instanceMatrix[1].xyz);
   if (leaf > -1.5) {
@@ -43,7 +43,13 @@ const FRAGMENT = `#include <color_fragment>
   if (vLeafy > 0.05) {
     vec4 l = texture2D(grain, vLeaf.xy * 1.9 + vLeaf.zx * 1.1);
     vec4 k = texture2D(grain, vLeaf.zy * 3.7 + 0.3);
-    if (vLeafy > 0.9 && abs(dot(normalize(vNormal), normalize(vViewPosition))) < 0.62 * (l.g * 1.7 - 0.45)) discard;
+    // A cluster of leaves ends raggedly, with gaps in it: its own shape is never seen.
+    if (vCard.x > -0.5) {
+      float kind = floor(vCard.x * 0.5);
+      vec2 c = vec2(vCard.x - 2.0 * kind, vCard.y) * 2.0 - 1.0;
+      float tear = texture2D(grain, c * 0.6 + kind * vec2(0.37, 0.61)).g;
+      if (length(c) + (tear - 0.5) * 2.6 > 0.82) discard;
+    }
     diffuseColor.rgb *= 0.55 + 0.95 * mix(l.g, k.g, 0.5);
   }`
 
@@ -51,8 +57,8 @@ function matter(uniforms: object, double: boolean) {
   const material = new MeshStandardMaterial({ vertexColors: true, roughness: 0.9, side: double ? 2 : 0 })
   material.onBeforeCompile = (s) => {
     Object.assign(s.uniforms, uniforms)
-    s.vertexShader = s.vertexShader.replace('#include <common>', '#include <common>\nattribute float leaf; attribute float own; uniform vec3 eye; uniform vec2 sway; uniform float time; varying vec3 vLeaf; varying float vLeafy;').replace('#include <color_vertex>', COLOUR).replace('#include <begin_vertex>', VERTEX)
-    s.fragmentShader = s.fragmentShader.replace('#include <common>', '#include <common>\nuniform sampler2D grain; varying vec3 vLeaf; varying float vLeafy;').replace('#include <color_fragment>', FRAGMENT)
+    s.vertexShader = s.vertexShader.replace('#include <common>', '#include <common>\nattribute float leaf; attribute float own; attribute vec2 card; uniform vec3 eye; uniform vec2 sway; uniform float time; varying vec3 vLeaf; varying float vLeafy; varying vec2 vCard;').replace('#include <color_vertex>', COLOUR).replace('#include <begin_vertex>', VERTEX)
+    s.fragmentShader = s.fragmentShader.replace('#include <common>', '#include <common>\nuniform sampler2D grain; varying vec3 vLeaf; varying float vLeafy; varying vec2 vCard;').replace('#include <color_fragment>', FRAGMENT)
   }
   material.customProgramCacheKey = () => 'lab-stands'
   return material
@@ -100,15 +106,18 @@ export function standsOf<K extends string>(size: number) {
   const sorted = { eye: new Vector3(Infinity, 0, 0), aim: new Vector3(), quality: 1 }
   const [eye, aim, off, way] = [uniforms.eye.value, new Vector3(), new Vector3(), new Vector3()]
   const anew = () => { sorted.eye.set(Infinity, 0, 0) }
-  const RINGS = 24
+  const RINGS = 96
   const rings = new Uint16Array(RINGS)
   /** As far as the near shapes reach: counted in rings, which is quicker than putting some thousand in order. */
   function reachOf({ matrices, high }: LabStand<K>, count: number, room: number): number {
     rings.fill(0)
     const step = (size * 3) / RINGS
+    // Those behind the camera take none of the near shapes, or half of them were spent where nobody looks.
     for (let i = 0; i < count; i++) {
-      const ring = Math.floor(off.fromArray(matrices, i * 16 + 12).distanceTo(eye) / step)
-      if (ring < RINGS) rings[ring]!++
+      off.fromArray(matrices, i * 16 + 12).sub(eye)
+      const away = off.length()
+      const ring = Math.floor(away / step)
+      if (ring < RINGS && off.dot(way) >= BESIDE * away - size * 0.1) rings[ring]!++
     }
     // What is a few dots high needs no more than its far shape.
     const small = 45 * high * (matrices[5] || 1)

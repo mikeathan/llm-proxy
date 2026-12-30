@@ -33,8 +33,8 @@ const TURNS = 8
 /** Squares along each side of the ground of a city once there is a crater in it, and how far that ground reaches, in halves of the city. */
 const DUG_CELLS = 160
 /** The solid ground of a land: so many squares along each side, over so many of its sizes. */
-const LAND_CELLS = 144
-const LAND_REACH = 1.5
+const LAND_CELLS = 288
+const LAND_REACH = 3
 const DUG_REACH = 1.4
 /** A hit slower than this, in metres a second, is a touch; and two that lie on each other are not told of again for so long, in steps. */
 const TOUCH = 0.35
