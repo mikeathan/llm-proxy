@@ -34,6 +34,8 @@ export function ruinsOf(stage: LabStage): LabRuins {
   stage.scene.add(rubble)
   const pieces: Piece[] = []
   let standing: Standing[] | null = null
+  /** How many things the scene held when its buildings were last looked for. */
+  let held = 0
   let gone: { root: Object3D; lights: Light[] }[] = []
   const cut: BufferGeometry[] = []
   const sturdyHarm = new Map<number, number>()
@@ -68,10 +70,19 @@ export function ruinsOf(stage: LabStage): LabRuins {
     return out
   }
 
+  /** The buildings of the page: looked for when it first matters, and again when the scene has been given or has lost something. */
+  function houses(): Standing[] {
+    const things = stage.scene.children.length
+    if (!standing) standing = found()
+    else if (things !== held) standing.push(...found().filter((f) => !standing!.some((s) => s.root === f.root)))
+    held = things
+    return standing
+  }
+
   /** A thing fixed in the world that is of a building's size. */
   const housed = (t: LabSturdy) => t.height >= LOW * metre() * 0.5 && t.height <= HIGH * metre() && Math.max(t.width, t.depth) <= WIDE * metre()
   /** How many pieces one house may come to: all that stand share what there is room for, so that the last to fall leaves rubble too. */
-  const share = () => Math.min(PIECES, Math.floor(most / Math.max(1, (standing ??= found()).length + taken + (shares.sturdy?.().filter(housed).length ?? 0))))
+  const share = () => Math.min(PIECES, Math.floor(most / Math.max(1, houses().length + taken + (shares.sturdy?.().filter(housed).length ?? 0))))
 
   function throwPiece(mesh: Mesh, run: Vector3, push: number) {
     const m = metre()
@@ -188,7 +199,7 @@ export function ruinsOf(stage: LabStage): LabRuins {
   const run = new Vector3()
   /** A burnt house falls where it stands. */
   const blaze = blazeOf(stage, {
-    all: () => (standing ??= found()),
+    all: houses,
     others: (x, z, within) => { let at: { x: number; z: number } | null = null; field.without(reactor, () => { at = field.fire(x, z, within) }); return at },
     burning: () => field.burning(),
     fall: (s) => { run.set(0, 0, 0); wreck(s.root, run, share()) },
@@ -223,7 +234,7 @@ export function ruinsOf(stage: LabStage): LabRuins {
         if (wears(force, t, t.width, t.depth, t.height, so, seconds)) fells(t, share())
         sturdyHarm.set(t.id, so.harm)
       })
-      for (const s of (standing ??= found())) {
+      for (const s of houses()) {
         if (s.root.visible && wears(force, s.centre, s.size.x, s.size.z, s.size.y, s, seconds)) wreck(s.root, run, share())
       }
     },
@@ -243,7 +254,7 @@ export function ruinsOf(stage: LabStage): LabRuins {
         if (gives(so, t, t.height)) fells(t, share())
         shakenHarm.set(t.id, so.harm)
       })
-      for (const s of (standing ??= found())) if (s.root.visible && gives(s.shaken, s.centre, s.size.y)) wreck(s.root, run, share())
+      for (const s of houses()) if (s.root.visible && gives(s.shaken, s.centre, s.size.y)) wreck(s.root, run, share())
     },
     blast(x, z, radius) {
       /** Whether the blast reaches a place; if it does, `run` is how it throws what stands there. */
@@ -256,9 +267,9 @@ export function ruinsOf(stage: LabStage): LabRuins {
         return true
       }
       shares.sturdy?.().filter(housed).forEach((t) => { if (reaches(t)) fells(t, share()) })
-      const houses = (standing ??= found())
-      const shielded = shelterOf(stage.scene, new Set([rubble, ...houses.map((s) => s.root)]), metre(), x, z, radius, shares.land?.heightAt)
-      for (const s of houses) if (s.root.visible && reaches(s.centre) && !shielded(s.centre, s.size.y)) wreck(s.root, run, share())
+      const built = houses()
+      const shielded = shelterOf(stage.scene, new Set([rubble, ...built.map((s) => s.root)]), metre(), x, z, radius, shares.land?.heightAt)
+      for (const s of built) if (s.root.visible && reaches(s.centre) && !shielded(s.centre, s.size.y)) wreck(s.root, run, share())
     },
     reset() {
       for (const { root, lights } of gone) {

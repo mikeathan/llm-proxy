@@ -49,9 +49,13 @@ export function shelterOf(scene: Object3D, houses: Set<Object3D>, metre: number,
   return (at: At, height: number): boolean => {
     if (Math.hypot(at.x - x, at.z - z) <= radius * CLOSE) return false
     const foot = at.y - height / 2
-    for (let i = 1; ground && i < STEPS; i++) {
-      const t = i / STEPS
-      if (ground(x + (at.x - x) * t, z + (at.z - z) * t) > foot + height) return true
+    // A hill shields what it rises between: above the line from the blast to the roof, so that nothing below a summit is hidden by its own slope.
+    if (ground) {
+      const from = ground(x, z) + LEAST * metre
+      for (let i = 1; i < STEPS; i++) {
+        const t = i / STEPS
+        if (ground(x + (at.x - x) * t, z + (at.z - z) * t) > from + (foot + height - from) * t) return true
+      }
     }
     found ??= walls(scene, houses, metre)
     return found.some((box) => box.max.y >= foot + height * HIGH_ENOUGH && !box.containsPoint(at as Vector3) && !box.containsPoint(new Vector3(x, box.min.y, z)) && crosses(box, { x, z }, at))

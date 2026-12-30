@@ -291,4 +291,16 @@ describe('what stands behind something solid', () => {
     s.field.strike(blast())
     expect(near.visible).toBe(false)
   })
+  it('is not hidden from a blast on a hill above it by the slope it stands below', () => {
+    expect(set((s) => { s.shares.land = { size: 100, level: null, metre: 1, dug: 0, heightAt: (x) => Math.max(0, 20 - Math.max(0, x) * 1.25) } })).toBe(false)
+  })
+  it('is met like the rest where the page built it after the first blast', () => {
+    const s = scene()
+    ruinsOf(s.stage)
+    s.field.strike(blast())
+    const later = house(8)
+    s.stage.scene.add(later)
+    s.field.strike(blast())
+    expect(later.visible).toBe(false)
+  })
 })
