@@ -15,6 +15,7 @@ import { pathsOf, pave, streetsOf } from './city/streets'
 import { isSmall } from './small'
 import { realHeight } from './land/use'
 import { areasOf, flatOf, gridOf, insideRing, ribbonsOf, solidsOf } from './city/shapes'
+import { shakeOf } from './city/shake'
 import { hazeOver } from './haze'
 import { noise } from './noise'
 import type { LabLandMaker } from '../types/labLand'
@@ -273,7 +274,9 @@ function city(stage: LabStage, options: LabCityOptions = {}) {
 
   // The stage fits its shadow to the scene; the lift that keeps a surface from shading itself goes by the size of the shadow's own dots, or it eats every small one.
   let aimed = false
+  const shake = shakeOf(look.sway.value, metre)
   stage.onFrame((dt, time) => {
+    shake.step(dt)
     const shadow = stage.sun?.shadow
     if (!aimed && shadow) {
       aimed = true
@@ -412,8 +415,8 @@ function city(stage: LabStage, options: LabCityOptions = {}) {
     /** How dark it is, 0 to 1: the windows light up. The light of the scene is the scene's own. */
     get night() { return look.night.value },
     set night(v: number) { look.night.value = share(v, 0) },
-    /** How far what is 100 metres high is moved just now, in the scene's units: for a quake or a storm, at every step. */
-    sway(x: number, z: number) { look.sway.value.set((Number(x) || 0) / metre, (Number(z) || 0) / metre) },
+    /** Shakes all, by so much at 100 metres of height, in the scene's units: for a quake or a storm, at every step (city/shake.ts). */
+    sway(x: number, z: number) { shake.set(x, z) },
     heightAt: highest,
     /** Stands the camera so that the city fills the picture, whatever its width, with room for what rises `above` units over its middle. */
     view(above = 0) {
@@ -436,7 +439,7 @@ function city(stage: LabStage, options: LabCityOptions = {}) {
       falling.clear()
       buried = 0
       table.clear()
-      look.sway.value.set(0, 0)
+      shake.reset()
       houses.forEach((b, k) => { if (b.stands !== b.height && k < buildings.length) changed.add(k); b.harm = 0; b.stands = b.height })
       soil.reset()
       fires.reset()

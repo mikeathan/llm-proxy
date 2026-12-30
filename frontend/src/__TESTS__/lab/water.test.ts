@@ -1,5 +1,5 @@
 import { describe, expect, it, vi } from 'vitest'
-import { carriedBy, feltIn, seaRound } from '../../lab/surf'
+import { carriedBy, feltIn, runAshore, seaRound } from '../../lab/surf'
 import { shallowWater } from '../../lab/water'
 
 // Whole minutes of water are worked out here. With coverage on a slow computer one test takes 4 of the usual 5 seconds, and now and then more.
@@ -295,6 +295,23 @@ describe('what the water carries', () => {
   })
 })
 
+describe('the edge of the water', () => {
+  /** A square of 3 by 3 with water in one corner only, and land 30 high everywhere else. */
+  const corner = () => {
+    const depth = new Float32Array([46, 0, 0, 0, 0, 0, 0, 0, 0])
+    const tops = new Float32Array([0, 30, 30, 30, 30, 30, 30, 30, 30])
+    runAshore(3, depth, tops, () => [0, 0], () => {})
+    return tops
+  }
+
+  it('brings every dry point that shares a triangle with water down to it, across the corner too', () => {
+    const tops = corner()
+    for (const i of [1, 3, 4]) expect(tops[i]).toBe(0)
+    // Beyond its neighbours the land is left as it is.
+    expect(tops[8]).toBe(30)
+  })
+})
+
 describe('the sea round the water', () => {
   it('shows a wave on its way, joined to the edge, and is flat again when it is gone', () => {
     const water = shallowWater(SIZE, CELLS, 0, () => -4)
@@ -520,6 +537,24 @@ describe('water held back and let go', () => {
     expect(carried.stain[at]).toBeGreaterThan(0.5)
     carried.reset()
     expect(carried.stain[at]).toBe(0)
+  })
+
+  it('is thick with mud on the land that a sea came over, also where nearly all is sea', () => {
+    // An island: a fifth of the square is land, and the wave comes up onto it.
+    const water = shallowWater(SIZE, CELLS, 0, (x) => (x > 12 ? 0.3 : -3))
+    const tops = new Float32Array(CELLS * CELLS)
+    const carried = carriedBy(water, CELLS, tops)
+    water.wave('left', 2.5, 20)
+    for (let k = 0; k < 8 * 60; k++) {
+      water.advance(1 / 60)
+      for (let i = 0; i < tops.length; i++) tops[i] = water.land[i]! + water.depth[i]!
+      carried.update(1 / 60)
+    }
+    const at = water.indexOf(15, 0)
+    expect(water.depth[at]).toBeGreaterThan(0.2)
+    expect(carried.mud[at]).toBeGreaterThan(0.6)
+    // The open sea stays clear.
+    expect(carried.mud[water.indexOf(-10, 0)]).toBeLessThan(0.2)
   })
 
   it('can be poured where the land is dry', () => {

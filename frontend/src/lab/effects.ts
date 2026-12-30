@@ -13,7 +13,7 @@ import { liquid } from './liquid'
 import { particles } from './particles'
 import { MOST_RINGS, splashesOn } from './splash'
 import { isSmall } from './small'
-import { between, carriedBy, feltIn, FOAM_KEPT, MOST_FOAM, seaRound, STEEP } from './surf'
+import { between, carriedBy, feltIn, FOAM_KEPT, MOST_FOAM, seaRound, STEEP, runAshore } from './surf'
 import { changingSky } from './skyChange'
 import { lightBySky } from './skyLight'
 import { box, fit, surface } from './surfaces'
@@ -304,31 +304,11 @@ function water(stage: LabStage, options: LabWaterOptions = {}) {
 
   const cell = size / (n - 1)
   const calm = Float32Array.from(tops, (_v, i) => { const t = Math.min(1, (size / 2 - Math.max(Math.abs(at.getX(i)), Math.abs(at.getZ(i)))) / (size * CALMS)); return t * t * (3 - 2 * t) })
-  // A dry cell beside water carries that water's level on under the land, so the land itself cuts the edge of the water and not the grid. It is as muddy and as
-  // white as that water, or a flood would have a clear rim.
-  const runAshore = (depth: Float32Array) => {
-    for (let i = 0; i < tops.length; i++) {
-      if (depth[i]! > DRY) continue
-      const x = i % n
-      let [sum, wet, foam, mud] = [0, 0, 0, 0]
-      const take = (inside: boolean, j: number) => {
-        if (!inside || depth[j]! <= DRY) return
-        sum += tops[j]!
-        foam += own.foam.getX(j)
-        mud += own.mud.getX(j)
-        wet++
-      }
-      take(x > 0, i - 1)
-      take(x < n - 1, i + 1)
-      take(i >= n, i - n)
-      take(i < n * (n - 1), i + n)
-      if (!wet) continue
-      tops[i] = Math.min(tops[i]!, sum / wet)
-      deepness.setX(i, 2 * DRY)
-      own.foam.setX(i, foam / wet)
-      own.mud.setX(i, mud / wet)
-    }
-  }
+  const ashore = (depth: Float32Array) => runAshore(n, depth, tops, (j) => [own.foam.getX(j), own.mud.getX(j)], (i, foam, mud) => {
+    deepness.setX(i, 2 * DRY)
+    own.foam.setX(i, foam)
+    own.mud.setX(i, mud)
+  })
   /** A river runs on in water that lies still: what is added here is seen to go by, and carries what floats. */
   const drift = () => {
     const current = shares.land?.current
@@ -372,7 +352,7 @@ function water(stage: LabStage, options: LabWaterOptions = {}) {
     if (carried) churn({ n, cell, film: flow!.film, depth: flow!.depth, rest: flow!.rest, runs: carried.runs, tops, foam: carried.foam }, time)
     wreckage?.step(dt)
     if (carried && dt > 0) breaks?.step(dt, { n, size, cell, film: flow!.film, gravity: flow!.gravity, foam: carried.foam, depth: flow!.depth, runs: carried.runs, tops })
-    if (flow) runAshore(flow.depth)
+    if (flow) ashore(flow.depth)
     for (let i = 0; i < tops.length; i++) {
       const x = i % n
       // Beside dry land the water is level with itself, not with the hill.

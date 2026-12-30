@@ -1,0 +1,103 @@
+---
+status: approved
+date: 2026-12-30
+last_reviewed: 2026-12-30
+related_specs: [SPEC-003]
+related_plans: [lab-one-engine-handoff-2026-12-30, folder-grouping, lab-physics]
+related_adrs: [ADR-0188, ADR-0193, ADR-0195, ADR-0213, ADR-0214]
+evidence: Owner, 2026-12-30 - scenes break each time something is fixed; one engine that behaves the same everywhere; write the laws and the design for review.
+---
+
+# The Lab: one engine for every scene
+
+**Status:** approved. The owner approved the laws on 2026-12-30 (with space added) and the recommendation on 3D water.
+
+The reports behind it, and why fixes break each other, are in the [handoff](lab-one-engine-handoff-2026-12-30.md).
+
+## The split
+
+- **A page says** what is there, what each thing is made of, where it stands, and what happens (a wave, a fire, a blast, rain).
+- **The engine decides** all behaviour. A page works out no physics and guesses no heights or scale.
+
+## The laws
+
+General:
+
+1. Everything drawn is part of the world. A thing with no stated material gets one by what it is; nothing is left out.
+2. The same material under the same effect does the same, in every scene and from every cause.
+3. What happens to a thing stays (wet, burnt, broken, moved) until a restart, which puts everything back.
+4. Nothing floats in the air, sinks through the ground or vanishes without a reason.
+5. One scale and one gravity, set once by the place.
+
+Water: runs downhill and finds its level; goes round what is solid and through gaps; is not created or lost except at sources, edges, soaking and drying;
+pushes harder the faster and deeper it is; carries what floats and breaks what it can; leaves mud and wet behind; puts out fire.
+
+Fire: starts where there is heat enough; spreads to what burns, faster downwind and uphill; does not cross water or bare stone; rain and water stop it;
+leaves what it burnt black and weaker; makes smoke that goes with the wind.
+
+Blast and impact: force falls with distance; what stands behind something solid is shielded; near, things break and burn; far, glass breaks.
+
+Shaking: the ground moves and what stands on it sways; weak and tall things fail first; it stops when the quake stops.
+
+Wind: moves what is light (smoke, snow, rain, leaves, cloth, spray), bends trees, drives waves and fire.
+
+Rain and snow: fall only where nothing is overhead; wet or cover what they land on; collect in hollows and run off slopes; snow melts near heat.
+
+Lava and other thick liquids: flow downhill slowly; set fire to what burns; turn water to steam and harden where they meet it.
+
+Living things (people, animals): keep out of deep water, fire and walls; flee from danger they can see or feel; are swept away or gone where the harm is
+great; **do not return to calm while the danger or its damage is there.**
+
+Space: bodies move on their paths or under each other's pull, the same whether a moon, a probe or debris; with no air there is no drag, no sound or blast
+wave, no smoke that rises and no weight where nothing pulls; fire needs air; water without air boils off or freezes; a star lights one side of a world and
+leaves the other dark; what strikes a world leaves a crater by its size and speed. Gravity and air come from the place (earth, moon, mars, space,
+underwater), and every law above reads them. `fx.space` scenes and `fx.world` places are under the same register and fields.
+
+| Material | Water | Fire | Blast and impact | Shaking |
+|---|---|---|---|---|
+| Wood, paper, cloth, plastic, rubber, foam | floats if light; wet burns poorly | burns | breaks or is thrown | gives |
+| Brick, stone, concrete | stands; falls to fast deep water | does not burn; blackens | cracks and falls | cracks first |
+| Metal | sinks or floats by shape | does not burn | bends, is thrown | gives |
+| Glass, ice | stands or floats | glass cracks; ice melts | shatters first | breaks |
+| Earth, sand, ground | soaks, turns to mud | scorches | craters | slides where steep |
+| Snow | melts into water | melts | scatters | slides |
+| Plants | bends, is torn out | burns | falls | sways |
+
+## Design
+
+1. **One register of things.** Each entry: place, shape, material, and what it can do (move, break, burn, float, live). City houses, cars, people, land
+   trees, animals and a page's own objects all register the same way; an object a page adds to the scene is registered for it.
+2. **One set of fields** over the ground: water depth and speed, heat, pressure, shaking, wind, snow and wet. A cause (wave, bomb, lamp) only writes
+   fields. It names no kind of thing.
+3. **One step:** causes write, fields move by their own rules, each thing reads the fields and reacts by its material, the picture is drawn from the state.
+4. **One state per thing**, kept with it and cleared by restart.
+5. **Facts for pages:** ground and floor height, water filled by depth above ground, one metre. Helpers do what their name says with a constant.
+6. **Method by size, same laws:** grids for land-sized water and fire, bodies for near things, particles for drops and pours.
+
+**Kept:** the water, fire and Rapier solvers (ADR-0193), the looks, the camera. **Replaced:** the wiring from each event to each kind of thing.
+
+## Decision: water in three dimensions
+
+**Must water truly pour and leak in three dimensions** (through a floor, off a roof, inside a building)? Today's water is one depth per place.
+**Decided (owner, 2026-12-30):** design the fields so it can be added, and build it last; it is the hardest and costliest part.
+
+## Phases (each a pull request; acceptance in brackets)
+
+1. Laws as tests on small generated set-ups, plus the owner's saved scenes as alarms (tests run; the list of laws that fail is written down).
+2. Register and fields, with blast as the first cause; its old wiring deleted in the same change (blast laws pass for every kind of thing).
+3. Fire. 4. Water. 5. Weather, wind and lava. 6. Shaking and touch. (Each: its laws pass; old path gone.)
+7. The builder's prompt narrowed to describing (a new build sets no physics or guessed heights).
+8. Three-dimensional water.
+
+Space joins in phase 2 (register and fields) and its laws are part of phase 1.
+
+## Costs and limits
+
+- Some saved scenes need rebuilding. Few new features meanwhile; only crashes are fixed in the old wiring.
+- It is an approximation, more so on a phone; speed is measured at each phase.
+- No engine makes every prompt work. The promise is the laws, for what the engine knows.
+- Approval changes SPEC-003, ADR-0193 and the builder's prompt; phase 2 writes the ADR.
+
+## Remaining Work
+
+All phases. First: phase 1.

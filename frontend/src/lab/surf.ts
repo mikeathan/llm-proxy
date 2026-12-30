@@ -16,6 +16,8 @@ const MUD_KEPT = 0.93
 const [FAINT_FOAM, FAINT_MUD] = [0.01, 0.02]
 /** What is left a second later of the mud that a flood leaves on the land: it is seen for minutes. */
 const STAIN_KEPT = 0.996
+/** What a sea has brought onto the land is thick with soil: so muddy at the least, where the water is so many wet films deep. */
+const [SILTED, SILTS] = [0.8, 2]
 /** It does so on the bed of a sea too, where that is shallower than this share of its deepest. */
 const SHOAL = 0.2
 /** A thin sheet that pours down ground steeper than this is not drawn white: it showed as stripes down every hill. */
@@ -33,6 +35,8 @@ export function carriedBy(flow: LabFlowingWater, n: number, tops: Float32Array) 
   const churns = 0.15 + 0.85 * inland
   const { cell, depth, rest } = flow
   const shoal = SHOAL * rest.reduce((most, d) => Math.max(most, d), DRY)
+  /** Whether there is a sea or a river here to flood from: what is only poured onto a dry floor stays clear. */
+  const waters = rest.some((d) => d > DRY)
   /** Each cell takes what was where its water came from. */
   function along(field: Float32Array, dt: number) {
     was.set(field)
@@ -84,11 +88,39 @@ export function carriedBy(flow: LabFlowingWater, n: number, tops: Float32Array) 
         const body = Math.min(1, d / (3 * flow.film)) * (1 - sheet)
         foam[i] = Math.min(MOST_FOAM, Math.max(foam[i]! * foamKept * (1 - sheet), Math.min(MOST_FOAM, breaks + races) * body))
         const scour = Math.max(0, 1 - rest[i]! / shoal) * Math.min(1, Math.max(0, speed - SCOURS) / 3) * body
-        mud[i] = Math.min(churns, mud[i]! * mudKept + scour * dt * 1.6)
+        const flooded = waters && rest[i] === 0
+        const silted = flooded ? SILTED * Math.min(1, d / (SILTS * flow.film)) * (1 - sheet) : 0
+        mud[i] = Math.max(silted, Math.min(flooded ? 1 : churns, mud[i]! * mudKept + scour * dt * 1.6))
         fading ||= foam[i]! > FAINT_FOAM || mud[i]! > FAINT_MUD
       }
     },
     reset() { for (const field of [foam, mud, runs, stain]) field.fill(0); fading = false },
+  }
+}
+
+const BESIDE = [[-1, 0], [1, 0], [0, -1], [0, 1], [-1, -1], [1, -1], [-1, 1], [1, 1]] as const
+
+/** A dry cell beside water carries that water's level on under the land, so the land itself cuts the edge of the water and not the grid. It is as muddy and as
+ * white as that water, or a flood would have a clear rim. Beside is across a corner too: a dry cell left up on a hill shares a triangle with the water, and a
+ * blue wedge of sea stood up the slope to it. `looks` gives the foam and the mud of a wet cell and `take` hands them to a dry one. */
+export function runAshore(n: number, depth: Float32Array, tops: Float32Array, looks: (i: number) => readonly [number, number], take: (i: number, foam: number, mud: number) => void): void {
+  for (let i = 0; i < tops.length; i++) {
+    if (depth[i]! > DRY) continue
+    const [x, z] = [i % n, Math.floor(i / n)]
+    let [sum, wet, foam, mud] = [0, 0, 0, 0]
+    for (const [u, v] of BESIDE) {
+      const [a, b] = [x + u, z + v]
+      const j = b * n + a
+      if (a < 0 || b < 0 || a >= n || b >= n || depth[j]! <= DRY) continue
+      const [white, brown] = looks(j)
+      sum += tops[j]!
+      foam += white
+      mud += brown
+      wet++
+    }
+    if (!wet) continue
+    tops[i] = Math.min(tops[i]!, sum / wet)
+    take(i, foam / wet, mud / wet)
   }
 }
 

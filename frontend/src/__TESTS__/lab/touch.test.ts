@@ -1,4 +1,4 @@
-import { BoxGeometry, Group, InstancedMesh, Matrix4, Mesh, MeshBasicMaterial, PerspectiveCamera, PlaneGeometry, Scene, Vector2 } from 'three'
+import { BoxGeometry, Color, Group, InstancedMesh, Matrix4, Mesh, MeshBasicMaterial, PerspectiveCamera, PlaneGeometry, Scene, Vector2, Vector3 } from 'three'
 import { describe, expect, it, vi } from 'vitest'
 import { touchOf } from '../../lab/touch'
 import type { LabSceneShares, LabStage, LabStep } from '../../types/lab'
@@ -12,7 +12,7 @@ function made() {
   const steps: LabStep[] = []
   const stage = { scene, camera, onFrame: (s: LabStep) => { steps.push(s) } } as unknown as LabStage
   const shares = scene.userData as LabSceneShares
-  return { scene, shares, touch: touchOf(stage) }
+  return { scene, shares, touch: touchOf(stage), step: (dt: number) => { for (const run of steps) run(dt, 0) } }
 }
 const box = (x = 0, y = 0, z = 0, size = 2) => {
   const mesh = new Mesh(new BoxGeometry(size, size, size), new MeshBasicMaterial())
@@ -124,5 +124,79 @@ describe('a tap on a scene', () => {
     expect(touch('break', middle).done).toBe(true)
     expect(tap).toHaveBeenCalledWith(0, expect.closeTo(-5001, -1), false)
     expect(touch('push', middle).done).toBe(false)
+  })
+
+  /** One copy of what grows, with its foot at 0, 0 and its crown in the middle of the picture. */
+  function grown(what: string) {
+    const made1 = made()
+    const trees = new InstancedMesh(new BoxGeometry(2, 2, 2), new MeshBasicMaterial(), 1)
+    trees.setMatrixAt(0, new Matrix4().makeTranslation(0, 1, 0))
+    trees.userData = { backdrop: true, grows: true }
+    trees.raycast = () => {}
+    made1.scene.add(trees)
+    const single = { what, whole: true, at: new Vector3(), wide: 2, high: 2, color: new Color(), fell: vi.fn(), end: vi.fn() }
+    const [ignite, fell, one] = [vi.fn(() => false), vi.fn(), vi.fn(() => single)]
+    made1.shares.land = { size: 90, metre: 1, heightAt: () => -100, ignite, fell, one } as unknown as LabSceneShares['land']
+    return { ...made1, single, one, ignite }
+  }
+
+  it('burns the one tree that was tapped, also where the fire of the land does not reach', () => {
+    const { touch, one, ignite, single } = grown('tree')
+    expect(touch('burn', middle)).toEqual({ done: true, words: 'Set alight' })
+    expect(one).toHaveBeenCalledWith(0, 0)
+    expect(ignite).toHaveBeenCalledOnce()
+    // It is still green: the flames take their time.
+    expect(single.end).not.toHaveBeenCalled()
+  })
+
+  it('knocks over that tree, and breaks that house, which does not move', () => {
+    const tree = grown('tree')
+    expect(tree.touch('push', middle).words).toBe('Knocked over')
+    expect(tree.single.fell).toHaveBeenCalledOnce()
+    const house = grown('house')
+    expect(house.touch('push', middle).done).toBe(false)
+    expect(house.touch('break', middle).words).toBe('Broken')
+    expect(house.single.end).toHaveBeenCalledOnce()
+    expect(house.scene.children.some((o) => o.userData.rubble && o.children.length > 0)).toBe(true)
+    house.single.whole = false
+    expect(house.touch('break', middle).done).toBe(false)
+  })
+
+  it('pushes what rides the water, and the push stays though the page places it anew', () => {
+    const { scene, touch, step } = made()
+    const boat = box()
+    boat.userData.afloat = true
+    scene.add(boat)
+    expect(touch('push', middle)).toEqual({ done: true, words: 'Pushed' })
+    for (let i = 0; i < 10; i++) {
+      boat.position.x = i * 0.1
+      boat.position.z = 0
+      step(0.1)
+    }
+    expect(boat.position.z).toBeLessThan(-1)
+    expect(boat.position.x).toBeCloseTo(0.9)
+  })
+
+  it('takes what drifts just beside the tap', () => {
+    const { scene, shares, touch } = made()
+    const water = new Mesh(new PlaneGeometry(40, 40), new MeshBasicMaterial())
+    water.userData = { water: true, backdrop: true }
+    water.position.z = -5
+    const crate = box(0.55, 0, 0, 0.8)
+    crate.position.y = 1
+    crate.userData.afloat = true
+    shares.splash = vi.fn()
+    scene.add(water, crate)
+    expect(touch('push', middle).words).toBe('Pushed')
+  })
+
+  it('holds a flame to wet wood, and not to wet stone', () => {
+    const { shares, touch } = made()
+    const thing = { fixed: false, material: 'wood', mesh: box(), kick: vi.fn() }
+    shares.world = { look: () => ({ thing, away: 9 }), light: () => false } as unknown as LabSceneShares['world']
+    expect(touch('burn', middle)).toEqual({ done: true, words: 'Set alight' })
+    expect(touch('burn', middle).words).toBe('That has burnt already')
+    thing.material = 'stone'
+    expect(touch('burn', middle).words).toBe('That does not burn')
   })
 })
