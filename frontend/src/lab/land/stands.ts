@@ -15,6 +15,8 @@ const LIES_IN = 1.3
 const LIES = 1.42
 /** What is left of the height of a house that was hit hard. */
 const STUMP = 0.28
+/** Two places nearer than this are the same root. */
+const ROOT = 0.01
 
 /** Wood is no colour of its copy, but it burns with it. */
 const COLOUR = `
@@ -203,6 +205,13 @@ export function standsOf<K extends string>(size: number) {
       }
       anew()
       return knocked
+    },
+    /** The one that stands at a place, by its root. */
+    find(x: number, z: number): { stand: LabStand<K>; i: number } | null {
+      for (const stand of all) for (let i = 0; i < stand.count; i++) {
+        if (Math.abs(stand.matrices[i * 16 + 12]! - x) < ROOT && Math.abs(stand.matrices[i * 16 + 14]! - z) < ROOT) return { stand, i }
+      }
+      return null
     },
     reset() { for (const stand of all) stand.state.fill(WHOLE); felled.clear(); settles = -Infinity; anew() },
   }

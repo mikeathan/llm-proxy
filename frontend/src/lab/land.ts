@@ -1,5 +1,5 @@
 import { wildfireOf } from './land/wildfire'
-import { Box3, BoxGeometry, BufferGeometry, Color, Float32BufferAttribute, Group, type InstancedMesh, Matrix4, Mesh, MeshStandardMaterial, Object3D, type PerspectiveCamera, Vector3 } from 'three'
+import { Box3, BoxGeometry, BufferGeometry, Color, Float32BufferAttribute, Group, type InstancedMesh, Matrix4, Mesh, MeshStandardMaterial, Object3D, type PerspectiveCamera, Vector3, DoubleSide } from 'three'
 import type { LabSceneSetting, LabSceneShares, LabStage } from '../types/lab'
 import type { LabLandForm, LabLandOptions, LabLandPatch, LabLandPlan } from '../types/labLand'
 import { isBackdrop } from './framing'
@@ -148,7 +148,7 @@ export function landOf(stage: LabStage, plan: LabLandPlan) {
   plan.parent.add(soil.mesh, stands.group)
   const roads = settled.roads(soil)
   if (roads) {
-    const mesh = new Mesh(roads, new MeshStandardMaterial({ color: '#4d4b48', roughness: 0.95, polygonOffset: true, polygonOffsetFactor: -2, polygonOffsetUnits: -24 }))
+    const mesh = new Mesh(roads, new MeshStandardMaterial({ vertexColors: true, roughness: 0.95, side: DoubleSide, polygonOffset: true, polygonOffsetFactor: -2, polygonOffsetUnits: -8 }))
     mesh.receiveShadow = true
     mesh.userData = { shadowed: true, backdrop: true, low: () => {} }
     plan.parent.add(mesh)
@@ -189,6 +189,7 @@ export function landOf(stage: LabStage, plan: LabLandPlan) {
       scorch(x, z, radius, power)
     },
     fell: plants.fell,
+    one: plants.one,
     wash: plants.wash,
     eachTree: plants.eachTree,
     /** Burns the ground at a place without harm to what stands there, which the fire sees to. */
@@ -245,7 +246,7 @@ export function land(stage: LabStage, sky: Sky, given: LabLandOptions = {}) {
     made.dig(x, z, radius, depth)
     fire.spent(x, z, radius * 1.8)
   }
-  shares.land = { reset() { fire.reset(); made.reset() }, ignite: fire.ignite, current: form === 'river' ? riverCurrent(size, seed, treeHeight / TREE) : undefined, size, level, metre: treeHeight / TREE, scaled, taken: made.taken, get dug() { return made.dug }, heightAt: made.heightAt, burn, crater: (x, z, radius) => { dig(x, z, radius, radius * 0.32) }, fell: made.fell, wash: made.wash }
+  shares.land = { reset() { fire.reset(); made.reset() }, ignite: fire.ignite, current: form === 'river' ? riverCurrent(size, seed, treeHeight / TREE) : undefined, size, level, metre: treeHeight / TREE, scaled, taken: made.taken, get dug() { return made.dug }, heightAt: made.heightAt, burn, crater: (x, z, radius) => { dig(x, z, radius, radius * 0.32) }, fell: made.fell, wash: made.wash, one: made.one }
   // A scene of nothing but its land is framed by this; where the page has a thing of its own, that is. It is no mesh: nothing draws it, points at it or lies under it.
   // An island in the sea is framed by its shores and its summit, not by the square of water it lies in.
   const shore = form === 'island' || form === 'volcano' || form === 'great-island' ? shorePoints(size, level ?? 0, made.heightAt) : []

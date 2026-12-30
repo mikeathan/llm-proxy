@@ -90,7 +90,17 @@ export type LabLight = 'studio' | 'sunset' | 'night' | 'space' | 'none'
 /** What the one who looks does to what they tap (lab/touch.ts). */
 export type LabTouchKind = 'push' | 'break' | 'burn'
 /** What a tap met, how far off and where. */
-export interface LabTouch { on: 'thing' | 'object' | 'growth' | 'water' | 'city' | 'land'; away: number; at: Vector3; object?: Object3D; thing?: LabThing }
+export interface LabTouch { on: 'thing' | 'object' | 'growth' | 'water' | 'city' | 'land'; away: number; at: Vector3; object?: Object3D; thing?: LabThing
+  /** Where the one copy of what grows that was tapped stands. */
+  root?: { x: number; z: number } }
+/** Flames and pushes on single things (lab/single.ts). */
+export interface LabSingles {
+  flames(where: (out: Vector3) => Vector3, wide: number, end?: () => void): void
+  /** False where it has burnt already. */
+  burn(object: Object3D): boolean
+  push(object: Object3D, way: Vector3): void
+  reset(): void
+}
 /** Whether anything came of a tap, and what to say of it. */
 export interface LabTouched { done: boolean; words: string }
 

@@ -1,6 +1,6 @@
 import { Color, Matrix4, Quaternion, Vector3 } from 'three'
 import { randomOf } from '../city/invent'
-import type { LabHouse, LabLandPatch, LabLandPlan, LabLandUse, LabPlant, LabStand } from '../../types/labLand'
+import type { LabStanding, LabHouse, LabLandPatch, LabLandPlan, LabLandUse, LabPlant, LabStand } from '../../types/labLand'
 import { CLIMATES } from './climates'
 import { patchRadius } from './patches'
 import { ADOBE_WALLS, HOUSE_WALLS, houseOf } from './houses'
@@ -152,6 +152,8 @@ export function plantsOf(plan: LabLandPlan, few: boolean, woods: (x: number, z: 
     }
     stands.anew()
   }
+  /** As near as a tree has to be to be the one that is felled. */
+  const ROOT_REACH = 0.01
   /** Burns what stands within a distance of a place: near the middle nothing is left of a tree, and little of a house. */
   function burn(x: number, z: number, radius: number, power = 1) {
     stands.mark((kind, px, pz) => {
@@ -182,5 +184,25 @@ export function plantsOf(plan: LabLandPlan, few: boolean, woods: (x: number, z: 
     /** How many things it brought down. */
     return knocked
   }
-  return { stands, plant, burn, fell, wash, eachTree, char }
+  /** The one thing that stands at a place. */
+  function one(x: number, z: number): LabStanding | null {
+    const found = stands.find(x, z)
+    if (!found) return null
+    const { stand, i } = found
+    const { kind, matrices, state } = stand
+    const what = HOUSES.includes(kind) ? 'house' : kind === 'rock' || kind === 'tuft' ? kind : 'tree'
+    const box = stand.far.geometry.boundingBox ?? (stand.far.geometry.computeBoundingBox(), stand.far.geometry.boundingBox!)
+    const [wide, tall] = [Math.hypot(matrices[i * 16]!, matrices[i * 16 + 2]!), matrices[i * 16 + 5]!]
+    return {
+      what, whole: state[i] === WHOLE,
+      at: new Vector3().fromArray(matrices, i * 16 + 12), wide: (box.max.x - box.min.x) * wide, high: box.max.y * tall,
+      color: new Color().fromArray(stand.colors, i * 3),
+      fell(goesX, goesZ) { stands.fell((k) => k === kind, matrices[i * 16 + 12]!, matrices[i * 16 + 14]!, ROOT_REACH, goesX, goesZ) },
+      end() {
+        state[i] = what === 'house' ? FALLEN : CHARRED
+        stands.anew()
+      },
+    }
+  }
+  return { stands, plant, burn, fell, wash, eachTree, char, one }
 }

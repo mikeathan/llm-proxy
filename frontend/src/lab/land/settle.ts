@@ -1,10 +1,11 @@
-import { BufferAttribute, BufferGeometry } from 'three'
+import type { BufferGeometry } from 'three'
 import { randomOf } from '../city/invent'
 import { noise } from '../noise'
 import { MOST_REACH, outlineOf } from '../outline'
 import { builtBlock } from './use'
-import type { LabLandPlan, LabLandUse, LabTown } from '../../types/labLand'
+import type { LabLandPlan, LabLandUse, LabRoadLine, LabTown } from '../../types/labLand'
 import { smooth } from './relief'
+import { roadsOf } from './roads'
 
 // Where people live on the land (ADR-0195): a town that thins out into its suburbs, and villages, each round a church, with roads between them to the horizon.
 // All houses stand on one net of bent streets, worked out here for the houses and in the shader for the streets, so that neither need be told of the other.
@@ -18,9 +19,8 @@ const VILLAGES = 9
 const GOLDEN = 2.39996
 const [COS, SIN] = [Math.cos(NET.turn), Math.sin(NET.turn)]
 const STEEP = 0.16
-/** A road is told its height this often, in metres. */
-const STEP = 24
-const ROAD = { wide: 7, over: 0.35 }
+/** Where houses stand this closely a road from outside ends. */
+const BUILT_UP = 0.25
 
 /** How high above the sea, in sizes, the houses of an island begin; and how many places are tried for each of its villages, most of which are water or steep. */
 const [ISLE_DRY, ISLE_TRIES, ISLE_HIGH] = [0.009, 60, 0.075]
@@ -180,9 +180,8 @@ export function settleOf(plan: LabLandPlan, use?: LabLandUse) {
   /** The roads between the villages, and from the town to them and on, laid over the land. */
   function roads(land: Land): BufferGeometry | null {
     if (!villages.length) return null
-    const [position, index]: number[][] = [[], []]
     const start = town ? town.half * SUBURBS.from : 0
-    const lines: [number, number, number, number][] = []
+    const lines: LabRoadLine[] = []
     villages.forEach((v, i) => {
       const from = villages.slice(0, i).reduce<Village | null>((best, o) => (!best || Math.hypot(o.x - v.x, o.z - v.z) < Math.hypot(best.x - v.x, best.z - v.z) ? o : best), null)
       const far = Math.hypot(v.x, v.z)
@@ -190,30 +189,13 @@ export function settleOf(plan: LabLandPlan, use?: LabLandUse) {
       else if (from) lines.push([from.x, from.z, v.x, v.z])
       if (i % 2 && !grown) lines.push([v.x, v.z, v.x * 2.4, v.z * 2.4])
     })
-    const w = (ROAD.wide / 2) * metre
-    for (const [ax, az, bx, bz] of lines) {
-      const long = Math.hypot(bx - ax, bz - az)
-      const steps = Math.min(400, Math.ceil(long / (STEP * metre)))
-      const [nx, nz] = [-(bz - az) / long, (bx - ax) / long]
-      let last = false
-      for (let s = 0; s <= steps; s++) {
-        const t = s / steps
-        const sway = Math.sin(t * Math.PI) * (noise((t * long) / (420 * metre), ax, bz, 2) * 0.16 * long)
-        const [x, z] = [ax + (bx - ax) * t + nx * sway, az + (bz - az) * t + nz * sway]
-        // It keeps out of the middle, which is the page's own, and out of the water.
-        const goes = dry(x, z) && (town || grown ? true : Math.max(Math.abs(x), Math.abs(z)) > size * 0.52)
-        if (goes) for (const e of [w, -w]) position!.push(x + nx * e, land.heightAt(x + nx * e, z + nz * e) + ROAD.over * metre, z + nz * e)
-        const k = position!.length / 3
-        if (goes && last) index!.push(k - 4, k - 2, k - 3, k - 3, k - 2, k - 1)
-        last = goes
-      }
-    }
-    if (!index!.length) return null
-    const g = new BufferGeometry()
-    g.setAttribute('position', new BufferAttribute(new Float32Array(position!), 3))
-    g.setAttribute('normal', new BufferAttribute(new Float32Array(position!.length).map((_v, i) => (i % 3 === 1 ? 1 : 0)), 3))
-    g.setIndex(index!)
-    return g
+    return roadsOf(lines, {
+      metre, level,
+      // Among houses the village's own streets take over, and the middle is the page's own.
+      closed: (x, z) => (grown ? near(x, z, APART * metre * 0.6) : builtAt(x, z) > BUILT_UP),
+      own: (x, z) => (!town && !grown && Math.max(Math.abs(x), Math.abs(z)) <= size * 0.52) || !!use?.wetAt(x, z),
+      sway: (t, long, [ax, , , bz]) => Math.sin(t * Math.PI) * (noise((t * long) / (420 * metre), ax, bz, 2) * 0.16 * long),
+    }, land)
   }
   return { any, villages, builtAt, busy, houses, roads, onNet, fromNet }
 }
