@@ -103,7 +103,7 @@ Space joins in phase 2 (register and fields) and its laws are part of phase 1.
 
 - The field and its readers (ADR-0215). A cause is written once; the old calls from `strike.ts` and from the city to its people are gone.
 - Blast; fire (grass and woods, houses of a city or of a page, loose things; rain, water and no air stop it); floods (city, land, page houses); lava;
-  shaking from `city.sway` (houses, loose things, the living).
+  shaking from `city.sway` (houses, land trees, loose things, the living).
 - The living run from a blast, a fire, lava, a quake and water that has broken out, and are lost where the harm is great.
 - Snow melts where heat struck or a fire burns. A water level asked for under all the ground is taken as a depth (the dam with no water).
 - The builder's prompt says causes reach everything by themselves, no longer asks a page to harm a city for a blast or fire, and says a level under
@@ -124,13 +124,14 @@ one thread. Budget set before measuring: 4 ms of CPU for a 1/60 s frame.
 | 4 000 | 500 l | 24.5 |
 | 8 000 | 1 000 l | 57.9 |
 
-It misses the budget from 2 000 particles: a bucket or two, not a flooded room, and a phone is slower again. Nothing of it is in the code or the
+It was unoptimised single-threaded JavaScript, so this is a first figure and no hard limit. It misses the budget from 2 000 particles: a bucket or two, not a flooded room, and a phone is slower again. Nothing of it is in the code or the
 prompt. Coupling to the grid water (conserving volume) was not tried. **Owner's choice:** drop it, try it on the GPU, or accept small pours only.
 
 ## Remaining Work
 
 1. Phase 8, on the owner's choice above.
 2. Laws not held: nothing shields what stands behind something solid from a blast, outside `fx.world` (`it.fails`); rain and snow do not collect in
-   the ground's hollows or run off its slopes (puddles are patches of noise); trees of `fx.land` do not sway in a quake.
+   the ground's hollows or run off its slopes (puddles are patches of noise). Tried: comparing a point's height with four points 3 m off in the
+   weather's picture from above; it left blocky, patchy edges in a 1.5 m pit and was taken out.
 3. Finish phase 1: one table of every cause against every kind, the space laws, and the owner's saved scenes as alarms (needs the owner's yes).
 4. A look on a phone and in Safari, frame rates there, and a build by a real model with the new prompt.

@@ -5,6 +5,8 @@ import { noisePicture } from '../looks/noise'
 // Many copies of a few shapes that stand about: trees, stones, houses. Each shape is one for near and one for far, and which a copy is drawn with follows the
 // camera; those behind it are not drawn at all.
 
+/** The most a quake bends what grows, as the wind does. */
+const QUAKED = 0.3
 /** So little of the way to what is looked at has the camera to move before they are sorted anew. */
 const MOVED = 0.04
 /** As the cosine of the angle from where the camera looks: beyond this nothing is seen, with room for a turn of it before the next sorting. */
@@ -174,12 +176,14 @@ export function standsOf<K extends string>(size: number) {
     group, all, add, put, sort, anew,
     get count() { return all.reduce((sum, stand) => sum + stand.count, 0) },
     /** Lets time pass, with a wind in metres a second. */
-    blow(time: number, wind: { x: number; z: number } | undefined) {
+    blow(time: number, wind: { x: number; z: number } | undefined, quake = 0) {
       uniforms.time.value = time
       if (time <= settles) anew()
       const speed = wind ? Math.hypot(wind.x, wind.z) : 0
       const k = speed ? Math.min(0.32, speed * 0.011) / speed : 0
-      Object.assign(uniforms.sway.value, { x: (wind?.x ?? 0) * k, y: (wind?.z ?? 0) * k })
+      // In a quake what grows is thrown to and fro about where the wind holds it, by as much as the ground swings.
+      const swing = Math.min(QUAKED, quake * 0.08)
+      Object.assign(uniforms.sway.value, { x: (wind?.x ?? 0) * k + Math.sin(time * 9) * swing, y: (wind?.z ?? 0) * k + Math.cos(time * 7.3) * swing })
     },
     /** Sets what became of each by its place; it is never made whole again but by reset. */
     mark(to: (kind: K, x: number, z: number) => number) {

@@ -17,12 +17,12 @@ supersedes:
   `city.hit` and `world.blast` reach the city, the land, what a page built, `fx.life` and the loose things of `fx.world`, whichever of them the page
   used. (b) *No calm where harm was done.* People and animals do not come back to it, or appear in it, and traffic stops there, until Start again.
   (c) *Water and air.* What stands in flood water does not burn; where there is no air a strike throws only what is within its crater.
-  Fire, water, weather and shaking. (c) *Fire* runs through grass, woods, the houses of a city or of a page and loose things; rain, water and a place
-  without air stop it; what burns is run from. (d) *Water* that breaks out carries off city, land and page houses and is run from as it comes near; a
-  level asked for under all the ground is a depth. (e) *Lava* lights and washes what it meets. (f) A quake (`city.sway`) shakes houses and loose things
-  and sends the living running. (g) Snow melts where heat struck or a fire burns. (h) The builder is told that causes reach everything by themselves.
-  Not held: nothing shields what stands behind something solid (outside `fx.world`), rain does not collect in the ground's hollows, and water is one
-  depth per place.
+  (d) *Fire* runs through grass, woods, the houses of a city or of a page and loose things; rain, water and a place without air stop it; what burns
+  is run from. (e) *Water* that breaks out carries off city, land and page houses and is run from as it comes near; a level asked for under all the
+  ground is a depth. (f) *Lava* lights and washes what it meets. (g) A quake (`city.sway`) shakes houses, land trees and loose things and sends the
+  living running. (h) Snow melts where heat struck or a fire burns. (i) The builder is told that causes reach everything by themselves. Not held:
+  nothing shields what stands behind something solid (outside `fx.world`), rain does not collect in the ground's hollows, and water is one depth per
+  place.
 - **2.195 (2026-12-30)** — **The one who looks can tap a Lab scene, and a sky lights a stage that asked for no light (ADR-0214).** (a) *Touch.* The tools on a 3D picture have a
   **Touch** kind with **Push**, **Break** and **Burn**, one at a time and never with **Measure**. A tap (a press that moved at most 4 px, 12 px for a finger, one finger only) acts on the nearest thing
   there: a thing of `fx.world` is pushed, broken or set alight where it is not fixed and its material allows; something the page built, up to a building's size, comes apart into its parts; a tree falls or burns; water splashes; a house of

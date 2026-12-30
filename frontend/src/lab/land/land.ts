@@ -179,7 +179,9 @@ export function landOf(stage: LabStage, plan: LabLandPlan) {
     }
     stands.sort(drawn[2] as unknown as PerspectiveCamera, stage.controls.target, plan.parent, shares.pace ?? 1)
   }
-  if (stands.group.children.length || settled.any) stage.onFrame((_dt, time) => stands.blow(time, shares.wind))
+  // The ground swings by so many metres at 100 m of height while a quake says so, and is soon still again.
+  let quake = 0
+  if (stands.group.children.length || settled.any) stage.onFrame((dt, time) => { stands.blow(time, shares.wind, quake); quake = quake > 0.01 ? quake * Math.exp(-4 * dt) : 0 })
   return {
     mesh: soil.mesh,
     heightAt: soil.heightAt,
@@ -191,6 +193,7 @@ export function landOf(stage: LabStage, plan: LabLandPlan) {
       soil.burn(x, z, radius, power)
       scorch(x, z, radius, power)
     },
+    shake(metres: number) { quake = metres },
     fell: plants.fell,
     one: plants.one,
     wash: plants.wash,
@@ -260,6 +263,7 @@ export function land(stage: LabStage, sky: Sky, given: LabLandOptions = {}) {
     ignite: (x, z) => { fire.ignite(x, z) },
     fire: fire.near,
     burning: () => fire.burning > 0,
+    shake: made.shake,
     scorched: fire.scorched,
   })
   // A scene of nothing but its land is framed by this; where the page has a thing of its own, that is. It is no mesh: nothing draws it, points at it or lies under it.
