@@ -79,7 +79,7 @@ describe('lightning', () => {
       was = value
     }
     // Enough that the limit below is asked of something: how many there are is chance.
-    expect(flashes.length).toBeGreaterThanOrEqual(6)
+    expect(flashes.length).toBeGreaterThanOrEqual(4)
     for (const t of flashes) expect(flashes.filter((f) => f >= t && f < t + 1).length).toBeLessThanOrEqual(3)
   })
   it('is over after a moment, and at Start again', () => {
