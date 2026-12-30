@@ -295,6 +295,30 @@ describe('what the water carries', () => {
   })
 })
 
+describe('the sand of a beach', () => {
+  it('stays sand under surf that wets it, and turns to mud where the water on it is deep', () => {
+    const silted = (height: number) => {
+      const water = shallowWater(SIZE, CELLS, 0, (x) => (x > 0 ? x * 0.005 : -3))
+      const tops = new Float32Array(CELLS * CELLS)
+      const carried = carriedBy(water, CELLS, tops)
+      let [most, wet] = [0, 0]
+      water.wave('left', height, 12)
+      for (let t = 0; t < 12; t += 1 / 60) {
+        water.advance(1 / 60)
+        for (let i = 0; i < tops.length; i++) tops[i] = water.land[i]! + water.depth[i]!
+        carried.update(1 / 60)
+        most = Math.max(most, carried.mud[water.indexOf(3, 0)]!)
+        wet = Math.max(wet, water.depth[water.indexOf(3, 0)]!)
+      }
+      return { most, wet }
+    }
+    const surf = silted(0.25)
+    expect(surf.wet).toBeGreaterThan(0.05)
+    expect(surf.most).toBeLessThan(0.3)
+    expect(silted(2.5).most).toBeGreaterThan(0.7)
+  })
+})
+
 describe('the edge of the water', () => {
   /** A square of 3 by 3 with water in one corner only, and land 30 high everywhere else. */
   const corner = () => {

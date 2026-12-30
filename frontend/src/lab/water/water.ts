@@ -305,6 +305,7 @@ export function shallowWater(size: number, n: number, level: number, ground: Non
     get film() { return film },
     set film(to: number) { if (to !== film) stir(); film = to },
     rest,
+    level,
     /** Set where the scene has a world whose things fall at another speed (fx.world). */
     get gravity() { return gravity },
     set gravity(to: number) { if (to > 0 && to !== gravity) { gravity = to; stir() } },

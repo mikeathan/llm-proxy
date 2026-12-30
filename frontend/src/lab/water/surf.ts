@@ -18,11 +18,17 @@ const [FAINT_FOAM, FAINT_MUD] = [0.01, 0.02]
 const STAIN_KEPT = 0.996
 /** What a sea has brought onto the land is thick with soil: so muddy at the least, where the water is so many wet films deep. */
 const [SILTED, SILTS] = [0.8, 2]
+/** Land just over the sea is a beach, and its sand clouds little: in wet films, how high over the sea soil begins, and over how many more it is all soil. */
+const [SAND, SOIL] = [1, 3]
+/** Unless the water on it is so many films deep, which is a flood and carries what it has torn up elsewhere; and over how many more it is all of that. */
+const [DEEP, DEEPER] = [2.5, 2.5]
 /** It does so on the bed of a sea too, where that is shallower than this share of its deepest. */
 const SHOAL = 0.2
 /** A thin sheet that pours down ground steeper than this is not drawn white: it showed as stripes down every hill. */
 const HILL = [0.2, 0.45] as const
 const SHEET = 25
+
+const share = (past: number, over: number) => Math.max(0, Math.min(1, past / over))
 
 /** Foam and mud are made by the flow and go along with it. `tops` is the surface of the water. */
 export function carriedBy(flow: LabFlowingWater, n: number, tops: Float32Array) {
@@ -89,8 +95,9 @@ export function carriedBy(flow: LabFlowingWater, n: number, tops: Float32Array) 
         foam[i] = Math.min(MOST_FOAM, Math.max(foam[i]! * foamKept * (1 - sheet), Math.min(MOST_FOAM, breaks + races) * body))
         const scour = Math.max(0, 1 - rest[i]! / shoal) * Math.min(1, Math.max(0, speed - SCOURS) / 3) * body
         const flooded = waters && rest[i] === 0
-        const silted = flooded ? SILTED * Math.min(1, d / (SILTS * flow.film)) * (1 - sheet) : 0
-        mud[i] = Math.max(silted, Math.min(flooded ? 1 : churns, mud[i]! * mudKept + scour * dt * 1.6))
+        const soil = flooded ? Math.max(share((flow.land[i]! - flow.level) / flow.film - SAND, SOIL), share(d / flow.film - DEEP, DEEPER)) : 0
+        const silted = soil * SILTED * Math.min(1, d / (SILTS * flow.film)) * (1 - sheet)
+        mud[i] = Math.max(silted, Math.min(flooded ? soil : churns, mud[i]! * mudKept + scour * dt * 1.6))
         fading ||= foam[i]! > FAINT_FOAM || mud[i]! > FAINT_MUD
       }
     },

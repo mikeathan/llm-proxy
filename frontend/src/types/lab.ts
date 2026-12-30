@@ -326,6 +326,8 @@ export interface LabFlowingWater {
   depth: Float32Array
   /** The depth of the still sea. */
   rest: Float32Array
+  /** How high the still sea lies. */
+  level: number
   advance: (dt: number) => void
   /** Nothing of it moves until something is written to it. */
   readonly still: boolean
