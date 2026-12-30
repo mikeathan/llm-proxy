@@ -22,6 +22,10 @@ const THIN = 0.3
 const BELOW = 0.08
 /** Towards the middle of a ground from beside its edge, until something is there: a round one has no corners. */
 const INWARD = [0.999, 0.7, 0.4, 0]
+/** The points of the line to what is looked at that a ridge is looked for at, not the ones next to it, and how high at most it climbs over one, by its distance. */
+const SIGHT = 40
+const NEXT_TO = 0.15
+const CLIMBS = 1.5
 
 /** The widest level thing with the scene standing on it and the camera above it; null where there is none. */
 function ownGround(scene: Scene, eye: Vector3): Mesh | null {
@@ -109,6 +113,22 @@ export function floorOf({ scene, camera, controls }: Eye, free = false) {
       if (under !== null) controls.target.y = Math.max(controls.target.y, under)
       at.y = below + Math.max(below - at.y, off * COMES_UP)
       camera.lookAt(controls.target)
+    },
+    /** For the view a scene opens on: climbs until no ridge stands before what it looks at. */
+    seeOver() {
+      const { position: at } = camera
+      const { target } = controls
+      const foot = Math.max(target.y, topAt(target.x, target.z) ?? -Infinity)
+      let y = at.y
+      for (let i = Math.ceil(SIGHT * NEXT_TO); i <= SIGHT; i++) {
+        const t = i / SIGHT
+        const top = topAt(target.x + (at.x - target.x) * t, target.z + (at.z - target.z) * t)
+        if (top !== null) y = Math.max(y, foot + (top - foot) / t)
+      }
+      y = Math.min(y, Math.max(at.y, foot + at.distanceTo(target) * CLIMBS))
+      if (y === at.y) return
+      at.y = y
+      camera.lookAt(target)
     },
     /** Lifts the camera over the ground; says whether it had to. */
     keep(): boolean {

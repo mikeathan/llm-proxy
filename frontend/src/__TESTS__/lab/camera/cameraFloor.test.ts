@@ -30,6 +30,25 @@ describe('the floor of the camera', () => {
     e.floor.keep()
     expect(e.camera.position.y).toBeGreaterThan(6)
   })
+  it('climbs over a ridge that stands before what it opens on, and nowhere else', () => {
+    const e = eye([100, 20, 0], [0, 2, 0])
+    // The floor under what is looked at lies over it, and a ridge of 40 stands halfway.
+    e.shares.land = { size: 400, level: null, metre: 1, dug: 0, heightAt: (x) => (x > 40 && x < 60 ? 40 : 5) }
+    e.floor.seeOver()
+    const at = e.camera.position
+    for (let x = 45; x < 60; x += 2.5) expect(5 + (at.y - 5) * (x / 100)).toBeGreaterThanOrEqual(40)
+    expect(at.y).toBeLessThan(120)
+    expect([at.x, at.z]).toEqual([100, 0])
+    expect(e.controls.target.toArray()).toEqual([0, 2, 0])
+    const clear = eye([100, 20, 0], [0, 0, 0])
+    clear.shares.land = { size: 400, level: null, metre: 1, dug: 0, heightAt: () => 0 }
+    clear.floor.seeOver()
+    expect(clear.camera.position.y).toBe(20)
+    clear.floor.setFree(true)
+    clear.shares.land.heightAt = () => 500
+    clear.floor.seeOver()
+    expect(clear.camera.position.y).toBe(20)
+  })
   it('rides over a wave, also while nothing moves the camera', () => {
     const e = eye([10, 1, 0])
     let top = 0

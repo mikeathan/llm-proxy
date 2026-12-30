@@ -384,6 +384,7 @@ function makeStage(host: Element, options: LabStageOptions): LabStage {
       }
       // A script that placed the camera or its target meant it.
       if (!moved()) stage.fit()
+      floor.seeOver()
       for (const go of firstTravels) go()
       opening = { camera: camera.position.clone(), target: controls.target.clone() }
       // Many pages put their things in place only as they move them: one step makes the picture that then stands still.
