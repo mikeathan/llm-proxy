@@ -23,8 +23,7 @@ supersedes:
   living running. (h) Snow melts where heat struck or a fire burns. (i) The builder is told that causes reach everything by themselves. Not held:
   nothing shields what stands behind something solid (outside `fx.world`), rain does not collect in the ground's hollows, and water is one depth per
   place.
-  (j) *Water's look.* Fast water is white at its thin lip and on a steep face in the shallows; shallow clean water shows its bed; deep flood water
-  stays muddy.
+  (j) *Water's look.* Shallow clean water shows its bed; deep flood water stays muddy.
 - **2.195 (2026-12-30)** — **The one who looks can tap a Lab scene, and a sky lights a stage that asked for no light (ADR-0214).** (a) *Touch.* The tools on a 3D picture have a
   **Touch** kind with **Push**, **Break** and **Burn**, one at a time and never with **Measure**. A tap (a press that moved at most 4 px, 12 px for a finger, one finger only) acts on the nearest thing
   there: a thing of `fx.world` is pushed, broken or set alight where it is not fixed and its material allows; something the page built, up to a building's size, comes apart into its parts; a tree falls or burns; water splashes; a house of

@@ -130,9 +130,13 @@ as well as it can at the same cost.
 
 ## The water's look (2026-12-30, instead of phase 8)
 
-In the water's shader only: fast water is white along its thin lip and on a steep face in the shallows; shallow clean water shows its bed; a thin
-muddy sheet shows the ground, deeper flood water covers it as before; no bare strip between water and the ground it wetted. Render time on the
-desktop's AMD graphics (856×704, 200 renders, three test scenes) was 3.3 / 3.3 / 5.4 ms before and 2.7 / 3.0 / 4.0 ms after: no dearer.
+In the water's shader only: shallow clean water shows its bed; a thin muddy sheet shows the ground, deeper flood water covers it as before; the wet
+ground is drawn under a water edge too thin to see, so there is less of a bare strip; soil is worked out only where there is any. Timed on the
+desktop's AMD graphics (one flood scene at the same moment, old and new alternately, 5 runs each, 600 renders a run): median 3.02 ms before,
+2.76 ms after. More foam on fast water was tried and taken out: it turned a flood into speckles.
+
+Seen on the owner's scenes on that graphics chip (60 frames a second): the dam's lake fills, breaks and floods the village; the tsunami's sea rises
+over the shore.
 
 ## Remaining Work
 
@@ -142,3 +146,6 @@ desktop's AMD graphics (856×704, 200 renders, three test scenes) was 3.3 / 3.3 
 2. Finish phase 1: one table of every cause against every kind, and the space laws.
 3. The saved scenes (`frontend/e2e/lab-scenes.visual.spec.ts`) are run for errors, and the dam for its water; give each the check of its own event.
 4. A look on a phone and in Safari, frame rates there, and a build by a real model with the new prompt.
+5. Water faults seen and not fixed, all in the old shader too: the flood of the saved tsunami looks clear blue at a distance, not muddy; a small
+   wave repeated every 2.5 s leaves a beach brown; a thin line shows at the edge of the water's square; pale triangles stay at a flood's edge.
+6. The saved dam's opening view is a hillside until the dam is broken and the camera flies.

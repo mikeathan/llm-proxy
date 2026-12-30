@@ -203,11 +203,6 @@ void main() {
     lace = mix(lace, laceAt(q) * 0.65 + laceAt(q * 2.7 + 0.19) * 0.45, 0.75);
   }
   float foam = max(vFoam, ringsAt(place.xz, slope) * 0.9);
-  // Water that arrives is white along its edge, and a face that stands steep in the shallows breaks.
-  float going = smoothstep(0.4, 2.5, speed / metre);
-  float edge = 1.0 - smoothstep(film, film * 2.5, vDeep);
-  float breaks = smoothstep(0.03, 0.16, 1.0 - up.y) * (1.0 - smoothstep(fathom * 0.05, fathom * 0.4, vDeep));
-  foam = max(foam, max(edge * 0.65, breaks * 0.7) * going);
   vec2 beyond = side > 0.0 ? swellBeyond(place, far) : vec2(0.0);
   vec3 n = normalize(up - vec3(beyond.x, 0.0, beyond.y) + vec3(slope.x, 0.0, slope.y) + vec3(slope.x, 0.0, slope.y) * vFoam * 2.0);
   float fresnel = 0.02 + 0.98 * pow(1.0 - max(dot(n, view), 0.0), 5.0);
