@@ -128,7 +128,8 @@ export function life(stage: LabStage, given: LabLifeOptions = {}) {
     herd.members.forEach((m, i) => {
       if (m.gone) return
       const harm = shares.field?.alarm(m.x, m.z)
-      if (harm?.gone) { m.gone = true; return }
+      // A bird leaves altogether; on foot one makes off.
+      if (harm?.gone || (harm && flies)) { m.gone = true; return }
       if (flies) return fly(m, i, time, dt)
       if (harm) Object.assign(minds[i]!, { fear: FEARS_S, fromX: harm.x, fromZ: harm.z })
       walk(m, minds[i]!, dt)

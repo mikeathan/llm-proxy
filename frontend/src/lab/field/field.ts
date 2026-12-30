@@ -1,30 +1,46 @@
-import type { LabField, LabReactor } from '../../types/lab/field'
+import type { LabCause, LabField, LabReactor } from '../../types/lab/field'
 import type { LabFrameClock, LabSceneShares, LabStage } from '../../types/lab'
 
 // What happens in a scene (the one engine, ADR-0215): a cause writes here, at a place, and what is there reads it. Kept on the scene and not in this file,
 // for every part of the frame's library is built by itself and has its own copy of this code.
 
-/** Within so much of what a harm reached nobody is left, and within so much of it they make off. */
-const [GONE, FLEES] = [0.85, 2.2]
+/** Within so much of what a harm reached they make off. */
+const FLEES = 2.2
+/** A harm that says nothing of its force leaves nobody within so much of what it reached. */
+const GONE = 0.85
+/** As hard as this brings down what stands: the last wooden house of a great blast. Nobody is left there; where it is less they can still make off. */
+const WRECKS = 0.599
 /** So many harms are remembered; past that the smallest is forgotten. */
 const MOST = 24
+
+/** How far from its middle a cause still meets what stands so hard that it comes down. */
+export function wrecksTo({ force, radius }: LabCause): number {
+  if (force(radius) >= WRECKS) return radius
+  let [near, far] = [0, radius]
+  for (let i = 0; i < 24; i++) {
+    const middle = (near + far) / 2
+    if (force(middle) >= WRECKS) near = middle
+    else far = middle
+  }
+  return near
+}
 
 export function fieldOf(stage: LabStage, clock = (globalThis as { labClock?: LabFrameClock }).labClock): LabField {
   const shares = stage.scene.userData as LabSceneShares
   if (shares.field) return shares.field
   const reactors: LabReactor[] = []
-  let harms: { x: number; z: number; radius: number }[] = []
-  let quiet: LabReactor | null = null
+  let harms: { x: number; z: number; radius: number; gone: number }[] = []
+  const quiet = new Set<LabReactor>()
   let ids = 0
-  const heard = () => reactors.filter((r) => r !== quiet)
+  const heard = () => reactors.filter((r) => !quiet.has(r))
   const metre = () => shares.metre ?? shares.land?.metre ?? 1
 
-  function frighten(x: number, z: number, radius: number) {
+  function frighten(x: number, z: number, radius: number, gone = radius * GONE) {
     if (!(radius > 0) || !Number.isFinite(x + z)) return
     // A front that goes out is told of many times: it is one place.
     const same = harms.find((h) => Math.hypot(h.x - x, h.z - z) < metre())
-    if (same) same.radius = Math.max(same.radius, radius)
-    else harms = [...harms, { x, z, radius }].sort((a, b) => b.radius - a.radius).slice(0, MOST)
+    if (same) Object.assign(same, { radius: Math.max(same.radius, radius), gone: Math.max(same.gone, gone) })
+    else harms = [...harms, { x, z, radius, gone }].sort((a, b) => b.radius - a.radius).slice(0, MOST)
   }
 
   const field: LabField = {
@@ -33,7 +49,7 @@ export function fieldOf(stage: LabStage, clock = (globalThis as { labClock?: Lab
       // With no air there is no wave: what strikes there still throws the ground about.
       const cause = given.wave && shares.vacuum ? { ...given, radius: Math.min(given.radius, given.crater ?? 0) } : given
       if (!(cause.radius > 0) || !Number.isFinite(cause.x + cause.z)) return
-      frighten(cause.x, cause.z, cause.radius)
+      frighten(cause.x, cause.z, cause.radius, wrecksTo(cause))
       for (const r of heard()) r.react?.(cause)
     },
     dig(x, z, radius) { heard().some((r) => r.dig?.(x, z, radius)) },
@@ -43,15 +59,15 @@ export function fieldOf(stage: LabStage, clock = (globalThis as { labClock?: Lab
       let near: (typeof harms)[number] | null = null
       for (const h of harms) {
         const far = Math.hypot(h.x - x, h.z - z)
-        if (far < h.radius * GONE) return { x: h.x, z: h.z, gone: true }
+        if (far < h.gone) return { x: h.x, z: h.z, gone: true }
         if (!near && far < h.radius * FLEES) near = h
       }
       return near && { x: near.x, z: near.z, gone: false }
     },
     without(reactor, run) {
-      const before = quiet
-      quiet = reactor
-      try { run() } finally { quiet = before }
+      const was = quiet.has(reactor)
+      quiet.add(reactor)
+      try { run() } finally { if (!was) quiet.delete(reactor) }
     },
     next: () => ++ids,
     clear() { harms = [] },

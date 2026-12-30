@@ -120,6 +120,32 @@ describe('a blast meets every kind of thing', () => {
     expect(heard).toEqual(['other', 'own', 'other'])
   })
 
+  it('keeps a reader quiet though another is quieted while it is', () => {
+    const s = scene()
+    const heard: string[] = []
+    const [world, city] = [{ react: () => { heard.push('world') } }, { react: () => { heard.push('city') } }]
+    s.field.add(world)
+    s.field.add(city)
+    s.field.without(world, () => s.field.without(city, () => s.field.strike(blast())))
+    expect(heard).toEqual([])
+  })
+
+  it('lets the living flee where only windows break, and leaves none where houses fall', () => {
+    const s = scene()
+    s.field.strike(blast({ radius: 100, force: (far) => (far < 40 ? 1 : 0.2) }))
+    expect(s.field.alarm(20, 0)?.gone).toBe(true)
+    expect(s.field.alarm(60, 0)?.gone).toBe(false)
+  })
+
+  it('has no bird circling on over it', () => {
+    const s = scene()
+    const birds = life(s.stage, { kind: 'bird', count: 12, spread: 10, seed: 3 })
+    s.run(1)
+    s.field.strike(blast({ radius: 100, force: () => 0.2 }))
+    s.run(1)
+    expect(birds.members.every((m) => m.gone)).toBe(true)
+  })
+
   it('digs the ground that was there first', () => {
     const s = scene()
     const dug: string[] = []

@@ -1,8 +1,7 @@
 import { Box3, BoxGeometry, type BufferGeometry, Group, type InstancedMesh, type Light, Matrix4, Mesh, type Object3D, Quaternion, Vector3 } from 'three'
 import type { LabRuins, LabSceneShares, LabStage, LabSturdy, LabWaterForce } from '../../types/lab'
 import { isSmall } from '../small'
-import { fieldOf } from '../field/field'
-import type { LabCause } from '../../types/lab/field'
+import { fieldOf, wrecksTo } from '../field/field'
 
 // What a flood or a blast does to what a page built itself (ADR-0213): a house of many parts, whether it stands in the world as fixed or is a plain group of
 // meshes, comes apart into those parts, which fall, float off and lie where they land. The page writes nothing for it.
@@ -18,21 +17,6 @@ const [HARMLESS, BREAKS, PLAIN] = [1, 6, 6]
 const [BLOCK, CUTS, PIECES] = [2, 12, 70]
 const MOST = { full: 500, few: 180 }
 const FALLS = 9.8
-/** A blast brings down what it meets at least this hard: the last wooden house of a great one. */
-const WRECKS = 0.599
-
-/** How far from its middle a cause still meets what stands so hard that it comes down. */
-function wrecksTo({ force, radius }: LabCause): number {
-  let [near, far] = [0, radius]
-  if (force(far) >= WRECKS) return far
-  for (let i = 0; i < 24; i++) {
-    const middle = (near + far) / 2
-    if (force(middle) >= WRECKS) near = middle
-    else far = middle
-  }
-  return near
-}
-
 interface Piece { mesh: Mesh; speed: Vector3; spin: Vector3; still: boolean; half: number; floats: boolean }
 interface Standing { root: Object3D; centre: Vector3; size: Vector3; harm: number }
 
