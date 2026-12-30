@@ -260,16 +260,35 @@ describe('shaking', () => {
   })
 })
 
-describe('laws that do not hold yet', () => {
-  it.fails('shields what stands behind something solid from a blast (not built)', () => {
+describe('what stands behind something solid', () => {
+  const set = (more: (s: ReturnType<typeof scene>) => void) => {
     const s = scene()
-    const wall = new Mesh(new BoxGeometry(1, 20, 40), new MeshStandardMaterial())
-    wall.position.set(8, 10, 0)
     const behind = house(16)
-    s.stage.scene.add(wall, behind)
+    s.stage.scene.add(behind)
+    more(s)
     ruinsOf(s.stage)
     s.field.strike(blast())
-    expect(behind.visible).toBe(true)
+    return behind.visible
+  }
+  const wall = (x: number, high: number) => (s: ReturnType<typeof scene>) => {
+    const mesh = new Mesh(new BoxGeometry(1, high, 40), new MeshStandardMaterial())
+    mesh.position.set(x, high / 2, 0)
+    s.stage.scene.add(mesh)
+  }
+  it('is shielded from a blast by a wall or a hill as high as it', () => {
+    expect(set(wall(8, 20))).toBe(true)
+    expect(set((s) => { s.shares.land = { size: 100, level: null, metre: 1, dug: 0, heightAt: (x) => (x > 6 && x < 10 ? 12 : 0) } })).toBe(true)
   })
-
+  it('is not by a low wall, by one beyond it, or close in', () => {
+    expect(set(() => {})).toBe(false)
+    expect(set(wall(8, 2))).toBe(false)
+    expect(set(wall(24, 20))).toBe(false)
+    const s = scene()
+    const near = house(8)
+    s.stage.scene.add(near)
+    wall(3, 20)(s)
+    ruinsOf(s.stage)
+    s.field.strike(blast())
+    expect(near.visible).toBe(false)
+  })
 })

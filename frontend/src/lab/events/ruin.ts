@@ -1,6 +1,7 @@
 import { Box3, BoxGeometry, type BufferGeometry, Group, type InstancedMesh, type Light, Matrix4, Mesh, type Object3D, Quaternion, Vector3 } from 'three'
 import type { LabFrameClock, LabRuins, LabSceneShares, LabStage, LabSturdy, LabWaterForce } from '../../types/lab'
 import { blazeOf } from './blaze'
+import { shelterOf } from './shelter'
 import { isSmall } from '../small'
 import { fieldOf, wrecksTo } from '../field/field'
 import type { LabReactor } from '../../types/lab/field'
@@ -255,7 +256,9 @@ export function ruinsOf(stage: LabStage): LabRuins {
         return true
       }
       shares.sturdy?.().filter(housed).forEach((t) => { if (reaches(t)) fells(t, share()) })
-      for (const s of (standing ??= found())) if (s.root.visible && reaches(s.centre)) wreck(s.root, run, share())
+      const houses = (standing ??= found())
+      const shielded = shelterOf(stage.scene, new Set([rubble, ...houses.map((s) => s.root)]), metre(), x, z, radius, shares.land?.heightAt)
+      for (const s of houses) if (s.root.visible && reaches(s.centre) && !shielded(s.centre, s.size.y)) wreck(s.root, run, share())
     },
     reset() {
       for (const { root, lights } of gone) {

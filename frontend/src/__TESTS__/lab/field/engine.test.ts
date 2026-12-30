@@ -53,7 +53,7 @@ describe('one scene with every kind of thing', () => {
   it('a blast reaches the city, the page house, what lies loose and the people', async () => {
     const s = await everything()
     const at = s.crate.position.clone()
-    const blast: LabCause = { id: s.field.next(), x: 0, z: 90, radius: 120, force: (far) => (far > 120 ? 0 : 1 - far / 240), wave: true }
+    const blast: LabCause = { id: s.field.next(), x: 0, z: 45, radius: 120, force: (far) => (far > 120 ? 0 : 1 - far / 240), wave: true }
     s.field.strike(blast)
     s.run(3)
     expect(harmed(s.town)).toBeGreaterThan(0)
