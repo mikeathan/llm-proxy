@@ -282,6 +282,7 @@ export function ruinsOf(stage: LabStage): LabRuins {
   const reactor: LabReactor = {
     ignite: blaze.ignite,
     fire: blaze.near,
+    burning: blaze.burning,
     react: (cause) => ruins.blast(cause.x, cause.z, wrecksTo(cause)),
     flood: (force, seconds) => ruins.flood(force, seconds),
     dry: () => ruins.reset(),

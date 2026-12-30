@@ -74,6 +74,7 @@ export function blazeOf(stage: LabStage, houses: {
   }
   return {
     near,
+    burning: () => alight.size > 0,
     ignite(x: number, z: number) {
       for (const h of houses.all()) if (far(h, x, z) <= metre()) light(h)
     },

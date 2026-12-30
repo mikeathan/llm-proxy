@@ -439,7 +439,7 @@ export function worldOf(starting: Promise<Engine>, stage: LabStage, options: Lab
   function scorch(t: Thing) {
     if (t.burning || t.gone || t.broken || !t.stuff.burns || !t.radius) return
     // A fire that runs over the ground lights what stands by it.
-    if (t.p.y - t.half.y < (shares.land?.heightAt(t.p.x, t.p.z) ?? 0) + 2 * metre) {
+    if (field.burning() && t.p.y - t.half.y < (shares.land?.heightAt(t.p.x, t.p.z) ?? 0) + 2 * metre) {
       let near = false
       field.without(loose3, () => { near = !!field.fire(t.p.x, t.p.z, t.radius) })
       if (near) return void fires.light(t, around)
