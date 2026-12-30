@@ -73,10 +73,17 @@ function uplandOf(form: 'mountains' | 'valley' | 'hills', peak: number, seed: nu
   const steps = (u: number, v: number) => CLIFF * by.cliffs * smooth(0.08, 0.28, wander(u, v, seed + 5, 3.2))
   if (form === 'hills') return (u, v) => BASE + fine(u, v) + peak * (0.6 * ridge(u * 0.8, v * 0.8, seed) + 0.4 * Math.max(0, 0.5 + wander(u, v, seed + 7, 3)))
   if (form === 'mountains') return (u, v) => {
-    const range = 0.72 * ridge(u * 0.55, v * 0.55, seed) + 0.28 * ridge(u * 1.4, v * 1.4, seed + 3) * by.rough
+    // A few great massifs with valleys between them, their crests bent: ridges of one size all over read as rows of teeth.
+    const [wu, wv] = [u + wander(u, v, seed + 17, 2.2) * 0.14, v + wander(v, u, seed + 19, 2.2) * 0.14]
+    const massif = smooth(-0.3, 0.35, noise(wu * 2.6 + seed * 1.31, seed * 0.77, wv * 2.6 - seed * 0.53, 2))
+    const crest = (scale: number, at: number) => (1 - Math.min(1, Math.abs(noise(wu * scale + at, seed * 0.31 + at, wv * scale - at, 1)) * 1.5)) ** 2
+    const first = crest(2.4, seed * 2.1)
+    const second = crest(5.2, seed * 3.7 + 5) * (0.35 + 0.65 * first)
+    const range = 0.62 * first + 0.26 * second + 0.12 * crest(11, seed * 5.3 + 9) * (0.2 + second)
     // Lower in the middle, where what a page shows stands.
     const open = 0.25 + 0.75 * smooth(0.08, 0.4, Math.hypot(u, v))
-    return BASE + fine(u, v) + (peak * range ** 1.3 + steps(u, v) * smooth(0.2, 0.6, range)) * open
+    const high = massif * (0.3 + 0.7 * range * by.rough ** 0.25) + 0.12 * range
+    return BASE + fine(u, v) + (peak * high ** 1.25 + steps(u, v) * smooth(0.2, 0.6, high)) * open
   }
   return (u, v) => {
     const wall = smooth(0.07, 0.42, Math.abs(v - wander(u, 0, seed, 1.7) * 0.22))
@@ -86,6 +93,21 @@ function uplandOf(form: 'mountains' | 'valley' | 'hills', peak: number, seed: nu
 
 /** Where a river runs at u, across its square. */
 const course = (u: number, seed: number) => wander(u, 0, seed, 2) * 0.3
+
+/** A river runs at so many metres a second in its middle, slower by its banks; beyond so far from its course, in sizes, nothing runs. */
+const [FLOW, BANKS] = [1.8, 0.08]
+/** Which way the water of the river form goes at a place, down its course from -x to +x, in units a second for a metre of `metre` units. */
+export function riverCurrent(size: number, seed: number, metre: number) {
+  const step = 1e-3
+  return (x: number, z: number) => {
+    const u = x / size
+    const off = Math.abs(z / size - course(u, seed)) / BANKS
+    if (!(off < 1)) return { x: 0, z: 0 }
+    const slope = (course(u + step, seed) - course(u - step, seed)) / (2 * step)
+    const speed = (FLOW * metre * (1 - 0.6 * off * off)) / Math.hypot(1, slope)
+    return { x: speed, z: speed * slope }
+  }
+}
 
 /** Land with water in it at the level 0: a lake in the middle, or a river from one side to the other. */
 function inlandWater(form: 'lake' | 'river', peak: number, seed: number, by: Shaped): Height {

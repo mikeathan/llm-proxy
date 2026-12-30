@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { paceOf } from '../../lab/pace'
+import { paceOf, startOf } from '../../lab/pace'
 
 /** The ratios a stage goes through when a picture takes `ms(ratio)`. */
 const through = (ms: (ratio: number) => number, start = 2) => {
@@ -72,4 +72,30 @@ describe('the pixels a stage draws', () => {
       expect(run(pace, 0.5, 600)).toBe(0.5)
     })
   })
+})
+
+describe('a phone', () => {
+  /** The ratios one that starts below its sharpest goes through. */
+  const climbing = (ms: (ratio: number) => number) => {
+    const pace = paceOf(1.5, 2)
+    const seen = [1.5]
+    let ratio = 1.5
+    for (let i = 0; i < 2000; i++) {
+      const next = pace(ms(ratio))
+      if (next !== ratio) seen.push(next)
+      ratio = next
+    }
+    return seen
+  }
+
+  it('starts with fewer pixels than its screen has, a computer with all of them', () => {
+    expect([startOf(2, true), startOf(1, true), startOf(2, false)]).toEqual([1.5, 1, 2])
+  })
+  it('is given all of them once it proves quick', () => { expect(climbing(() => 16.7)).toEqual([1.5, 2]) })
+  it('goes back where all of them are too many, and tries ever more seldom', () => {
+    const seen = climbing((ratio) => (ratio > 1.8 ? 33.3 : 16.7))
+    expect(seen.slice(0, 3)).toEqual([1.5, 2, 1.5])
+    expect(seen.length).toBeLessThan(12)
+  })
+  it('that is slow goes lower as any other', () => { expect(climbing((ratio) => (ratio > 1.2 ? 33.3 : 16.7)).slice(0, 2)).toEqual([1.5, 1.125]) })
 })

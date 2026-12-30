@@ -385,3 +385,8 @@ eval, audit or merged phase teaches something (newest last within each section).
 - 2026-12-29 (visual suite): a full run on a loaded machine fails a few Lab tests by their time limits; `--last-failed --workers=1` tells that from a real fault. A `| tail` after it hides the exit code.
 
 - 2026-12-29 (review): `:library="`...${library}`"` in a template joins megabytes at every redraw; join in a `computed`. A list cut to a limit (`slice`) emptied the last island villages: thin evenly.
+- 2026-12-29 (scene look-over): unit tests passed with two shaders that did not compile; render in Chrome after any shader edit. A fixed seed and a baseline library built before the change make before/after pictures comparable.
+- 2026-12-29 (snow): the white-out was the bloom, not the light: an unsaturated surface passed its threshold. `paleHighPass` (`frontend/src/utils/canvas/sceneEffects.ts`) patches three's high pass and throws if three changes it.
+- 2026-12-29 (trees): a view-angle `discard` for ragged edges made crowns look torn; leaf cards with their own tear do not. A crown's dark core shows as flat faces from below if it is large, and a far shape of few tiers leaves a neck under its top.
+- 2026-12-29 (tree cost): triangle counts and frame rates on a graphics card hid it: the browser tests draw in software, where torn leaf cards made a frame 43% slower and the lava test (which plays 15 s of page time) time out. Time frames with `gl.finish()` in headless Chrome, and compare a loaded test old and new back to back: under load it fails on either.
+- 2026-12-29 (dunes): land a page gave no height is level in the middle, and pages stand things there; add relief only outside that radius (`lab/land/relief.ts`).

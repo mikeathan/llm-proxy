@@ -96,10 +96,11 @@ function beast(b: Beast): BufferGeometry {
     body([half * 0.6, middle + b.deep * 0.08, 0], [half * 0.46, b.deep, b.wide * 0.96], 1),
     body([-half * 0.62, middle + b.deep * 0.1, 0], [half * 0.44, b.deep * 0.96, b.wide * 1.02], 1),
   ]
-  if (b.hump) parts.push(body([-0.05, b.back + 0.12, 0], [0.38, 0.38, 0.2], 1))
+  // Low and long, sunk into the back: a ball on top read as a load tied there.
+  if (b.hump) parts.push(body([-0.05, b.back - 0.04, 0], [0.52, 0.34, 0.25], 2))
   for (const x of [1, -1]) for (const z of [1, -1]) {
-    // Those across from each other step together.
-    const hip = { x: x * half * 0.72, y: middle, swing: 0.36, from: x * z > 0 ? 0 : Math.PI }
+    // A walk has four beats: each hind foot, then the fore foot of the same side.
+    const hip = { x: x * half * 0.72, y: middle, swing: 0.36, from: (z > 0 ? 0 : Math.PI) + (x > 0 ? Math.PI / 2 : 0) }
     const [knee, foot] = [middle * 0.5, b.leg * 0.4]
     const at = (y: number, bent = 0): Point => [x * half * 0.72 + bent, y, z * b.wide * 0.62]
     parts.push(

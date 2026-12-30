@@ -24,7 +24,7 @@ const BESIDE = 0.01
 const LEVEL = 0.18
 const UNEVEN = 0.018
 
-interface ReliefOptions { size: number; height?: ((x: number, z: number) => number) | undefined; level: number | null; around: LabAround; seed: number; /** 0 to 1. */ pits?: number; /** What stands beyond the square on top of the land that goes on. */ beyond?: ((x: number, z: number) => number) | undefined; /** The height is said everywhere, and goes on as it says. */ endless?: boolean | undefined }
+interface ReliefOptions { size: number; height?: ((x: number, z: number) => number) | undefined; level: number | null; around: LabAround; seed: number; /** 0 to 1. */ pits?: number; /** How high the dunes stand, in sizes, where the page gave no height. */ dunes?: number | undefined; /** What stands beyond the square on top of the land that goes on. */ beyond?: ((x: number, z: number) => number) | undefined; /** The height is said everywhere, and goes on as it says. */ endless?: boolean | undefined }
 
 const known = (v: unknown) => (typeof v === 'number' && Number.isFinite(v) ? v : 0)
 
@@ -43,6 +43,20 @@ function pitsAt(u: number, v: number, seed: number): number {
   return y
 }
 
+/** Dunes lie across the wind: a long slope up to the crest and a short steep one down in its lee, no crest straight and none as high as the next. */
+const DUNE_APART = 0.3
+const CREST = 0.76
+/** How far out, in sizes, dunes begin and where they stand at their height. */
+const DUNES_FROM = 0.5
+const DUNES_FULL = 0.8
+const WIND = [0.93, 0.37] as const
+function dunesAt(u: number, v: number, seed: number): number {
+  const along = (u * WIND[0] + v * WIND[1]) / DUNE_APART + 0.7 * noise(u * 2.4 + seed, 3.5, v * 2.4, 3)
+  const t = along - Math.floor(along)
+  const rise = t < CREST ? smooth(0, CREST, t) : 1 - smooth(CREST, 1, t)
+  return rise * clamp(0.75 + noise(u * 1.9 - seed, 9.5, v * 1.9, 3))
+}
+
 function ownHeight({ size, around, level, seed }: ReliefOptions) {
   const uneven = (x: number, z: number) => noise((x / size) * 3.1 + seed, 0.5, (z / size) * 3.1, 4)
   if (around !== 'sea') return (x: number, z: number) => uneven(x, z) * UNEVEN * size * smooth(LEVEL, 0.5, Math.hypot(x, z) / size)
@@ -51,7 +65,7 @@ function ownHeight({ size, around, level, seed }: ReliefOptions) {
 }
 
 export function reliefOf(options: ReliefOptions): (x: number, z: number) => number {
-  const { size, height, level, around, seed, pits = 0, beyond, endless } = options
+  const { size, height, level, around, seed, pits = 0, dunes = 0, beyond, endless } = options
   const inside = height ? (x: number, z: number) => known(height(x, z)) : ownHeight(options)
   const e = size / 2
   const { rolls, peaks } = RISES[around]
@@ -61,7 +75,11 @@ export function reliefOf(options: ReliefOptions): (x: number, z: number) => numb
     const step = BESIDE * size
     return atLevel(h) && atLevel(inside(x > 0 ? x - step : x + step, z)) && atLevel(inside(x, z > 0 ? z - step : z + step))
   }
-  return (x, z) => {
+  // Only from the edge of the square a page works in: what it stands there stays where it was.
+  const drifts = dunes && !height && level === null
+    ? (x: number, z: number) => dunesAt(x / size, z / size, seed) * dunes * size * smooth(DUNES_FROM, DUNES_FULL, Math.max(Math.abs(x), Math.abs(z)) / size)
+    : () => 0
+  const land = (x: number, z: number) => {
     const [ex, ez] = [clamp(x, -e, e), clamp(z, -e, e)]
     const edge = inside(ex, ez)
     if (endless) return inside(x, z)
@@ -80,4 +98,5 @@ export function reliefOf(options: ReliefOptions): (x: number, z: number) => numb
     }
     return edge - sinks + dry * up * size + (beyond ? beyond(x, z) * smooth(0.2, 0.7, off) : 0)
   }
+  return (x, z) => land(x, z) + drifts(x, z)
 }
