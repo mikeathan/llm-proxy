@@ -1,7 +1,9 @@
 import { Box3, BoxGeometry, type BufferGeometry, Group, type InstancedMesh, type Light, Matrix4, Mesh, type Object3D, Quaternion, Vector3 } from 'three'
 import type { LabRuins, LabSceneShares, LabStage, LabSturdy, LabWaterForce } from '../../types/lab'
+import { blazeOf } from './blaze'
 import { isSmall } from '../small'
 import { fieldOf, wrecksTo } from '../field/field'
+import type { LabReactor } from '../../types/lab/field'
 
 // What a flood or a blast does to what a page built itself (ADR-0213): a house of many parts, whether it stands in the world as fixed or is a plain group of
 // meshes, comes apart into those parts, which fall, float off and lie where they land. The page writes nothing for it.
@@ -183,6 +185,12 @@ export function ruinsOf(stage: LabStage): LabRuins {
   }
 
   const run = new Vector3()
+  /** A burnt house falls where it stands. */
+  const blaze = blazeOf(stage, {
+    all: () => (standing ??= found()),
+    others: (x, z, within) => { let at: { x: number; z: number } | null = null; field.without(reactor, () => { at = field.fire(x, z, within) }); return at },
+    fall: (s) => { run.set(0, 0, 0); wreck(s.root, run, share()) },
+  })
   /** Ends a fixed thing of the world: built of parts it comes apart into them, else the world breaks it. */
   function fells(t: LabSturdy, allowed: number) {
     if (!t.root || !t.take) t.break()
@@ -259,17 +267,22 @@ export function ruinsOf(stage: LabStage): LabRuins {
       for (const g of cut.splice(0)) g.dispose()
       standing = null
       taken = 0
+      blaze.reset()
       sturdyHarm.clear()
       shakenHarm.clear()
     },
   }
-  stage.onFrame(step)
-  fieldOf(stage).add({
+  const field = fieldOf(stage)
+  const reactor: LabReactor = {
+    ignite: blaze.ignite,
+    fire: blaze.near,
     react: (cause) => ruins.blast(cause.x, cause.z, wrecksTo(cause)),
     flood: (force, seconds) => ruins.flood(force, seconds),
     dry: () => ruins.reset(),
     shake: (metres, seconds) => ruins.shake(metres, seconds),
-  })
+  }
+  stage.onFrame((dt) => { step(dt); blaze.step(dt) })
+  field.add(reactor)
   shares.ruins = ruins
   return ruins
 }

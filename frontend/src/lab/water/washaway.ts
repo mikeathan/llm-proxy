@@ -9,6 +9,8 @@ import { fieldOf } from '../field/field'
 const EVERY = 0.4
 /** Slower than this, in metres a second, water only stands there. */
 const RUNS = 0.5
+/** Depth times speed that nothing that lives stays near. */
+const FEARED = 0.3
 /** Depth in metres times speed in metres a second that brings a low house down to the ground, and as much for each this many metres of its height. */
 const WRECKS = 8
 const STRONGER = 30
@@ -91,6 +93,16 @@ export function washOf(stage: LabStage, spill?: (x: number, z: number, pieces: n
     const speed = felt?.flood ? (Math.hypot(felt.runX, felt.runZ) / metre) * pace : 0
     return speed > RUNS ? { much: (felt!.depth / metre) * speed, runX: felt!.runX, runZ: felt!.runZ } : { much: 0, runX: 0, runZ: 0 }
   }
+  field.add({
+    surge(x, z, within) {
+      const metre = shares.metre ?? shares.land?.metre ?? 1
+      for (const far of [within / 2, within]) for (let i = 0; i < 8; i++) {
+        const [px, pz] = [x + Math.cos((i * Math.PI) / 4) * far, z + Math.sin((i * Math.PI) / 4) * far]
+        if (force(px, pz, metre).much > FEARED) return { x: px, z: pz }
+      }
+      return null
+    },
+  })
   return {
     step(dt: number) {
       since += dt

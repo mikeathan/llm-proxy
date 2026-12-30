@@ -1,6 +1,7 @@
 import { BoxGeometry, Group, Mesh, MeshStandardMaterial, PointLight, Scene } from 'three'
 import { describe, expect, it, vi } from 'vitest'
 import { ruinsOf } from '../../../lab/events/ruin'
+import { fieldOf } from '../../../lab/field/field'
 import type { LabSceneShares, LabStage, LabStep, LabWaterForce } from '../../../types/lab'
 
 const part = (w: number, h: number, d: number, y: number, x = 0) => {
@@ -130,5 +131,52 @@ describe('what breaks a house that a page built', () => {
   it('is one for a scene, however many ask', () => {
     const s = scene()
     expect(ruinsOf(s.stage)).toBe(s.ruins)
+  })
+})
+
+describe('a house that a page built, and fire', () => {
+  it('burns where it is lit, is feared, comes down after a while and stands again', () => {
+    const s = scene()
+    const field = fieldOf(s.stage)
+    field.ignite(0, 0)
+    s.run(2)
+    expect(field.fire(5, 0, 10)).toMatchObject({ x: 0 })
+    expect(field.alarm(5, 0)).toBeTruthy()
+    expect(s.house.visible).toBe(true)
+    s.run(40)
+    expect(s.house.visible).toBe(false)
+    expect(field.fire(5, 0, 10)).toBeNull()
+    field.dry()
+    expect(s.house.visible).toBe(true)
+  })
+  it('catches from a fire that burns beside it, and not from one far off', () => {
+    const s = scene()
+    let at = { x: 30, z: 0 }
+    fieldOf(s.stage).add({ fire: (x, z, within) => (Math.hypot(at.x - x, at.z - z) < within ? at : null) })
+    s.run(10)
+    expect(fieldOf(s.stage).fire(0, 0, 3)).toBeNull()
+    at = { x: 5, z: 0 }
+    s.run(10)
+    expect(fieldOf(s.stage).fire(0, 0, 3)).toBeTruthy()
+  })
+  it('does not burn in rain or without air', () => {
+    const wet = scene()
+    wet.shares.rain = 1
+    fieldOf(wet.stage).ignite(0, 0)
+    expect(fieldOf(wet.stage).fire(0, 0, 10)).toBeNull()
+    const bare = scene()
+    bare.shares.vacuum = true
+    fieldOf(bare.stage).ignite(0, 0)
+    expect(fieldOf(bare.stage).fire(0, 0, 10)).toBeNull()
+  })
+})
+
+describe('water that has broken out, and the living', () => {
+  it('is run from as it comes near, and water at rest is not', () => {
+    const s = scene()
+    const field = fieldOf(s.stage)
+    expect(field.alarm(0, 0)).toBeNull()
+    field.add({ surge: (x, z, within) => (within >= 10 ? { x: x - 10, z } : null) })
+    expect(field.alarm(0, 0)).toEqual({ x: -10, z: 0, gone: false })
   })
 })

@@ -1,3 +1,4 @@
+import { ruinsOf } from '../events/ruin'
 import { fieldOf } from '../field/field'
 import { BufferAttribute, Color, Mesh, MeshStandardMaterial, PlaneGeometry } from 'three'
 import type { LabSceneShares, LabStage } from '../../types/lab'
@@ -295,6 +296,7 @@ export function liquid(stage: LabStage, given: LabLiquidOptions = {}): LabLiquid
   }
   ;(shares.liquids ??= []).push(felt)
   // What is hot enough to burn is feared as fire is.
+  if (cools) ruinsOf(stage)
   if (cools) fieldOf(stage).add({
     fire(x, z, within) {
       for (const [u, v] of [[0, 0], [1, 0], [-1, 0], [0, 1], [0, -1]] as const) {

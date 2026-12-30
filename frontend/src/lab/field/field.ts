@@ -12,6 +12,8 @@ const GONE = 0.85
 const WRECKS = 0.599
 /** So near to what burns, in metres, nothing that lives stays. */
 const NEAR_FIRE = 14
+/** So near to water that has broken out, in metres, nothing that lives stays. */
+const NEAR_WATER = 20
 /** The ground swings so far, in metres at 100 m of height, before anything that lives takes notice. */
 const FELT = 0.2
 /** So long after the last of it, in seconds, the ground is still. */
@@ -69,6 +71,13 @@ export function fieldOf(stage: LabStage, clock = (globalThis as { labClock?: Lab
       }
       return null
     },
+    surge(x, z, within) {
+      for (const r of heard()) {
+        const found = r.surge?.(x, z, within)
+        if (found) return found
+      }
+      return null
+    },
     scorched: (x, z) => heard().some((r) => r.scorched?.(x, z)),
     flood(force, seconds, spill) { for (const r of heard()) r.flood?.(force, seconds, spill) },
     dry() { for (const r of heard()) r.dry?.() },
@@ -87,8 +96,8 @@ export function fieldOf(stage: LabStage, clock = (globalThis as { labClock?: Lab
         if (!near && far < h.radius * FLEES) near = h
       }
       if (near) return { x: near.x, z: near.z, gone: false }
-      const burns = field.fire(x, z, NEAR_FIRE * metre())
-      return burns && { x: burns.x, z: burns.z, gone: false }
+      const comes = field.fire(x, z, NEAR_FIRE * metre()) ?? field.surge(x, z, NEAR_WATER * metre())
+      return comes && { x: comes.x, z: comes.z, gone: false }
     },
     without(reactor, run) {
       const was = quiet.has(reactor)

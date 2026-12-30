@@ -30,6 +30,8 @@ export interface LabReactor {
   ignite?(x: number, z: number): void
   /** The nearest of what burns within so far of a place. */
   fire?(x: number, z: number, within: number): { x: number; z: number } | null
+  /** Where water that has broken out runs, within so far of a place. */
+  surge?(x: number, z: number, within: number): { x: number; z: number } | null
   /** Whether a fire has left the ground black there. */
   scorched?(x: number, z: number): boolean
   /** Water has run over the scene for so long. */
@@ -51,6 +53,7 @@ export interface LabField {
   ignite(x: number, z: number): void
   fire(x: number, z: number, within: number): { x: number; z: number } | null
   scorched(x: number, z: number): boolean
+  surge(x: number, z: number, within: number): { x: number; z: number } | null
   flood(force: LabFloodForce, seconds: number, spill?: LabSpill): void
   dry(): void
   /** Told at every step of a quake. */
