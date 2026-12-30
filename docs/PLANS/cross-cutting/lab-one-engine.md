@@ -104,7 +104,8 @@ Space joins in phase 2 (register and fields) and its laws are part of phase 1.
 - The field and its readers (ADR-0215). A cause is written once; the old calls from `strike.ts` and from the city to its people are gone.
 - Blast; fire (grass and woods, houses of a city or of a page, loose things; rain, water and no air stop it); floods (city, land, page houses); lava;
   shaking from `city.sway` (houses, land trees, loose things, the living).
-- The living run from a blast, a fire, lava, a quake and water that has broken out, and are lost where the harm is great.
+- The living run from a blast, a fire, lava, a quake and water that has broken out hard enough to knock a house down (a shallow slow flood does not
+  send them running; surf does not either), and are lost where the harm is great.
 - Snow melts where heat struck or a fire burns. A water level asked for under all the ground is taken as a depth (the dam with no water).
 - The builder's prompt says causes reach everything by themselves, no longer asks a page to harm a city for a blast or fire, and says a level under
   the ground is a depth.

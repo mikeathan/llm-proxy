@@ -34,11 +34,12 @@ describe('what a flood does', () => {
   it('sends the living away from it', () => {
     const feared = (depth: number, speed: number, more: Partial<LabWaterFelt> = {}) => {
       const s = scene(depth, speed, more)
+      s.run(1)
       return fieldOf(s.stage).alarm(0, 0)
     }
-    expect(feared(2, 3)).toBeTruthy()
+    expect(feared(2, 4)).toBeTruthy()
     expect(feared(2, 0)).toBeNull()
-    expect(feared(2, 3, { flood: false })).toBeNull()
+    expect(feared(2, 4, { flood: false })).toBeNull()
   })
   it('leaves all standing where the water only stands, or is shallow, or is the sea', () => {
     for (const { hit, wash, run } of [scene(6, 0.1), scene(0.3, 2), scene(6, 4, { flood: false })]) {

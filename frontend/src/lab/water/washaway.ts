@@ -9,8 +9,10 @@ import { fieldOf } from '../field/field'
 const EVERY = 0.4
 /** Slower than this, in metres a second, water only stands there. */
 const RUNS = 0.5
-/** Depth times speed that nothing that lives stays near. */
-const FEARED = 0.3
+/** Depth times speed that nothing that lives stays near: as hard as brings a house of the land down. The surf of a wave of a metre reaches 5.6. */
+const FEARED = 6
+/** Where it runs that hard is noted in squares so wide, in metres. */
+const COARSE = 8
 /** Depth in metres times speed in metres a second that brings a low house down to the ground, and as much for each this many metres of its height. */
 const WRECKS = 8
 const STRONGER = 30
@@ -93,25 +95,30 @@ export function washOf(stage: LabStage, spill?: (x: number, z: number, pieces: n
     const speed = felt?.flood ? (Math.hypot(felt.runX, felt.runZ) / metre) * pace : 0
     return speed > RUNS ? { much: (felt!.depth / metre) * speed, runX: felt!.runX, runZ: felt!.runZ } : { much: 0, runX: 0, runZ: 0 }
   }
-  field.add({
-    surge(x, z, within) {
-      const metre = shares.metre ?? shares.land?.metre ?? 1
-      for (const far of [within / 2, within]) for (let i = 0; i < 8; i++) {
-        const [px, pz] = [x + Math.cos((i * Math.PI) / 4) * far, z + Math.sin((i * Math.PI) / 4) * far]
-        if (force(px, pz, metre).much > FEARED) return { x: px, z: pz }
-      }
-      return null
-    },
-  })
+  /** The places where it runs so hard, as of the last look: none without a flood, and then asking costs nothing. */
+  let feared: { x: number; z: number }[] = []
+  function look() {
+    feared = []
+    const { bed } = shares
+    if (!bed) return
+    const metre = shares.metre ?? shares.land?.metre ?? 1
+    const wide = Math.max(COARSE * metre, bed.size / 40)
+    for (let x = -bed.size / 2 + wide / 2; x < bed.size / 2; x += wide) for (let z = -bed.size / 2 + wide / 2; z < bed.size / 2; z += wide) {
+      if (force(x, z, metre).much > FEARED) feared.push({ x, z })
+    }
+  }
+  field.add({ surge: (x, z, within) => feared.find((at) => Math.hypot(at.x - x, at.z - z) < within) ?? null })
   return {
     step(dt: number) {
       since += dt
       if (since < EVERY) return
       since = 0
+      look()
       field.flood(force, EVERY, spill)
     },
     reset() {
       since = 0
+      feared = []
       field.dry()
     },
   }

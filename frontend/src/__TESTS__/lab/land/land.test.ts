@@ -1,4 +1,4 @@
-import { BoxGeometry, Color, type InstancedMesh, Mesh, MeshStandardMaterial, PerspectiveCamera, Raycaster, Scene, SphereGeometry, Vector3 } from 'three'
+import { BoxGeometry, Color, type InstancedMesh, type Material, Mesh, MeshStandardMaterial, PerspectiveCamera, Raycaster, Scene, SphereGeometry, Vector3 } from 'three'
 import { describe, expect, it, vi } from 'vitest'
 import { pointsOf } from '../../../lab/camera/framing'
 import { land } from '../../../lab/land/land'
@@ -427,5 +427,21 @@ describe('a fire on land that a blast has been over', () => {
     expect(made.burning).toBe(0)
     made.ignite(120, 0)
     expect(made.burning).toBe(1)
+  })
+})
+
+describe('the trees of a land in a quake', () => {
+  it('are thrown to and fro, and soon still again', () => {
+    const s = setting({ trees: 0.6 })
+    s.draw()
+    const stand = s.copies()[0]!
+    const shader = { uniforms: {} as Record<string, { value: { x: number; y: number } }>, vertexShader: '', fragmentShader: '' }
+    ;(stand.material as Material).onBeforeCompile(shader as never, {} as never)
+    const bent = (time: number) => { for (const step of s.steps) step(0.1, time); return Math.hypot(shader.uniforms.sway!.value.x, shader.uniforms.sway!.value.y) }
+    expect(bent(1)).toBe(0)
+    s.shares.field!.shake(3, 0.1)
+    expect(bent(1.1)).toBeGreaterThan(0.05)
+    for (let t = 0; t < 30; t++) bent(1.2 + t / 10)
+    expect(bent(5)).toBe(0)
   })
 })
