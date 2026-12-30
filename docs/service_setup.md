@@ -265,6 +265,7 @@ If it answers 403 `reauth_required`, confirm your passphrase first:
 **3. Check the assistant's terminal is refused:** ask the assistant to run
 `python3 -c "import socket; s=socket.socket(socket.AF_UNIX); s.connect('/run/llm-proxy-helper-net.sock')"`: expect a permission error and no connection.
 The helper's log: `sudo journalctl -u 'llm-proxy-helper-net@*' --since -15min`.
+The radio class has its own socket, `/run/llm-proxy-helper-radio.sock`: check it the same way.
 
 ## macOS (launchd daemon, dedicated user)
 

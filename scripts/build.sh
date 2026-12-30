@@ -126,22 +126,25 @@ ui_info "Building frontend assets..."
 progress_mark 8 "Fetching packages"
 (cd frontend && npm install --no-audit --no-fund) || ui_die "The interface's packages could not be fetched."
 
-# `npm run build` checks and then bundles; neither needs the other, so here they run side by side. The checks' output waits
-# in a file, so that the two do not mix and a failure is the last thing in the log.
+# What `npm run build` does, as three jobs side by side: lint, types and the bundle need nothing from each other. Lint and types
+# keep what they learned in node_modules, so a later build only looks again at what changed; CI runs the uncached `npm run build`.
+# Each check's output waits in a file, so that the jobs do not mix and a failure is the last thing in the log.
 progress_mark 18 "Building the interface"
-CHECK_LOG="$(mktemp "${TMPDIR:-/tmp}/${BIN_NAME}-check.XXXXXX")"
-check_pid=""
-trap '[[ -z "$check_pid" ]] || kill "$check_pid" 2>/dev/null; rm -f "$CHECK_LOG"' EXIT
-(cd frontend && npm run check) >"$CHECK_LOG" 2>&1 &
-check_pid=$!
-bundle_rc=0; check_rc=0
+CHECK_DIR="$(mktemp -d "${TMPDIR:-/tmp}/${BIN_NAME}-check.XXXXXX")"
+checks=(lint:cached types:cached)
+check_pids=()
+trap '(( ${#check_pids[@]} == 0 )) || kill "${check_pids[@]}" 2>/dev/null; rm -rf "$CHECK_DIR"' EXIT
+for check in "${checks[@]}"; do
+  (cd frontend && npm run "$check") >"$CHECK_DIR/$check" 2>&1 &
+  check_pids+=($!)
+done
+bundle_rc=0; checks_failed=0
 (cd frontend && npm run bundle) || bundle_rc=$?
-wait "$check_pid" || check_rc=$?
-check_pid=""
-if (( check_rc != 0 )); then
-  cat "$CHECK_LOG"
-  ui_die "The interface did not pass its checks (lint, types)."
-fi
+for i in "${!checks[@]}"; do
+  wait "${check_pids[$i]}" || { cat "$CHECK_DIR/${checks[$i]}"; checks_failed=1; }
+done
+check_pids=()
+(( checks_failed == 0 )) || ui_die "The interface did not pass its checks (lint, types)."
 (( bundle_rc == 0 )) || ui_die "The interface could not be bundled."
 ui_ok "Interface built and checked."
 

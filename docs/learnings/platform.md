@@ -132,3 +132,8 @@ eval, audit or merged phase teaches something (newest last within each section).
 - 2026-12-23 (installer, same deploy): after the bar, some forty rows of "skipping" and "exists" followed, which on a phone hid the one row that mattered.
   An install that asks nothing is now one line to the end on a terminal (`one_line_*` in `setup.sh`); warnings, errors and the story of a version that
   does not start still get rows, and piped output lists every step. An install with questions keeps the list, because the questions interrupt it.
+- 2026-12-30 (installer and build speed): **Tried:** timing each stage of `scripts/build.sh` (16 cores) → lint 9 s plus `vue-tsc -b` 19 s every
+  run (`-b` never finds these projects up to date: it looks for `src/main.js`) made the checks, not the 18 s bundle, what a build waited for.
+  Cached lint, `vue-tsc -p … --incremental` and all three side by side took the build to 20 s. **Lesson:** the deploy build uses `lint:cached`
+  and `types:cached`; CI keeps the uncached `npm run build`, so a stale cache cannot pass a change. In the same change, the helper installer
+  (re-run by every unattended install that remembers it) no longer prints over the progress line. Evidence: [`build.sh`](../../scripts/build.sh).

@@ -70,6 +70,7 @@ KEY_CRED="${SELECTIONS_DIR}/master.key.cred" # the master key, encrypted for thi
 FORCE=0; DO_BUILD=0; ASSUME_YES=0; PURGE=0; UNATTENDED=0; UPDATE=0; MODE=""
 
 HELPER=0; NO_HELPER=0
+HELPER_NEW=0 # this run put the helper on a host that had none
 # Names the admin pages are served under behind a tunnel or reverse proxy, and the proxy addresses the service believes
 # (comma-separated, validated by clean_exposure_list). Empty: none.
 ALLOWED_HOSTS=""; TRUSTED_PROXIES=""
@@ -226,6 +227,7 @@ ONE_LINE=0
 ONE_LINE_AT=0          # percent
 ONE_LINE_STEP=0        # percent a step adds
 ONE_LINE_BUILD=80      # percent the build takes of it
+ONE_LINE_TITLE=""      # what the line says, so a row printed above it can put it back
 
 one_line_start() {
   [[ $INTERACTIVE == 0 ]] && on_terminal || return 0
@@ -236,8 +238,10 @@ one_line_start() {
 one_line_step() { # $1 = title
   ONE_LINE_AT=$((ONE_LINE_AT + ONE_LINE_STEP))
   (( ONE_LINE_AT <= 99 )) || ONE_LINE_AT=99
-  progress_draw "$ONE_LINE_AT" "${1%% (*}" $((SECONDS - PROGRESS_BEGAN))
+  ONE_LINE_TITLE="${1%% (*}"
+  one_line_draw
 }
+one_line_draw() { [[ $ONE_LINE == 0 ]] || progress_draw "$ONE_LINE_AT" "$ONE_LINE_TITLE" $((SECONDS - PROGRESS_BEGAN)); }
 one_line_clear() { [[ $ONE_LINE == 0 ]] || printf '\r\033[K'; } # room for a row of text; the next step draws the line again
 one_line_stop() { one_line_clear; ONE_LINE=0; }                 # from here on everything is listed
 one_line_done() {
@@ -248,8 +252,22 @@ one_line_done() {
 
 info()    { [[ $ONE_LINE == 1 ]] || printf '  %s•%s %s%s%s\n' "$ACCENT" "$NC" "$TEXT" "$1" "$NC"; }
 success() { [[ $ONE_LINE == 1 ]] || printf '  %s✓%s %s%s%s\n' "$GREEN" "$NC" "$TEXT" "$1" "$NC"; }
-warn()    { one_line_clear; printf '  %s!%s %s%s%s\n' "$YELLOW" "$NC" "$TEXT" "$1" "$NC"; }
+warn()    { one_line_clear; printf '  %s!%s %s%s%s\n' "$YELLOW" "$NC" "$TEXT" "$1" "$NC"; one_line_draw; }
 fail()    { one_line_clear >&2; printf '  %s✗%s %s%s%s\n' "$RED" "$NC" "$TEXT" "$1" "$NC" >&2; exit 1; }
+
+# run_quiet <command...> — on the one line, keep a command's own chatter off the screen. When it fails, all it said is shown, on rows of
+# its own, and its status comes back. Success is silent there, so this is only for commands whose success says nothing worth reading.
+# Everywhere else the command speaks for itself.
+run_quiet() {
+  [[ $ONE_LINE == 1 ]] || { "$@"; return; }
+  local out rc=0
+  out="$("$@" 2>&1)" || rc=$?
+  if (( rc != 0 )); then
+    one_line_stop >&2
+    [[ -z "$out" ]] || sed 's/^/    /' <<<"$out" >&2
+  fi
+  return "$rc"
+}
 
 # --- whiptail / dialog backend ---------------------------------------------
 # Sizing: menus/boxes get a fixed comfortable geometry; whiptail and dialog
@@ -672,7 +690,9 @@ grant_read_access() { # $1 = service user, $2 = path
     warn "setfacl not available — install the 'acl' package and re-run (skipping $path)"
     return
   fi
+  one_line_clear
   setfacl -R -m "u:${user}:rX" "$path"
+  one_line_draw
   # Traverse-only on the parent chain: stop at / (root is traversable already).
   local parent
   parent="$(dirname "$(realpath "$path")")"
@@ -714,7 +734,9 @@ allow_model_downloads() { # $1 = service user, $2 = path
     return
   fi
   owner="$(stat -c '%u' "$dir")"
+  one_line_clear
   find "$dir" -type d -exec setfacl -m "u:${user}:rwx,d:u:${user}:rwX,d:u:${owner}:rwX" {} +
+  one_line_draw
   install -d -m 0755 "$(dirname "$MODEL_DROPIN")"
   printf '%s\n' "$rendered" > "$MODEL_DROPIN"
   chmod 0644 "$MODEL_DROPIN"
@@ -1113,6 +1135,7 @@ build_step() {
   ONE_LINE_AT=$ONE_LINE_BUILD; ONE_LINE_STEP=2
   if (( rc != 0 )); then
     local stage; stage="$(progress_stage "$log")"
+    one_line_stop # no bar is drawn again in the middle of what went wrong
     grep -v "^$PROGRESS_MARK " "$log" | tail -n "$BUILD_TAIL" | sed 's/^/    /' >&2 || true
     [[ ! -f "$INSTALL_BIN" ]] || warn "nothing was installed: the version that was there stays as it is" >&2
     fail "build failed${stage:+ at \"$stage\"} — the full log is $log"
@@ -1140,13 +1163,11 @@ helper_step() {
     save_selection HELPER 0 2>/dev/null || true
     if helper_installed; then
       step "Privileged helper"
-      one_line_clear
-      "$PRJ_ROOT/scripts/install-helper.sh" net --uninstall || warn "helper removal reported a problem"
+      run_quiet "$PRJ_ROOT/scripts/install-helper.sh" net --uninstall || warn "helper removal reported a problem"
     fi
     # The radio unit (Constitution I.16) has its own units; removing the helper removes it too.
     if systemctl cat llm-proxy-helper-radio.socket >/dev/null 2>&1; then
-      one_line_clear
-      "$PRJ_ROOT/scripts/install-helper.sh" radio --uninstall || warn "radio helper removal reported a problem"
+      run_quiet "$PRJ_ROOT/scripts/install-helper.sh" radio --uninstall || warn "radio helper removal reported a problem"
     fi
     return 0
   fi
@@ -1162,14 +1183,14 @@ helper_step() {
   step "Privileged helper"
   [[ -x "$built" ]] || fail "$built not found — build it too: add --build"
   local class
-  one_line_clear
+  helper_installed || HELPER_NEW=1
   for class in ${HELPER_CLASSES//,/ }; do
-    "$PRJ_ROOT/scripts/install-helper.sh" "$class" --install \
+    run_quiet "$PRJ_ROOT/scripts/install-helper.sh" "$class" --install \
       --bin "$built" --group "$SVC_USER" --service-unit "${BIN_NAME}.service" || fail "helper install failed ($class)"
   done
   save_selection HELPER 1
   save_selection HELPER_CLASSES "$HELPER_CLASSES"
-  success "helper installed (${HELPER_CLASSES}). Next: declare a scan range and turn each action on (admin interface, Network -> Settings; needs your passphrase)"
+  success "helper installed (${HELPER_CLASSES})"
 }
 
 # helper_tip is the reminder printed at the end of an install: how to add the helper when it is not there, what to do next when it is.
@@ -1226,7 +1247,7 @@ bring_up() {
   local unit="${BIN_NAME}.service" pid
   # Clears what a crash loop left behind, or the start is refused as "repeated too quickly".
   systemctl reset-failed "$unit" 2>/dev/null || true
-  systemctl restart "$unit" || return 1
+  run_quiet systemctl restart "$unit" || return 1
   pid="$(systemctl show -p MainPID --value "$unit" 2>/dev/null || true)"
   sleep "$SETTLE_SECONDS"
   systemctl is-active --quiet "$unit" && [[ "$(systemctl show -p MainPID --value "$unit" 2>/dev/null || true)" == "$pid" ]]
@@ -1325,6 +1346,7 @@ install_flow() {
   if id "$SVC_USER" &>/dev/null; then
     success "user exists (skipping)"
   else
+    one_line_clear # useradd and usermod may have something to say: on a row of their own, not on the end of the line
     useradd --system --home-dir "$SVC_ROOT" --shell /usr/sbin/nologin "$SVC_USER"
     success "created system user ${SVC_USER} (no password, nologin — login-locked by design)"
   fi
@@ -1339,6 +1361,7 @@ install_flow() {
   if command -v getent >/dev/null 2>&1; then
     for gpu_group in render video; do
       if getent group "$gpu_group" >/dev/null 2>&1; then
+        one_line_clear
         usermod -aG "$gpu_group" "$SVC_USER"
         success "added ${SVC_USER} to ${gpu_group} (GPU device access)"
         gpu_groups=1
@@ -1365,7 +1388,9 @@ install_flow() {
     local owner
     owner="$(stat -c '%U' "$SVC_ROOT" 2>/dev/null || stat -f '%Su' "$SVC_ROOT" 2>/dev/null || echo "?")"
     if [[ "$owner" != "$SVC_USER" ]]; then
+      one_line_clear
       chown -R "$SVC_USER":"$SVC_USER" "$SVC_ROOT"
+      one_line_draw
       success "exists — ownership corrected to ${SVC_USER} (was: ${owner})"
     else
       success "exists, owned by ${SVC_USER} (skipping)"
@@ -1384,7 +1409,9 @@ install_flow() {
       success "legacy dir found but $SVC_ROOT is already initialized (skipping)"
     elif ui_confirm "Found legacy state at $LEGACY_DIR — copy it into $SVC_ROOT?"; then
       cp -a "$LEGACY_DIR/." "$SVC_ROOT/"
+      one_line_clear
       chown -R "$SVC_USER":"$SVC_USER" "$SVC_ROOT"
+      one_line_draw
       success "state migrated (original left untouched)"
     fi
   else
@@ -1434,6 +1461,8 @@ install_flow() {
   # detects the change).
   WAS_ACTIVE=0
   ! systemctl is-active --quiet "$BIN_NAME.service" || WAS_ACTIVE=1
+  local first_install=0
+  [[ -f "$UNIT" ]] || first_install=1
   local RENDERED
   RENDERED="$(mktemp "${TMPDIR:-/tmp}/${BIN_NAME}-unit.XXXXXX")"
   render_unit "docs/services/${BIN_NAME}.service" > "$RENDERED"
@@ -1442,9 +1471,11 @@ install_flow() {
     success "already installed and identical (skipping)"
   else
     [[ ! -f "$UNIT" ]] || PREVIOUS_UNIT="$(cat "$UNIT")"
+    one_line_clear
     install -m 0644 "$RENDERED" "$UNIT"
     rm -f "$RENDERED"
     systemctl daemon-reload
+    one_line_draw
     success "installed (User=$SVC_USER, root=$SVC_ROOT) + daemon-reloaded"
   fi
 
@@ -1482,6 +1513,12 @@ install_flow() {
     printf '\n'
     success "${BIN_NAME} is up to date and running ($(built_version))"
     info "logs: journalctl -u ${BIN_NAME}.service -f"
+    helper_next
+    return 0
+  fi
+  # A run without questions on a host that had the service already: what it is and where, not the first-time instructions again.
+  if [[ $INTERACTIVE == 0 && $first_install == 0 ]]; then
+    short_summary
     return 0
   fi
   ui_msgbox "Install complete.
@@ -1503,6 +1540,26 @@ To reach the UI from another computer: use an SSH tunnel
   ssh -L 4001:127.0.0.1:4001 <user>@<host>
 or put a TLS front end in front (docs/service_setup.md, Encrypted access),
 or set server.bind in ${SVC_ROOT}/settings.yml."
+}
+
+# The one thing a newly installed helper still needs from the operator.
+helper_next() {
+  [[ $HELPER_NEW == 0 ]] || info "helper: declare a scan range and turn each action on in the admin interface (Network -> Settings, and Radio)"
+}
+
+short_summary() {
+  local state="installed, not started"
+  [[ $START_NOW != 1 ]] || state="running"
+  printf '\n'
+  # The checkout's version is the installed one only when this run built it.
+  [[ $DO_BUILD != 1 ]] || state="${state} ($(built_version))"
+  success "${BIN_NAME} is ${state}"
+  [[ -z "$ALLOWED_HOSTS" ]] || info "name: https://${ALLOWED_HOSTS%%,*}/admin/"
+  info "UI:   http://127.0.0.1:4001 (unless server.bind says otherwise)"
+  info "logs: journalctl -u ${BIN_NAME}.service -f"
+  # A first install that stopped part-way reads as a reinstall when run again, so the way in is named here too.
+  info "no passphrase yet? sudo ${INSTALL_BIN} auth setup-code, then open /admin/setup"
+  helper_next
 }
 
 # -----------------------------------------------------------------------------
@@ -1695,11 +1752,7 @@ step() {
 }
 
 print_header() {
-  printf '\n%s┌──────────────────────────────────────────────┐%s\n' "$DIM" "$NC"
-  printf '%s│%s  %s◖%s◗%s  %sllm-proxy%s / HOST SETUP                  %s│%s\n' \
-    "$DIM" "$NC" "$TEXT" "$ACCENT" "$NC" "$BOLD$TEXT" "$NC" "$DIM" "$NC"
-  printf '%s│  Linux / systemd · installation & maintenance│%s\n' "$DIM" "$NC"
-  printf '%s└──────────────────────────────────────────────┘%s\n\n' "$DIM" "$NC"
+  printf '\n  %s◖%s◗%s  %sllm-proxy%s %s/ HOST SETUP%s\n\n' "$TEXT" "$ACCENT" "$NC" "$BOLD$TEXT" "$NC" "$DIM" "$NC"
 }
 
 # A command that fails where no message was written for it would end the run without a word (set -e).
@@ -1709,6 +1762,7 @@ unexpected_failure() { # $1 = status, $2 = line, $3 = command
   if [[ "$3" =~ \$\((ui_menu|ui_input|choose_service_user|ask_model_write) ]]; then
     fail "cancelled${STEP_TITLE:+ at \"$STEP_TITLE\"}. Nothing after that was changed."
   fi
+  one_line_stop >&2 # nothing is drawn between the two lines that say what failed
   warn "setup.sh line $2 failed (status $1): $3" >&2
   fail "stopped${STEP_TITLE:+ at \"$STEP_TITLE\"}. It is safe to run this again: finished steps are skipped."
 }
