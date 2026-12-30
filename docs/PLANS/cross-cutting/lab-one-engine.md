@@ -10,8 +10,8 @@ evidence: Owner, 2026-12-30 - scenes break each time something is fixed; one eng
 
 # The Lab: one engine for every scene
 
-**Status:** partial. The owner approved the laws on 2026-12-30 (with space added) and the recommendation on 3D water. Phase 2 (blast) is built; phase 1 is
-built for blast and living things only.
+**Status:** partial. The owner approved the laws on 2026-12-30 (with space added) and the recommendation on 3D water. Phases 2 to 7 are built as listed
+under Built; phase 1 (every law as a test) and phase 8 (3D water) are not finished.
 
 The reports behind it, and why fixes break each other, are in the [handoff](lab-one-engine-handoff-2026-12-30.md).
 
@@ -101,16 +101,36 @@ Space joins in phase 2 (register and fields) and its laws are part of phase 1.
 
 ## Built (2026-12-30)
 
-- Phase 2: the field and its readers, blast first (ADR-0215). The old calls from `strike.ts` and from the city to its people are gone.
-- Phase 1, in part: `frontend/src/__TESTS__/lab/field/field.test.ts` holds the blast, living, air and restart laws. Water, fire, weather and building
-  laws have tests of their own in the Lab's test folders, not yet gathered or completed as laws.
+- The field and its readers (ADR-0215). A cause is written once; the old calls from `strike.ts` and from the city to its people are gone.
+- Blast; fire (grass and woods, houses of a city or of a page, loose things; rain, water and no air stop it); floods (city, land, page houses); lava;
+  shaking from `city.sway` (houses, loose things, the living).
+- The living run from a blast, a fire, lava, a quake and water that has broken out, and are lost where the harm is great.
+- Snow melts where heat struck or a fire burns. A water level asked for under all the ground is taken as a depth (the dam with no water).
+- The builder's prompt says causes reach everything by themselves, no longer asks a page to harm a city for a blast or fire, and says a level under
+  the ground is a depth.
+- Phase 1, in part: law tests in `frontend/src/__TESTS__/lab/field/field.test.ts`, `events/ruin.test.ts`, `water/washaway.test.ts` and
+  `sky/weather.test.ts`. They are not one table of every cause against every kind.
 
-Laws known to fail: nothing shields what stands behind something solid from a blast (outside `fx.world`); fire does not write into the field, so the
-living do not flee it.
+## Phase 8 trial: water in three dimensions (2026-12-30, not built)
+
+A position-based particle fluid (2 substeps, 3 iterations, 5 cm spacing) in a box with a slab that has a hole, timed in Node 24 on a 16-core desktop,
+one thread. Budget set before measuring: 4 ms of CPU for a 1/60 s frame.
+
+| Particles | Water | ms per frame |
+|---|---|---|
+| 500 | 63 l | 1.2 |
+| 1 000 | 125 l | 3.7 |
+| 2 000 | 250 l | 9.4 |
+| 4 000 | 500 l | 24.5 |
+| 8 000 | 1 000 l | 57.9 |
+
+It misses the budget from 2 000 particles: a bucket or two, not a flooded room, and a phone is slower again. Nothing of it is in the code or the
+prompt. Coupling to the grid water (conserving volume) was not tried. **Owner's choice:** drop it, try it on the GPU, or accept small pours only.
 
 ## Remaining Work
 
-1. Finish phase 1: tests for the laws of fire, water, weather, wind, shaking, lava and space; the owner's saved scenes as alarms (needs the owner's yes
-   to copy them).
-2. Phases 3 to 8, in order. Shielding goes with phase 2's field when a register of solid things exists.
-3. A look at a blast on a phone, and its frame rate there.
+1. Phase 8, on the owner's choice above.
+2. Laws not held: nothing shields what stands behind something solid from a blast, outside `fx.world` (`it.fails`); rain and snow do not collect in
+   the ground's hollows or run off its slopes (puddles are patches of noise); trees of `fx.land` do not sway in a quake.
+3. Finish phase 1: one table of every cause against every kind, the space laws, and the owner's saved scenes as alarms (needs the owner's yes).
+4. A look on a phone and in Safari, frame rates there, and a build by a real model with the new prompt.

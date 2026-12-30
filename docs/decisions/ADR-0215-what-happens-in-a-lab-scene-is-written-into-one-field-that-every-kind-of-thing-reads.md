@@ -21,7 +21,8 @@ it. A cause writes what reaches a place (how hard, how hot, how far) and names n
 by what it is. Living things do not register: they ask the field whether harm was done where they are, and that stays until the scene is put back.
 Calls a page already makes (`city.hit`, `city.crater`) stay and write into the field.
 
-Blast is the first cause moved. Fire, water, weather and shaking still go their old ways.
+Blast, fire, floods, lava and shaking go through it. The water, wildfire and `fx.world` solvers are kept; the field carries what they do to other
+kinds of thing. Water in three dimensions is not part of it (the plan's trial).
 
 ## Consequences
 - A new kind of thing meets every blast by registering; a new cause reaches every kind by writing.

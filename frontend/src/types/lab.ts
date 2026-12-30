@@ -301,6 +301,8 @@ export interface LabSceneShares {
 export interface LabSturdy { id: number; x: number; z: number; width: number; depth: number; height: number; break: () => void; root?: Object3D; take?: () => void }
 /** How hard water runs at a place: its depth times its speed, in metres, and which way. */
 export type LabWaterForce = (x: number, z: number, metre: number) => { much: number; runX: number; runZ: number }
+/** A house a page built, as fire sees it. */
+export interface LabBlazing { root: Object3D; centre: Vector3; size: Vector3 }
 export interface LabRuins {
   /** The ground has moved for so long, by so many metres at 100 m of height. */
   shake: (metres: number, seconds: number) => void

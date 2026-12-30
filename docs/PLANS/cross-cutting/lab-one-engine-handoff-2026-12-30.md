@@ -9,8 +9,8 @@ subsystems: [admin-ui]
 
 # Handoff: the Lab, one engine for every scene
 
-**Status:** partial. Fixes for the owner's reports of 2026-12-30 are merged and deployed (#585); the dam, the people after a blast and the
-one-engine work are diagnosed and **not built** (the owner approved the design on 2026-12-30).
+**Status:** partial. Fixes for the owner's reports of 2026-12-30 are merged and deployed (#585). The dam, the people after a blast and phases 2 to 7
+of the one engine are built in #586, **not merged**. What is left is in the plan's Remaining Work.
 
 ## What the owner asked (2026-12-30; keep every line until it is done)
 
@@ -27,8 +27,8 @@ one-engine work are diagnosed and **not built** (the owner approved the design o
 | 4 | Blue shapes along the shore before a wave | Built, seen in a browser |
 | 5 | Flood water in a village looks too clear | Built: flooded land is silted; mud measured 0.83 on flooded cells of the tsunami page |
 | 6 | Very large waves have no input | Question only; nothing built (below) |
-| 7 | The dam has no water | Cause found (below); not fixed |
-| 8 | After a nuclear blast, people and cars go about as on a sunny day | Cause read from the code (below); not fixed |
+| 7 | The dam has no water | Fixed in #586 (tests only; not seen on the owner's saved scene) |
+| 8 | After a nuclear blast, people and cars go about as on a sunny day | Fixed in #586, seen in a browser |
 
 Older, still open: glowing windows in rubble; meteor ruin dim; flames small from far off; a camera can enter a building; phone speed and Safari not
 checked; saved pages keep their own logic (the forest's rain, the river page's view into a wood); `stage.onPress` and grabbing and throwing (ask first).
@@ -71,11 +71,10 @@ rules of step 1 hold for what the engine knows.
 Recommended: let a new build offer a slider far past real values, with the library capping only what breaks the picture or the solver; for a saved
 experiment, "Change" asks for the option. Today `lab/page/inputs.ts` holds a value to the page's own minimum and maximum. Not built.
 
-## Start here after the merge
+## Start here
 
-Built in one pull request (the owner asked for one branch, 2026-12-30): folder grouping phases 1 and 2, the blast laws, and the field with blast as
-its first cause (ADR-0215). Next, from the latest `main`: the rest of [one engine](lab-one-engine.md) (its Remaining Work), then
-[folder grouping](folder-grouping.md) phases 3 and 4.
+Ask the owner two things: what to do about 3D water (the plan's trial table), and whether their saved scenes may be copied as alarm tests. Then the
+[plan](lab-one-engine.md)'s Remaining Work, then [folder grouping](folder-grouping.md) phases 3 and 4.
 
 The file to open first: `frontend/src/lab/field/field.ts`.
 
@@ -84,11 +83,7 @@ their home (the Wi-Fi plan).
 
 ## Branch and checks
 
-Branch `worktree-bridge-cse_01LKRSuNav1D6BAUszK2NDTb`. #585 is merged and deployed; the owner's look on a phone is not recorded. `npm test`, the build and
-the harness passed; `shellcheck` was not run.
-Lab browser specs, desktop and mobile: 141 passed, 10 skipped, 3 failed, both failing specs flaky: "a scene that is paused or still is hardly
-drawn" (3 of 12 runs here and on `main`) and "the picture is saved as a file". Report 7 (the dam) is not fixed;
-report 8 (calm people after a blast) is.
+Branch `worktree-bridge-cse_01LKRSuNav1D6BAUszK2NDTb`, pushed, PR #586 (draft). Checks on the last commit are in the PR's description.
 
-**Traps:** Lab browser specs reuse whatever serves port 5199. In the #585 run, "the picture is saved as a file" failed about one run in five
-(not tried on `main` before the merge).
+**Traps:** Lab browser specs reuse whatever serves port 5199, so run one at a time. Known flaky: "a scene that is paused or still is hardly drawn",
+"the picture is saved as a file", and a first run of "two versions stand beside each other".

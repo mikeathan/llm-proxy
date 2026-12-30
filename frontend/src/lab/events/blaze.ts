@@ -1,5 +1,5 @@
-import { type Object3D, Vector3 } from 'three'
-import type { LabPuff, LabSceneShares, LabStage } from '../../types/lab'
+import { Vector3 } from 'three'
+import type { LabBlazing, LabPuff, LabSceneShares, LabStage } from '../../types/lab'
 import { isSmall } from '../small'
 
 // Fire in the houses a page built itself (ADR-0215): lit where a cause writes heat, or by what burns beside it, it burns for a while and comes down.
@@ -13,36 +13,35 @@ const EVERY = 0.5
 /** Rain harder than this, or water deeper than this in metres, puts it out. */
 const [RAIN, DEEP] = [0.25, 0.3]
 
-export interface Blazing { root: Object3D; centre: Vector3; size: Vector3 }
 type Spot = { x: number; z: number }
 interface Cloud { emit(puff: LabPuff): void; clear(): void }
 type Particles = (stage: LabStage, options: { kind: string; max: number }) => Cloud
 
 export function blazeOf(stage: LabStage, houses: {
-  all: () => Blazing[]
+  all: () => LabBlazing[]
   /** What burns that is not one of these houses. */
   others: (x: number, z: number, within: number) => Spot | null
-  fall: (house: Blazing) => void
+  fall: (house: LabBlazing) => void
 }) {
   const shares = stage.scene.userData as LabSceneShares
   const metre = () => shares.metre ?? shares.land?.metre ?? 1
   /** Seconds each has burnt, and seconds each has stood beside a fire. */
-  const alight = new Map<Blazing, number>()
-  const warmed = new Map<Blazing, number>()
+  const alight = new Map<LabBlazing, number>()
+  const warmed = new Map<LabBlazing, number>()
   let clouds: { fire: Cloud; smoke: Cloud } | null = null
   let since = 0
   const at = new Vector3()
-  const wet = (h: Blazing) => (shares.rain ?? 0) > RAIN || (shares.water?.(h.centre.x, h.centre.z)?.depth ?? 0) > DEEP * metre()
-  const far = (h: Blazing, x: number, z: number) => Math.hypot(h.centre.x - x, h.centre.z - z) - Math.max(h.size.x, h.size.z) / 2
+  const wet = (h: LabBlazing) => (shares.rain ?? 0) > RAIN || (shares.water?.(h.centre.x, h.centre.z)?.depth ?? 0) > DEEP * metre()
+  const far = (h: LabBlazing, x: number, z: number) => Math.hypot(h.centre.x - x, h.centre.z - z) - Math.max(h.size.x, h.size.z) / 2
 
-  function light(h: Blazing) {
+  function light(h: LabBlazing) {
     if (!shares.vacuum && h.root.visible && !alight.has(h) && !wet(h)) alight.set(h, 0)
   }
   function near(x: number, z: number, within: number): Spot | null {
     for (const h of alight.keys()) if (far(h, x, z) < within) return { x: h.centre.x, z: h.centre.z }
     return null
   }
-  function draw(h: Blazing) {
+  function draw(h: LabBlazing) {
     const { particles } = (globalThis as { fx?: { particles?: Particles } }).fx ?? {}
     if (!particles) return
     clouds ??= { fire: particles(stage, { kind: 'fire', max: isSmall() ? 400 : 1200 }), smoke: particles(stage, { kind: 'smoke', max: isSmall() ? 200 : 600 }) }
