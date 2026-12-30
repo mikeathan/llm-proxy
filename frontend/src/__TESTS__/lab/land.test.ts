@@ -411,3 +411,21 @@ describe('more houses than there is room for', () => {
     expect(few.filter((h) => last.some((l) => l.x === h.x && l.z === h.z)).length).toBeGreaterThan(5)
   })
 })
+
+describe('a fire on land that a blast has been over', () => {
+  it('does not catch where the ground is burnt or dug, and catches beyond', () => {
+    const { made, shares } = setting({ size: 400, trees: 1 })
+    made.burn(0, 0, 60)
+    made.ignite(0, 0)
+    expect(made.burning).toBe(0)
+    made.reset()
+    made.ignite(0, 0)
+    expect(made.burning).toBe(1)
+    made.reset()
+    shares.land!.crater!(0, 0, 20)
+    made.ignite(30, 0)
+    expect(made.burning).toBe(0)
+    made.ignite(120, 0)
+    expect(made.burning).toBe(1)
+  })
+})

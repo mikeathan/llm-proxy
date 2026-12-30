@@ -58,6 +58,18 @@ describe('a fire on the land', () => {
     bare.fire.ignite(0, 0)
     expect(bare.fire.burning).toBe(0)
   })
+  it('does not come back over what a blast has already blackened, and leaves its trees to the blast', () => {
+    const f = forest()
+    f.fire.spent(0, 0, 40)
+    f.fire.ignite(0, 0)
+    expect(f.fire.burning).toBe(0)
+    f.fire.ignite(46, 0)
+    f.run(250)
+    expect([f.burnt(95, 95), f.burnt(0, 0), f.burnt(20, 0)]).toEqual([true, false, false])
+    f.fire.reset()
+    f.fire.ignite(0, 0)
+    expect(f.fire.burning).toBe(1)
+  })
   it('is gone with Start again', () => {
     const f = forest()
     f.fire.ignite(0, 0)

@@ -75,6 +75,20 @@ describe('what breaks a house that a page built', () => {
     s.flood(9, 1.2)
     expect(broke).toBeGreaterThan(0)
   })
+  it('throws down what stands fixed in the world with a blast that reaches it, and nothing farther off', () => {
+    const s = scene()
+    const broke: number[] = []
+    const fixed = (id: number, x: number) => ({ id, x, z: 0, width: 6, depth: 4, height: 4, break: () => { broke.push(id) } })
+    const root = s.house.clone()
+    root.position.x = 110
+    root.userData.inWorld = true
+    s.stage.scene.add(root)
+    let taken = false
+    s.shares.sturdy = () => [fixed(1, 100), fixed(2, 400), { ...fixed(3, 110), root, take: () => { taken = true } }]
+    s.ruins.blast(90, 0, 45)
+    expect(broke).toEqual([1])
+    expect([taken, root.visible]).toEqual([true, false])
+  })
   it('leaves rubble of every house on a phone, however many there are', () => {
     vi.stubGlobal('innerWidth', 400)
     const s = scene()

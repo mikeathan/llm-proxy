@@ -21,7 +21,8 @@ const DRAWN = { full: 70, few: 28 }
 /** A wind in metres a second that doubles the speed downwind, and one that throws embers. */
 const [DRIVES, THROWS] = [7, 9]
 
-const State = { Green: 0, Burning: 1, Burnt: 2 } as const
+/** Spent: blackened by something else, such as a blast. There is nothing left to burn, and its trees are that thing's affair. */
+const State = { Green: 0, Burning: 1, Burnt: 2, Spent: 3 } as const
 interface Cloud { emit(puff: LabPuff): void; clear(): void }
 type Particles = (stage: LabStage, options: { kind: string; max: number }) => Cloud
 
@@ -116,6 +117,15 @@ export function wildfireOf(stage: LabStage, ground: LabWildfireGround): LabWildf
     }
     draw()
   }
+  function spent(x: number, z: number, radius: number) {
+    if (!(radius > 0) || !Number.isFinite(x + z + radius)) return
+    const first = (v: number) => Math.max(0, Math.floor((v - radius + ground.size / 2) / cell))
+    const last = (v: number) => Math.min(n - 1, Math.floor((v + radius + ground.size / 2) / cell))
+    for (let k = first(z); k <= last(z); k++) for (let i = first(x); i <= last(x); i++) {
+      const c = k * n + i
+      if (state[c] === State.Green && Math.hypot(xOf(c) - x, zOf(c) - z) <= radius) state[c] = State.Spent
+    }
+  }
   stage.onFrame((dt) => {
     since += dt
     if (since < EVERY || !burning.length) return
@@ -124,6 +134,7 @@ export function wildfireOf(stage: LabStage, ground: LabWildfireGround): LabWildf
   })
   return {
     ignite(x, z) { if (Number.isFinite(x + z)) light(indexOf(x, z)) },
+    spent,
     get burning() { return burning.length },
     reset() {
       state.fill(State.Green)
