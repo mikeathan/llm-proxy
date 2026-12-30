@@ -72,7 +72,7 @@ describe('a thick liquid and what stands in its way', () => {
   const town = (height: number, metre: number) => {
     const house = { x: -6, z: 0, width: 4, depth: 4, turn: 0.3, height }
     const hit = vi.fn((_x: number, _z: number, _radius: number, _power?: number) => [])
-    const before = (shares: LabSceneShares) => { Object.assign(shares, { metre, city: { ground: { half: 20, open: true, dug: 0, heightAt: slope }, standing: [house], changed: new Set(), hit } }) }
+    const before = (shares: LabSceneShares) => { Object.assign(shares, { metre, city: { ground: { half: 20, open: true, dug: 0, heightAt: slope }, standing: [house], changed: new Set(), wash: hit } }) }
     return { house, hit, before }
   }
   it('goes round a house, and over the place once the house is down', () => {

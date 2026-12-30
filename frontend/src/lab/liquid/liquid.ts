@@ -225,7 +225,8 @@ export function liquid(stage: LabStage, given: LabLiquidOptions = {}): LabLiquid
       // From the side it came: the house leans away from it. Only this one is hit.
       const far = Math.hypot(x - b.x, z - b.z) || 1
       const near = 0.05 * metre
-      city.hit(b.x + ((x - b.x) / far) * near, b.z + ((z - b.z) / far) * near, near * 2, power)
+      // As water brings one down: a thick liquid is no blast.
+      city.wash(k, b.x + ((x - b.x) / far) * near, b.z + ((z - b.z) / far) * near, power)
     })
   }
   // Made at once: the first of it would hold the picture up.

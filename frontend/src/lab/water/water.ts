@@ -363,8 +363,12 @@ export function shallowWater(size: number, n: number, level: number, ground: Non
     fill(x: number, z: number, width: number, deep: number, to: number, turn = 0) {
       if (!Number.isFinite(x + z + width + deep + to + turn)) return
       stir()
-      for (const i of cellsOf(x, z, width, deep, turn)) {
-        start[i] = Math.max(sea[i]!, to - land[i]!)
+      const cells = cellsOf(x, z, width, deep, turn)
+      // A level under all of the ground it is asked for would leave it dry: the page took the floor to be at 0, so it is a depth above the lowest of it.
+      const lowest = Math.min(...cells.filter((i) => !solid[i]).map((i) => land[i]!))
+      const level = to > 0 && lowest >= to && cells.every((i) => sea[i]! <= 0) ? lowest + to : to
+      for (const i of cells) {
+        start[i] = Math.max(sea[i]!, level - land[i]!)
         if (!solid[i]) depth[i] = start[i]!
       }
     },

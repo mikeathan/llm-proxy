@@ -263,7 +263,7 @@ function water(stage: LabStage, options: LabWaterOptions = {}) {
   const carried = flow && carriedBy(flow, n, tops)
   const shares = stage.scene.userData as LabSceneShares
   const wreckage = flow && wreckageOn(stage.scene)
-  const wash = flow && washOf(shares, wreckage!.spill)
+  const wash = flow && washOf(stage, wreckage!.spill)
   const breaks = flow && frontSpray(stage)
   if (flow) ruinsOf(stage)
   // What stands in the water asks here: the cars of fx.city, which is a part of its own.

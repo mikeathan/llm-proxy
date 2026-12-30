@@ -12,6 +12,7 @@ import { lookOf, tableOf } from './city/look'
 import { carsOf, treesOf } from './city/moving'
 import { folkOf } from './city/folk'
 import { fieldOf } from './field/field'
+import { floodedCity } from './water/washaway'
 import { ruinsOf } from './events/ruin'
 import type { LabCause, LabReactor } from '../types/lab/field'
 import { pathsOf, pave, streetsOf } from './city/streets'
@@ -394,6 +395,7 @@ function city(stage: LabStage, options: LabCityOptions = {}) {
     },
   }
   field.add(houseReactor, true)
+  field.add(floodedCity({ get standing() { return standing }, wash }, () => shares.metre ?? metre))
   /** Harms all that stands within a distance of a place, less the farther off, and tells the rest of the scene of it. Gives back what was newly harmed. */
   function hit(x: number, z: number, radius: number, power: number | LabCityForce = 1, reach = Math.max(radius, size / 2)) {
     if ([x, z, radius, typeof power === 'function' ? 0 : power, reach].some((v) => Number.isNaN(Number(v)))) return []

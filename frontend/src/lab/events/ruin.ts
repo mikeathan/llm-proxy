@@ -242,7 +242,11 @@ export function ruinsOf(stage: LabStage): LabRuins {
     },
   }
   stage.onFrame(step)
-  fieldOf(stage).add({ react: (cause) => ruins.blast(cause.x, cause.z, wrecksTo(cause)) })
+  fieldOf(stage).add({
+    react: (cause) => ruins.blast(cause.x, cause.z, wrecksTo(cause)),
+    flood: (force, seconds) => ruins.flood(force, seconds),
+    dry: () => ruins.reset(),
+  })
   shares.ruins = ruins
   return ruins
 }

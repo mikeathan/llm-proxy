@@ -17,6 +17,11 @@ export interface LabCause {
   crater?: number
 }
 
+/** How hard water that runs meets what stands at a place: its depth in metres times its speed, and which way it goes. */
+export type LabFloodForce = (x: number, z: number, metre: number) => { much: number; runX: number; runZ: number }
+/** What breaks off what comes down, to float away. */
+export type LabSpill = (x: number, z: number, pieces: number) => void
+
 /** A kind of thing that the causes of a scene act on. It is registered once and names no cause. */
 export interface LabReactor {
   react?(cause: LabCause): void
@@ -27,6 +32,10 @@ export interface LabReactor {
   fire?(x: number, z: number, within: number): { x: number; z: number } | null
   /** Whether a fire has left the ground black there. */
   scorched?(x: number, z: number): boolean
+  /** Water has run over the scene for so long. */
+  flood?(force: LabFloodForce, seconds: number, spill?: LabSpill): void
+  /** The water starts anew: what it did before is forgotten. */
+  dry?(): void
 }
 
 /** What a living thing knows of a place: where the harm came from, and whether it is so great there that nobody is left. */
@@ -40,6 +49,8 @@ export interface LabField {
   ignite(x: number, z: number): void
   fire(x: number, z: number, within: number): { x: number; z: number } | null
   scorched(x: number, z: number): boolean
+  flood(force: LabFloodForce, seconds: number, spill?: LabSpill): void
+  dry(): void
   /** Harm that was done at a place by whatever did it: it is not calm there again until the scene is put back. */
   frighten(x: number, z: number, radius: number): void
   alarm(x: number, z: number): LabAlarm | null

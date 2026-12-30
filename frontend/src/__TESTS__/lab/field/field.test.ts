@@ -8,6 +8,7 @@ import { fieldOf } from '../../../lab/field/field'
 import { life } from '../../../lab/life/life'
 import { herdOf } from '../../../lab/life/herd'
 import { wildfireOf } from '../../../lab/land/wildfire'
+import { shallowWater } from '../../../lab/water/water'
 import type { CityPlan } from '../../../types/labCity'
 import type { LabSceneShares, LabStage, LabStep } from '../../../types/lab'
 import type { LabCause } from '../../../types/lab/field'
@@ -213,6 +214,28 @@ describe('fire', () => {
     fires.light([at], 90)
     fires.step(10, () => false)
     expect(fires.burning).toBe(0)
+  })
+})
+
+describe('water', () => {
+  it('fills from the ground up where a page asks for a level under all of it', () => {
+    const flow = shallowWater(40, 41, 0, () => 5)
+    flow.fill(0, 0, 10, 10, 3)
+    expect(flow.depth[flow.indexOf(0, 0)]).toBeCloseTo(3, 5)
+    flow.reset()
+    flow.fill(0, 0, 10, 10, 7)
+    expect(flow.depth[flow.indexOf(0, 0)]).toBeCloseTo(2, 5)
+  })
+
+  it('reaches every kind of thing that stands in it, by one reading', () => {
+    const s = scene()
+    const near = house(0)
+    s.stage.scene.add(near)
+    ruinsOf(s.stage)
+    s.field.flood(() => ({ much: 20, runX: 3, runZ: 0 }), 1)
+    expect(near.visible).toBe(false)
+    s.field.dry()
+    expect(near.visible).toBe(true)
   })
 })
 

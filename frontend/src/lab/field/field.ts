@@ -64,6 +64,8 @@ export function fieldOf(stage: LabStage, clock = (globalThis as { labClock?: Lab
       return null
     },
     scorched: (x, z) => heard().some((r) => r.scorched?.(x, z)),
+    flood(force, seconds, spill) { for (const r of heard()) r.flood?.(force, seconds, spill) },
+    dry() { for (const r of heard()) r.dry?.() },
     frighten,
     alarm(x, z) {
       let near: (typeof harms)[number] | null = null

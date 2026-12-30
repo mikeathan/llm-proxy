@@ -1,4 +1,5 @@
 import { fieldOf } from '../field/field'
+import { floodedLand } from '../water/washaway'
 import { wildfireOf } from './wildfire'
 import { Box3, BoxGeometry, BufferGeometry, Color, Float32BufferAttribute, Group, type InstancedMesh, Matrix4, Mesh, MeshStandardMaterial, Object3D, type PerspectiveCamera, Vector3, DoubleSide } from 'three'
 import type { LabSceneSetting, LabSceneShares, LabStage } from '../../types/lab'
@@ -248,6 +249,7 @@ export function land(stage: LabStage, sky: Sky, given: LabLandOptions = {}) {
     fire.spent(x, z, radius * 1.8)
   }
   shares.land = { reset() { fire.reset(); made.reset() }, ignite: fire.ignite, current: form === 'river' ? riverCurrent(size, seed, treeHeight / TREE) : undefined, size, level, metre: treeHeight / TREE, scaled, taken: made.taken, get dug() { return made.dug }, heightAt: made.heightAt, burn, crater: (x, z, radius) => { dig(x, z, radius, radius * 0.32) }, fell: made.fell, wash: made.wash, one: made.one }
+  fieldOf(stage).add(floodedLand(shares, { wash: made.wash, metre: treeHeight / TREE }))
   fieldOf(stage).add({
     // Without heat nothing of the land catches: what a city does to the land round it, it does itself.
     react: ({ x, z, radius, heat }) => { if (heat) burn(x, z, Math.min(radius, heat)) },

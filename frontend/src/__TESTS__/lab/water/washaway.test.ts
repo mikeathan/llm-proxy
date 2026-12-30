@@ -1,6 +1,7 @@
 import { describe, expect, it, vi } from 'vitest'
-import { washOf } from '../../../lab/water/washaway'
-import type { LabSceneShares, LabWaterFelt } from '../../../types/lab'
+import { fieldOf } from '../../../lab/field/field'
+import { floodedCity, floodedLand, washOf } from '../../../lab/water/washaway'
+import type { LabSceneShares, LabStage, LabWaterFelt } from '../../../types/lab'
 
 /** A city of one low house and one tall one, land, and water running east at the speed and depth told. */
 function scene(depth: number, speed: number, more: Partial<LabWaterFelt> = {}) {
@@ -11,12 +12,15 @@ function scene(depth: number, speed: number, more: Partial<LabWaterFelt> = {}) {
     metre: 1,
     water: () => ({ top: depth, depth, land: 0, runX: speed, runZ: 0, flood: true, ...more }),
     bed: { size: 40, cells: 41, land: new Float32Array(41 * 41) },
-    city: { wash: hit, standing: [house, { ...house, x: 20, height: 150 }] },
-    land: { wash },
   } as unknown as LabSceneShares
-  const water = washOf(shares)
+  const stage = { scene: { userData: shares } } as unknown as LabStage
+  const city = { wash: hit, standing: [house, { ...house, x: 20, height: 150 }] as { x: number; z: number; width: number; depth: number; height: number; turn: number }[] }
+  const field = fieldOf(stage)
+  field.add(floodedCity({ get standing() { return city.standing }, wash: hit } as unknown as Parameters<typeof floodedCity>[0], () => shares.metre ?? 1))
+  field.add(floodedLand(shares, { wash, metre: 1 }))
+  const water = washOf(stage)
   const run = (seconds: number) => { for (let t = 0; t < seconds; t += 0.1) water.step(0.1) }
-  return { hit, wash, water, run, shares }
+  return { hit, wash, water, run, shares, stage, city, field }
 }
 
 /** What the same flood does to the same house in a scene whose unit is a metre. */
@@ -37,9 +41,9 @@ describe('what a flood does', () => {
   it('is as hard in a scene of small units, with a world or without one', () => {
     // 3 m deep and 3 m a second at a metre of 0.04 units: with a world its water runs at that metre's pace, without one at 9.8 units, which is 5 times faster.
     const power = (speed: number, gravity?: number) => {
-      const { hit, run, shares } = scene(0.12, speed)
+      const { hit, run, shares, city } = scene(0.12, speed)
       Object.assign(shares, { metre: 0.04, gravity })
-      Object.assign(shares.city!, { standing: [{ x: 0, z: 0, width: 0.3, depth: 0.3, height: 0.28, turn: 0 }] })
+      city.standing = [{ x: 0, z: 0, width: 0.3, depth: 0.3, height: 0.28, turn: 0 }]
       run(1)
       return hit.mock.calls[0]?.[3] as number
     }
@@ -58,9 +62,9 @@ describe('what a flood does', () => {
   })
   it('has what it brings down float off as wreckage, and nothing where nothing stood', () => {
     const spill = vi.fn()
-    const { shares, wash } = scene(3, 3)
-    Object.assign(shares, { city: undefined })
-    const run = () => { const water = washOf(shares, spill); for (let t = 0; t < 1; t += 0.1) water.step(0.1) }
+    const { stage, wash, city, field } = scene(3, 3)
+    city.standing = []
+    const run = () => { field.dry(); const water = washOf(stage, spill); for (let t = 0; t < 1; t += 0.1) water.step(0.1) }
     run()
     expect(spill).not.toHaveBeenCalled()
     wash.mockReturnValue(2)
