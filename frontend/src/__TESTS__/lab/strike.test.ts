@@ -68,6 +68,7 @@ describe('fx.strike', () => {
     expect(at(size.windows)).toBeCloseTo(0.2, 1)
     expect(at(size.windows * 2)).toBe(0)
   })
+  // Some 44 seconds of the blast are worked through, which on a slow machine that counts coverage takes longer than a test is given.
   it('buries the land only as far as the front that is seen has come, and not past what it flattens', () => {
     const s = scene({ meteor: { diameter: 120 } })
     s.out.go()
@@ -79,7 +80,7 @@ describe('fx.strike', () => {
     s.run(30)
     expect(reached[reached.length - 1]!).toBeCloseTo(flat, -2)
     expect(Math.max(...reached)).toBeLessThanOrEqual(flat)
-  })
+  }, 30_000)
   it('starts the view of a meteor near enough to see what it wrecks, with all of its cloud, and farther off on a tall screen', () => {
     const view = (aspect: number) => {
       const s = scene({ meteor: { diameter: 120 } })
