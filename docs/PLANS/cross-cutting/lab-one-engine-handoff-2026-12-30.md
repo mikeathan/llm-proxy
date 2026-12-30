@@ -85,5 +85,6 @@ their home (the Wi-Fi plan).
 
 Branch `worktree-bridge-cse_01LKRSuNav1D6BAUszK2NDTb`, pushed, PR #586 (draft). Checks on the last commit are in the PR's description.
 
-**Traps:** Lab browser specs reuse whatever serves port 5199, so run one at a time. Known flaky: "a scene that is paused or still is hardly drawn",
+**Traps:** Lab browser specs reuse whatever serves port 5199, so run one at a time. The whole Lab suite at once failed 12 tests on `main` too
+(2026-12-30, load past 60): compare with `main` or rerun with `--workers=1`. Known flaky: "a scene that is paused or still is hardly drawn",
 "the picture is saved as a file", and a first run of "two versions stand beside each other".
