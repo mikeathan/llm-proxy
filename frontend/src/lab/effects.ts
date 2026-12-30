@@ -1,4 +1,4 @@
-import { BackSide, BufferAttribute, Color, DoubleSide, Mesh, type PerspectiveCamera, PlaneGeometry, type Scene, ShaderMaterial, SphereGeometry, Vector3, Vector4, type WebGLRenderer } from 'three'
+import { BackSide, BufferAttribute, Color, DoubleSide, Mesh, type PerspectiveCamera, PlaneGeometry, type Scene, ShaderMaterial, SphereGeometry, Vector3, Vector4, type WebGLRenderer, SRGBColorSpace } from 'three'
 import { makeRig } from '../utils/canvas/sceneEffects'
 import { noise, noisePicture, texture } from './noise'
 import { beam } from './beam'
@@ -78,6 +78,8 @@ void main() {
 
 const airs = new WeakMap<Scene, LabAir>()
 
+/** How light the horizon of a day is, as HSL has it: the sky a stage starts with. */
+const DAY = 0.82
 function sky(stage: LabStage, options: LabSkyOptions = {}) {
   const { clouds = 0.4, stars = 0 } = options
   const air: LabAir = {
@@ -87,6 +89,7 @@ function sky(stage: LabStage, options: LabSkyOptions = {}) {
   airs.set(stage.scene, air)
   // For the parts of the library that are built apart from this one (city.ts).
   stage.scene.userData.air = air
+  ;(stage.scene.userData as LabSceneShares).daylight?.(air.horizon.getHSL({ h: 0, s: 0, l: 0 }, SRGBColorSpace).l / DAY)
   if (stage.sun) {
     stage.sun.userData.from = air.sun
     stage.sun.color.copy(seenBy(air.sunColor))

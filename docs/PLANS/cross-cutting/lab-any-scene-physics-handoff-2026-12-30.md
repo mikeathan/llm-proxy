@@ -30,6 +30,8 @@ clipping at some angles (ask for a picture; a camera can still enter a building)
 4. Looks still weak: flames are small from far off, burnt crowns stay dense, snow has no depth of its own on roofs.
 5. The owner's waves were the lighthouse's (break the cottage, also at 6 m) and the blast's (front, gradient, ground redone). Weak still: the meteor's ruin is dim and plain (its view now starts nearer and lower, checked on a desktop-sized page, not a real phone); on a throttled phone-sized page its first 10 s ran at about 31 frames a second with one 129 ms frame. Not tried: a real place (map) struck.
 6. Lit windows of a broken house go on glowing in the rubble.
-7. Next by the owner: user interaction (light a fire, break a dam, drop things by a tap).
+7. Tapping (ADR-0214, SPEC-003 2.195) is in a pull request from `worktree-bridge-cse_01LKRSuR64FTG5W76bB7LFvf`. Left: merge and deploy, the owner's look on a phone; then, if wanted,
+   `stage.onPress` so a page decides what a tap means (a public interface and a prompt change, ask first), and grabbing and throwing.
+8. The saved river experiment opens looking into a wood, which hides its river: the page's own camera. A rebuild or a change of its code, not the library.
 
 **Trap:** the Lab browser specs reuse whatever serves port 5199; use a copy of `playwright.config.ts` with a port of its own.

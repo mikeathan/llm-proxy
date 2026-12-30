@@ -65,6 +65,8 @@ const RISES = 0.4
 /** A picture taller than wide looks down from higher up: from the usual side a city is a thin band across it. */
 const TALL_VIEW = new Vector3(0.45, 0.95, 1)
 
+/** How far beside a house a tap still means it, in metres, and how long one burns that was set alight by hand. */
+const [TAP_NEAR, TAP_BURNS_S] = [3, 60]
 const share = (v: unknown, usual: number) => (typeof v === 'number' && Number.isFinite(v) ? Math.max(0, Math.min(1, v)) : usual)
 const amount = (v: unknown, usual: number) => (typeof v === 'number' && Number.isFinite(v) && v > 0 ? v : usual)
 
@@ -354,6 +356,17 @@ function city(stage: LabStage, options: LabCityOptions = {}) {
     }
     return now
   }
+  /** The house under a finger (touch.ts), of all that are drawn, also those round the city: brought down, or set alight. False where none stands there. */
+  function tap(x: number, z: number, burn: boolean) {
+    const off = (b: LabCityBuilding) => Math.hypot(b.x - x, b.z - z) - Math.max(b.width, b.depth) / 2
+    const house = houses.reduce<LabCityBuilding | null>((best, b) => (b.stands > 0 && off(b) < (best ? off(best) : TAP_NEAR * metre) ? b : best), null)
+    if (!house) return false
+    if (burn) { fires.light([house], TAP_BURNS_S); return true }
+    const before = house.harm
+    // Met at its own middle: a tap comes down on a roof or a wall, far from that in a large house.
+    hit(house.x, house.z, TAP_NEAR * metre, 1)
+    return house.harm > before
+  }
   /** Water that brings down one house (washaway.ts): its number in `standing`, and the side the water comes from. No other house is looked at. */
   function wash(house: number, x: number, z: number, power: number) {
     const b = buildings[house]
@@ -383,7 +396,7 @@ function city(stage: LabStage, options: LabCityOptions = {}) {
   const ground = { half: size / 2, open, get dug() { return soil.dug }, heightAt: (x: number, z: number) => soil.heightAt(x / metre, z / metre) * metre }
   const highest = (x: number, z: number) => (topAt(x / metre, z / metre) || soil.heightAt(x / metre, z / metre)) * metre
   shares.city = {
-    ground, topAt: highest, standing, changed, hit, wash, crater,
+    ground, topAt: highest, standing, changed, hit, wash, crater, tap, reset: () => made.reset(),
     burn: (some, seconds) => fires.light((some as LabCityBuilding[]).filter((b) => known.has(b.index)), seconds),
   }
 
@@ -392,7 +405,7 @@ function city(stage: LabStage, options: LabCityOptions = {}) {
     return Math.hypot(l[l.length - 2]! - l[0]!, l[l.length - 1]! - l[1]!)
   }
   const roads = plan.roads.map((r) => ({ width: r.width * metre, points: Array.from({ length: r.line.length / 2 }, (_v, i) => [r.line[2 * i]! * metre, r.line[2 * i + 1]! * metre] as [number, number]) }))
-  return {
+  const made = {
     group: root, real, size, metre, buildings, roads, hit, change, crater,
     /** Sets some of these houses alight, with flames and a column of smoke each, for so many seconds. */
     burn: (houses: readonly LabCityBuilding[] = [], seconds?: number) => fires.light(Array.isArray(houses) ? houses.filter((b) => known.has(b?.index)) : [], amount(seconds, 90)),
@@ -435,6 +448,7 @@ function city(stage: LabStage, options: LabCityOptions = {}) {
       clean()
     },
   }
+  return made
 }
 
 Object.assign((globalThis as unknown as { fx: object }).fx, { city })

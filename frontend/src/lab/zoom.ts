@@ -14,7 +14,7 @@ const NEAREST = 0.02
 const SPEED = 2
 
 /** A glow, a flash or a sky is looked through, and so is what is there only to be framed or for its shadow. */
-const isThere = (m: Material) => m.visible && m.colorWrite && m.depthWrite && m.side !== BackSide
+export const isThere = (m: Material) => m.visible && m.colorWrite && m.depthWrite && m.side !== BackSide
 
 function seen(scene: Object3D): Mesh[] {
   const found: Mesh[] = []

@@ -3,7 +3,7 @@ import type { OrbitControls } from 'three/examples/jsm/controls/OrbitControls.js
 import type { ScriptBuildStage, ScriptBuildView } from './agentHousekeeping'
 import type { LabLandShare } from './labLand'
 import type { LabThickFelt } from './labLiquid'
-import type { LabCityShare, LabWorldShare } from './labPhysics'
+import type { LabCityShare, LabThing, LabWorldShare } from './labPhysics'
 import type { WidgetFault } from './widgets'
 
 export type LabState = 'building' | 'ready' | 'failed'
@@ -86,6 +86,16 @@ export type LabIcon = 'tools' | 'close' | 'closer' | 'farther' | 'pan' | 'reset'
 
 /** The light a stage is seen in; none leaves the lights to the experiment. */
 export type LabLight = 'studio' | 'sunset' | 'night' | 'space' | 'none'
+
+/** What the one who looks does to what they tap (lab/touch.ts). */
+export type LabTouchKind = 'push' | 'break' | 'burn'
+/** What a tap met, how far off and where. */
+export interface LabTouch { on: 'thing' | 'object' | 'growth' | 'water' | 'city' | 'land'; away: number; at: Vector3; object?: Object3D; thing?: LabThing }
+/** Whether anything came of a tap, and what to say of it. */
+export interface LabTouched { done: boolean; words: string }
+
+/** How one kind of light looks (lab/stageLight.ts). */
+export interface LabStageLight { sky: number; floor: number; fill: number; key: number; power: number; elevation: number; room: number }
 
 export interface LabStageOptions {
   height?: number
@@ -220,6 +230,8 @@ export type LabSplash = (at: { x: number; y: number; z: number; speed: number; r
 
 /** What the parts of the frame's library, which are built apart, tell each other: it is kept on the scene (`userData`), and may come at any time. */
 export interface LabSceneShares {
+  /** Gives a stage that was asked for without light the light of a sky, 1 as bright as a day's. */
+  daylight?: (bright: number) => void
   /** Set by fx.water: what it does where a thing comes into it (lab/splash.ts). */
   splash?: LabSplash
   /** The flowing water of the scene; null beyond its square. */
@@ -278,6 +290,8 @@ export interface LabRuins {
   /** One look at what stands, `seconds` after the last. */
   flood: (force: LabWaterForce, seconds: number) => void
   blast: (x: number, z: number, radius: number) => void
+  /** Breaks one thing, whatever its size or make, its parts flying `way`; false where there is no room for a piece of it. */
+  knock: (thing: Object3D, way: Vector3) => boolean
   reset: () => void
 }
 /** Something solid in flowing water, which may be taken away again. */

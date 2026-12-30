@@ -133,7 +133,9 @@ export function wildfireOf(stage: LabStage, ground: LabWildfireGround): LabWildf
     since = 0
   })
   return {
-    ignite(x, z) { if (Number.isFinite(x + z)) light(indexOf(x, z)) },
+    ignite(x, z) {
+      return Number.isFinite(x + z) && light(indexOf(x, z))
+    },
     spent,
     get burning() { return burning.length },
     reset() {

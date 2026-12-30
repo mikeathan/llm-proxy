@@ -39,6 +39,8 @@ export function lightBySky(stage: LabStage, sky: ShaderMaterial, shape: SphereGe
   let since = 0
   return {
     follow(dt: number, last: boolean) {
+      // A page that lights itself has had it taken away since (stageLight.ts).
+      if (!stage.scene.environment) return
       since += dt
       if (!last && since < FOLLOWS_S) return
       since = 0

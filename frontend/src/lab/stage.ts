@@ -13,6 +13,7 @@ import { meterOf } from './meter'
 import { paceOf, startOf } from './pace'
 import { restOf, shaderOf } from './rest'
 import { LOWEST_SUN } from './skyChange'
+import { stageLight } from './stageLight'
 import { offerPicture } from './picture'
 import { hearRoom, pictureHeight } from './room'
 import { addViewTools } from './stageView'
@@ -22,7 +23,7 @@ import { isSmall } from './small'
 import { showHidden } from './warm'
 import { zoomToThings } from './zoom'
 import type { SceneRig } from '../types/canvas'
-import type { LabFrameClock, LabLight, LabSceneShares, LabStage, LabStageOptions, LabStep } from '../types/lab'
+import type { LabFrameClock, LabSceneShares, LabStage, LabStageOptions, LabStep } from '../types/lab'
 
 // The stage of the Lab's frame (ADR-0188): renderer, camera, light, shadows, dragging, resizing and the loop, taken off the experiment's script. Its look is
 // that of the chat's scenes (ADR-0128). It keeps its speed by itself: a computer that cannot keep up is given fewer pixels, not fewer pictures.
@@ -51,14 +52,6 @@ const STILL_MS = 1000
 /** The share of a land's side that is lit with shadows, from the middle. */
 const LAND_LIT = 0.55
 const VIEW_FROM = new three.Vector3(0.45, 0.4, 1).normalize()
-
-interface Light { sky: number; floor: number; fill: number; key: number; power: number; elevation: number; room: number }
-const LIGHTS: Record<Exclude<LabLight, 'none'>, Light> = {
-  studio: { sky: 0xffffff, floor: 0x8a8f99, fill: 0.35, key: 0xffffff, power: 2.2, elevation: 50, room: 0.6 },
-  sunset: { sky: 0xffc9a0, floor: 0x3a2f4a, fill: 0.4, key: 0xffa860, power: 2.8, elevation: 18, room: 0.4 },
-  night: { sky: 0x7088c8, floor: 0x1c2030, fill: 1.4, key: 0xb4c4ff, power: 2.4, elevation: 45, room: 0.35 },
-  space: { sky: 0x223044, floor: 0x05060a, fill: 0.15, key: 0xffffff, power: 3, elevation: 25, room: 0.05 },
-}
 
 type Glow = (gl: three.WebGLRenderer, scene: three.Scene, camera: three.PerspectiveCamera, width: number, height: number) => SceneRig | null
 type Shade = (...of: [...Parameters<Glow>, off: () => number]) => SceneRig | null
@@ -153,18 +146,12 @@ function makeStage(host: Element, options: LabStageOptions): LabStage {
   // A scene that turns by itself turns by the time that passed (tick). Asked without it, as by a change of the view, it does not turn at all.
   const turnBy = controls.update.bind(controls)
   controls.update = (dt = 0) => turnBy(dt)
-  const look = options.light === 'none' ? null : (LIGHTS[options.light ?? 'studio'] ?? LIGHTS.studio)
-  const sun = look && new three.DirectionalLight(look.key, look.power)
-  if (look && sun) {
-    scene.environment = environmentFor(renderer)
-    scene.environmentIntensity = look.room
-    scene.add(new three.HemisphereLight(look.sky, look.floor, look.fill), sun, sun.target)
-  }
+  const lights = stageLight(scene, () => environmentFor(renderer), options.light)
 
   let fitted = false
   const steps: LabStep[] = []
   const stage: LabStage = {
-    scene, camera, controls, renderer, sun, paused: false,
+    scene, camera, controls, renderer, sun: lights.sun, paused: false,
     onFrame: (step) => {
       steps.push(step)
       if (steps.length === 1) clock?.onStep(pass)
@@ -173,6 +160,11 @@ function makeStage(host: Element, options: LabStageOptions): LabStage {
     fit: (subject, from = VIEW_FROM) => { if (!shares.held) lookFrom(from, subject) },
     fly: (to, target, seconds) => travel(() => flight.fly(to, target, seconds)),
     follow: (what, from, seconds) => travel(() => flight.follow(what, from, seconds)),
+  }
+  /** For a sky (effects.ts), which is made while the page's script runs, before the first picture. */
+  shares.daylight = (bright) => {
+    lights.daylight(bright)
+    stage.sun = lights.sun
   }
   const flight = flightOf(stage)
   /** The travels a page asks for as it is built are those of its start, and are made again at each. */
@@ -379,6 +371,9 @@ function makeStage(host: Element, options: LabStageOptions): LabStage {
     last = now
     if (!fitted) {
       fitted = true
+      lights.giveWay()
+      const { sun, look } = lights
+      stage.sun = sun
       const around = lit(shaded())
       if (look && sun && around) {
         // A sky with a sun in it (effects.ts) says where the light comes from.

@@ -1,18 +1,17 @@
 import { type Box3, BufferGeometry, Line, LineBasicMaterial, MOUSE, TOUCH, Vector2, Vector3 } from 'three'
 import { hit, insides, sectionPlane, seeThrough, sizeOf, wireframe } from './inspect'
-import { quietly } from './ownerMoves'
 import { isSmall } from './small'
+import { onTap } from './tap'
+import { touchOf } from './touch'
 import { box, button, colour, draw, iconButton, labelled, row, show, TAP } from './viewButtons'
-import type { LabAxis, LabStage, LabUndo } from '../types/lab'
+import type { LabAxis, LabFrameClock, LabStage, LabTouchKind, LabUndo } from '../types/lab'
 
 // The tools on the picture of a stage: what the one who looks at it may do with the view, whatever the experiment itself offers, as in a program for drawing
-// solids (inspect.ts does the work). Closed, they are one button in the corner, so the picture is left alone. Open, they stand in three kinds, one at a time:
-// how to move, where to look from, and what to see into and measure. It is the same at every width, and made for a finger. The page's own styles for buttons
+// solids (inspect.ts does the work). Closed, they are one button in the corner, so the picture is left alone. Open, they stand in four kinds, one at a time:
+// how to move, where to look from, what a tap does, and what to see into and measure. It is the same at every width, and made for a finger. The page's own styles for buttons
 // apply, since they stand in the experiment's page, so what matters is set on each.
 
 const LINE_COLOUR = '#ff6a3d'
-/** A press that moved further than this, in pixels, turned the view and measured nothing. */
-const STILL = 4
 const CUT_STEPS = 100
 /** What one press leaves of the distance to the scene. */
 const CLOSER = 0.8
@@ -22,6 +21,8 @@ const VIEWS: readonly [string, string, readonly [number, number, number]][] = [
   ['3D', 'From a corner', [1, 0.8, 1]], ['Top', 'From above', [0, 1, DOWN]], ['Front', 'Along z', [0, 0, 1]], ['Side', 'Along x', [1, 0, 0]],
 ]
 const AXES: readonly LabAxis[] = ['x', 'y', 'z']
+/** What a tap may do, and what is asked for then. */
+const TOUCHES: readonly [LabTouchKind, string, string][] = [['push', 'Push', 'Tap something to push it'], ['break', 'Break', 'Tap something to break it'], ['burn', 'Burn', 'Tap something to set it alight']]
 const HOLD = 'Hold the view: what happens in the scene leaves it where you put it'
 const FREE = 'Free camera: go below the ground and the water. It passes through everything else either way.'
 /** How the view is moved without these tools. */
@@ -64,7 +65,7 @@ export function addViewTools(host: HTMLElement, stage: LabStage, { reset, look, 
   all.setAttribute('aria-label', 'View tools')
   const bar = box('display:flex;justify-content:flex-end;gap:2px')
   const kinds = box('display:none;flex:1 1 0;min-width:0;gap:2px')
-  const open = iconButton('tools', 'View tools', 'Zoom, views and measuring')
+  const open = iconButton('tools', 'View tools', 'Zoom, views, touching and measuring')
   open.style.flex = '0 0 ' + TAP
   // Said as a width too: a browser that sizes the box by what is in it, not by the flex basis, made it as narrow as the icon and cut the button (Safari).
   open.style.width = open.style.minWidth = TAP
@@ -80,7 +81,7 @@ export function addViewTools(host: HTMLElement, stage: LabStage, { reset, look, 
     else changed.delete(b)
     show(mark, changed.size > 0, 'block')
     const names = [...changed].map((one) => one.getAttribute('aria-label') ?? one.textContent).join(', ')
-    open.title = names ? `On: ${names}` : 'Zoom, views and measuring'
+    open.title = names ? `On: ${names}` : 'Zoom, views, touching and measuring'
     if (names) open.setAttribute('aria-description', `On: ${names}`)
     else open.removeAttribute('aria-description')
   }
@@ -113,6 +114,23 @@ export function addViewTools(host: HTMLElement, stage: LabStage, { reset, look, 
       undo = wanted ? act() : null
       if (undo) on.add(undo)
     }
+  }
+
+  /** The switches that take the taps on the picture: one at a time. */
+  const takers: HTMLButtonElement[] = []
+  const taker = (into: HTMLElement, b: HTMLButtonElement, act: () => () => void) => {
+    takers.push(b)
+    const run = undone(act)
+    toggle(into, b, (wanted) => {
+      if (wanted) for (const other of takers) if (other !== b && other.getAttribute('aria-pressed') === 'true') other.click()
+      run(wanted)
+    })
+  }
+  const canvas = renderer.domElement
+  /** A place of the window as a place of the picture, -1 to 1 each way. */
+  const placeOf = (x: number, y: number) => {
+    const r = canvas.getBoundingClientRect()
+    return new Vector2(((x - r.left) / r.width) * 2 - 1, 1 - ((y - r.top) / r.height) * 2)
   }
 
   const tabs: { sheet: HTMLElement; tab: HTMLButtonElement }[] = []
@@ -162,6 +180,28 @@ export function addViewTools(host: HTMLElement, stage: LabStage, { reset, look, 
   const { line: from } = kind('Views', 'Where to look from')
   for (const [name, title, way] of VIEWS) press(from, button(name, title), () => look(new Vector3(...way)))
   if (lower) toggle(from, button('Low poly', 'Few, flat faces and plain colours'), lower)
+
+  const { line: feel } = kind('Touch', 'Tap the scene and see what it does')
+  const touch = touchOf(stage)
+  for (const [doing, name, asks] of TOUCHES) taker(feel, button(name, asks), () => {
+    const stop = onTap(canvas, (x, y) => {
+      const { done, words } = touch(doing, placeOf(x, y))
+      tell(words)
+      if (!done) return
+      // A picture that stands still would show nothing of what was done: time goes on.
+      const clock = (globalThis as { labClock?: LabFrameClock }).labClock
+      if (clock) {
+        clock.playing = true
+        clock.goTo(null)
+      }
+      wake()
+    })
+    tell(asks)
+    return () => {
+      stop()
+      tell('')
+    }
+  })
 
   const { sheet: inspecting, line: see } = kind('Inspect', 'See into it, cut it and measure it')
   toggle(see, button('Wireframe', 'The solids as the wires they are made of'), undone(() => wireframe(scene)))
@@ -223,16 +263,12 @@ export function addViewTools(host: HTMLElement, stage: LabStage, { reset, look, 
       drawn.material.dispose()
     }
   }
-  toggle(see, button('Measure', 'The size of all of it, and how far apart two places are'), undone(() => {
-    const canvas = renderer.domElement
+  taker(see, button('Measure', 'The size of all of it, and how far apart two places are'), () => {
     let first: Vector3 | null = null
     let line: (() => void) | null = null
-    let down = new Vector2()
-    const start = (e: PointerEvent) => { down = new Vector2(e.clientX, e.clientY) }
-    const end = (e: PointerEvent) => {
-      if (down.distanceTo(new Vector2(e.clientX, e.clientY)) > STILL) return
-      const r = canvas.getBoundingClientRect()
-      const place = hit(scene, camera, ((e.clientX - r.left) / r.width) * 2 - 1, 1 - ((e.clientY - r.top) / r.height) * 2)
+    const stop = onTap(canvas, (x, y) => {
+      const at = placeOf(x, y)
+      const place = hit(scene, camera, at.x, at.y)
       if (!place) return
       if (!first) {
         line?.()
@@ -244,18 +280,15 @@ export function addViewTools(host: HTMLElement, stage: LabStage, { reset, look, 
       line = ruled(first, place)
       first = null
       wake()
-    }
-    quietly(() => canvas.addEventListener('pointerdown', start))
-    canvas.addEventListener('pointerup', end)
+    })
     const whole = sizeOf(scene)?.getSize(new Vector3())
     tell(`${whole ? `${figure(whole.x)} wide × ${figure(whole.y)} high × ${figure(whole.z)} deep. ` : ''}Press two places to measure`)
     return () => {
-      canvas.removeEventListener('pointerdown', start)
-      canvas.removeEventListener('pointerup', end)
+      stop()
       line?.()
       tell('')
     }
-  }))
+  })
   toggle(see, button('Speed', 'Pictures a second, and how sharp they are drawn'), undone(() => {
     const line = box('position:absolute;left:8px;bottom:48px;max-width:calc(100% - 16px);padding:4px 8px;font-size:12px;pointer-events:none', 'card')
     line.setAttribute('role', 'status')
