@@ -1,4 +1,5 @@
-import { BufferAttribute, BufferGeometry, Color, DepthTexture, LineSegments, type Material, Mesh, MeshStandardMaterial, type Object3D, OrthographicCamera, Points, ShaderMaterial, UnsignedIntType, Vector2, Vector3, WebGLRenderTarget } from 'three'
+import { BufferAttribute, BufferGeometry, Color, DepthTexture, LineSegments, type Material, Mesh, MeshStandardMaterial, type Object3D, OrthographicCamera, Points, ShaderMaterial, UnsignedIntType, Vector2, Vector3, Vector4, WebGLRenderTarget } from 'three'
+import { fieldOf } from '../field/field'
 import { lightning } from './lightning'
 import { isSmall } from '../small'
 import { vec } from '../vec'
@@ -70,6 +71,8 @@ const LAID_VERTEX = `#include <project_vertex>
   weatherAt = instanceMatrix * weatherAt;
 #endif
   vWeather = (modelMatrix * weatherAt).xyz; }`
+/** So many places that heat has cleared of snow are kept, and each is so wide where nothing says, in metres. */
+const [SPOTS, HOT] = [8, 6]
 /** What faces the sky and has nothing over it is covered with snow, or shines with water. */
 const LAID_COLOUR = `{ vec3 face = normalize(cross(dFdx(vWeather), dFdy(vWeather)));
   // A wall asks just outward of itself: right over it is the edge of its own roof, which the picture from above hits and misses by turns, in bands.
@@ -86,6 +89,11 @@ const LAID_COLOUR = `{ vec3 face = normalize(cross(dFdx(vWeather), dFdy(vWeather
   weatherSnow = smoothstep(0.18, 0.62, up * open - (1.0 - weatherLaid.x) * (0.15 + 0.6 * (1.0 - drift))) * smoothstep(0.0, 0.3, weatherLaid.x);
   // Rain is driven against walls, under an overhang too: a dry strip the whole way down beneath one read as a fault.
   weatherWet = mix(0.85, open, up) * weatherLaid.y;
+  // Snow melts near heat, and leaves the place wet.
+  float melted = 0.0;
+  for (int i = 0; i < ${SPOTS}; i++) if (weatherHeat[i].w > 0.0) melted = max(melted, 1.0 - smoothstep(0.7, 1.0, distance(vWeather.xz, weatherHeat[i].xy) / weatherHeat[i].w));
+  weatherWet = max(weatherWet, melted * step(0.01, weatherSnow) * open);
+  weatherSnow *= 1.0 - melted;
   // Water stands in the hollows of what is flat, and drops make rings in it.
   float level = smoothstep(0.93, 0.99, up) * open * (1.0 - weatherSnow);
   weatherPool = smoothstep(0.6, 0.74, weatherNoise(vWeather.xz / (weatherMetre * 2.2) + 17.0)) * smoothstep(0.3, 1.0, weatherLaid.y) * level * (1.0 - smoothstep(0.1, 0.4, fwidth(vWeather.x / weatherMetre)));
@@ -102,7 +110,7 @@ const LAID_COLOUR = `{ vec3 face = normalize(cross(dFdx(vWeather), dFdy(vWeather
   vec3 wetColour = diffuseColor.rgb * (1.0 - 0.45 * weatherWet) * (1.0 - 0.45 * weatherPool) + ring * 0.16;
   diffuseColor.rgb = mix(wetColour, vec3(0.9, 0.93, 0.98) * (0.86 + 0.14 * drift), weatherSnow); }`
 
-const LAID_HEAD = `varying vec3 vWeather; uniform vec2 weatherLaid; uniform sampler2D weatherAbove; uniform vec4 weatherSeen; uniform float weatherMiddle; uniform float weatherMetre; uniform float weatherTime; uniform float weatherRain; float weatherSnow = 0.0; float weatherWet = 0.0; float weatherPool = 0.0;
+const LAID_HEAD = `varying vec3 vWeather; uniform vec2 weatherLaid; uniform sampler2D weatherAbove; uniform vec4 weatherSeen; uniform float weatherMiddle; uniform float weatherMetre; uniform float weatherTime; uniform float weatherRain; float weatherSnow = 0.0; float weatherWet = 0.0; float weatherPool = 0.0; uniform vec4 weatherHeat[${SPOTS}];
 float weatherHash(vec2 p) { return fract(sin(dot(p, vec2(12.9898, 78.233))) * 43758.5453); }
 float weatherNoise(vec2 p) { vec2 i = floor(p), f = fract(p); f = f * f * (3.0 - 2.0 * f); return mix(mix(weatherHash(i), weatherHash(i + vec2(1.0, 0.0)), f.x), mix(weatherHash(i + vec2(0.0, 1.0)), weatherHash(i + vec2(1.0, 1.0)), f.x), f.y); }`
 
@@ -161,7 +169,7 @@ export function weather(stage: LabStage, options: LabWeatherOptions = {}) {
   // Every solid surface of the scene can be snowed on. A material that the scene gets later is taken in when it is next looked at.
   const taken = new WeakSet<Material>()
   const [metre, falling] = [{ value: 1 }, { value: 0 }]
-  const uniforms = { weatherLaid: { value: laid }, weatherAbove: above, weatherSeen: { value: seen }, weatherMiddle: seenMiddle, weatherMetre: metre, weatherTime: shared.time, weatherRain: falling }
+  const uniforms = { weatherLaid: { value: laid }, weatherAbove: above, weatherSeen: { value: seen }, weatherMiddle: seenMiddle, weatherMetre: metre, weatherTime: shared.time, weatherRain: falling, weatherHeat: { value: Array.from({ length: SPOTS }, () => new Vector4()) } }
   function lay(material: Material) {
     if (taken.has(material) || !(material instanceof MeshStandardMaterial) || material.transparent) return
     taken.add(material)
@@ -231,7 +239,33 @@ export function weather(stage: LabStage, options: LabWeatherOptions = {}) {
   let bolts = first.lightning ? lightning(stage) : null
   const struck = () => (bolts ??= lightning(stage))
 
-  const begin = () => { laid.set(first.snow ? BEGUN : 0, first.rain ? BEGUN_WET : 0) }
+  /** (x, z, -, radius) of each place heat has cleared; radius 0 is none. */
+  const spots = uniforms.weatherHeat.value
+  function melt(x: number, z: number, radius: number) {
+    if (!(radius > 0) || !Number.isFinite(x + z)) return
+    const held = spots.find((s) => s.w > 0 && Math.hypot(s.x - x, s.y - z) < s.w / 2)
+    // What melted stays melted: with no place left, the smallest makes way.
+    if (held) held.w = Math.max(held.w, radius)
+    else spots.reduce((least, s) => (s.w < least.w ? s : least)).set(x, z, 0, radius)
+  }
+  const field = fieldOf(stage)
+  field.add({
+    react: ({ x, z, heat }) => { if (heat) melt(x, z, heat) },
+    ignite: (x, z) => melt(x, z, HOT * metre.value),
+  })
+  /** A fire that has run on from where it was lit is looked for across what is seen. */
+  function fires() {
+    const step = shared.wide.value / 4
+    const { target: at } = stage.controls
+    for (let i = -1; i <= 1; i++) for (let k = -1; k <= 1; k++) {
+      const found = field.fire(at.x + i * step, at.z + k * step, step)
+      if (found) melt(found.x, found.z, HOT * metre.value)
+    }
+  }
+  const begin = () => {
+    for (const s of spots) s.set(0, 0, 0, 0)
+    laid.set(first.snow ? BEGUN : 0, first.rain ? BEGUN_WET : 0)
+  }
   begin()
   const buffered = new Vector2()
   let since = Infinity
@@ -268,6 +302,7 @@ export function weather(stage: LabStage, options: LabWeatherOptions = {}) {
     if (looked && (since < LOOKS_EVERY || !(now.rain || now.snow || now.dust || laid.lengthSq()))) return
     looked = true
     since = 0
+    if (laid.x > 0) fires()
     lookDown()
   }
   stage.onFrame(step)

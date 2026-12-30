@@ -63,6 +63,23 @@ describe('fx.weather', () => {
     own.material.onBeforeCompile(shader as never, {} as never)
     expect(shader.fragmentShader.indexOf('weatherSnow = smoothstep')).toBeGreaterThan(shader.fragmentShader.indexOf('diffuseColor.rgb = ground'))
   })
+  it('melts the snow where something burns or heat struck, until a restart', () => {
+    const { w, run, scene, shares } = sky({ snow: 1 })
+    const mesh = new Mesh(new BoxGeometry(), new MeshStandardMaterial())
+    scene.add(mesh)
+    run(1)
+    const shader = { uniforms: {} as Record<string, { value: { x: number; y: number }[] }>, vertexShader: '', fragmentShader: '' }
+    mesh.material.onBeforeCompile(shader as never, {} as never)
+    const melted = () => shader.uniforms.weatherHeat!.value.filter((s) => (s as unknown as { w: number }).w > 0)
+    expect(melted()).toHaveLength(0)
+    shares.field!.strike({ id: 1, x: 3, z: 4, radius: 30, heat: 12, force: () => 1 })
+    expect(melted()).toEqual([expect.objectContaining({ x: 3, y: 4, w: 12 })])
+    shares.field!.add({ fire: () => ({ x: -200, z: 0 }) })
+    run(1)
+    expect(melted().length).toBe(2)
+    w.reset()
+    expect(melted()).toHaveLength(0)
+  })
   it('covers the ground within half a minute even when little snow falls', () => {
     const { w, run } = sky({ snow: 0.15 })
     run(30)
