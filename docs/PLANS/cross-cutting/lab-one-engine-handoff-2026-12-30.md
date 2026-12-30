@@ -27,7 +27,7 @@ of the one engine are built in #586, **not merged**. What is left is in the plan
 | 4 | Blue shapes along the shore before a wave | Built, seen in a browser |
 | 5 | Flood water in a village looks too clear | Built: flooded land is silted; mud measured 0.83 on flooded cells of the tsunami page |
 | 6 | Very large waves have no input | Question only; nothing built (below) |
-| 7 | The dam has no water | Fixed in #586 (tests only; not seen on the owner's saved scene) |
+| 7 | The dam has no water | Fixed in #586, seen on the saved scene; its buried village fixed too |
 | 8 | After a nuclear blast, people and cars go about as on a sunny day | Fixed in #586, seen in a browser |
 
 Older, still open: glowing windows in rubble; meteor ruin dim; flames small from far off; a camera can enter a building; phone speed and Safari not
@@ -74,7 +74,8 @@ experiment, "Change" asks for the option. Today `lab/page/inputs.ts` holds a val
 ## Start here
 
 3D water is dropped (owner, 2026-12-30). Seven of the owner's scenes are in `frontend/e2e/fixtures/lab-scenes/` with their leave; the repo is public,
-so put nothing there that says where or who they are. Next: the [plan](lab-one-engine.md)'s Remaining Work, then [folder grouping](folder-grouping.md) phases 3 and 4.
+so put nothing there that says where or who they are. Next: the [plan](lab-one-engine.md)'s Remaining Work (each item there needs a real device, a real model or a choice of
+the owner's), then [folder grouping](folder-grouping.md) phases 3 and 4.
 
 The file to open first: `frontend/src/lab/field/field.ts`.
 
@@ -87,4 +88,5 @@ Branch `worktree-bridge-cse_01LKRSuNav1D6BAUszK2NDTb`, pushed, PR #586 (draft). 
 
 **Traps:** Lab browser specs reuse whatever serves port 5199, so run one at a time. The whole Lab suite at once failed 12 tests on `main` too
 (2026-12-30, load past 60): compare with `main` or rerun with `--workers=1`. Known flaky: "a scene that is paused or still is hardly drawn",
-"the picture is saved as a file", and a first run of "two versions stand beside each other".
+"the picture is saved as a file", and a first run of "two versions stand beside each other". The frame fakes `performance.now`: take the real one
+before the library loads when timing a scene.

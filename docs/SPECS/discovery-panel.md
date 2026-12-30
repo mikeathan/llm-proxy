@@ -1,7 +1,7 @@
 ---
 id: SPEC-003
 title: Admin UI (formerly Discovery Panel)
-version: "2.196"
+version: "2.197"
 status: stable
 last_updated: 2026-12-30
 constitution_references: []
@@ -13,6 +13,10 @@ supersedes:
 
 ## Changelog
 
+- **2.197 (2026-12-30)** — **Lab scenes: the ground a page guessed wrong.** (a) *No buried city.* `fx.city` with `ground: false` that lies wholly under a
+  land stands on the land's floor, with no house where the land climbs. (b) *The opening view is over a ridge*, not into it; later views are left alone.
+  (c) *Flood and surf.* A flood is muddy by the land's own metre; a beach stays sand under surf; a lake on land ends with the water's square.
+  (d) *Shelter.* A page's house behind a wall or a hill is spared by a distant blast. (e) *Rain stands in a land's hollows.*
 - **2.196 (2026-12-30)** — **A blast in a Lab scene meets everything through one field (ADR-0215; amends 2.193).** (a) *One cause, every kind.* `fx.strike`,
   `city.hit` and `world.blast` reach the city, the land, what a page built, `fx.life` and the loose things of `fx.world`, whichever of them the page
   used. (b) *No calm where harm was done.* People and animals do not come back to it, or appear in it, and traffic stops there, until Start again.

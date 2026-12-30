@@ -135,17 +135,31 @@ ground is drawn under a water edge too thin to see, so there is less of a bare s
 desktop's AMD graphics (one flood scene at the same moment, old and new alternately, 5 runs each, 600 renders a run): median 3.02 ms before,
 2.76 ms after. More foam on fast water was tried and taken out: it turned a flood into speckles.
 
-Seen on the owner's scenes on that graphics chip (60 frames a second): the dam's lake fills, breaks and floods the village; the tsunami's sea rises
-over the shore.
+## Built after the owner's scenes were looked at (2026-12-30)
+
+- A city on a page's own ground that a land would bury stands on the floor of it, and builds no house where the land climbs (`city/perch.ts`). The saved
+  dam's village was 6.9 under the valley floor: only its roofs showed, and an earlier note here that the flood reached the village was wrong.
+- A scene opens over a ridge that stands before what it looks at (the dam opened on a hillside).
+- A flood is silted by the land's metre where the scene names no other (the saved tsunami's flood was as clear as the sea); a beach stays sand under
+  surf; a lake on land ends with its square; a film on stained ground is lifted clear of it.
+- A page's house behind a wall or a hill is shielded from a blast, farther than a third of what the blast wrecks (`events/shelter.ts`).
+- Rain stands in the hollows of a land (`sky/hollows.ts`).
+- One scene with every kind of thing meets a blast, a fire, a flood and a quake (`__TESTS__/lab/field/engine.test.ts`).
+
+## Cost (desktop graphics chip, milliseconds of script per frame, branch against `main`)
+
+Tsunami 3.57 against 3.49; with the processor slowed four times at phone size 9.0 against 8.6. Forest fire and bomb match within 6%. The dam costs 3.6
+against 2.0, but `main`'s dam has an empty lake, so there is no water to work out there. Plain restarts do not grow the GPU's objects; each break of
+the dam adds the 16 rocks its page makes itself.
 
 ## Remaining Work
 
-1. Laws not held: nothing shields what stands behind something solid from a blast, outside `fx.world` (`it.fails`); rain and snow do not collect in
-   the ground's hollows or run off its slopes (puddles are patches of noise). Tried: comparing a point's height with four points 3 m off in the
-   weather's picture from above; it left blocky, patchy edges in a 1.5 m pit and was taken out.
-2. Finish phase 1: one table of every cause against every kind, and the space laws.
-3. The saved scenes (`frontend/e2e/lab-scenes.visual.spec.ts`) are run for errors, and the dam for its water; give each the check of its own event.
-4. A look on a phone and in Safari, frame rates there, and a build by a real model with the new prompt.
-5. Water faults seen and not fixed, all in the old shader too: the flood of the saved tsunami looks clear blue at a distance, not muddy; a small
-   wave repeated every 2.5 s leaves a beach brown; a thin line shows at the edge of the water's square; pale triangles stay at a flood's edge.
-6. The saved dam's opening view is a hillside until the dam is broken and the camera flies.
+1. Shielding covers a page's houses only: city houses, the living and loose things behind a hill are met in full (loose things have `fx.world`'s own
+   shielding behind what is fixed).
+2. Rain does not run off slopes; it only stands in a land's hollows.
+3. The saved river scene opens low among tall trees and does not show the river, as on `main`: the page chose that view. From about 48 high instead of
+   20 the river shows. No rule was added, as it would move views that pages chose on purpose.
+4. The space laws have no tests of their own. The saved scenes are run for errors, and the dam for its water and village; the others' events need
+   more time than a browser without a graphics chip gives.
+5. A look on a real phone and in Safari, and a build by a real model with the new prompt.
+6. Seen in the pictures and left: the forest fire's smoke is one dark ball; steep slopes of a land show stretched stripes.
