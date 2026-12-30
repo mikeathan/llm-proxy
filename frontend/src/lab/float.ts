@@ -25,6 +25,8 @@ function sizeOf(object: Object3D): { long: number; wide: number } {
 export function floatsOn(stage: LabStage, surface: (x: number, z: number) => number, level: number) {
   return (object: Object3D, options: LabFloatOptions = {}) => {
     object.rotation.reorder('YXZ')
+    // What floats is no building that water can break (ruin.ts).
+    object.userData.afloat = true
     let size: ReturnType<typeof sizeOf> | null = null
     let wake: ReturnType<typeof wakeOf> | null = null
     let lift = options.lift

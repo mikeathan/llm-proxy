@@ -166,7 +166,8 @@ export interface LabPlayerOrder { playing?: boolean; speed?: number; seek?: numb
 export type LabLibraryPart = 'clock' | 'scene' | 'effects' | 'land' | 'space' | 'flat' | 'code' | 'city' | 'craft' | 'physics' | 'inputs'
 
 export type LabParticleKind = 'smoke' | 'fire' | 'spray' | 'sparks'
-export interface LabParticleOptions { kind?: LabParticleKind; max?: number; gravity?: number | (() => number); drag?: number; turbulence?: number; flow?: LabFlow; /** How far each puff is broken into drops, 0 to 1. */ speckle?: number }
+export interface LabParticleOptions { kind?: LabParticleKind; max?: number; gravity?: number | (() => number); drag?: number; turbulence?: number; flow?: LabFlow; /** How far each puff is broken into drops, 0 to 1. */ speckle?: number; /** How the whole cloud shades its own puffs: red, green and blue of its light at a place. */ tone?: LabTone; /** The least light its puffs are lit with, however dark the scene. */ lit?: number }
+export type LabTone = (x: number, y: number, z: number) => readonly [number, number, number]
 /** The air at a place: the speed it carries a puff with. */
 export type LabFlow = (x: number, y: number, z: number, time: number) => readonly [number, number, number]
 export interface LabPuff {
@@ -209,7 +210,7 @@ export type LabWaterSide = 'left' | 'right' | 'front' | 'back'
 /** A wave on its way in over a side: how long its front and its back are, and since when, in seconds, it has been coming. */
 export interface LabIncomingWave { side: LabWaterSide; height: number; front: number; back: number; time: number }
 /** What flowing water carries, cell by cell: `runs` is its speed along x and along z, two numbers a cell. */
-export interface LabCarried { foam: Float32Array; mud: Float32Array; runs: Float32Array }
+export interface LabCarried { foam: Float32Array; mud: Float32Array; runs: Float32Array; stain: Float32Array }
 /** The water at a place, for what stands or floats in it, in the scene's units: its surface, the land under it and how fast it runs. A depth of 0 is dry, and
  * `flood` says that it stands where land is dry at rest. */
 export interface LabWaterFelt { top: number; depth: number; land: number; runX: number; runZ: number; flood: boolean }
@@ -264,6 +265,20 @@ export interface LabSceneShares {
   seesFar?: number
   /** The one who looks holds the view: nothing moves it by itself (lab/hold.ts). */
   held?: boolean
+  /** What breaks what a page built (lab/ruin.ts). */
+  ruins?: LabRuins
+  /** The fixed things of fx.world that can break, for what runs against them. */
+  sturdy?: () => LabSturdy[]
+}
+/** A fixed thing that can break. With `root` it is built of parts, which are thrown apart once `take` has taken it out of the world. */
+export interface LabSturdy { id: number; x: number; z: number; width: number; depth: number; height: number; break: () => void; root?: Object3D; take?: () => void }
+/** How hard water runs at a place: its depth times its speed, in metres, and which way. */
+export type LabWaterForce = (x: number, z: number, metre: number) => { much: number; runX: number; runZ: number }
+export interface LabRuins {
+  /** One look at what stands, `seconds` after the last. */
+  flood: (force: LabWaterForce, seconds: number) => void
+  blast: (x: number, z: number, radius: number) => void
+  reset: () => void
 }
 /** Something solid in flowing water, which may be taken away again. */
 export interface LabWaterWall { remove(): void }

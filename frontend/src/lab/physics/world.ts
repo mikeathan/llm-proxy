@@ -59,6 +59,8 @@ const BURSTS = 0.12
 const PARTS = 0.12
 const ASIDE = 0.5
 
+/** So many shapes make a thing that was built, and not a slab or a rock. */
+const BUILT = 4
 /** What a thing does that its mesh does for it as well. */
 const LENT = ['kick', 'force', 'hold', 'burn', 'putOut', 'break', 'move'] as const satisfies readonly (keyof LabThing)[]
 
@@ -603,6 +605,8 @@ export function worldOf(starting: Promise<Engine>, stage: LabStage, options: Lab
     const same = known1(what)
     if (same) return same
     if (!what.parent) stage.scene.add(what)
+    // What is in the world is moved and broken by it, not by what breaks plain meshes (ruin.ts).
+    what.userData.inWorld = true
     const copies = what as InstancedMesh
     const [m, none] = [new Matrix4(), 1e-12]
     const made = copies.isInstancedMesh
@@ -721,6 +725,11 @@ export function worldOf(starting: Promise<Engine>, stage: LabStage, options: Lab
   clock?.beforeRestart(reset)
   stage.onFrame(frame)
 
+  // A house added only as something fixed to bump into is made of no material that breaks: built of parts, it is a house all the same.
+  shares.sturdy = () => things.filter((t) => t.fixed && !t.gone && !t.broken && t.options.breaks !== false && (t.breaks !== Infinity || (t.material === 'ground' && t.solids.length >= BUILT)))
+    .map((t) => ({ id: t.id, x: t.p.x, z: t.p.z, width: t.half.x * 2, depth: t.half.z * 2, height: t.half.y * 2, break: () => t.break(),
+      // What is built of parts comes apart into its own parts, which look like it (ruin.ts); the world's own pieces of one shape did not.
+      ...(t.solids.length >= BUILT && t.part.mesh ? { root: t.part.mesh, take: () => { unbuild(t); t.gone = true } } : {}) }))
   shares.world = {
     loose(spec): LabLooseHandle | null {
       const thing = enter(looseOf(spec), { material: spec.material, weight: spec.weight, speed: spec.speed, spin: spec.spin }, spec)

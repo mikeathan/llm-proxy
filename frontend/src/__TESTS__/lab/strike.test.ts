@@ -45,10 +45,61 @@ describe('fx.strike', () => {
     expect(widest).toBeCloseTo(s.out.size.windows * 0.1, -1)
     expect(s.out.going).toBe(false)
   })
+  it('sends the front out without ever speeding up, and does not stop it in sight', () => {
+    const s = scene({ kilotons: 15 })
+    s.out.go()
+    s.run(10.5)
+    const radii = (s.city.hit.mock.calls as unknown as number[][]).map((c) => c[2]!)
+    const steps = radii.slice(1).map((r, i) => r - radii[i]!).filter((d, i) => radii[i + 1]! < s.out.size.windows * 0.1 - 1e-6 && d > 0)
+    expect(steps.length).toBeGreaterThan(20)
+    for (let i = 1; i < steps.length; i++) expect(steps[i]!).toBeLessThanOrEqual(steps[i - 1]! * 1.05)
+    expect(steps[steps.length - 1]!).toBeGreaterThan(steps[0]! * 0.2)
+  })
+  it('harms by how far off a house is: flat in the middle, broken windows at the edge, and nothing in one step', () => {
+    const s = scene({ kilotons: 15 })
+    s.out.go()
+    s.run(1)
+    const force = (s.city.hit.mock.calls[0] as unknown[])[3] as (d: number) => number
+    const at = (metres: number) => force(metres * 0.1)
+    const { size } = s.out
+    expect(at(0)).toBeGreaterThan(1)
+    expect(at(size.blocks)).toBeCloseTo(0.8, 1)
+    expect(at(size.flattened)).toBeCloseTo(0.6, 1)
+    expect(at(size.windows)).toBeCloseTo(0.2, 1)
+    expect(at(size.windows * 2)).toBe(0)
+  })
+  it('buries the land only as far as the front that is seen has come, and not past what it flattens', () => {
+    const s = scene({ meteor: { diameter: 120 } })
+    s.out.go()
+    const reached: number[] = []
+    s.city.hit.mockImplementation((...given: unknown[]) => { reached.push((given[3] as { ground: number }).ground); return [] })
+    s.run(2.6 + 11.5)
+    const flat = s.out.size.flattened * 0.1
+    expect(reached[reached.length - 1]!).toBeLessThan(flat * 0.8)
+    s.run(30)
+    expect(reached[reached.length - 1]!).toBeCloseTo(flat, -2)
+    expect(Math.max(...reached)).toBeLessThanOrEqual(flat)
+  })
+  it('starts the view of a meteor near enough to see what it wrecks, with all of its cloud, and farther off on a tall screen', () => {
+    const view = (aspect: number) => {
+      const s = scene({ meteor: { diameter: 120 } })
+      s.camera.aspect = aspect
+      s.out.go()
+      const eye = s.flights[0]!
+      return { off: Math.hypot(eye.x, eye.z) / 0.1, up: eye.y / 0.1 }
+    }
+    const wide = view(1.6)
+    expect(wide.off).toBeGreaterThan(7000)
+    expect(wide.off).toBeLessThan(12_500)
+    expect(wide.up / wide.off).toBeLessThan(0.6)
+    expect(view(0.55).off).toBeGreaterThan(wide.off * 1.2)
+  })
   it('draws the camera farther back for every larger one', () => {
     const off = (given: LabStrikeOptions) => { const s = scene(given); s.out.go(); return s.flights[0]!.length() }
-    const all = [off({ kilotons: 15 }), off({ kilotons: 475 }), off({ meteor: { diameter: 100 } }), off({ meteor: { diameter: 500 } }), off({ meteor: { diameter: 1000 } })]
-    for (let i = 1; i < all.length; i++) expect(all[i]!).toBeGreaterThan(all[i - 1]! * 1.05)
+    // Bombs and meteors are framed each their own way, a meteor from nearer (below).
+    for (const all of [[off({ kilotons: 15 }), off({ kilotons: 475 })], [off({ meteor: { diameter: 100 } }), off({ meteor: { diameter: 500 } }), off({ meteor: { diameter: 1000 } })]]) {
+      for (let i = 1; i < all.length; i++) expect(all[i]!).toBeGreaterThan(all[i - 1]! * 1.05)
+    }
   })
   it('puts the sky and the camera back at Start again', () => {
     const s = scene({ kilotons: 1000 })
@@ -68,24 +119,13 @@ describe('fx.strike', () => {
     expect(wider).toBeGreaterThan(1)
     expect(wider).toBeLessThanOrEqual(7)
   })
-  it('shakes the camera when the front gets to it, and leaves it where it was once it is by', () => {
+  it('never shakes the view: once it has drawn back the camera stands still as the front passes', () => {
     const s = scene({ kilotons: 1000 })
     s.out.go()
-    const places: number[] = []
-    for (let i = 0; i < 420; i++) { s.run(1 / 30); places.push(s.camera.position.y) }
-    const still = places[places.length - 1]!
-    expect(Math.max(...places.map((y) => Math.abs(y - still)))).toBeGreaterThan(0)
-    expect(places.slice(-30).every((y) => Math.abs(y - still) < 1e-6)).toBe(true)
-  })
-  it('puts the camera back exactly when Start again comes in the middle of the shaking', () => {
-    const s = scene({ kilotons: 1000 })
-    const home = s.camera.position.clone()
-    s.out.go()
-    const eye = s.flights[0]!
-    for (let i = 0; i < 420 && s.camera.position.distanceTo(eye) < 1e-6; i++) s.run(1 / 30)
-    expect(s.camera.position.distanceTo(eye)).toBeGreaterThan(1e-6)
-    s.restart()
-    expect(s.camera.position.distanceTo(home)).toBeLessThan(1e-6)
+    s.run(2)
+    const still = s.camera.position.clone()
+    for (let i = 0; i < 300; i++) { s.run(1 / 30); expect(s.camera.position.distanceTo(still)).toBeLessThan(1e-6) }
+    expect(s.flights).toHaveLength(1)
   })
   it('shows the falling rock also when the size a page gave is no number', () => {
     const s = scene({ meteor: { diameter: Number.NaN } })

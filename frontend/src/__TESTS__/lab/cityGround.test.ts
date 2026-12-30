@@ -18,6 +18,11 @@ describe('the ground of a city', () => {
     soil.reset()
     expect(soil.burntAt(100, 0)).toBe(0)
   })
+  it('keeps the whole built town buried under a blast far wider than it', () => {
+    const soil = groundOf(750)
+    soil.burn(0, 0, 40_000, () => 0.8)
+    expect(soil.burntAt(1200, 0)).toBeCloseTo(0.8, 1)
+  })
   it('has craters that are holes with a rim, and level ground beyond', () => {
     const soil = groundOf(750)
     expect(soil.dig(0, 0, 100, 30)).toBe(true)
@@ -75,6 +80,18 @@ describe('fx.city after something hit it', () => {
     expect(inside.every((b: { stands: number; height: number }) => b.stands === b.height)).toBe(true)
     expect(town({ ground: false }).city.crater(0, 0, 12)).toBe(false)
     expect(city.crater(0, 0, NaN)).toBe(false)
+  })
+  it('brought down by a profile of force, stands higher the farther off, with some shells left in the worst of it and stones over the footprints', () => {
+    const { city, run } = town()
+    city.hit(0, 0, 75, (d: number) => Math.max(0, 1.2 - d / 75))
+    run(8)
+    const left = (from: number, to: number) => { const some = city.buildings.filter((b: { x: number; z: number }) => { const d = Math.hypot(b.x, b.z); return d >= from && d < to }); return some.reduce((n: number, b: { stands: number; height: number }) => n + b.stands / b.height, 0) / some.length }
+    expect(left(0, 20)).toBeLessThan(left(30, 45))
+    expect(left(30, 45)).toBeLessThan(left(55, 75))
+    const inner = city.buildings.filter((b: { x: number; z: number }) => Math.hypot(b.x, b.z) < 25)
+    const shells = inner.filter((b: { stands: number; height: number }) => b.stands > b.height * 0.45).length
+    expect(shells).toBeGreaterThan(0)
+    expect(shells).toBeLessThan(inner.length * 0.3)
   })
   it('is harmed beyond its square as well, without telling the page of houses it was not given', () => {
     const { city, run } = town()

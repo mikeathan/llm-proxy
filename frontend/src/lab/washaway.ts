@@ -80,8 +80,10 @@ export function washOf(shares: LabSceneShares, spill?: (x: number, z: number, pi
       const metre = shares.metre ?? shares.land?.metre ?? 1
       city(metre)
       land(metre)
+      shares.ruins?.flood(force, EVERY)
     },
     reset() {
+      shares.ruins?.reset()
       since = 0
       borne = new Map()
       washed = new Map()

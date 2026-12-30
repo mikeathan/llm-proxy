@@ -197,7 +197,8 @@ describe('water that flows', () => {
         water.advance(1 / 60)
         if (water.depth[village]! > 0.3) seconds += 1 / 60
       }
-      expect(water.depth[village]).toBeLessThan(0.05)
+      // It has gone back, but for the wet it leaves.
+      expect(water.depth[village]).toBeLessThan(0.1)
       return seconds
     }
     expect(flooded(30, 30)).toBeGreaterThan(1.8 * flooded(4, 15))
@@ -352,7 +353,8 @@ describe('water that a scene of a known scale stands in', () => {
     const [blind, told] = [flooded(0.15), flooded(0.15, 0.02)]
     run(blind, 3)
     run(told, 3)
-    expect(left(blind)).toBeLessThan(0.05)
+    // A scene that does not say its scale keeps its water too: soaking it away left a flooded village dry in seconds.
+    expect(left(blind)).toBeGreaterThan(0.1)
     expect(left(told)).toBeGreaterThan(0.12)
   })
 
@@ -493,6 +495,31 @@ describe('water held back and let go', () => {
     }
     expect(most).toBeGreaterThan(0.05)
     expect(water.depth[far]).toBeLessThan(most / 2)
+  })
+
+  it('stays in the low fields, soaking in only slowly, and does not leave where the land rises to the edge', () => {
+    // A bowl of dry land: what is poured in cannot get out.
+    const water = shallowWater(SIZE, CELLS, -5, (x, z) => (Math.hypot(x, z) / 10) ** 2)
+    water.fill(0, 0, 12, 12, 2.5)
+    const all = () => water.depth.reduce((sum, d) => sum + d, 0)
+    const poured = all()
+    run(water, 30)
+    expect(all()).toBeGreaterThan(poured * 0.7)
+    expect(water.depth[water.indexOf(0, 0)]).toBeGreaterThan(0.3)
+  })
+
+  it('leaves mud on the land that it has stood on, long after it is gone, and none after Start again', () => {
+    const water = shallowWater(SIZE, CELLS, -5, (x) => -x * 0.05)
+    const tops = new Float32Array(CELLS * CELLS)
+    const carried = carriedBy(water, CELLS, tops)
+    water.fill(-15, 0, 8, SIZE, 3)
+    const at = water.indexOf(5, 0)
+    for (let k = 0; k < 40 * 30; k++) { water.advance(1 / 30); carried.update(1 / 30) }
+    water.depth.fill(0)
+    carried.update(1)
+    expect(carried.stain[at]).toBeGreaterThan(0.5)
+    carried.reset()
+    expect(carried.stain[at]).toBe(0)
   })
 
   it('can be poured where the land is dry', () => {

@@ -1,0 +1,32 @@
+---
+title: "Handoff: the Lab, physics on any scene"
+status: partial
+created: 2026-12-30
+last_updated: 2026-12-30
+specs: [SPEC-003]
+subsystems: [admin-ui]
+---
+
+# Handoff: the Lab, physics on any scene
+
+**Request:** the owner, 2026-12-30: water vanishes, fire stops, blasts look fake after a second, camera shake is bad, snow and rain do not cover, waves do not
+break the lighthouse house; realistic physics in every scene, with user interaction to come later.
+
+**Branch:** `worktree-bridge-cse_01LKRSuQX58rhhUbap6YsQeC`, committed and pushed with a pull request open, not merged. **Built:** SPEC-003 2.193, ADR-0213.
+
+**Checks:** build, `npm test`, `go test ./...`, complexity and harness passed. Lab browser specs: 136 passed, 10 skipped, 2 failed under load (wheel zoom;
+paused or still hardly drawn) and passed when run alone. The other browser specs were **not** run.
+
+**First step:** `gh pr view` on the branch for its checks.
+
+**Left**
+1. The owner: merge, deploy, look on the phone. Speed on a real phone was not measured.
+2. Saved scenes with their own logic keep it: the forest scene starts its rain after 36 s or 42 trees (its request asked for it), so a longer fire needs a
+   rebuild (ask first; it is a model build).
+3. Not tried: Safari, a page a model writes with `land.ignite`, flames on a phone.
+4. Looks still weak: flames are small from far off, burnt crowns stay dense, snow has no depth of its own on roofs.
+5. The owner's waves were the lighthouse's (break the cottage, also at 6 m) and the blast's (front, gradient, ground redone). Weak still: the meteor's ruin is dim and plain (its view now starts nearer and lower, checked on a desktop-sized page, not a real phone); on a throttled phone-sized page its first 10 s ran at about 31 frames a second with one 129 ms frame. Not tried: a real place (map) struck.
+6. Lit windows of a broken house go on glowing in the rubble.
+7. Next by the owner: user interaction (light a fire, break a dam, drop things by a tap).
+
+**Trap:** the Lab browser specs reuse whatever serves port 5199; use a copy of `playwright.config.ts` with a port of its own.

@@ -1,0 +1,68 @@
+import { Scene, Vector3 } from 'three'
+import { describe, expect, it, vi } from 'vitest'
+import { wildfireOf } from '../../../lab/land/wildfire'
+import type { LabSceneShares, LabStage, LabStep } from '../../../types/lab'
+
+/** A square of 200 metres of forest, a tree every 4. */
+function forest(more: Partial<Parameters<typeof wildfireOf>[1]> = {}) {
+  const steps: LabStep[] = []
+  const stage = { scene: new Scene(), onFrame: (s: LabStep) => { steps.push(s) } } as unknown as LabStage
+  const scorch = vi.fn()
+  let burnt: (x: number, z: number) => boolean = () => false
+  const fire = wildfireOf(stage, {
+    size: 200, level: null, treeHeight: 8, bare: false, heightAt: () => 0, scorch, char: (b) => { burnt = b },
+    eachTree: (to) => { for (let x = -98; x < 100; x += 4) for (let z = -98; z < 100; z += 4) to(x, z) }, ...more,
+  })
+  const run = (seconds: number) => { for (let t = 0; t < seconds; t += 0.2) for (const s of steps) s(0.2, t) }
+  return { fire, run, scorch, burnt: (x: number, z: number) => burnt(x, z), shares: stage.scene.userData as LabSceneShares }
+}
+
+describe('a fire on the land', () => {
+  it('goes on from tree to tree until the whole wood has burnt, and is then out', () => {
+    const f = forest()
+    f.fire.ignite(0, 0)
+    f.run(20)
+    expect(f.fire.burning).toBeGreaterThan(10)
+    f.run(250)
+    expect(f.fire.burning).toBe(0)
+    expect([f.burnt(0, 0), f.burnt(95, 95), f.burnt(-95, -95)]).toEqual([true, true, true])
+    expect(f.scorch.mock.calls.length).toBeGreaterThan(100)
+  })
+  it('runs faster with the wind than against it', () => {
+    const f = forest()
+    f.shares.wind = new Vector3(8, 0, 0)
+    f.fire.ignite(0, 0)
+    f.run(30)
+    expect(f.burnt(40, 0)).toBe(true)
+    expect(f.burnt(-40, 0)).toBe(false)
+  })
+  it('is put out by rain', () => {
+    const f = forest()
+    f.fire.ignite(0, 0)
+    f.run(15)
+    f.shares.rain = 1
+    f.run(8)
+    expect(f.fire.burning).toBe(0)
+    expect(f.burnt(95, 95)).toBe(false)
+  })
+  it('does not cross water, and does not begin on it or on bare ground without trees', () => {
+    const f = forest()
+    f.shares.water = (x) => ({ top: 0, depth: Math.abs(x - 30) < 15 ? 1 : 0, land: 0, runX: 0, runZ: 0, flood: false })
+    f.fire.ignite(30, 0)
+    expect(f.fire.burning).toBe(0)
+    f.fire.ignite(0, 0)
+    f.run(200)
+    expect(f.burnt(80, 0)).toBe(false)
+    expect(f.burnt(-80, 0)).toBe(true)
+    const bare = forest({ bare: true, eachTree: () => {} })
+    bare.fire.ignite(0, 0)
+    expect(bare.fire.burning).toBe(0)
+  })
+  it('is gone with Start again', () => {
+    const f = forest()
+    f.fire.ignite(0, 0)
+    f.run(5)
+    f.fire.reset()
+    expect(f.fire.burning).toBe(0)
+  })
+})

@@ -162,6 +162,13 @@ export function plantsOf(plan: LabLandPlan, few: boolean, woods: (x: number, z: 
       return (kind !== 'rock' || power > 1) && (hard > 0.55 || kind === 'tuft') ? GONE : CHARRED
     })
   }
+  const isTree = (kind: Kind) => !HOUSES.includes(kind) && kind !== 'rock' && kind !== 'tuft'
+  /** Calls with the place of each tree. */
+  const eachTree = (to: (x: number, z: number) => void) => stands.mark((kind, x, z) => { if (isTree(kind)) to(x, z); return WHOLE })
+  /** Whether a tree there is one the fire leaves nothing of: about half, the same ones at every look. */
+  const consumed = (x: number, z: number) => Math.abs(Math.sin(x * 12.9898 + z * 78.233) * 43758.5453) % 1 < 0.55
+  /** Blackens what a fire has been through, where half the trees are gone and a house falls in. */
+  const char = (burnt: (x: number, z: number) => boolean) => stands.mark((kind, x, z) => (kind === 'rock' || !burnt(x, z) ? WHOLE : HOUSES.includes(kind) ? FALLEN : kind === 'tuft' || consumed(x, z) ? GONE : CHARRED))
   /** Knocks over the trees within a distance of a place. */
   const fell = (x: number, z: number, radius: number, goesX: number, goesZ: number) => stands.fell((kind) => !HOUSES.includes(kind) && kind !== 'rock' && kind !== 'tuft', x, z, radius, goesX, goesZ)
   /** What water running that way does to what stands within a distance of a place. */
@@ -175,5 +182,5 @@ export function plantsOf(plan: LabLandPlan, few: boolean, woods: (x: number, z: 
     /** How many things it brought down. */
     return knocked
   }
-  return { stands, plant, burn, fell, wash }
+  return { stands, plant, burn, fell, wash, eachTree, char }
 }

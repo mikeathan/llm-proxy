@@ -20,6 +20,7 @@ import { box, fit, surface } from './surfaces'
 import { shade } from './shade'
 import { vec } from './vec'
 import { seenBy } from './tones'
+import { ruinsOf } from './ruin'
 import { washOf } from './washaway'
 import { DRY, filmOf, shallowWater } from './water'
 import { weather } from './weather'
@@ -121,11 +122,11 @@ function sky(stage: LabStage, options: LabSkyOptions = {}) {
 }
 
 const WATER_VERTEX = `
-attribute float foam; attribute float mud; attribute vec2 runs; attribute float deepness; varying vec3 place; varying vec3 facing; varying float vFoam; varying float vMud; varying vec2 vRuns; varying float vDeep;
+attribute float foam; attribute float mud; attribute float stain; varying float vStain; attribute vec2 runs; attribute float deepness; varying vec3 place; varying vec3 facing; varying float vFoam; varying float vMud; varying vec2 vRuns; varying float vDeep;
 uniform float time; uniform float crest;
 ${WAVES_GLSL}
 void main() {
-  vFoam = foam; vMud = mud; vRuns = runs; vDeep = deepness;
+  vFoam = foam; vMud = mud; vRuns = runs; vDeep = deepness; vStain = stain;
   vec4 w = modelMatrix * vec4(position, 1.0); vec3 n = normal;
   if (side > 0.0) {
     // The square's edge is calm, and the still sea round it lies beyond: both are level there.
@@ -138,7 +139,7 @@ void main() {
 }`
 const WATER_FRAGMENT = `
 uniform sampler2D grain; uniform vec3 deep; uniform vec3 shallow; uniform vec3 silt; uniform vec3 top; uniform vec3 horizon; uniform vec3 sun; uniform vec3 sunColor; uniform float time; uniform float unit; uniform float fathom; uniform float film; uniform float ripples;
-varying vec3 place; varying vec3 facing; varying float vFoam; varying float vMud; varying vec2 vRuns; varying float vDeep;
+varying vec3 place; varying vec3 facing; varying float vFoam; varying float vMud; varying vec2 vRuns; varying float vDeep; varying float vStain;
 uniform vec4 rings[${MOST_RINGS}]; uniform float metre;
 // Where something came in (splash.ts): rings that run out from it, and the white water in its middle. xy is the place, z when, w its radius.
 float ringsAt(vec2 p, inout vec2 slope) {
@@ -171,7 +172,13 @@ const float TURN = 1.4;
 vec2 slopeAt(vec2 p) { return (texture2D(grain, p * 1.7 + time * vec2(0.012, 0.008)).ba - 0.5) + (texture2D(grain, p * 5.3 - time * vec2(0.016, 0.021)).ba - 0.5) * 0.7; }
 float laceAt(vec2 p) { return texture2D(grain, p * 4.0).r * 0.3 + texture2D(grain, p * 9.0 + 0.37).g * 0.4 + texture2D(grain, p * 23.0 + 0.71).r * 0.45; }
 void main() {
-  if (vDeep < ${DRY.toFixed(3)}) discard;
+  if (vDeep < ${DRY.toFixed(3)}) {
+    // Where the water has been, the land is left brown and wet, in patches.
+    if (vStain < 0.05) discard;
+    float patchy = laceAt(place.xz / unit * 0.6);
+    gl_FragColor = vec4(silt * (0.22 + 0.4 * max(sun.y, 0.0)) * (0.7 + 0.6 * patchy), min(0.8, vStain) * smoothstep(0.1, 0.55, patchy + vStain * 0.3));${FINISH}
+    return;
+  }
   vec3 view = cameraPosition - place; float far = length(view); view /= far;
   vec3 up = normalize(facing);
   // On a steep face the pattern goes up it too: laid on from above it would be drawn out into threads.
@@ -221,6 +228,7 @@ void main() {
 }`
 
 const WATER_CELLS = 128
+const STAIN_LIFT = 0.12
 /** As many on a phone, which works out each of them more slowly. */
 const PHONE_CELLS = 96
 const MOST_CELLS = 200
@@ -254,6 +262,7 @@ function water(stage: LabStage, options: LabWaterOptions = {}) {
   const wreckage = flow && wreckageOn(stage.scene)
   const wash = flow && washOf(shares, wreckage!.spill)
   const breaks = flow && frontSpray(stage)
+  if (flow) ruinsOf(stage)
   // What stands in the water asks here: the cars of fx.city, which is a part of its own.
   if (flow && carried) {
     shares.water = feltIn(flow, size, n, tops, carried.runs)
@@ -276,7 +285,7 @@ function water(stage: LabStage, options: LabWaterOptions = {}) {
   const deepness = new BufferAttribute(new Float32Array(n * n).fill(fathom), 1)
   const own = {
     foam: new BufferAttribute(carried?.foam ?? new Float32Array(n * n), 1), mud: new BufferAttribute(carried?.mud ?? new Float32Array(n * n), 1),
-    runs: new BufferAttribute(carried?.runs ?? new Float32Array(n * n * 2), 2), deepness,
+    runs: new BufferAttribute(carried?.runs ?? new Float32Array(n * n * 2), 2), stain: new BufferAttribute(carried?.stain ?? new Float32Array(n * n), 1), deepness,
   }
   for (const [name, attribute] of Object.entries(own)) geometry.setAttribute(name, attribute)
   const mesh = new Mesh(geometry, material)
@@ -369,7 +378,8 @@ function water(stage: LabStage, options: LabWaterOptions = {}) {
       const dx = (beside(x < n - 1, i + 1) - beside(x > 0, i - 1)) / (2 * cell)
       const dz = (beside(i < n * (n - 1), i + n) - beside(i >= n, i - n)) / (2 * cell)
       const long = 1 / Math.hypot(dx, 1, dz)
-      at.setY(i, top)
+      // What is left on the land lies a little over it, or the land's finer shape hides it.
+      at.setY(i, carried && flow!.depth[i]! <= DRY && carried.stain[i]! > 0 && top <= flow!.land[i]! ? top + cell * STAIN_LIFT : top)
       normal.setXYZ(i, -dx * long, long, -dz * long)
       if (!carried) own.foam.setX(i, Math.min(MOST_FOAM, Math.max(own.foam.getX(i) * FOAM_KEPT ** dt, (Math.hypot(dx, dz) - STEEP) / STEEP)))
     }
