@@ -25,7 +25,7 @@ beforeAll(async () => {
 async function everything() {
   const { stage, run } = labStage()
   Object.assign(stage.scene.userData, { metre: 1 })
-  const ground = land(stage, vi.fn(), { seed: 5, size: 400, treeHeight: 14, level: null, clear: (x, z) => Math.hypot(x, z) < 90 })
+  const ground = land(stage, vi.fn(), { seed: 5, size: 400, treeHeight: 14, clear: (x, z) => Math.hypot(x, z) < 90 })
   const town = city(stage, { seed: 7, size: 150, width: 150, ground: false })
   const page = new Group()
   for (const [w, h, d, y] of [[6, 3, 4, 1.5], [6, 0.2, 2.5, 3.2], [6, 0.2, 2.5, 3.4], [0.5, 2, 0.5, 4]] as const) {
