@@ -33,7 +33,9 @@ const FLAT = new Set(['BoxGeometry', 'CylinderGeometry'])
 /** Round a place within so many ways it is asked whether a house of the city is there. */
 const ROUND = 6
 
-const seenThrough = (mesh: Mesh) => ([mesh.material].flat() as Material[]).every((m) => !m || !m.visible || (m.transparent && m.opacity < SOLID) || m.side === BackSide)
+/** What is drawn without light is a sign, a zone or a glow. */
+const isMark = (m: Material) => !!(m as { isMeshBasicMaterial?: boolean }).isMeshBasicMaterial
+const seenThrough = (mesh: Mesh) => ([mesh.material].flat() as Material[]).every((m) => !m || !m.visible || isMark(m) || (m.transparent && m.opacity < SOLID) || m.side === BackSide)
 /** What is of a scene's air, water or light, or is the library's own and speaks for itself. */
 const noThing = ({ userData: own }: Object3D) => !!(own.backdrop || own.water || own.weather || own.afloat || own.yields || own.shadowed || own.unsolid)
 

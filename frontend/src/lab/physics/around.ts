@@ -1,4 +1,4 @@
-import { Box3, type InstancedMesh, type Material, Matrix4, type Mesh, type Object3D, Quaternion, Vector3 } from 'three'
+import { Box3, type InstancedMesh, Matrix4, type Mesh, type Object3D, Quaternion, Vector3 } from 'three'
 import type RAPIER from '@dimforge/rapier3d-compat'
 import type { LabStage, LabSceneShares } from '../../types/lab'
 import type { LabRoot } from '../../types/lab/land'
@@ -36,8 +36,6 @@ interface Stood { c: RAPIER.Collider; state: number }
 interface Page { c: RAPIER.Collider | null; of: Mesh }
 interface Mover { mesh: Mesh; body: RAPIER.RigidBody | null; at: Vector3; turn: Quaternion; seen: number; frames: number }
 
-/** What is drawn without light is a sign, a mark or a glow. */
-const unlit = (mesh: Mesh) => ([mesh.material].flat() as (Material & { isMeshBasicMaterial?: boolean })[]).every((m) => m?.isMeshBasicMaterial)
 const inWorld = (o: Object3D | null): boolean => { for (; o; o = o.parent) if (o.userData.inWorld) return true; return false }
 
 /** `skips` names what else is nothing to run into: what the page has the world pull things to. */
@@ -144,7 +142,7 @@ export function aroundOf(R: Engine, world: RAPIER.World, stage: LabStage, metre:
     if (!parent || parent === scene) return
     for (const o of parent.children) if (o.getWorldPosition(one).distanceTo(t.p) < 2 * t.radius) passed.add(o)
   }
-  const stops = (mesh: Mesh) => !passed.has(mesh) && !unlit(mesh) && !skips(mesh) && !inWorld(mesh)
+  const stops = (mesh: Mesh) => !passed.has(mesh) && !skips(mesh) && !inWorld(mesh)
   function shapeOf(solid: LabBox): RAPIER.ColliderDesc | null {
     const mesh = solid.of as InstancedMesh
     place.copy(mesh.matrixWorld)

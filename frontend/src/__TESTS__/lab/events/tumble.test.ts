@@ -1,4 +1,4 @@
-import { BoxGeometry, Mesh, Quaternion, Scene, Vector3 } from 'three'
+import { BoxGeometry, Mesh, MeshStandardMaterial, Quaternion, Scene, Vector3 } from 'three'
 import { describe, expect, it, vi } from 'vitest'
 import { tumbleOf } from '../../../lab/events/tumble'
 import type { LabSceneShares } from '../../../types/lab'
@@ -110,7 +110,7 @@ describe('the pieces of a whole house', () => {
 })
 
 describe('beside what the page has standing', () => {
-  const slab = (size: [number, number, number], x: number, y: number, z: number) => { const m = new Mesh(new BoxGeometry(...size)); m.position.set(x, y, z); return m }
+  const slab = (size: [number, number, number], x: number, y: number, z: number) => { const m = new Mesh(new BoxGeometry(...size), new MeshStandardMaterial()); m.position.set(x, y, z); return m }
   it('lies on a roof it falls on, and against a wall it is thrown at', () => {
     const { drop, run } = made({}, 1, [slab([6, 0.4, 6], 0, 3, 0), slab([0.5, 6, 6], 20, 3, 0)])
     const [above, thrown] = [drop([1, 0.4, 1], [0, 8, 0]), drop([1, 0.4, 1], [14, 2, 0], { speed: [12, 1, 0] })]
