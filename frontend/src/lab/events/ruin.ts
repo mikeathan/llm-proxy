@@ -70,11 +70,17 @@ export function ruinsOf(stage: LabStage): LabRuins {
     return out
   }
 
+  /** Whether the page still has a thing in the scene. */
+  const placed = (o: Object3D): boolean => o.parent === stage.scene || (!!o.parent && placed(o.parent))
+
   /** The buildings of the page: looked for when it first matters, and again when the scene has been given or has lost something. */
   function houses(): Standing[] {
     const things = stage.scene.children.length
     if (!standing) standing = found()
-    else if (things !== held) standing.push(...found().filter((f) => !standing!.some((s) => s.root === f.root)))
+    else if (things !== held) {
+      standing = standing.filter((s) => placed(s.root))
+      standing.push(...found().filter((f) => !standing!.some((s) => s.root === f.root)))
+    }
     held = things
     return standing
   }

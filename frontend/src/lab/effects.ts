@@ -269,7 +269,7 @@ function water(stage: LabStage, options: LabWaterOptions = {}) {
   const splashes = splashesOn(stage)
   Object.assign(material.uniforms, { rings: { value: splashes.rings }, metre: { value: stage.scene.userData.metre ?? 1 } })
   const tops = new Float32Array(n * n)
-  const carried = flow && carriedBy(flow, n, tops)
+  const carried = flow && carriedBy(flow, n, tops, () => !!(stage.scene.userData as LabSceneShares).land)
   const shares = stage.scene.userData as LabSceneShares
   const wreckage = flow && wreckageOn(stage.scene)
   const wash = flow && washOf(stage, wreckage!.spill)

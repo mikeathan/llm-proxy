@@ -155,7 +155,7 @@ the dam adds the 16 rocks its page makes itself.
 ## Remaining Work
 
 1. Shielding covers a page's houses only: city houses, the living and loose things behind a hill are met in full (loose things have `fx.world`'s own
-   shielding behind what is fixed). A city was given no hill test because it only stands on land that is near level under it.
+   shielding behind what is fixed). The hill test is not built for city houses.
 2. Rain does not run off slopes; it only stands in a land's hollows.
 3. The saved river scene opens low among tall trees and does not show the river, as on `main`: the page places that camera itself
    (`e2e/fixtures/lab-scenes/river.html`), and the floor knows the ground and the water, not tree tops. From about 48 high instead of 20 the river

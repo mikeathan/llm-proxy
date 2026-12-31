@@ -31,7 +31,7 @@ const SHEET = 25
 const share = (past: number, over: number) => Math.max(0, Math.min(1, past / over))
 
 /** Foam and mud are made by the flow and go along with it. `tops` is the surface of the water. */
-export function carriedBy(flow: LabFlowingWater, n: number, tops: Float32Array) {
+export function carriedBy(flow: LabFlowingWater, n: number, tops: Float32Array, natural: () => boolean = () => false) {
   const [foam, mud, was, runs] = [new Float32Array(n * n), new Float32Array(n * n), new Float32Array(n * n), new Float32Array(n * n * 2)]
   /** Where water has stood on land that is dry at rest, and how long ago. */
   const stain = new Float32Array(n * n)
@@ -41,8 +41,7 @@ export function carriedBy(flow: LabFlowingWater, n: number, tops: Float32Array) 
   const churns = 0.15 + 0.85 * inland
   const { cell, depth, rest } = flow
   const shoal = SHOAL * rest.reduce((most, d) => Math.max(most, d), DRY)
-  /** Whether there is a sea or a river here to flood from: what is only poured onto a dry floor stays clear. */
-  const waters = rest.some((d) => d > DRY)
+  const sea = rest.some((d) => d > DRY)
   /** Each cell takes what was where its water came from. */
   function along(field: Float32Array, dt: number) {
     was.set(field)
@@ -73,6 +72,9 @@ export function carriedBy(flow: LabFlowingWater, n: number, tops: Float32Array) 
       along(mud, dt)
       const [foamKept, mudKept] = [FOAM_KEPT ** dt, MUD_KEPT ** dt]
       const stained = STAIN_KEPT ** dt
+      // Whether there is water here to flood from: a sea or a river, or on a land a lake that the page filled, which may be after this was made. What is only
+      // poured onto a dry floor, or let out of a tank, stays clear.
+      const waters = sea || (natural() && flow.start.some((d) => d > DRY))
       for (let i = 0; i < depth.length; i++) {
         const d = depth[i]!
         stain[i] = rest[i] === 0 && d > flow.film ? Math.min(1, stain[i]! + d / flow.film * dt * inland) : stain[i]! * stained
@@ -94,7 +96,7 @@ export function carriedBy(flow: LabFlowingWater, n: number, tops: Float32Array) 
         const body = Math.min(1, d / (3 * flow.film)) * (1 - sheet)
         foam[i] = Math.min(MOST_FOAM, Math.max(foam[i]! * foamKept * (1 - sheet), Math.min(MOST_FOAM, breaks + races) * body))
         const scour = Math.max(0, 1 - rest[i]! / shoal) * Math.min(1, Math.max(0, speed - SCOURS) / 3) * body
-        const flooded = waters && rest[i] === 0
+        const flooded = waters && rest[i] === 0 && flow.start[i]! <= DRY
         const soil = flooded ? Math.max(share((flow.land[i]! - flow.level) / flow.film - SAND, SOIL), share(d / flow.film - DEEP, DEEPER)) : 0
         const silted = soil * SILTED * Math.min(1, d / (SILTS * flow.film)) * (1 - sheet)
         mud[i] = Math.max(silted, Math.min(flooded ? soil : churns, mud[i]! * mudKept + scour * dt * 1.6))

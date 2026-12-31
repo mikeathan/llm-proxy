@@ -89,7 +89,7 @@ vec3 livedAt(vec2 net, float px, float built, float near, vec3 open) {
 }`
 const PAINT = `
   vec3 up1 = normalize(vUp);
-  vec2 onto = vLand.xz - up1.xz * (vLand.y / max(0.35, length(up1.xz) + 0.35));
+  vec2 onto = vLand.xz;
   vec2 dx1 = dFdx(onto), dy1 = dFdy(onto);
   float off1 = max(0.02 * wide, length(vViewPosition) / scale);
   float lod = log2(off1 * 0.55), step1 = exp2(-floor(lod));

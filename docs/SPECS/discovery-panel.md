@@ -14,7 +14,9 @@ supersedes:
 ## Changelog
 
 - **2.198 (2026-12-30)** — **Lab blasts.** A hill shields a page's house only where it rises over the line from the blast to the house, so a blast on a
-  height reaches what lies below it. A house the page adds after the first event is met like the others.
+  height reaches what lies below it. A house the page adds after the first event is met like the others, and one it
+  takes away is not. On a land, water standing where none stood at the start is a flood, so a lake a page filled floods muddy and stays clear itself. The
+  ground's grain is laid straight from above, without the shift by height that drew chevron stripes on rolling land.
 - **2.197 (2026-12-30)** — **Lab scenes: the ground a page guessed wrong.** (a) *No buried city.* `fx.city` with `ground: false` that lies wholly under a
   land stands on the land's floor, with no house where the land climbs. (b) *The opening view is over a ridge*, not into it; later views are left alone.
   (c) *Flood and surf.* A flood is muddy by the land's own metre; a beach stays sand under surf; a lake on land ends with the water's square.

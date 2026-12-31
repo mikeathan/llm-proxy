@@ -319,6 +319,30 @@ describe('the sand of a beach', () => {
   })
 })
 
+describe('a lake that a page fills on a land', () => {
+  /** A flat floor with no sea on it, and a lake filled over its western part after the water was made, as a dam page does. */
+  const burst = (natural: boolean) => {
+    const water = shallowWater(SIZE, CELLS, -10, (x, z) => (Math.max(Math.abs(x), Math.abs(z)) > SIZE / 2 - 3 ? 10 : 0))
+    const tops = new Float32Array(CELLS * CELLS)
+    const carried = carriedBy(water, CELLS, tops, () => natural)
+    water.fill(-SIZE / 4, 0, SIZE / 3, SIZE, 3)
+    for (let t = 0; t < 60; t += 1 / 60) {
+      water.advance(1 / 60)
+      for (let i = 0; i < tops.length; i++) tops[i] = water.land[i]! + water.depth[i]!
+      carried.update(1 / 60)
+    }
+    return { lake: carried.mud[water.indexOf(-SIZE / 3, 0)]!, flood: carried.mud[water.indexOf(SIZE / 8, 0)]! }
+  }
+  it('is clear where it was filled and muddy where it broke out to', () => {
+    const { lake, flood } = burst(true)
+    expect(lake).toBeLessThan(0.3)
+    expect(flood).toBeGreaterThan(0.6)
+  })
+  it('stays clear without a land: a tank that is let out', () => {
+    expect(burst(false).flood).toBeLessThan(0.3)
+  })
+})
+
 describe('the edge of the water', () => {
   /** A square of 3 by 3 with water in one corner only, and land 30 high everywhere else. */
   const corner = () => {
