@@ -54,16 +54,16 @@ describe('fx.strike', () => {
       const s = scene({ kilotons })
       s.out.go()
       let n = 0
-      while (s.out.going && n < 20) { s.run(0.1); n += 0.1 }
+      while (s.out.going && n < 11) { s.run(0.5); n += 0.5 }
       const cap = s.stage.scene.children.find((c) => (c as Points).isPoints) as Points
-      s.run(15)
+      s.run(4)
       const [at, heights] = [cap.geometry.attributes.position!, [] as number[]]
       for (let i = 0; i < cap.geometry.drawRange.count; i++) heights.push(at.getY(i) / 0.1)
       return { broken: n, high: Math.max(...heights) }
     }
     const [ton, city] = [seconds(0.001), seconds(15)]
     expect(ton.broken).toBeLessThan(4)
-    expect(city.broken).toBeGreaterThan(10)
+    expect(city.broken).toBeGreaterThanOrEqual(11)
     expect(ton.high).toBeLessThan(250)
     expect(ton.high).toBeGreaterThan(60)
     expect(city.high).toBeGreaterThan(700)

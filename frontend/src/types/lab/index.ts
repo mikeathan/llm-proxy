@@ -1,6 +1,6 @@
 import type { LabHidden } from './field'
 import type { LabField } from './field'
-import type { DataTexture, BufferGeometry, Color, ColorRepresentation, DirectionalLight, MeshStandardMaterialParameters, Object3D, PerspectiveCamera, Scene, Vector3, WebGLRenderer } from 'three'
+import type { DataTexture, BufferGeometry, Color, ColorRepresentation, DirectionalLight, MeshStandardMaterialParameters, Object3D, PerspectiveCamera, Scene, Vector2, Vector3, WebGLRenderer } from 'three'
 import type { OrbitControls } from 'three/examples/jsm/controls/OrbitControls.js'
 import type { ScriptBuildStage, ScriptBuildView } from '../agentHousekeeping'
 import type { LabLandShare } from './land'
@@ -96,7 +96,17 @@ export type LabTouchKind = 'push' | 'break' | 'burn'
 /** What a tap met, how far off and where. */
 export interface LabTouch { on: 'thing' | 'object' | 'growth' | 'water' | 'city' | 'land'; away: number; at: Vector3; object?: Object3D; thing?: LabThing
   /** Where the one copy of what grows that was tapped stands. */
-  root?: { x: number; z: number } }
+  root?: { x: number; z: number }
+  /** Which copy of an InstancedMesh. */
+  index?: number }
+/** What a page is told of a press on its picture (stage.onPress). */
+export interface LabPress { on: LabTouch['on']; at: Vector3; object: Object3D | null; thing: LabThing | null; index: number | null }
+/** What is under a place of the picture, and what a tap there does to it (lab/touch/touch.ts). */
+export interface LabTouching {
+  (kind: LabTouchKind, at: Vector2): LabTouched
+  /** With `all`, also a ground that is only a setting. */
+  find(at: Vector2, all?: boolean): LabTouch | null
+}
 /** Flames and pushes on single things (lab/touch/single.ts). */
 export interface LabSingles {
   flames(where: (out: Vector3) => Vector3, wide: number, end?: () => void): void
@@ -121,6 +131,8 @@ export interface LabStageOptions {
   below?: boolean
   /** Only where the request itself says low or high poly: the look is then the page's, and there is no switch for it. */
   poly?: 'low' | 'high'
+  /** The loose things of fx.world can be dragged and thrown from the start; without it, that is one of the tools. */
+  grab?: boolean
 }
 
 /** The ready stage a script in the Lab's frame gets from stage3d (src/lab/stage/stage.ts). */
@@ -136,6 +148,8 @@ export interface LabStage {
   onFrame(step: LabStep): void
   /** The page's own onRestart, which is a global: models also write it as a part of the stage. */
   onRestart(run: () => void): void
+  /** Called where the picture is pressed, and not at the end of a drag, with what is there. */
+  onPress(run: (press: LabPress) => void): void
   /** Moves the camera so that all of the scene, or of one object, is in view, from the usual side or from a direction. */
   fit(subject?: Object3D, from?: Vector3): void
   /** Takes the camera to a place, looking at another, in so many seconds: round what it looks at and never over its top. The owner's hand ends it. */

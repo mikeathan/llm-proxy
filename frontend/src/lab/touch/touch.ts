@@ -1,9 +1,9 @@
-import { Box3, BoxGeometry, Group, type InstancedMesh, Matrix4, Mesh, MeshStandardMaterial, type Object3D, Raycaster, Vector2, Vector3 } from 'three'
+import { Box3, BoxGeometry, Group, type InstancedMesh, Matrix4, Mesh, MeshStandardMaterial, type Object3D, Raycaster, ShaderMaterial, Vector2, Vector3 } from 'three'
 import { ruinsOf } from '../events/ruin'
 import { singlesOf } from './single'
 import { isThere } from '../camera/zoom'
 import type { LabStanding } from '../../types/lab/land'
-import type { LabFrameClock, LabSceneShares, LabStage, LabTouch, LabTouched, LabTouchKind } from '../../types/lab'
+import type { LabFrameClock, LabSceneShares, LabStage, LabTouch, LabTouched, LabTouching, LabTouchKind } from '../../types/lab'
 
 // A tap on the picture of a stage (stageView.ts): the one who looks pushes, breaks or burns what is under the finger, and sees what the scene makes of it.
 // Nothing is put into the scene: it is what is there already that answers, each by the part of the library it belongs to.
@@ -20,10 +20,11 @@ const AROUND = [[1, 0], [-1, 0], [0, 1], [0, -1], [0.7, 0.7], [-0.7, 0.7], [0.7,
 /** A ray is followed over land and city in steps of this many metres, and no farther than so many steps. */
 const [STEP, STEPS] = [0.5, 40_000]
 
+const drawnByShader = (mesh: Mesh) => [mesh.material].flat().some((m) => m instanceof ShaderMaterial)
 const done = (words: string): LabTouched => ({ done: true, words })
 const no = (words: string): LabTouched => ({ done: false, words })
 
-export function touchOf(stage: LabStage, clock = (globalThis as { labClock?: LabFrameClock }).labClock): (kind: LabTouchKind, at: Vector2) => LabTouched {
+export function touchOf(stage: LabStage, clock = (globalThis as { labClock?: LabFrameClock }).labClock): LabTouching {
   const { scene, camera } = stage
   const shares = scene.userData as LabSceneShares
   const ray = new Raycaster()
@@ -39,15 +40,15 @@ export function touchOf(stage: LabStage, clock = (globalThis as { labClock?: Lab
     return singles
   }
 
-  /** The meshes of the scene that the ray meets; a backdrop is looked through unless it is water or grows there. */
-  function meets(): LabTouch[] {
+  /** The meshes of the scene that the ray meets; a backdrop is looked through unless it is water or grows there, or `all` are asked for: then only what a shader draws is, such as a sky. */
+  function meets(all: boolean): LabTouch[] {
     const found: Mesh[] = []
     const visit = (o: Object3D) => {
       // What has been broken lies there: a tap goes through it.
       if (!o.visible || o.userData.rubble) return
       const { backdrop, water, grows } = o.userData
       // What is not drawn, such as a box a city is framed by, is not there to be touched.
-      if ((o as Mesh).isMesh && (water || grows || (!backdrop && [(o as Mesh).material].flat().every(isThere)))) found.push(o as Mesh)
+      if ((o as Mesh).isMesh && (water || grows || ((!backdrop || (all && !drawnByShader(o as Mesh))) && [(o as Mesh).material].flat().every(isThere)))) found.push(o as Mesh)
       o.children.forEach(visit)
     }
     visit(scene)
@@ -59,7 +60,7 @@ export function touchOf(stage: LabStage, clock = (globalThis as { labClock?: Lab
       copies.boundingSphere = null
       Object.getPrototypeOf(copies).raycast.call(copies, ray, hits)
     }
-    return hits.map(({ object, distance, point, instanceId }): LabTouch => ({ on: object.userData.water ? 'water' : object.userData.grows ? 'growth' : 'object', away: distance, at: point, object, ...rootOf(object, instanceId) }))
+    return hits.map(({ object, distance, point, instanceId }): LabTouch => ({ on: object.userData.water ? 'water' : object.userData.grows ? 'growth' : 'object', away: distance, at: point, object, ...(instanceId === undefined ? {} : { index: instanceId }), ...rootOf(object, instanceId) }))
   }
 
   /** Where the copy that was met stands: its foot, not where its crown or roof was touched. */
@@ -74,8 +75,8 @@ export function touchOf(stage: LabStage, clock = (globalThis as { labClock?: Lab
   const loose = (hit: LabTouch) => (hit.on === 'thing' && !hit.thing!.fixed) || (hit.on === 'object' && floats(hit.object))
 
   /** A finger is not so fine as to hit what drifts past: where a tap meets only ground or water, what floats or lies loose close by is taken. */
-  function close(at: Vector2): LabTouch | null {
-    const hit = nearest()
+  function close(at: Vector2, all = false): LabTouch | null {
+    const hit = nearest(all)
     if (hit && hit.on !== 'water' && hit.on !== 'land') return hit
     for (const [x, y] of AROUND) {
       ray.setFromCamera(new Vector2(at.x + (x * NEAR) / camera.aspect, at.y + y * NEAR), camera)
@@ -99,8 +100,8 @@ export function touchOf(stage: LabStage, clock = (globalThis as { labClock?: Lab
     return null
   }
 
-  function nearest(): LabTouch | null {
-    const all = meets()
+  function nearest(everything = false): LabTouch | null {
+    const all = meets(everything)
     const seen = shares.world?.look?.(ray.ray.origin, ray.ray.direction)
     // The same thing is met as a mesh too: the world knows more of it, so it goes first by a little.
     if (seen?.thing) all.push({ on: 'thing', away: seen.away - STEP * metre(), at: ray.ray.at(seen.away, new Vector3()), thing: seen.thing })
@@ -234,12 +235,15 @@ export function touchOf(stage: LabStage, clock = (globalThis as { labClock?: Lab
     },
   }
 
-  return (kind, at) => {
+  const find = (at: Vector2, all?: boolean) => {
     camera.updateMatrixWorld()
     scene.updateMatrixWorld()
     ray.setFromCamera(at, camera)
     ray.camera = camera
-    const hit = close(at)
-    return hit ? answers[hit.on](kind, hit) : no('Nothing there')
+    return close(at, all)
   }
+  return Object.assign((kind: LabTouchKind, at: Vector2) => {
+    const hit = find(at)
+    return hit ? answers[hit.on](kind, hit) : no('Nothing there')
+  }, { find })
 }

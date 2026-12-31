@@ -20,6 +20,8 @@ import { addViewTools } from './stageView'
 import { breakTies } from './ties'
 import { keepHues } from './tones'
 import { isSmall } from '../small'
+import { pressesOf } from '../touch/press'
+import { touchOf } from '../touch/touch'
 import { showHidden } from './warm'
 import { zoomToThings } from '../camera/zoom'
 import type { SceneRig } from '../../types/canvas'
@@ -159,10 +161,18 @@ function makeStage(host: Element, options: LabStageOptions): LabStage {
       if (steps.length === 1) clock?.onStep(pass)
     },
     onRestart: (run) => clock?.onRestart(run),
+    onPress: (run) => quietly(() => presses.add(run)),
     fit: (subject, from = VIEW_FROM) => { if (allowed()) lookFrom(from, subject) },
     fly: (to, target, seconds) => travel(() => flight.fly(to, target, seconds)),
     follow: (what, from, seconds) => travel(() => flight.follow(what, from, seconds)),
   }
+  /** A place of the window as a place of the picture, -1 to 1 each way. */
+  const placeOf = (x: number, y: number) => {
+    const r = canvas.getBoundingClientRect()
+    return new three.Vector2(((x - r.left) / r.width) * 2 - 1, 1 - ((y - r.top) / r.height) * 2)
+  }
+  const touch = touchOf(stage)
+  const presses = pressesOf(canvas, { find: touch.find, placeOf, wake })
   /** For a sky (effects.ts), which is made while the page's script runs, before the first picture. */
   shares.daylight = (bright) => {
     lights.daylight(bright)
@@ -274,7 +284,7 @@ function makeStage(host: Element, options: LabStageOptions): LabStage {
   let low = options.poly === 'low'
   const drawLow = lowPoly()
   const aim = zoomToThings(stage, () => (opening ? opening.camera.distanceTo(opening.target) : Infinity))
-  const stillOn = addViewTools(box, stage, { aim, take: () => { moves.stop(); flight.hold() }, reset: () => softly(reset), look: (from) => softly(() => lookFrom(from, undefined, thingsOf)), wake, floor, speed: meter.watch, hold: (on) => { shares.held = on; if (on) flight.stop() }, ...(options.poly ? {} : { lower: (on) => { low = on } }) })
+  const stillOn = addViewTools(box, stage, { aim, take: () => { moves.stop(); flight.hold() }, reset: () => softly(reset), look: (from) => softly(() => lookFrom(from, undefined, thingsOf)), wake, floor, speed: meter.watch, hold: (on) => { shares.held = on; if (on) flight.stop() }, touch, placeOf, taps: presses.take, grab: options.grab === true, ...(options.poly ? {} : { lower: (on) => { low = on } }) })
   const home = { camera: camera.position.clone(), target: controls.target.clone() }
   const moved = () => !camera.position.equals(home.camera) || !controls.target.equals(home.target)
 

@@ -83,3 +83,30 @@ test('a tap on the things of a world does what their material allows', async ({ 
   expect(await tap('Break', 0.15, 0.8)).toBe('That does not break')
   expect(await tap('Push', 0.5, 0.45)).toBe('Pushed')
 })
+
+test('a crate is dragged up, thrown and lands, the view stays, and a press tells the page what is there', async ({ page }) => {
+  await openLab(page, WORLD.replace('height: 360 }', 'height: 360, grab: true }').replace('stage.onFrame(() => {})', `globalThis.crate = world.things[1]; globalThis.eye = stage.camera.position
+stage.onPress(({ on, thing, at }) => { globalThis.pressed = [on, thing === crate, at.y > 0] }); stage.onFrame(() => {})`))
+  await openStill(page)
+  const canvas = inFrame(page).locator('canvas').first()
+  const there = () => frameOf(page).evaluate('[crate.position.x, crate.position.y, eye.x, eye.y]') as Promise<number[]>
+  // The engine of the physics is loaded as the page runs.
+  await expect.poll(async () => {
+    const { width, height } = (await canvas.boundingBox())!
+    await canvas.click({ position: { x: width / 2, y: height / 2 } })
+    return frameOf(page).evaluate('globalThis.pressed')
+  }, { timeout: 30_000 }).toEqual(['thing', true, true])
+  const before = await there()
+  const box = (await canvas.boundingBox())!
+  const [x, y] = [box.x + box.width / 2, box.y + box.height / 2]
+  await page.mouse.move(x, y)
+  await page.mouse.down()
+  await page.mouse.move(x + box.width * 0.03, y - box.height * 0.25, { steps: 8 })
+  await expect.poll(async () => (await there())[1]!).toBeGreaterThan(before[1]! + 1.5)
+  await page.mouse.move(x + box.width * 0.2, y - box.height * 0.25, { steps: 4 })
+  await page.mouse.up()
+  await expect.poll(async () => (await there())[1]!, { timeout: 10_000 }).toBeLessThan(before[1]! + 1)
+  const after = await there()
+  expect(after[0]! - before[0]!).toBeGreaterThan(1)
+  expect(after.slice(2)).toEqual(before.slice(2))
+})
