@@ -255,7 +255,7 @@ function city(stage: LabStage, options: LabCityOptions = {}) {
       blocks.sort(root.worldToLocal(eye.setFromMatrixPosition(stage.camera.matrixWorld)))
     }
   }
-  const fires = cityFires(stage, metre)
+  const fires = cityFires(stage, metre, root.position)
   /** Sets houses alight: they blacken as they burn. */
   const burnt = (some: readonly LabCityBuilding[], seconds?: number) => {
     for (const b of fires.light(some, seconds)) collapse.heat(b, 1)
@@ -289,14 +289,16 @@ function city(stage: LabStage, options: LabCityOptions = {}) {
     for (let r = 0; r < n; r++) {
       const [a, off] = [r * 2.4 + k, Math.sqrt((r + 0.5) / n) * 0.8]
       const big = grown * Math.min(14, Math.max(2.5 + s.height * 0.06, Math.min(s.width, s.depth) * 0.45)) * (0.7 + 0.3 * Math.sin(r * 5 + k))
-      // On what still stands of the house, or it lies hidden inside it.
-      m.compose(new Vector3(s.x + Math.cos(a) * off * s.width, b.stands / metre + big * 0.12, s.z + Math.sin(a) * off * s.depth), q.setFromEuler(new Euler(Math.sin(a) * 0.5, a * 2, Math.cos(a * 3) * 0.5)), new Vector3(big, big * 0.25, big * 0.65))
+      // Within its walls on what still stands of the house, or it lies hidden inside it; outside them on the ground.
+      const [x, z] = [s.x + Math.cos(a) * off * s.width, s.z + Math.sin(a) * off * s.depth]
+      const stump = s.parts.some((part) => inside(part, x, z)) ? b.stands / metre : 0
+      m.compose(new Vector3(x, stump + big * 0.12, z), q.setFromEuler(new Euler(Math.sin(a) * 0.5, a * 2, Math.cos(a * 3) * 0.5)), new Vector3(big, big * 0.25, big * 0.65))
       rubble.setMatrixAt(first + r, m)
     }
     // Until something has fallen, none of it is drawn at all.
     rubble.visible = rubble.instanceMatrix.needsUpdate = true
   }
-  const dust = cityDust(stage, metre)
+  const dust = cityDust(stage, metre, root.position)
   const collapse = collapseOf({ show: (b, leanX, leanZ, fallen) => { show(b, leanX, leanZ); pile(b, fallen) }, wear: table.wear, dust: dust.at, metre })
 
   // The stage fits its shadow to the scene; the lift that keeps a surface from shading itself goes by the size of the shadow's own dots, or it eats every small one.
@@ -325,6 +327,13 @@ function city(stage: LabStage, options: LabCityOptions = {}) {
   function change(b: LabCityBuilding, to: { harm?: number; height?: number; color?: string | number | null }) {
     if (!all.has(b?.index)) return
     collapse.drop(b)
+    // Made whole again: neither black nor broken any more, and no rubble lies on it.
+    if (to.harm === 0) {
+      collapse.mend(b)
+      const heap = slots.get(b)
+      if (heap) for (let r = 0; r < heap.n; r++) rubble.setMatrixAt(heap.first + r, none)
+      rubble.instanceMatrix.needsUpdate = true
+    }
     if (to.harm !== undefined) b.harm = share(to.harm, b.harm)
     if (to.height !== undefined) b.stands = Math.max(0, Math.min(b.height, Number(to.height) || 0))
     if (to.color !== undefined) table.tint(b.index, to.color === null ? null : new Color(to.color))

@@ -145,7 +145,9 @@ function makeStage(host: Element, options: LabStageOptions): LabStage {
   controls.enableDamping = true
   // A scene that turns by itself turns by the time that passed (tick). Asked without it, as by a change of the view, it does not turn at all.
   const turnBy = controls.update.bind(controls)
-  controls.update = (dt = 0) => turnBy(dt)
+  /** While the page's own code runs off a view that is held, its updates would use up part of a drag's glide, which is then put back: a drag turned half as far. */
+  let keptOff = false
+  controls.update = (dt = 0) => (keptOff ? false : turnBy(dt))
   const lights = stageLight(scene, () => environmentFor(renderer), options.light)
 
   let fitted = false
@@ -167,7 +169,11 @@ function makeStage(host: Element, options: LabStageOptions): LabStage {
     stage.sun = lights.sun
   }
   const flight = flightOf(stage)
-  const view = sceneCameraOf(() => flight.stop())
+  /** A travel the owner chose goes on though the scene may not move the view by itself. */
+  let chosen = false
+  /** The last travel asked for, made again when the owner lets the scene move the view. */
+  let wanted: (() => void) | undefined
+  const view = sceneCameraOf(() => { flight.stop(); chosen = false }, undefined, () => { if (placed && !shares.held) wanted?.() })
   /** Whether the opening view is in place: from then on the scene moves the camera only where the owner lets it (hold.ts). */
   let placed = false
   const stays = () => placed && view.stays
@@ -182,7 +188,13 @@ function makeStage(host: Element, options: LabStageOptions): LabStage {
   /** Runs the page's own code off a view it may not move. A flight to the opening view is let through to its end. */
   const keeping = (run: () => void) => {
     const opening = flight.flies && !flight.follows
-    if (holding(camera, controls.target, !!shares.held || (stays() && !opening), run) && !shares.held) view.tried()
+    const held = !!shares.held || (stays() && !opening)
+    keptOff = held
+    try {
+      if (holding(camera, controls.target, held, run) && !shares.held) view.tried()
+    } finally {
+      keptOff = false
+    }
   }
   /** The travels a page asks for as it is built are those of its start, and are made again at each. */
   const firstTravels: (() => void)[] = []
@@ -193,7 +205,11 @@ function makeStage(host: Element, options: LabStageOptions): LabStage {
     // They begin once the camera has its first place, which is the whole scene where the page gave none.
     if (!fitted) return void firstTravels.push(go)
     settle()
-    if (allowed()) go()
+    wanted = go
+    const owners = view.asking
+    if (!allowed()) return
+    go()
+    chosen = owners
   }
   controls.addEventListener('start', () => flight.hold())
   /** A view that still glides from a drag would carry on from wherever it is put: without damping, one update uses up what is left of it. */
@@ -361,9 +377,15 @@ function makeStage(host: Element, options: LabStageOptions): LabStage {
     // One that fails is told of, and holds up none of the others: the water, the city and the rest go on.
     keeping(() => {
       for (const step of steps) try { step(dt, time) } catch (e) { globalThis.reportError(e) }
-      flight.step(dt)
     })
+    if (chosen && !shares.held) flight.step(dt)
+    else keeping(() => flight.step(dt))
     placed = true
+  }
+  /** The steps of a picture that then stands still: a lake finds its hollow one step after its walls stand. */
+  const still = () => {
+    pass(FIRST_STEP)
+    if (shares.unsettled?.()) pass(FIRST_STEP)
   }
   // As when it was opened: the time from 0, and one step that puts things in their place.
   clock?.beforeRestart(() => {
@@ -375,7 +397,7 @@ function makeStage(host: Element, options: LabStageOptions): LabStage {
   })
   clock?.afterRestart(() => {
     time = 0
-    pass(FIRST_STEP)
+    still()
     wake()
   })
   /** Lays the shadows where they are looked at (shadowReach.ts). */
@@ -407,7 +429,7 @@ function makeStage(host: Element, options: LabStageOptions): LabStage {
       for (const go of firstTravels) go()
       opening = { camera: camera.position.clone(), target: controls.target.clone() }
       // Many pages put their things in place only as they move them: one step makes the picture that then stands still.
-      if (clock) pass(FIRST_STEP)
+      if (clock) still()
     }
     if (!clock) pass(dt)
     if (moves.goes) {

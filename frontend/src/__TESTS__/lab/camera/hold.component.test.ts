@@ -75,3 +75,19 @@ describe('a scene that moves the camera by itself', () => {
     expect(holding(camera, target, true, move(camera, target))).toBe(true)
   })
 })
+
+describe('a travel the owner chose, and the switch', () => {
+  it('knows what runs for a choice, and makes the last travel again when the scene is let', () => {
+    let resumed = 0
+    const view = sceneCameraOf(() => {}, () => {}, () => { resumed++ })
+    const told = (follow: boolean) => window.dispatchEvent(new MessageEvent('message', { data: { type: 'lab-camera', follow }, source: window.parent as Window }))
+    view.asked(() => expect(view.asking).toBe(true))
+    expect(view.asking).toBe(false)
+    told(true)
+    told(true)
+    expect(resumed).toBe(1)
+    told(false)
+    told(true)
+    expect(resumed).toBe(2)
+  })
+})

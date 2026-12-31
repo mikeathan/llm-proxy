@@ -40,7 +40,8 @@ function gridOf(spec: LabRouteSpec, half: number): Grid {
     const [x, z] = [(i % n) * cell - half, Math.floor(i / n) * cell - half]
     height[i] = heightAt(x, z)
     wet[i] = level !== null && height[i]! < level + SHORE * metre ? 1 : 0
-    passable[i] = blocked(x, z) ? 0 : 1
+    // Between the places too, or a wall thinner than a square is stepped over.
+    passable[i] = [[0, 0], [0.5, 0], [0, 0.5], [0.5, 0.5]].some(([dx, dz]) => blocked(x + dx! * cell, z + dz! * cell)) ? 0 : 1
   }
   narrow(n, wet, passable, Math.floor((BRIDGED * metre) / 2 / cell))
   return { n, cell, half, height, wet, passable, road: new Uint8Array(n * n), beside: new Uint8Array(n * n) }

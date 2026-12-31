@@ -454,3 +454,7 @@ eval, audit or merged phase teaches something (newest last within each section).
   and must be marked for a new upload too. The photographs are in the scene part, once, for effects and city alike.
 - **2026-12-31, Lab, blast reach** — a named air burst at 15 kt flattens about 2 km and breaks windows much farther; one bomb model for ground and air bursts left
   people unharmed a few kilometres off (`lab/events/blastSize.ts`).
+- **2026-12-31, Lab, lakes** — a lid taken from any wall near the water drained a lake round a rock: only joined walls with low ground beyond them that the water
+  does not reach hold it (`lab/water/lakes.ts`). The hollow is found one step after the walls stand, so a still picture takes that second step (`lab/stage/stage.ts`).
+- **2026-12-31, Lab, held view** — a page calling `controls.update()` in its step used up a drag's glide, which the hold then put back: updates are off while its code
+  runs under a hold.

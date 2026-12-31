@@ -66,4 +66,27 @@ describe('a lake that a page fills', () => {
     water.reset()
     expect(depthAt(water, 4.6, 0)).toBe(0)
   })
+
+  it('is not drained by a rock that stands in it under its level', () => {
+    const water = shallowWater(SIZE, CELLS, -5, bowl)
+    water.fill(0, 0, 8, 8, 2)
+    water.advance(1 / 60)
+    water.block(2, 0, 3, 3, 0, 1)
+    water.advance(1 / 60)
+    expect(water.land[water.indexOf(-3, 0)]! + depthAt(water, -3, 0)).toBeCloseTo(2, 1)
+  })
+
+  it('says it has its hollow to find until it has, and finds it at once where walls already stand', () => {
+    const water = shallowWater(SIZE, CELLS, -5, valley)
+    water.fill(-12, 0, 12, 8, 9)
+    water.advance(1 / 60)
+    expect(water.unsettled).toBe(true)
+    water.block(-4, 0, 2, 40, 0, 3)
+    water.advance(1 / 60)
+    expect(water.unsettled).toBe(false)
+    water.reset()
+    water.fill(-12, 0, 12, 8, 9)
+    expect(water.unsettled).toBe(false)
+    expect(water.land[water.indexOf(-8, 0)]! + depthAt(water, -8, 0)).toBeLessThan(3)
+  })
 })

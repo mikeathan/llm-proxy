@@ -14,11 +14,15 @@ supersedes:
 ## Changelog
 
 - **2.202 (2026-12-31)** — **The Lab: the camera, the viewer, blasts, broken houses and surfaces, fixed in the engine (no scene by name).** (a) *Camera.* A scene no longer moves the
-  view unless the switch "Let the scene move the camera" is on; it is offered once a scene has tried. A choice among the inputs may still move it. (b) *Viewer.* An experiment opens
+  view unless the switch "Let the scene move the camera" is on; it is offered once a scene has tried. What the owner chooses among an experiment's choices may still move it, a follow
+  included, and switching the switch on takes up the last travel asked for. (b) *Viewer.* An experiment opens
   in its own room, shown when it has drawn, and takes the width of its column. (c) *Blasts.* The named air bursts (Hiroshima, Nagasaki, Tsar Bomba) flatten to about 1.8 km at 15 kt and break
   windows to about 4.8 km (by the cube root of the yield; real glass broke farther out than that), leave no crater, and knock people down. (d) *Broken houses* keep their own colours and come apart from the top down. (e) *Surfaces.* The grain of CC0
   photographs (ambientCG) lies on brick, concrete, stone, wood, asphalt and earth, and on a city's walls, streets, pavements, paths and parks; it is in the library itself (the frame
   loads nothing), about 37 KB, and nothing changes where it cannot be read.
+  (f) *After review.* A lake is capped only by walls that hold it back, not by a rock or pier in it, and finds its hollow before the opening picture; rubble outside a house's walls lies
+  on the ground; dust and fire stand where a raised city stands; a house made whole is no longer black; roads see walls between the squares they are planned on; a held view no
+  longer halves a drag on a page that updates its own controls.
 - **2.201 (2026-12-31)** — **The Lab: the owner's faults after the one engine, fixed in the engine (no scene by name).** (a) *Tab.* The Lab's board tab shows a spinner while a build is waited for, then a tick or a warning until the Lab is looked at; kept in this browser, one poller. (b) *Lakes.* A lake a page fills lies level in its whole hollow and stands under the highest wall beside it (only things 1 m thick or more are walls), so it neither pours over a dam at the start nor runs off round its ends. A page whose dam is low therefore has a shallow lake and a smaller flood. (c) *Roads* are planned over the land: the gentlest way between villages, the ends of a city's streets and the edge; round lakes, towns and what the page built; bridges only over narrow water; no house or tree on them. (d) *Collapse.* Each city house starts at its own moment, breaks up as it sinks and raises dust; it is grey with dust, and black only where heat reached it or it burnt. (e) *Water.* Wind waves, lacy foam, surf along a sea's shore, foam on a running flood front, spreading water that is not seen through, calmer colour (a page's colours are drawn toward water's), smaller spray. (f) Rain streams no longer show as lines on slopes.
 - **2.200 (2026-12-31)** — **The Lab's laws, the rest of them (ADR-0215; amends 2.199).** (a) *Shelter for all.* What is behind a hill, or behind a wall or rock of
   the page that stands across the sight line from where the blast went off, as high as three quarters of what it shields, is spared a blast whatever it is:

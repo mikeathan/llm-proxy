@@ -101,6 +101,8 @@ export interface LabCollapse {
   heat(b: LabCityBuilding, much: number): void
   has(b: LabCityBuilding): boolean
   drop(b: LabCityBuilding): void
+  /** Forgets that it was ever burnt or broken: it was made whole. */
+  mend(b: LabCityBuilding): void
   step(dt: number): void
   clear(): void
 }

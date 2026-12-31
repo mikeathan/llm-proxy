@@ -10,7 +10,7 @@ const MOST = 900
 interface Cloud { emit(puff: LabPuff): void; clear(): void }
 type Particles = (stage: LabStage, options: { kind: string; max: number }) => Cloud
 
-export function cityDust(stage: LabStage, metre: number) {
+export function cityDust(stage: LabStage, metre: number, city: { x: number; y: number; z: number }) {
   const particles = (globalThis as { fx?: { particles?: Particles } }).fx?.particles
   const cloud = particles ? particles(stage, { kind: 'smoke', max: MOST }) : null
   return {
@@ -21,7 +21,7 @@ export function cityDust(stage: LabStage, metre: number) {
       const turn = (b.index * 2.4 + t * 17) % (Math.PI * 2)
       const [dx, dz] = [Math.cos(turn), Math.sin(turn)]
       cloud?.emit({
-        position: [b.x + dx * wide * 0.5, 1.5 * metre, b.z + dz * wide * 0.5],
+        position: [city.x + b.x + dx * wide * 0.5, city.y + 1.5 * metre, city.z + b.z + dz * wide * 0.5],
         velocity: [dx * wide * 0.5, wide * 0.12 + metre, dz * wide * 0.5],
         count: 1, spread: wide * 0.3, size: wide * (0.35 + 0.35 * t), grow: 2.2, life: 3.5, color: '#9b9084', opacity: 0.45,
       })

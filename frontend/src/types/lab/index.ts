@@ -246,6 +246,8 @@ export type LabSplash = (at: { x: number; y: number; z: number; speed: number; r
 export interface LabSceneShares {
   /** Whether the camera stays where it is whatever the scene does with it (lab/camera/hold.ts). */
   stays?: () => boolean
+  /** Whether the water has yet to find the hollows of its lakes: the picture that stands still waits for it. */
+  unsettled?: () => boolean
   /** Gives a stage that was asked for without light the light of a sky, 1 as bright as a day's. */
   daylight?: (bright: number) => void
   /** Set by fx.water: what it does where a thing comes into it (lab/water/splash.ts). */
@@ -341,6 +343,8 @@ export interface LabFlowingWater {
   advance: (dt: number) => void
   /** Nothing of it moves until something is written to it. */
   readonly still: boolean
+  /** Whether a lake's hollow is still to be found, a step after it was filled. */
+  readonly unsettled: boolean
   xOf: (i: number) => number
   zOf: (i: number) => number
   indexOf: (x: number, z: number) => number

@@ -92,6 +92,8 @@ export function shallowWater(size: number, n: number, level: number, ground: Non
   let lakes: Lake[] = []
   let unsought: Lake[] = []
   let waited = false
+  /** Whether it has been stepped: the walls of the scene's own things stand from then on. */
+  let begun = false
   /** How many walls or houses stand on each cell: where any does, no water goes in. */
   const solid = new Uint16Array(n * n)
   /** How high what stands on a cell reaches, where a world's thing is what stands there. */
@@ -274,6 +276,7 @@ export function shallowWater(size: number, n: number, level: number, ground: Non
       if (waited) { for (const lake of unsought.splice(0)) settle(basin, lake); stir() }
       waited = !waited
     }
+    begun = true
     if (calm >= REST) return
     before.set(depth)
     let deepest = DRY
@@ -304,6 +307,8 @@ export function shallowWater(size: number, n: number, level: number, ground: Non
     cell, land, depth, advance, xOf, zOf, indexOf,
     /** Nothing of it moves, and nothing will until something is written to it. */
     get still() { return calm >= REST },
+    /** Whether a lake's hollow is still to be found. */
+    get unsettled() { return unsought.length > 0 },
     /** Lifts (or with a negative amount, lowers) the water round a point. */
     push(x: number, z: number, radius: number, amount: number) {
       if (!(radius > 0) || !Number.isFinite(x + z + radius + amount)) return
@@ -395,6 +400,10 @@ export function shallowWater(size: number, n: number, level: number, ground: Non
       lakes.push(lake)
       unsought = [...unsought.filter((l) => lakes.includes(l)), lake]
       waited = false
+      // Filled anew where the walls already stand, as from a slider while time stands still: its hollow is found at once.
+      if (begun && tops.some((top) => top > -Infinity)) {
+        for (const l of unsought.splice(0)) settle(basin, l)
+      }
     },
     /** A long wave that comes in over one side and travels away from it. */
     wave(side: LabWaterSide, height: number, width = size / 12) {

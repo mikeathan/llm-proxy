@@ -79,3 +79,20 @@ describe('how a house comes down', () => {
     expect(b.stands).toBe(10)
   })
 })
+
+describe('a house made whole again', () => {
+  it('is neither black nor broken, and waits its turn anew before it falls', () => {
+    const { collapse, run, worn } = made()
+    const b = house(3)
+    collapse.heat(b, 1)
+    collapse.bring(b, { to: 1, leanX: 0, leanZ: 0 })
+    run(12)
+    expect(worn.get(3)![1]).toBeGreaterThan(0.9)
+    collapse.mend(b)
+    b.stands = 10
+    expect(worn.get(3)).toEqual([0, 0])
+    collapse.bring(b, { to: 1, leanX: 0, leanZ: 0 })
+    run(0.1)
+    expect([b.stands, worn.get(3)![0]]).toEqual([10, 1])
+  })
+})

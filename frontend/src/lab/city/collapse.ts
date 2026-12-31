@@ -77,6 +77,11 @@ export function collapseOf(shows: LabCollapseShows): LabCollapse {
     drop(b) {
       if (falling.delete(b)) wear(b)
     },
+    mend(b) {
+      broken.delete(b)
+      heated.delete(b)
+      wear(b)
+    },
     step(dt) {
       fall(dt)
       burn(dt)

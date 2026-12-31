@@ -308,6 +308,7 @@ function water(stage: LabStage, options: LabWaterOptions = {}) {
     shares.displace = flow.displace
     shares.bed = { size, cells: n, land: flow.land }
     shares.barrier = flow.block
+    shares.unsettled = () => flow.unsettled
   }
   shares.splash = splashes.splash
   /** The same where nothing flows: a sea that only swells, and the still one beyond the square. */

@@ -62,3 +62,13 @@ describe('the roads of a land', () => {
     expect(points(lines).every((p) => Math.hypot(p.x, p.z) < 110)).toBe(true)
   })
 })
+
+describe('a wall thinner than a square of the map', () => {
+  it('is gone round, not stepped over', () => {
+    const wall = (x: number, z: number) => x > 40 && x < 43 && Math.abs(z) < 120
+    for (const line of routesOf(spec({ blocked: wall }))) for (let i = 0; i + 3 < line.length; i += 2) {
+      const [ax, az, bx, bz] = line.slice(i, i + 4) as [number, number, number, number]
+      if ((ax - 41.5) * (bx - 41.5) < 0) expect(Math.abs(az + ((bz - az) * (41.5 - ax)) / (bx - ax))).toBeGreaterThan(110)
+    }
+  })
+})
