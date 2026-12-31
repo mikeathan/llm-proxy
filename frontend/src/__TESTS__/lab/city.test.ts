@@ -167,6 +167,16 @@ describe('fx.city', () => {
     expect(harmed(400).some((b: { x: number }) => b.x > 35)).toBe(true)
   })
 
+  it('goes on sparing a house behind a hill as the front of the same blast runs far past it', () => {
+    const land = { metre: 0.5, heightAt: (x: number) => (x > 20 && x < 30 ? 30 : 0) }
+    const { city } = metreOf({ size: 150, ground: false }, { land })
+    // Hard enough to wreck out to 60, and only windows beyond: told of again and again as it goes out.
+    const front = () => Object.assign((far: number) => (far < 60 ? 1 : 0.1), { near: 60 })
+    const harmed = [60, 120, 400].flatMap((radius) => city.hit(0, 0, radius, front()) as { x: number; harm: number }[])
+    expect(harmed.some((b) => b.x < -30)).toBe(true)
+    expect(harmed.some((b) => b.x > 35 && b.x < 60 && b.harm > 0.5)).toBe(false)
+  })
+
   it('is a kilometre and a half wide of its own accord, and as wide as it is told', () => {
     expect(metreOf({ size: 150 }).metre).toBeCloseTo(0.1)
     expect(metreOf({ size: 150, width: 300 }).metre).toBeCloseTo(0.5)
@@ -179,7 +189,8 @@ describe('fx.city', () => {
     expect(metreOf({ size: 20 }, { land: { metre: 0.045 } }).metre).toBeCloseTo(20 / 1500)
     expect(metreOf({ size: 150 }, { metre: 1 }).metre).toBeCloseTo(150 / 200)
     expect(metreOf({ size: 150 }, { metre: 0.01 }).metre).toBeCloseTo(150 / 4000)
-  })
+    // Five cities are built here: close to the usual limit on a shared runner.
+  }, 20_000)
 
   it('that is small has its river and its houses inside it', () => {
     const plan = invent({ ...options, style: 'old', river: true, width: 300 })

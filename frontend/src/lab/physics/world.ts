@@ -594,7 +594,7 @@ export function worldOf(starting: Promise<Engine>, stage: LabStage, options: Lab
     // The rest of the scene is told of it; the things of this world have had it.
     field.without(loose3, () => {
       if (shares.city) return void shares.city.hit(from.x, from.z, reach, power)
-      field.strike({ id: field.next(), x: from.x, z: from.z, radius: reach, heat: fire && !around.submerged && around.air > 0 ? reach * 0.55 : 0, force: (far) => (far > reach ? 0 : power * (1 - (0.75 * far) / reach)) })
+      field.strike({ id: field.next(), x: from.x, z: from.z, radius: reach, up: Math.max(0, from.y - (shares.land?.heightAt(from.x, from.z) ?? 0)), heat: fire && !around.submerged && around.air > 0 ? reach * 0.55 : 0, force: (far) => (far > reach ? 0 : power * (1 - (0.75 * far) / reach)) })
     })
     return struck.filter((t) => !t.gone)
   }

@@ -12,7 +12,7 @@ import { outlineOf } from './land/outline'
 import { lookOf, tableOf } from './city/look'
 import { carsOf, treesOf } from './city/moving'
 import { folkOf } from './city/folk'
-import { fieldOf } from './field/field'
+import { fieldOf, wrecksTo } from './field/field'
 import { behindHill } from './field/hill'
 import { floodedCity } from './water/washaway'
 import { ruinsOf } from './events/ruin'
@@ -375,7 +375,7 @@ function city(stage: LabStage, options: LabCityOptions = {}) {
     let any = false
     const hides = blast && land ? hidden(x, z, blast.up) : null
     for (const b of houses) {
-      if (!harm(b, x, z, hides?.(b, radius) ? 0 : force(b.x, b.z), false, !!blast)) continue
+      if (!harm(b, x, z, hides?.(b, blast!.near ?? radius) ? 0 : force(b.x, b.z), false, !!blast)) continue
       any = true
       if (known.has(b.index)) now.push(b)
     }
@@ -398,7 +398,7 @@ function city(stage: LabStage, options: LabCityOptions = {}) {
   const houseReactor: LabReactor = {
     react(cause: LabCause) {
       const [x, z] = [cause.x - root.position.x, cause.z - root.position.z]
-      const force = Object.assign((far: number) => cause.force(far), { ground: cause.ground, up: cause.up })
+      const force = Object.assign((far: number) => cause.force(far), { ground: cause.ground, up: cause.up, near: wrecksTo(cause) })
       const newly = struck(x, z, cause.radius, force, cause.radius)
       if (lit.id !== cause.id) lit = { id: cause.id, count: 0 }
       if (!cause.heat || !newly.length || lit.count >= FIRES) return

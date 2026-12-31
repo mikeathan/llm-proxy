@@ -45,12 +45,14 @@ function walls(scene: Object3D, houses: Set<Object3D>, metre: number): Box3[] {
 }
 
 /** For one blast at x, z that wrecks to `radius`: whether something of so great a height, with its middle there, is behind something. */
-export function shelterOf(scene: Object3D, houses: Set<Object3D>, metre: number, x: number, z: number, radius: number, ground?: (x: number, z: number) => number) {
+export function shelterOf(scene: Object3D, houses: Set<Object3D>, metre: number, x: number, z: number, radius: number, ground?: (x: number, z: number) => number, up = 0) {
   let found: Box3[] | null = null
   return (at: At, height: number): boolean => {
     if (Math.hypot(at.x - x, at.z - z) <= radius * CLOSE) return false
     const foot = at.y - height / 2
-    if (ground && behindHill(ground, { x, z }, at, foot + height, metre)) return true
+    if (ground && behindHill(ground, { x, z, up }, at, foot + height, metre)) return true
+    // One that went off high in the air comes over every wall.
+    if (up > LEAST * metre) return false
     found ??= walls(scene, houses, metre)
     return found.some((box) => box.max.y >= foot + height * HIGH_ENOUGH && !box.containsPoint(at as Vector3) && !box.containsPoint(new Vector3(x, box.min.y, z)) && crosses(box, { x, z }, at))
   }

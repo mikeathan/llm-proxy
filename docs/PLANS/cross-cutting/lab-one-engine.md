@@ -160,7 +160,8 @@ the dam adds the 16 rocks its page makes itself.
 ## Remaining Work
 
 1. Behind a hill, page houses, city houses and the living are spared; a city's cars, trees and ground are not. Only a page's houses are also shielded by
-   walls and rocks. Loose things are shielded by `fx.world` behind what is fixed.
+   walls and rocks. Loose things are shielded by `fx.world` behind what is fixed. A blast that an `fx.world` page sets off in the air reaches city houses
+   as one on the ground.
 2. Rain does not run off slopes; it only stands in a land's hollows. A shader attempt was not kept (learnings, 2026-12-31).
 3. Space laws not built: what strikes an `fx.space` world leaves no crater, water without air neither boils nor freezes, and `fx.space` alone does not
    tell the scene there is no air (a page may use it only as its sky).

@@ -315,6 +315,27 @@ describe('what stands behind something solid', () => {
   })
 })
 
+describe('an air burst over what stands behind something', () => {
+  const stands = (up: number, more: (s: ReturnType<typeof scene>) => void) => {
+    const s = scene()
+    const behind = house(16)
+    s.stage.scene.add(behind)
+    more(s)
+    ruinsOf(s.stage)
+    s.field.strike(blast({ up }))
+    return behind.visible
+  }
+  it('is not stopped by a hill or a wall', () => {
+    const hill = (s: ReturnType<typeof scene>) => { s.shares.land = { size: 100, level: null, metre: 1, dug: 0, heightAt: (x) => (x > 6 && x < 10 ? 12 : 0) } }
+    const wall = (s: ReturnType<typeof scene>) => {
+      const mesh = new Mesh(new BoxGeometry(1, 20, 40), new MeshStandardMaterial())
+      mesh.position.set(8, 10, 0)
+      s.stage.scene.add(mesh)
+    }
+    expect([stands(200, hill), stands(200, wall)]).toEqual([false, false])
+  })
+})
+
 describe('a hill between a blast and what lives', () => {
   const ridge = () => {
     const s = scene()

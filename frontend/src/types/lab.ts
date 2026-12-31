@@ -308,7 +308,8 @@ export interface LabRuins {
   shake: (metres: number, seconds: number) => void
   /** One look at what stands, `seconds` after the last. */
   flood: (force: LabWaterForce, seconds: number) => void
-  blast: (x: number, z: number, radius: number) => void
+  /** `up`: how high over the ground it went off. */
+  blast: (x: number, z: number, radius: number, up?: number) => void
   /** Breaks one thing, whatever its size or make, its parts flying `way`; false where there is no room for a piece of it. */
   knock: (thing: Object3D, way: Vector3) => boolean
   reset: () => void

@@ -262,7 +262,7 @@ export function ruinsOf(stage: LabStage): LabRuins {
       })
       for (const s of houses()) if (s.root.visible && gives(s.shaken, s.centre, s.size.y)) wreck(s.root, run, share())
     },
-    blast(x, z, radius) {
+    blast(x, z, radius, up) {
       /** Whether the blast reaches a place; if it does, `run` is how it throws what stands there. */
       const reaches = (at: { x: number; z: number }) => {
         const [dx, dz] = [at.x - x, at.z - z]
@@ -274,7 +274,7 @@ export function ruinsOf(stage: LabStage): LabRuins {
       }
       shares.sturdy?.().filter(housed).forEach((t) => { if (reaches(t)) fells(t, share()) })
       const built = houses()
-      const shielded = shelterOf(stage.scene, new Set([rubble, ...built.map((s) => s.root)]), metre(), x, z, radius, shares.land?.heightAt)
+      const shielded = shelterOf(stage.scene, new Set([rubble, ...built.map((s) => s.root)]), metre(), x, z, radius, shares.land?.heightAt, up)
       for (const s of built) if (s.root.visible && reaches(s.centre) && !shielded(s.centre, s.size.y)) wreck(s.root, run, share())
     },
     reset() {
@@ -300,7 +300,7 @@ export function ruinsOf(stage: LabStage): LabRuins {
     ignite: blaze.ignite,
     fire: blaze.near,
     burning: blaze.burning,
-    react: (cause) => ruins.blast(cause.x, cause.z, wrecksTo(cause)),
+    react: (cause) => ruins.blast(cause.x, cause.z, wrecksTo(cause), cause.up),
     flood: (force, seconds) => ruins.flood(force, seconds),
     dry: () => ruins.reset(),
     shake: (metres, seconds) => ruins.shake(metres, seconds),
