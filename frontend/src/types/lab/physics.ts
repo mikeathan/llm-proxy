@@ -143,6 +143,8 @@ export interface LabLoose {
   write(p: Vector3, q: Quaternion): void
   speed?: Vector3
   spin?: Vector3
+  /** False for what is a broken piece already. */
+  breaks?: false
   /** Told when it is no longer carried, and when all starts again. */
   freed?(): void
   reset?(): void

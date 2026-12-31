@@ -57,7 +57,10 @@ describe('what breaks a house that a page built', () => {
     s.flood(9, 2)
     s.run(8)
     const rubble = s.stage.scene.children.find((o) => o.userData.backdrop)!
-    for (const p of rubble.children) expect(p.position.y).toBeLessThan(1.5)
+    // In a heap that is lower than the house was, and most of it on the ground.
+    const heights = rubble.children.map((p) => p.position.y)
+    expect(Math.max(...heights)).toBeLessThan(3)
+    expect(heights.reduce((a, b) => a + b, 0) / heights.length).toBeLessThan(1.5)
     s.ruins.reset()
     expect(s.house.visible).toBe(true)
     expect(s.house.children.find((o) => o instanceof PointLight)!.visible).toBe(true)

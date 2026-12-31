@@ -810,7 +810,7 @@ export function worldOf(starting: Promise<Engine>, stage: LabStage, options: Lab
     smash,
     light: (thing) => { thing.burn(); return thing.burning },
     loose(spec): LabLooseHandle | null {
-      const thing = enter(looseOf(spec), { material: spec.material, weight: spec.weight, speed: spec.speed, spin: spec.spin }, spec)
+      const thing = enter(looseOf(spec), { material: spec.material, weight: spec.weight, speed: spec.speed, spin: spec.spin, breaks: spec.breaks }, spec)
       return thing.gone ? null : { thing, free: (speed) => free(thing, speed), back: () => { for (const t of things) if (t === thing || t.origin === thing) drop(t) } }
     },
     outOf(x, y, z, out, goes) {
