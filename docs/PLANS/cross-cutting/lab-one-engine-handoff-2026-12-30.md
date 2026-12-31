@@ -2,7 +2,7 @@
 title: "Handoff: the Lab, one engine for every scene"
 status: partial
 created: 2026-12-30
-last_updated: 2026-12-30
+last_updated: 2026-12-31
 specs: [SPEC-003]
 subsystems: [admin-ui]
 ---
@@ -74,8 +74,8 @@ experiment, "Change" asks for the option. Today `lab/page/inputs.ts` holds a val
 ## Start here
 
 3D water is dropped (owner, 2026-12-30). Seven of the owner's scenes are in `frontend/e2e/fixtures/lab-scenes/` with their leave; the repo is public,
-so put nothing there that says where or who they are. Next: the [plan](lab-one-engine.md)'s Remaining Work (items 3 and 5 need the owner, a real device or a real model;
-the rest can be built), then [folder grouping](folder-grouping.md) phases 3 and 4.
+so put nothing there that says where or who they are. Next: the [plan](lab-one-engine.md)'s Remaining Work (item 4 needs a real device and a real
+model; the rest can be built), then [folder grouping](folder-grouping.md) phases 3 and 4.
 
 The file to open first: `frontend/src/lab/field/field.ts`.
 

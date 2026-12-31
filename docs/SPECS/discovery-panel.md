@@ -1,7 +1,7 @@
 ---
 id: SPEC-003
 title: Admin UI (formerly Discovery Panel)
-version: "2.198"
+version: "2.199"
 status: stable
 last_updated: 2026-12-30
 constitution_references: []
@@ -13,6 +13,9 @@ supersedes:
 
 ## Changelog
 
+- **2.199 (2026-12-31)** — **Lab hills and cliffs.** A hill of the land hides city houses and the living from a blast as it does a page's houses, unless the
+  blast went off high over it. Only while a blast arrives (10 s) is one who is within it taken; after that one only flees. Shallow water left high on a cliff
+  is not drawn as a wedge of sea up the rock.
 - **2.198 (2026-12-30)** — **Lab blasts.** A hill shields a page's house only where it rises over the line from the blast to the house, so a blast on a
   height reaches what lies below it. A house the page adds after the first event is met like the others, and one it
   takes away is not. On a land, water standing where none stood at the start is a flood, so a lake a page filled floods muddy and stays clear itself. The

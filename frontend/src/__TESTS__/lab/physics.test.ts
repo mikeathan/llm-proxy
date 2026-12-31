@@ -27,6 +27,10 @@ const box = (side = 1, x = 0, y = 0, z = 0) => shape(new BoxGeometry(side, side,
 const still = (depth: number, top = 0) => (shares: LabSceneShares) => { shares.water = () => ({ top, depth, land: top - depth, runX: 0, runZ: 0, flood: false }) }
 
 describe('a world and what falls in it', () => {
+  it.each([['moon', true], ['space', true], ['earth', false], ['mars', false]] as const)('tells the rest of a scene whether %s has no air', async (place, without) => {
+    const { shares } = await scene({ place })
+    expect(!!shares.vacuum).toBe(without)
+  })
   it.each([['earth', 4.9], ['moon', 0.81], ['mars', 1.86], ['space', 0]] as const)('lets a stone fall for a second on %s by %f metres', async (place, by) => {
     const { world, run } = await scene({ place })
     const stone = world.add(box(0.2, 0, 10, 0), { material: 'stone' })

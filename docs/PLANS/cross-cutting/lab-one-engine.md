@@ -159,9 +159,11 @@ the dam adds the 16 rocks its page makes itself.
 
 ## Remaining Work
 
-1. Shielding covers a page's houses only: city houses, the living and loose things behind a hill are met in full (loose things have `fx.world`'s own
-   shielding behind what is fixed). The hill test is not built for city houses.
-2. Rain does not run off slopes; it only stands in a land's hollows.
-3. The space laws have no tests of their own.
+1. Behind a hill, page houses, city houses and the living are spared; a city's cars, trees and ground are not. Only a page's houses are also shielded by
+   walls and rocks. Loose things are shielded by `fx.world` behind what is fixed.
+2. Rain does not run off slopes; it only stands in a land's hollows. A shader attempt was not kept (learnings, 2026-12-31).
+3. Space laws not built: what strikes an `fx.space` world leaves no crater, water without air neither boils nor freezes, and `fx.space` alone does not
+   tell the scene there is no air (a page may use it only as its sky).
 4. A look on a real phone and in Safari, and a build by a real model with the new prompt.
-5. The forest fire page's smoke is one dark ball: the page sets its size, colour and spread itself.
+5. Seen in pictures and left: the forest fire page's smoke is one dark ball (the page sets it); a small patch of sea colour on a steep bank of the
+   tsunami scene after its wave.
