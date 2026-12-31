@@ -39,7 +39,7 @@ The core knows things (shape, size, weight, material) and forces. It knows no gr
 |---|---|---|
 | P0 | Rapier on the owner's phone | Done in the web view of an Android app: started in 36 ms, 60 pictures a second, a step 0.68 ms for 200 boxes and 2.81 ms for 1,000. **Not tried in Brave** |
 | P1 | Solids, soft things, materials, places, pulls, joins, Start again (`frontend/src/lab/physics/`) | Built |
-| P2 | Water and smoke, both ways; the cars of a city (`water.ts`, `particles.ts`, `city/moving.ts`) | Built |
+| P2 | Water and smoke, both ways; the cars of a city (`water.ts`, `particles.ts`, `city/street/cars.ts`) | Built |
 | P3 | Rain, snow, dust, wind (`weather.ts`) | Built |
 | P4 | Blasts, breaking, fire; houses fall as pieces (`physics/pieces.ts`, `physics/fire.ts`, `city/debris.ts`) | Built |
 
