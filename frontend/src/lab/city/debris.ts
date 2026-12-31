@@ -5,7 +5,18 @@ import type { LabLoose, LabLooseHandle } from '../../types/lab/physics'
 
 const MOST = 400
 const PER_HOUSE = 7
+/** What a piece is where the house says nothing of itself, and the plaster dust that lies on all of them. */
 const COLOURS = ['#8d8278', '#6f675e', '#a2968a', '#7a5646', '#5a544d']
+const DUST = new Color('#8d857a')
+/** How much of its own colour the dust takes from a piece. */
+const DUSTED = 0.3
+
+/** The colour of one piece of a house that came down: of each six, three are of its walls, two of its roof and one is what was inside. */
+export function pieceColour(into: Color, paint: { wall: number; roof: number } | undefined, n: number): Color {
+  if (!paint) return into.set(COLOURS[n % COLOURS.length]!)
+  if (n % 6 === 5) return into.copy(DUST).multiplyScalar(0.7)
+  return into.setHex(n % 6 < 3 ? paint.wall : paint.roof).lerp(DUST, DUSTED).multiplyScalar(0.8 + 0.2 * ((n * 0.618) % 1))
+}
 const NONE = new Matrix4().makeScale(0, 0, 0)
 
 /** The mesh stands in the city's group, which works in metres. `chance` begins the same row of chances anew. */
@@ -19,7 +30,7 @@ export function debrisOf(chance: () => () => number) {
   return {
     mesh,
     /** Throws pieces off the walls of a house, in metres, away from a place. */
-    throwFrom(house: { x: number; z: number; width: number; depth: number; height: number; turn: number }, from: { x: number; z: number }, hard: number, lend: (spec: LabLoose) => LabLooseHandle | null) {
+    throwFrom(house: { x: number; z: number; width: number; depth: number; height: number; turn: number }, from: { x: number; z: number }, hard: number, lend: (spec: LabLoose) => LabLooseHandle | null, colours?: { wall: number; roof: number }) {
       for (let n = 0; n < PER_HOUSE && lentOut.length < MOST; n++) {
         const i = lentOut.length
         const size = new Vector3(1.2 + 3 * random(), 0.6 + 1.6 * random(), 0.8 + 2 * random())
@@ -42,6 +53,8 @@ export function debrisOf(chance: () => () => number) {
         })
         if (!lent) return
         lentOut.push(lent)
+        mesh.setColorAt(i, pieceColour(paint, colours, n))
+        mesh.instanceColor!.needsUpdate = true
         mesh.setMatrixAt(i, m.compose(p, q, size))
         mesh.visible = mesh.instanceMatrix.needsUpdate = true
       }

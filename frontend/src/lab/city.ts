@@ -4,7 +4,7 @@ import type { LabCityForce, LabLoose, LabStanding } from '../types/lab/physics'
 import type { CityPlan, CityStyle, LabCityBuilding, LabCityOptions } from '../types/lab/city'
 import { blocksOf, NEAR } from './city/blocks'
 import { streetEndsOf } from './city/ends'
-import { debrisOf } from './city/debris'
+import { debrisOf, pieceColour } from './city/debris'
 import { collapseOf } from './city/collapse'
 import { cityDust } from './city/dust'
 import { cityFires } from './city/fires'
@@ -22,7 +22,7 @@ import type { LabCause, LabHidden, LabReactor } from '../types/lab/field'
 import { pathsOf, pave, streetsOf } from './city/streets'
 import { isSmall } from './small'
 import { realHeight } from './land/use'
-import { areasOf, flatOf, gridOf, insideRing, ribbonsOf, solidsOf } from './city/shapes'
+import { paintOf, areasOf, flatOf, gridOf, insideRing, ribbonsOf, solidsOf } from './city/shapes'
 import { shakeOf } from './city/shake'
 import { hazeOver } from './sky/haze'
 import { noise } from './looks/noise'
@@ -55,6 +55,8 @@ const HIGH = { real: 0.15, invented: 0.42 }
 /** Beyond this harm a building comes down. */
 const FALLS = 0.45
 const RUBBLE = 5
+/** The first houses to fall have a pile worth the name, so many slabs each, from so many that are kept for them: a house that is broken by hand is looked at. */
+const [PILE, PILES] = [12, 720]
 const MOST_RUBBLE = { full: 14_000, few: 6000 }
 /** Of the large houses that a great blast meets hardest, about so many in a hundred are left as shells. */
 const SHELLS = 0.14
@@ -211,10 +213,12 @@ function city(stage: LabStage, options: LabCityOptions = {}) {
   const trees = treesOf(plan, (x, z) => topAt(x, z) > 0, random)
   const debris = debrisOf(() => randomOf(seed + 2000))
   // Broken walls and floors, as slabs. A house has its share of them from when it first falls, so that they lie where houses came down.
-  const most = Math.min(isSmall() ? MOST_RUBBLE.few : MOST_RUBBLE.full, houses.length * RUBBLE)
+  const most = Math.min(isSmall() ? MOST_RUBBLE.few : MOST_RUBBLE.full, houses.length * RUBBLE) + PILES
   const rubble = new InstancedMesh(new BoxGeometry(1, 1, 1), new MeshStandardMaterial({ roughness: 1 }), most)
-  const stones = Math.max(3, Math.min(RUBBLE, Math.floor(most / (houses.length || 1))))
-  const slots = new Map<LabCityBuilding, number>()
+  const stones = Math.max(3, Math.min(RUBBLE, Math.floor((most - PILES) / (houses.length || 1))))
+  /** Where the slabs of each house that has come down lie in the picture's list, and how many are its own. */
+  const slots = new Map<LabCityBuilding, { first: number; n: number }>()
+  let [laid, piled] = [0, 0]
   for (const mesh of [...cars.meshes, debris.mesh, rubble]) {
     mesh.frustumCulled = false
     mesh.castShadow = mesh.receiveShadow = true
@@ -222,8 +226,8 @@ function city(stage: LabStage, options: LabCityOptions = {}) {
     root.add(mesh)
   }
   const [m, q, none, stone] = [new Matrix4(), new Quaternion(), new Matrix4().makeScale(0, 0, 0), new Color()]
-  const clean = () => { slots.clear(); for (let i = 0; i < rubble.count; i++) rubble.setMatrixAt(i, none); rubble.visible = false }
-  for (let i = 0; i < rubble.count; i++) rubble.setColorAt(i, stone.set(['#5f5850', '#48433d', '#6d665c', '#38342f', '#6b4636'][i % 5]!))
+  const clean = () => { slots.clear(); laid = piled = 0; for (let i = 0; i < rubble.count; i++) rubble.setMatrixAt(i, none); rubble.visible = false }
+  for (let i = 0; i < rubble.count; i++) rubble.setColorAt(i, pieceColour(stone, undefined, i))
   clean()
 
   /** Hands a box to the world of the scene, where there is one: the city works in metres round its own middle, the world in the scene's units. */
@@ -269,13 +273,24 @@ function city(stage: LabStage, options: LabCityOptions = {}) {
   function pile(b: LabCityBuilding, grown: number) {
     const k = own.get(b)!
     const s = solids[b.index]!
-    const first = slots.get(b) ?? slots.size * stones
-    if (first + stones > rubble.count) return
-    slots.set(b, first)
-    for (let r = 0; r < stones; r++) {
-      const [a, off] = [r * 2.4 + k, Math.sqrt((r + 0.5) / stones) * 0.8]
+    let heap = slots.get(b)
+    if (!heap) {
+      const n = piled + PILE <= PILES ? PILE : stones
+      if (laid + n > rubble.count) return
+      heap = { first: laid, n }
+      laid += n
+      if (n === PILE) piled += n
+      slots.set(b, heap)
+      const paint = paintOf(s)
+      for (let r = 0; r < n; r++) rubble.setColorAt(heap.first + r, pieceColour(stone, paint, r + k))
+      rubble.instanceColor!.needsUpdate = true
+    }
+    const { first, n } = heap
+    for (let r = 0; r < n; r++) {
+      const [a, off] = [r * 2.4 + k, Math.sqrt((r + 0.5) / n) * 0.8]
       const big = grown * Math.min(14, Math.max(2.5 + s.height * 0.06, Math.min(s.width, s.depth) * 0.45)) * (0.7 + 0.3 * Math.sin(r * 5 + k))
-      m.compose(new Vector3(s.x + Math.cos(a) * off * s.width, big * 0.12, s.z + Math.sin(a) * off * s.depth), q.setFromEuler(new Euler(Math.sin(a) * 0.5, a * 2, Math.cos(a * 3) * 0.5)), new Vector3(big, big * 0.25, big * 0.65))
+      // On what still stands of the house, or it lies hidden inside it.
+      m.compose(new Vector3(s.x + Math.cos(a) * off * s.width, b.stands / metre + big * 0.12, s.z + Math.sin(a) * off * s.depth), q.setFromEuler(new Euler(Math.sin(a) * 0.5, a * 2, Math.cos(a * 3) * 0.5)), new Vector3(big, big * 0.25, big * 0.65))
       rubble.setMatrixAt(first + r, m)
     }
     // Until something has fallen, none of it is drawn at all.
@@ -340,7 +355,7 @@ function city(stage: LabStage, options: LabCityOptions = {}) {
       const lean = (0.03 + 0.14 * ((own.get(b)! * 0.37) % 1)) / (Math.hypot(dx, dz) || 1)
       const give = lending()
       // What water brings down it takes with it: hundreds of pieces rolling under a flood hold the picture up and hardly show.
-      if (give && known.has(b.index) && left < b.stands && !swept) debris.throwFrom({ ...solids[b.index]!, height: b.stands / metre }, { x: x / metre, z: z / metre }, hard, give)
+      if (give && known.has(b.index) && left < b.stands && !swept) debris.throwFrom({ ...solids[b.index]!, height: b.stands / metre }, { x: x / metre, z: z / metre }, hard, give, paintOf(solids[b.index]!))
       if (left < b.stands) collapse.bring(b, { to: left, leanX: dx * lean, leanZ: dz * lean })
     }
     if (!collapse.has(b)) show(b)
@@ -392,7 +407,7 @@ function city(stage: LabStage, options: LabCityOptions = {}) {
       cars.strike((px, pz) => !awash(px, pz) && force(px * metre, pz * metre) > 0.35 && bare(px, pz))
       // A blast buries rather than burns: only here and there, and in the crater's own reach, is the ground charred.
       soil.burn(x / metre, z / metre, radius / metre, (px, pz) => {
-        const met = awash(px, pz) ? 0 : Math.min(blast ? BURIED : 1, force(px * metre, pz * metre))
+        const met = awash(px, pz) ? 0 : Math.min(BURIED, force(px * metre, pz * metre))
         return met > 0 && !bare(px, pz) ? 0 : met
       })
       const tree = reachesAt(hidden, TREE_TALL)
@@ -475,8 +490,8 @@ function city(stage: LabStage, options: LabCityOptions = {}) {
     for (const b of houses) {
       if (!within(b.x / metre, b.z / metre)) continue
       change(b, { harm: 1, height: 0 })
-      const first = slots.get(b)
-      if (first !== undefined) for (let r = 0; r < stones; r++) rubble.setMatrixAt(first + r, none)
+      const at = slots.get(b)
+      if (at) for (let r = 0; r < at.n; r++) rubble.setMatrixAt(at.first + r, none)
     }
     rubble.instanceMatrix.needsUpdate = true
     cars.lose(within)

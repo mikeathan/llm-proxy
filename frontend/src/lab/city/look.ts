@@ -148,7 +148,8 @@ const PAINT = `
   diffuseColor.rgb = mix(diffuseColor.rgb, vec3(0.20, 0.175, 0.15), clamp(harm * broke * (0.3 + 0.5 * streak), 0.0, 0.62));
   diffuseColor.rgb = mix(diffuseColor.rgb, vec3(0.055, 0.048, 0.042), clamp(vWear.y * (0.75 + 0.7 * streak), 0.0, 0.95));
   // The inner side of the edge of a roof is a wall too; what else is seen from behind is the inside of a ruin.
-  if (!gl_FrontFacing && ((harm > 0.45 && broke > 0.02) || up < top - 1.2)) { diffuseColor.rgb = mix(vec3(0.13, 0.115, 0.10), vec3(0.04, 0.035, 0.03), vWear.y); glassy = 0.0; lamps = vec3(0.0); }
+  if (!gl_FrontFacing && ((harm > 0.45 && broke > 0.02) || up < top - 1.2)) { // Its own walls seen from inside, in shade: one grey for every house made what was left of them a slab.
+    diffuseColor.rgb = mix(mix(wall * 0.45, vec3(0.13, 0.115, 0.10), 0.35), vec3(0.04, 0.035, 0.03), vWear.y); glassy = 0.0; lamps = vec3(0.0); }
   // Less light reaches the foot of a street.
   diffuseColor.rgb *= mix(0.62, 1.0, smoothstep(0.0, 14.0, up));`
 
