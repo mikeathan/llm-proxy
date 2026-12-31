@@ -22,6 +22,11 @@ export function knocked(m: LabMember, harm: LabAlarm | null, dt: number): boolea
   return true
 }
 
+/** One is run over or hit by something that moves: down for a moment. */
+export function bowled(m: LabMember) {
+  m.lies = Math.max(m.lies ?? 0, LIES_S)
+}
+
 /** Stands one up anew, as at the start. */
 export function upright(m: LabMember) {
   Object.assign(m, { down: 0, lies: 0, struck: 0 })

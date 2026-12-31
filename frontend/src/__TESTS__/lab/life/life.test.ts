@@ -1,4 +1,4 @@
-import { type InstancedMesh, Scene, Vector3 } from 'three'
+import { BoxGeometry, type InstancedMesh, Mesh, MeshStandardMaterial, Scene, Vector3 } from 'three'
 import { describe, expect, it } from 'vitest'
 import { folkOf } from '../../../lab/city/folk'
 import { life } from '../../../lab/life/life'
@@ -65,7 +65,7 @@ describe('fx.life', () => {
   })
   it('does not walk into water, up a cliff or through what the page has set up', () => {
     const sea = (x: number, _z: number): LabWaterFelt => ({ top: 0, land: -2, depth: x > 3 ? 2 : 0, runX: 0, runZ: 0, flood: false })
-    const h = herd({ kind: 'cow', count: 12, spread: 10, ground: (x) => (x < -4 ? 20 : 0) }, { sea, land: { size: 40, level: null, metre: 1, dug: 0, heightAt: () => 0, taken: (_x, z) => z > 5 } })
+    const h = herd({ kind: 'cow', count: 12, spread: 10, ground: (x) => (x < -4 ? 20 : 0) }, { sea, land: { size: 40, level: null, metre: 1, dug: 0, heightAt: () => 0, stands: (_x, z, room) => z > 5 - room } })
     h.run(40)
     const low = h.members.filter((m) => m.y < 10)
     expect(low.length).toBeGreaterThan(3)
@@ -150,5 +150,80 @@ describe('the people of a city', () => {
   it('bear a city without streets', () => {
     const f = folkOf(herdOf('person', 3, 1, 1), { ...plan, roads: [] }, () => Math.random)
     expect(() => f.step(0.05, new Vector3(0, 5, 5), new Vector3(), dry)).not.toThrow()
+  })
+})
+
+describe('those who go about among things', () => {
+  const box = (scene: Scene, x: number, z: number, wide: number, deep: number, tall = 3) => {
+    const mesh = new Mesh(new BoxGeometry(wide, tall, deep), new MeshStandardMaterial())
+    mesh.position.set(x, tall / 2, z)
+    scene.add(mesh)
+    return { x, z, wide, deep }
+  }
+  type Wall = ReturnType<typeof box>
+  /** How far into a wall one is, by the way they stand: from the boxes themselves, not by the engine's own answer. */
+  const into = (m: { x: number; z: number }, w: Wall, room: number) => room - Math.hypot(Math.max(0, Math.abs(m.x - w.x) - w.wide / 2), Math.max(0, Math.abs(m.z - w.z) - w.deep / 2))
+  const nearest = (all: readonly { x: number; z: number; gone: boolean }[]) => {
+    let least = Infinity
+    all.forEach((a, i) => all.forEach((b, j) => { if (j > i && !a.gone && !b.gone) least = Math.min(least, Math.hypot(a.x - b.x, a.z - b.z)) }))
+    return least
+  }
+  it.each(['person', 'cow', 'dog', 'elephant'] as const)('%s goes through no house and no one else, and still goes about', (kind) => {
+    const h = herd({ kind, count: 12, spread: 16 })
+    const walls = [box(h.scene, 5, 5, 6, 4), box(h.scene, -6, 2, 1, 9), box(h.scene, 2, -7, 8, 1), box(h.scene, -3, -3, 0.4, 0.4)]
+    const { boundingBox: b } = bodyOf(kind)
+    const room = Math.max(b?.max.x ?? 0, 0.25)
+    h.run(0.1)
+    const first = where(h)
+    for (let t = 0; t < 60; t++) {
+      h.run(0.5)
+      for (const m of h.members) for (const w of walls) if (!m.gone) expect(into(m, w, room)).toBeLessThan(0.02)
+      expect(nearest(h.members)).toBeGreaterThan(room)
+    }
+    expect(h.members.filter((m, i) => Math.hypot(m.x - first[i]![0]!, m.z - first[i]![1]!) > 2).length).toBeGreaterThan(6)
+  })
+  it('finds the way round what stands across its path, and gets to the end of it', () => {
+    const h = herd({ kind: 'person', count: 3, path: [[-15, 0], [15, 0]] })
+    const wall = box(h.scene, 0, 0, 1, 8)
+    const ends = [false, false]
+    for (let t = 0; t < 160; t++) {
+      h.run(0.5)
+      for (const m of h.members) {
+        expect(into(m, wall, 0.25)).toBeLessThan(0.02)
+        if (m.x < -13) ends[0] = true
+        if (m.x > 13) ends[1] = true
+      }
+    }
+    expect(ends).toEqual([true, true])
+  })
+  it('walks neither into lava nor into a lake that is painted on the land', () => {
+    const lava = (x: number, _z: number) => (x > 3 ? { top: 1, floor: 0, depth: 1, runX: 0, runZ: 0, heat: 1, dense: 2600 } : null)
+    const h = herd({ kind: 'person', count: 12, spread: 12 }, { liquids: [lava], land: { size: 60, level: null, metre: 1, dug: 0, heightAt: () => 0, lake: (x) => x < -4 } })
+    for (let t = 0; t < 40; t++) { h.run(0.5); for (const m of h.members) { expect(m.x).toBeLessThanOrEqual(3); expect(m.x).toBeGreaterThanOrEqual(-4) } }
+  })
+  it('walks up on what the page has laid down', () => {
+    const h = herd({ kind: 'person', count: 6, spread: 5 })
+    box(h.scene, 0, 0, 30, 30, 0.3)
+    h.run(6)
+    for (const m of h.members) expect(m.y).toBeCloseTo(0.3)
+  })
+  it('is thrown down by what the page drives into it, and gets up again', () => {
+    const h = herd({ kind: 'person', count: 1, spread: 0.01, walks: false })
+    const cart = new Mesh(new BoxGeometry(2, 1.6, 2), new MeshStandardMaterial())
+    cart.position.set(-15, 0.8, 0)
+    h.scene.add(cart)
+    h.run(0.5)
+    let down = 0
+    for (let t = 0; t < 100; t++) { cart.position.x += 0.3; h.run(0.05); down = Math.max(down, h.members[0]!.down ?? 0) }
+    expect(down).toBe(1)
+    h.run(6)
+    expect(h.members[0]!.down).toBe(0)
+  })
+  it('stands beside what is put on the place asked for, not in it', () => {
+    const h = herd({ kind: 'horse', count: 3, at: [0, 0], spread: 2, walks: false })
+    const house = box(h.scene, 0, 0, 5, 5)
+    h.run(0.1)
+    for (const m of h.members) { expect(m.gone).toBe(false); expect(into(m, house, 1)).toBeLessThan(0.02) }
+    expect(nearest(h.members)).toBeGreaterThan(1)
   })
 })

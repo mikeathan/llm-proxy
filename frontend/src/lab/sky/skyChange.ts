@@ -40,7 +40,7 @@ export function changingSky(stage: Lit, { air, clouds, stars, follow }: Sky) {
       air.sun.normalize()
       if (sun) {
         const away = sun.position.distanceTo(sun.target.position)
-        const up = Math.max(MathUtils.degToRad(LOWEST_SUN), Math.asin(air.sun.y))
+        const up = Math.max(MathUtils.degToRad(LOWEST_SUN), Math.asin(Math.min(1, air.sun.y)))
         sun.position.setFromSphericalCoords(away, Math.PI / 2 - up, Math.atan2(air.sun.x, air.sun.z)).add(sun.target.position)
       }
     }

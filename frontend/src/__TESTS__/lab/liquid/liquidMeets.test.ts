@@ -1,4 +1,4 @@
-import { type Mesh } from 'three'
+import { BoxGeometry, Mesh, MeshStandardMaterial } from 'three'
 import { describe, expect, it, vi } from 'vitest'
 import { liquid } from '../../../lab/liquid/liquid'
 import type { LabSceneShares } from '../../../types/lab'
@@ -10,7 +10,7 @@ function setting(options: LabLiquidOptions, before: (shares: LabSceneShares) => 
   before(shares)
   const made = liquid(stage, { size: 40, cells: 80, ...options })
   /** The strand is the last thing that was put into the scene. */
-  return { made, run, shares, strand: () => scene.children[scene.children.length - 1] as Mesh }
+  return { made, run, scene, shares, strand: () => scene.children[scene.children.length - 1] as Mesh }
 }
 const slope = (x: number) => 8 - x * 0.4
 
@@ -54,6 +54,33 @@ describe('a strand poured from a height', () => {
     made.reset()
     expect(strand().visible).toBe(false)
     expect(made.depthAt(0, 0)).toBe(0)
+  })
+})
+
+describe('a thick liquid and what the page has built', () => {
+  const block = (scene: ReturnType<typeof labStage>['scene'], size: [number, number, number], at: [number, number, number]) => {
+    const mesh = new Mesh(new BoxGeometry(...size), new MeshStandardMaterial())
+    mesh.position.set(...at)
+    scene.add(mesh)
+    return mesh
+  }
+  it.each(['lava', 'mud', 'honey'] as const)('%s goes round a wall, and not through it, also one that is set there later', (kind) => {
+    const { made, run, scene } = setting({ kind, ground: slope })
+    block(scene, [2, 9, 10], [4, slope(4) + 4, 0])
+    made.source(-6, 0, { rate: 6, radius: 2 })
+    run(0.3)
+    made.run(60)
+    expect(made.depthAt(4, 0)).toBe(0)
+    expect(made.depthAt(0, 0)).toBeGreaterThan(0)
+    expect(Math.max(...Array.from({ length: 16 }, (_v, k) => made.depthAt(4, k + 5.7)), ...Array.from({ length: 16 }, (_v, k) => made.depthAt(4, -k - 5.7)))).toBeGreaterThan(0)
+  })
+  it('goes below a bridge', () => {
+    const { made, run, scene } = setting({ kind: 'mud', ground: slope })
+    block(scene, [2, 0.5, 14], [2, slope(2) + 4, 0])
+    made.source(-6, 0, { rate: 6, radius: 2 })
+    run(0.3)
+    made.run(40)
+    expect(made.depthAt(2, 0)).toBeGreaterThan(0)
   })
 })
 

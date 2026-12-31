@@ -25,5 +25,8 @@ export interface LabMember { x: number; y: number; z: number; turn: number; /** 
   /** 0 to 1: how far one has fallen; for how much longer one lies; the last blast whose wave has met them (lab/life/knock.ts). */ down?: number; lies?: number; struck?: number }
 
 /** The bodies of some of one kind, drawn at once; whoever has them says where each is. */
-export interface LabHerd { mesh: Object3D; members: LabMember[]; /** Draws them as they are now, after `dt` seconds. */ show(dt: number): void }
+export interface LabHerd { mesh: Object3D; members: LabMember[]; /** Half of how long or wide one is, whichever is more, and how tall, in the scene's units. */ room: number; tall: number; /** Draws them as they are now, after `dt` seconds. */ show(dt: number): void }
 export type LabHerdMaker = (kind: LabBeing, count: number, metre: number, seed: number) => LabHerd
+
+/** The side on which one goes round what is in the way, 1 for the right, and for how much longer, in seconds (lab/life/steer.ts). */
+export interface LabSteered { side: number; keeps: number }

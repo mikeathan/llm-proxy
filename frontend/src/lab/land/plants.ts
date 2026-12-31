@@ -36,6 +36,9 @@ const PATCH = { trees: 2400, rocks: 600, apart: 0.55, rocksApart: 0.6 }
 const [LOT, LOT_DEEP, ROAD_CLEAR] = [6, 8, 5]
 /** The front of a narrow house, against its usual one; and how far a trunk or a stone stays from a wall, in tree heights. */
 const [NARROW, BY_A_WALL] = [0.85, 0.2]
+/** How thick a trunk is against its tree's height and half a rock against its own; how high the lowest rock is that one goes round, in metres; and by squares
+ * how wide they are looked up, in tree heights. */
+const [TRUNK, ROCK, LOW_ROCK, TRUNKS] = [0.035, 0.6, 0.8, 1]
 const UP = new Vector3(0, 1, 0)
 
 type Kind = LabPlant | LabHouse
@@ -187,6 +190,32 @@ export function plantsOf(plan: LabLandPlan, few: boolean, woods: (x: number, z: 
       }
     }
     stands.anew()
+    trunks = null
+  }
+  /** Trunks and rocks by squares, for who walks among them: made when somebody first asks. */
+  let trunks: Map<string, { stand: LabStand<Kind>; i: number; x: number; z: number; thick: number }[]> | null = null
+  const square = (v: number) => Math.floor(v / (TRUNKS * treeHeight))
+  function standsAt(x: number, z: number, room: number): boolean {
+    if (!trunks) {
+      trunks = new Map()
+      for (const stand of planted) {
+        if (stand.kind === 'tuft') continue
+        for (let i = 0; i < stand.count; i++) {
+          const [px, pz, wide, high] = [stand.matrices[i * 16 + 12]!, stand.matrices[i * 16 + 14]!, Math.hypot(stand.matrices[i * 16]!, stand.matrices[i * 16 + 2]!), stand.matrices[i * 16 + 5]!]
+          // A stone that is stepped over is in nobody's way.
+          if (stand.kind === 'rock' && high < LOW_ROCK * metre) continue
+          const key = `${square(px)}/${square(pz)}`
+          const cell = trunks.get(key) ?? []
+          cell.push({ stand, i, x: px, z: pz, thick: stand.kind === 'rock' ? wide * ROCK : wide * TRUNK })
+          trunks.set(key, cell)
+        }
+      }
+    }
+    if (sites?.covers(x, z, room)) return true
+    for (let i = square(x) - 1; i <= square(x) + 1; i++) for (let k = square(z) - 1; k <= square(z) + 1; k++) {
+      if (trunks.get(`${i}/${k}`)?.some((t) => Math.hypot(t.x - x, t.z - z) < t.thick + room && (t.stand.state[t.i] === WHOLE || t.stand.state[t.i] === CHARRED))) return true
+    }
+    return false
   }
   /** As near as a tree has to be to be the one that is felled. */
   const ROOT_REACH = 0.01
@@ -240,5 +269,5 @@ export function plantsOf(plan: LabLandPlan, few: boolean, woods: (x: number, z: 
       },
     }
   }
-  return { stands, plant, burn, fell, wash, eachTree, char, one }
+  return { stands, plant, burn, fell, wash, eachTree, char, one, standsAt }
 }

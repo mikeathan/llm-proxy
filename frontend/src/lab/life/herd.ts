@@ -84,5 +84,7 @@ export function herdOf(kind: LabBeing, count: number, metre: number, seed: numbe
     mesh.visible = any
     mesh.instanceMatrix.needsUpdate = gait.needsUpdate = true
   }
-  return { mesh, members, show }
+  geometry.computeBoundingBox()
+  const { min, max } = geometry.boundingBox!
+  return { mesh, members, show, room: metre * Math.max(max.x, -min.x, max.z, -min.z), tall: metre * max.y }
 }

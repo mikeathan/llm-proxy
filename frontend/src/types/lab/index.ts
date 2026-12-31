@@ -1,4 +1,5 @@
 import type { LabHidden } from './field'
+import type { LabFooting, LabSolids } from './solids'
 import type { LabField } from './field'
 import type { DataTexture, BufferGeometry, Color, ColorRepresentation, DirectionalLight, MeshStandardMaterialParameters, Object3D, PerspectiveCamera, Scene, Vector2, Vector3, WebGLRenderer } from 'three'
 import type { OrbitControls } from 'three/examples/jsm/controls/OrbitControls.js'
@@ -300,6 +301,10 @@ export interface LabSceneShares {
   orbit?: boolean
   /** The top of the ground or the water at a place, as the camera knows it (lab/camera/cameraFloor.ts). */
   topAt?: (x: number, z: number) => number | null
+  /** The solid ground at a place, whoever made it (lab/field/footing.ts). */
+  footing?: LabFooting
+  /** What stands in the scene and who goes about in it (lab/field/solids.ts). */
+  solids?: LabSolids
   /** The light the page chose for its stage, and whether it left the background as it was. */
   setting?: LabSceneSetting
   /** The colours of the sky, where there is one. */

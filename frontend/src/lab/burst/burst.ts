@@ -6,6 +6,8 @@ import { clotsOf } from './clots'
 import { BURSTS } from './kinds'
 import { particles } from '../looks/particles'
 import { isSmall } from '../small'
+import { footingOf } from '../field/footing'
+import { solidsOf } from '../field/solids'
 import { vec } from '../vec'
 
 // What goes off, for the Lab's stage (ADR-0198): fx.burst(stage, options). A flash, burning gas, pieces thrown out in arcs that land and cool, and behind them a
@@ -81,8 +83,9 @@ export function burst(stage: LabStage, given: LabBurstOptions = {}, clock = (glo
   let again = true
   let first = true
 
+  const [footing, solids] = [footingOf(stage.scene), solidsOf(stage.scene)]
   const groundAt = (x: number, z: number) => {
-    const y = options.ground?.(x, z) ?? shares.land?.heightAt(x, z) ?? shares.city?.ground.heightAt(x, z)
+    const y = options.ground?.(x, z) ?? (shares.land || shares.city || footing.own() ? footing(x, z) : undefined)
     return y !== undefined && Number.isFinite(y) ? y : Math.min(0, home.y)
   }
   const waterAt = (x: number, z: number) => {
@@ -181,7 +184,7 @@ export function burst(stage: LabStage, given: LabBurstOptions = {}, clock = (glo
     const puff: LabPuff = { position: mouth(home, self.height, wide), spread: wide, velocity: speed.copy(axis).multiplyScalar(self.height * 0.25), size: self.height * 0.035, grow: 3, life: 5, color: pick(colors), opacity: kind.opacity * 0.35 }
     cloud.emit(puff)
   }
-  stage.onFrame((dt) => {
+  stage.onFrame((dt, time) => {
     opened = true
     if (again) for (const run of firsts) run()
     again = false
@@ -198,7 +201,8 @@ export function burst(stage: LabStage, given: LabBurstOptions = {}, clock = (glo
     smoke(dt)
     flash.left = Math.max(0, flash.left - dt)
     light.intensity = kind.flames && flash.left ? BRIGHT * flash.height ** 2 * flash.power * (flash.left / FLASH) ** 2 * (0.8 + 0.2 * Math.random()) : 0
-    clots.step(dt, { gravity: falls(), groundAt, waterAt })
+    if (clots.flying) solids.fresh(time)
+    clots.step(dt, { gravity: falls(), groundAt, waterAt, within: solids.within, landsOn: (x, z, from) => Math.max(groundAt(x, z), solids.topAt(x, z, from)) })
   })
   const clear = () => {
     running = []

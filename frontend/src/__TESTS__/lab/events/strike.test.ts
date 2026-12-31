@@ -17,7 +17,7 @@ function scene(options: LabStrikeOptions = {}) {
     scene: new Scene(), camera, sun: null, controls: { target: new Vector3(), update() {} },
     onFrame: (step: LabStep) => { steps.push(step) }, fly: (to: Vector3) => { flights.push(to.clone()); camera.position.copy(to) },
   } as unknown as LabStage
-  const city = { hit: vi.fn((..._: unknown[]) => [] as unknown[]), crater: vi.fn(() => true), burn: vi.fn(), ground: { heightAt: () => 0 } }
+  const city = { hit: vi.fn((..._: unknown[]) => [] as unknown[]), crater: vi.fn(() => true), burn: vi.fn(), ground: { heightAt: () => 0 }, topAt: () => 0 }
   const sky = { change: vi.fn(), reset: vi.fn() }
   Object.assign(stage.scene.userData, { metre: 0.1, city, sky } as unknown as LabSceneShares)
   const clock = { beforeRestart: (run: () => void) => { restarts.push(run) } } as unknown as LabFrameClock
