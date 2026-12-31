@@ -52,11 +52,11 @@ home. 3D water is dropped (owner, 2026-12-30). The file to open first: `frontend
 
 ## Branch and checks
 
-Branch `worktree-bridge-cse_01LKRSuNav1D6BAUszK2NDTb`, PR #586 (draft). Run on 2026-12-31: `npm test` (6566 passed), `npm run build`, `go test ./...`,
-`go run ./tools/check-complexity/` (no new violations), `./scripts/check-agent-harness.sh`, and `npm run test:visual` (1182 passed, 125 skipped, 3 failed
-on the narrow screen: two tests had timing faults, since fixed and run 32 times without a failure; the full-screen one passed 30 times alone). Not run:
-the full visual suite again after those two test fixes, and no CI runs Playwright.
+Branch `worktree-bridge-cse_01LKRSuNav1D6BAUszK2NDTb`, pushed, PR #586 (draft, not merged; `main` had nothing newer). Run on the last code on 2026-12-31:
+`npm test` (6568 passed), `npm run build`, `npm run test:visual` (1185 passed, 125 skipped), `go build ./...`, the harness check. `go test ./...` and
+complexity passed before the last frontend-only changes. No CI workflow runs Playwright.
 
 **Traps:** Lab browser specs reuse whatever serves port 5199, so run one at a time, and do not edit source while they run (the dev server reloads). The
 frame fakes `performance.now`: take the real one before the library loads when timing a scene. Without a graphics chip the Lab specs are about five times
-slower and time out beside each other: rerun with `--workers=1`.
+slower and time out beside each other: rerun with `--workers=1`. The full-screen spec failed once under full load and not in 30 runs alone, nor in the
+next full run.
