@@ -2,6 +2,7 @@ import { ruinsOf } from '../events/ruin'
 import { fieldOf } from '../field/field'
 import { BufferAttribute, Color, Mesh, MeshStandardMaterial, PlaneGeometry } from 'three'
 import type { LabSceneShares, LabStage } from '../../types/lab'
+import type { LabStanding } from '../../types/lab/physics'
 import type { LabLiquid, LabLiquidOptions, LabLiquidSource, LabPourOptions, LabThickFelt } from '../../types/lab/liquid'
 import { HEAT_GLSL } from '../looks/heat'
 import { thickFlow } from './flow'
@@ -10,6 +11,9 @@ import { strandOf } from './strand'
 import { noisePicture } from '../looks/noise'
 import { particles } from '../looks/particles'
 import { isSmall } from '../small'
+import { footingOf } from '../field/footing'
+import { solidsOf } from '../field/solids'
+import type { LabSolid } from '../../types/lab/solids'
 
 // Thick liquids for the Lab's stage (ADR-0197): fx.liquid(stage, options). Lava, molten metal, mud, oil, honey or slime that comes out where the page says, finds
 // its own way over whatever ground there is, and hardens where it is hot. The page writes no blobs of its own.
@@ -34,6 +38,8 @@ const FELLS = 1500
 const FELLS_DEEP = 0.4
 /** A house comes down in what is so many metres deep, and sooner in what runs fast. */
 const WRECKS = 5
+/** A block whose foot is no higher over the ground than this share of the square is in its way. */
+const OVERHANGS = 0.004
 /** How fast a strand falls where the scene has no gravity of its own, for a size of 1, and how much wider than itself it lands. */
 const FALLS = 0.5
 const LANDS = 1.8
@@ -69,14 +75,17 @@ const BEND = `#include <normal_fragment_maps>
 const SHINE = `#include <emissivemap_fragment>
   totalEmissiveRadiance += heatColour(glows);`
 
+/** How many of its places a look for steam goes through at the most: hot liquid far from any water would else be searched whole at every picture. */
+const SEARCHED = 400
+
 const share = (v: unknown, usual: number) => (typeof v === 'number' && Number.isFinite(v) && v >= 0 ? v : usual)
 
-/** How high the houses of a city stand at each point of a square grid. */
-function housesOn(city: LabSceneShares['city'], tall: Float32Array, n: number, size: number) {
+/** How high the houses of a city, and the boxes of the page, stand at each point of a square grid. */
+function housesOn(city: LabSceneShares['city'], tall: Float32Array, n: number, size: number, boxes: readonly LabStanding[]) {
   tall.fill(0)
   const cell = size / (n - 1)
   const at = (v: number) => (v + size / 2) / cell
-  for (const b of city?.standing ?? []) {
+  for (const b of [...(city?.standing ?? []), ...boxes]) {
     const reach = Math.hypot(b.width, b.depth) / 2
     const [cos, sin] = [Math.cos(b.turn), Math.sin(b.turn)]
     for (let k = Math.max(0, Math.ceil(at(b.z - reach))); k <= Math.min(n - 1, at(b.z + reach)); k++) for (let a = Math.max(0, Math.ceil(at(b.x - reach))); a <= Math.min(n - 1, at(b.x + reach)); a++) {
@@ -92,12 +101,24 @@ export function liquid(stage: LabStage, given: LabLiquidOptions = {}): LabLiquid
   const kind = KINDS[options.kind as keyof typeof KINDS] ?? KINDS.lava
   const size = share(options.size, 0) || shares.land?.size || SIZE
   const n = Math.max(24, Math.min(256, Math.round(share(options.cells, 0) || (isSmall() ? CELLS.few : CELLS.full))))
-  const bare = typeof options.ground === 'function' ? options.ground : (x: number, z: number) => shares.land?.heightAt(x, z) ?? shares.city?.ground.heightAt(x, z) ?? 0
+  const [footing, solids] = [footingOf(stage.scene), solidsOf(stage.scene)]
+  const bare = typeof options.ground === 'function' ? options.ground : footing
   /** It goes round what stands of a city, and over what has come down. */
   const tall = new Float32Array(n * n)
   const point = (v: number) => Math.round(((v + size / 2) / size) * (n - 1))
   const ground = (x: number, z: number) => bare(x, z) + tall[point(z) * n + point(x)]!
-  housesOn(shares.city, tall, n, size)
+  /** The walls and blocks a page has set on the ground: what hangs over it lets the liquid through below, and what is hollow or round may be what holds it. */
+  function boxesOf(): LabStanding[] {
+    const found: LabStanding[] = []
+    solids.each((s: LabSolid) => {
+      const y = bare(s.x, s.z)
+      if ((s.of as Mesh).geometry.type !== 'BoxGeometry' || !(s.low < y + OVERHANGS * size) || !(s.high > y)) return
+      found.push({ x: s.x, z: s.z, width: 2 * s.halfX, depth: 2 * s.halfZ, height: s.high - y, turn: Math.atan2(s.sin, s.cos) })
+    })
+    return found
+  }
+  housesOn(shares.city, tall, n, size, boxesOf())
+  let met = solids.changed
   const cools = share(options.cools, kind.cools)
   const flow = thickFlow({ size, cells: n, ground, speed: share(options.speed, kind.speed), stands: share(options.stands, kind.stands), cools })
   const waterAt = (x: number, z: number) => shares.water?.(x, z) ?? shares.sea?.(x, z)
@@ -132,7 +153,7 @@ export function liquid(stage: LabStage, given: LabLiquidOptions = {}): LabLiquid
   const total = new Float32Array(n * n)
   /** What it is drawn on: a house in its way is no hill. */
   const base = new Float32Array(n * n)
-  const measure = () => { for (let i = 0; i < base.length; i++) { const y = shares.city ? bare(flow.xOf(i), flow.zOf(i)) : flow.ground[i]!; base[i] = Number.isFinite(y) ? y : 0 } }
+  const measure = () => { for (let i = 0; i < base.length; i++) { const y = tall[i]! > 0 ? bare(flow.xOf(i), flow.zOf(i)) : flow.ground[i]!; base[i] = Number.isFinite(y) ? y : 0 } }
   const { depth, rock, heat, usual, cell } = flow
   /** Between two of its points a round ground stands higher than the sheet, which would be lost in it: so much. */
   const rise = new Float32Array(n * n)
@@ -149,7 +170,8 @@ export function liquid(stage: LabStage, given: LabLiquidOptions = {}): LabLiquid
   let stood = standing()
   /** Looks at the ground again, with what stands on it. */
   function survey() {
-    housesOn(shares.city, tall, n, size)
+    housesOn(shares.city, tall, n, size, boxesOf())
+    met = solids.changed
     stood = standing()
     flow.survey()
     rises()
@@ -168,7 +190,8 @@ export function liquid(stage: LabStage, given: LabLiquidOptions = {}): LabLiquid
     for (let i = 0; i < total.length; i++) {
       const all = total[i]!
       const over = all / usual
-      at.setY(i, base[i]! + rise[i]! + all - SUNK * usual * Math.max(0, 1 - over * 3))
+      // What has come over a wall or a block lies on it.
+      at.setY(i, base[i]! + (depth[i]! + rock[i]! > 0 ? tall[i]! : 0) + rise[i]! + all - SUNK * usual * Math.max(0, 1 - over * 3))
       thick.setXYZW(i, over, flow.runX[i]!, flow.runZ[i]!, all > 0 ? rock[i]! / (rock[i]! + depth[i]! + 1e-9) : 0)
       // A dry point beside the flow is as hot, or the edge would be dark.
       let warm = heat[i]!
@@ -243,7 +266,7 @@ export function liquid(stage: LabStage, given: LabLiquidOptions = {}): LabLiquid
     const most = Math.max(1, Math.round(STEAMS * dt))
     if (Math.random() > STEAMS * dt) return
     let made = 0
-    for (let tries = 0; tries < depth.length && made < most; tries++) {
+    for (let tries = 0; tries < SEARCHED && made < most; tries++) {
       looked = (looked + 7919) % depth.length
       if (heat[looked]! < BURNS || depth[looked]! <= 0) continue
       const [x, z] = [flow.xOf(looked), flow.zOf(looked)]
@@ -320,7 +343,8 @@ export function liquid(stage: LabStage, given: LabLiquidOptions = {}): LabLiquid
     if (!!shares.city !== towns) { towns = !towns; survey() }
     // It fills a hole that is dug in its way.
     const holes = shares.land?.dug ?? 0
-    const other = holes !== dug
+    solids.fresh(time)
+    const other = holes !== dug || solids.changed !== met
     if (other) { dug = holes; survey() }
     const changed = flow.advance(dt)
     if (changed) hiss(dt)

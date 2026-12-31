@@ -2,6 +2,7 @@ import { BoxGeometry, BufferAttribute, BufferGeometry, Matrix4 } from 'three'
 import { mergeGeometries } from 'three/examples/jsm/utils/BufferGeometryUtils.js'
 import type { LabHouse, LabPlantShapes } from '../../types/lab/land'
 import { FIXED, painted } from './shapes'
+import { FOUNDATION } from './sites'
 
 // The houses of villages and suburbs, in metres, with their front towards z: one shape with windows, a door and a chimney for near, one of a dozen faces for far.
 
@@ -43,31 +44,31 @@ function windows(w: number, d: number, storeys: number, across: number, shutters
   return out
 }
 const walls = (w: number, h: number, d: number, x = 0, z = 0) => box(x, -1.2, z, w, h + 1.2, d, WHITE, 0.72, 1.02)
-/** The stone a house stands on. */
-const plinth = (w: number, d: number) => box(0, -1.2, 0, w + 0.24, 1.6, d + 0.24, STONE, 0.7, 1)
+/** The stone a house stands on, down to the lowest ground under it: on a slope much of it is seen. */
+const plinth = (w: number, d: number, x = 0, z = 0) => box(x, -FOUNDATION, z, w + 0.24, FOUNDATION + 0.4, d + 0.24, STONE, 0.7, 1)
 
 const MAKE: Record<LabHouse, () => LabPlantShapes> = {
   cottage: () => {
-    const base = () => [walls(9.5, 3.2, 7), ...roof(0, 0, 9.5, 7, 3.2, 3, TILE)]
-    return { near: mergeGeometries([...base(), ...windows(9.5, 7, 1, 4, 0), plinth(9.5, 7), box(2.6, 4.6, -0.8, 0.8, 2.4, 0.8, '#7c5646')]), far: mergeGeometries(base()) }
+    const base = () => [plinth(9.5, 7), walls(9.5, 3.2, 7), ...roof(0, 0, 9.5, 7, 3.2, 3, TILE)]
+    return { near: mergeGeometries([...base(), ...windows(9.5, 7, 1, 4, 0), box(2.6, 4.6, -0.8, 0.8, 2.4, 0.8, '#7c5646')]), far: mergeGeometries(base()) }
   },
   house: () => {
-    const base = () => [walls(9, 5.6, 8), ...roof(0, 0, 9, 8, 5.6, 2.9, SLATE), walls(4, 2.7, 5, 6.2, 0.6), ...roof(6.2, 0.6, 4, 5, 2.7, 1.5, SLATE)]
-    return { near: mergeGeometries([...base(), ...windows(9, 8, 2, 4, 2), plinth(9, 8), box(-2.8, 6.8, -0.9, 0.9, 2.6, 0.9, '#6f5348'), box(6.2, 0, 3.1, 2.6, 2.1, 0.12, '#cfc9bd')]), far: mergeGeometries(base()) }
+    const base = () => [plinth(9, 8), plinth(4, 5, 6.2, 0.6), walls(9, 5.6, 8), ...roof(0, 0, 9, 8, 5.6, 2.9, SLATE), walls(4, 2.7, 5, 6.2, 0.6), ...roof(6.2, 0.6, 4, 5, 2.7, 1.5, SLATE)]
+    return { near: mergeGeometries([...base(), ...windows(9, 8, 2, 4, 2), box(-2.8, 6.8, -0.9, 0.9, 2.6, 0.9, '#6f5348'), box(6.2, 0, 3.1, 2.6, 2.1, 0.12, '#cfc9bd')]), far: mergeGeometries(base()) }
   },
   flats: () => {
-    const base = () => [walls(17, 11.5, 11), box(0, 11.5, 0, 17.4, 0.7, 11.4, '#8d8a84')]
+    const base = () => [plinth(17, 11), walls(17, 11.5, 11), box(0, 11.5, 0, 17.4, 0.7, 11.4, '#8d8a84')]
     const bands = [0, 1, 2, 3].flatMap((s) => [1, -1].map((z) => box(0, 1 + s * 2.8, z * 5.5, 15.6, 1.2, 0.14, '#6c7176')))
-    return { near: mergeGeometries([...base(), ...windows(17, 11, 4, 7), plinth(17, 11), box(4, 12.2, 1, 3, 2.2, 3, '#9b9993')]), far: mergeGeometries([...base(), ...bands]) }
+    return { near: mergeGeometries([...base(), ...windows(17, 11, 4, 7), box(4, 12.2, 1, 3, 2.2, 3, '#9b9993')]), far: mergeGeometries([...base(), ...bands]) }
   },
   church: () => {
     const tower = (w: number) => { const [y, t] = [15, 25]; const [a, b] = [-9.5 - w, -9.5 + w]; const p = [-9.5, t, 0]; return shape([a, y, w, b, y, w, ...p, b, y, w, b, y, -w, ...p, b, y, -w, a, y, -w, ...p, a, y, -w, a, y, w, ...p], SLATE) }
-    const base = () => [walls(16, 6.5, 8.5), ...roof(0, 0, 16, 8.5, 6.5, 5, SLATE), walls(5, 15, 5, -9.5), tower(2.8)]
+    const base = () => [plinth(16, 8.5), plinth(5, 5, -9.5), walls(16, 6.5, 8.5), ...roof(0, 0, 16, 8.5, 6.5, 5, SLATE), walls(5, 15, 5, -9.5), tower(2.8)]
     return { near: mergeGeometries([...base(), ...[1, -1].flatMap((z) => [0, 1, 2, 3].map((i) => box(-5 + i * 3.6, 1.6, z * 4.25, 1.1, 3.4, 0.14, WINDOW))), box(-9.5, 0, 2.5, 1.7, 3, 0.14, DOOR), box(-9.5, 11, 2.5, 1.2, 2.2, 0.14, WINDOW)]), far: mergeGeometries(base()) }
   },
   adobe: () => {
-    const base = () => [walls(9, 3.4, 8), box(0, 3.4, 0, 9.2, 0.35, 8.2, WHITE, 0.95, 0.95), walls(4.5, 6, 5, -1.6, -1)]
-    return { near: mergeGeometries([...base(), ...windows(9, 8, 1, 3, 1), plinth(9, 8)]), far: mergeGeometries(base()) }
+    const base = () => [plinth(9, 8), walls(9, 3.4, 8), box(0, 3.4, 0, 9.2, 0.35, 8.2, WHITE, 0.95, 0.95), walls(4.5, 6, 5, -1.6, -1)]
+    return { near: mergeGeometries([...base(), ...windows(9, 8, 1, 3, 1)]), far: mergeGeometries(base()) }
   },
 }
 export const houseOf = (kind: LabHouse) => MAKE[kind]()

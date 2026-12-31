@@ -1,5 +1,5 @@
 import { describe, expect, it, vi } from 'vitest'
-import { carriedBy, feltIn, offCliffs, runAshore, seaRound } from '../../../lab/water/surf'
+import { carriedBy, feltIn, offCliffs, onLand, runAshore, seaRound } from '../../../lab/water/surf'
 import { shallowWater } from '../../../lab/water/water'
 
 // Whole minutes of water are worked out here. With coverage on a slow computer one test takes 4 of the usual 5 seconds, and now and then more.
@@ -352,6 +352,55 @@ describe('a skin of water on a cliff', () => {
     expect([tops[1], tops[4], tops[7]]).toEqual([0, 0.5, 30])
     expect(Array.from(hung)).toEqual([0, 1, 0, 0, 0, 0, 0, 0, 0])
   })
+  it('is drawn down on a slope that is no cliff too, where it hangs over water that is more than a skin, across a corner as well', () => {
+    // 0.6 of a cell over the water at the corner: a mound of water stood up a valley's side to it.
+    const depth = new Float32Array([5, 0, 0, 0, 0.05, 0, 0, 0, 0])
+    const tops = new Float32Array([0, 9, 9, 9, 1.2, 9, 9, 9, 9])
+    const hung = new Uint8Array(9)
+    offCliffs(3, 2, 0.5, depth, tops, hung)
+    expect([tops[4], hung[4]]).toEqual([0, 1])
+  })
+  it('goes all the way down where one hangs over another: the upper one was left halfway, and drew the edge beside it up', () => {
+    const depth = new Float32Array([0, 0.1, 0, 0, 0.1, 0, 0, 5, 0])
+    const tops = new Float32Array([90, 60, 90, 90, 30, 90, 90, 0, 90])
+    offCliffs(3, 2, 0.5, depth, tops, new Uint8Array(9))
+    expect([tops[1], tops[4], tops[7]]).toEqual([0, 0, 0])
+  })
+  it('stays where it runs down over more of its own kind, and where it is deep for its fall', () => {
+    const film = new Float32Array([0.05, 0, 0, 0, 0.05, 0, 0, 0, 0])
+    const deep = new Float32Array([5, 0, 0, 0, 0.4, 0, 0, 0, 0])
+    for (const depth of [film, deep]) {
+      const tops = new Float32Array([0, 9, 9, 9, 1.2, 9, 9, 9, 9])
+      offCliffs(3, 2, 0.5, depth, tops, new Uint8Array(9))
+      expect(tops[4]).toBeCloseTo(1.2)
+    }
+  })
+})
+
+describe('a film of water high over dry ground: on the top of a wall, or up a cliff', () => {
+  const upOn = (deep: number) => {
+    const depth = new Float32Array(9)
+    const tops = new Float32Array(9).fill(1)
+    ;[depth[4], tops[4]] = [deep, 20 + deep]
+    const hung = new Uint8Array(9)
+    offCliffs(3, 2, 0.5, depth, tops, hung)
+    return [Math.round(tops[4]!), hung[4]]
+  }
+  it('is drawn inside of what it lies on: it hung down from there to the ground as a sheet', () => {
+    expect(upOn(0.1)).toEqual([1, 1])
+  })
+  it('is left where it is deep enough to run over it', () => {
+    expect(upOn(4)).toEqual([24, 0])
+  })
+})
+
+describe('the stain that a flood leaves', () => {
+  it('lies on the land, but not on a slope whose edge is drawn down to the water beside it', () => {
+    expect(onLand(3, 3, 2)).toBe(true)
+    expect(onLand(2.8, 3, 2)).toBe(true)
+    expect(onLand(1, 3, 2)).toBe(false)
+    expect(onLand(3.2, 3, 2)).toBe(false)
+  })
 })
 
 describe('the edge of the water', () => {
@@ -366,8 +415,31 @@ describe('the edge of the water', () => {
   it('brings every dry point that shares a triangle with water down to it, across the corner too', () => {
     const tops = corner()
     for (const i of [1, 3, 4]) expect(tops[i]).toBe(0)
-    // Beyond its neighbours the land is left as it is.
-    expect(tops[8]).toBe(30)
+  })
+
+  it('goes by the lowest water beside it, and not by a skin far up the cliff: their mean stood the water up the rock', () => {
+    const depth = new Float32Array([5, 0, 0.1, 5, 0, 0, 5, 0, 0])
+    const tops = new Float32Array([4, 30, 36, 5, 30, 40, 4.5, 30, 40])
+    runAshore(3, depth, tops, (i) => [0, i === 2 ? 1 : 0.5], (i, _foam, mud) => { if (i === 4) expect(mud).toBe(0.5) }, 5)
+    expect(tops[4]).toBeCloseTo(4.5)
+    // Beside the skin alone it goes by that.
+    expect(tops[5]).toBe(36)
+  })
+
+  it('goes on one cell further under the land, or a sheet of it rose from there up the slope, and leaves the land beyond as it is', () => {
+    const depth = new Float32Array(25)
+    depth[0] = 46
+    const tops = new Float32Array(25).fill(30)
+    tops[0] = 0
+    // Land that lies lower than the water, behind a rise, is not filled up to it.
+    tops[10] = -7
+    const taken: number[] = []
+    runAshore(5, depth, tops, () => [0, 0], (i) => taken.push(i))
+    for (const i of [2, 7, 11, 12]) expect(tops[i]).toBe(0)
+    expect(tops[10]).toBe(-7)
+    for (const i of [3, 15, 18, 24]) expect(tops[i]).toBe(30)
+    // Only the first of them is as muddy and as white as the water.
+    expect(taken).toEqual([1, 5, 6])
   })
 })
 

@@ -58,6 +58,7 @@ export function flightOf({ camera, controls }: Eye) {
   }
   return {
     get flies() { return !!way },
+    get follows() { return !!way?.follows },
     step,
     fly(to: LabPlace3, target: LabPlace3 = controls.target.clone(), takes?: number) {
       const [place, aim] = [vec(to), vec(target)]

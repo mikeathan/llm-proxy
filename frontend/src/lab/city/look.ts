@@ -1,12 +1,13 @@
 import { Color, DataTexture, DoubleSide, FloatType, MeshDepthMaterial, MeshStandardMaterial, RGBAFormat, Vector2 } from 'three'
+import { grainFor } from '../looks/grain'
 import type { CityLook, CityTable } from '../../types/lab/city'
 
-// How a city looks (ADR-0192): windows, shop fronts, glass and roofs worked out for each point from the metres it stands at, so no picture is needed and a wall
-// is as sharp from near as from far. What was done to a building is in a small table that both the picture and the shadows read.
+// How a city looks (ADR-0192): windows, shop fronts, glass and roofs worked out for each point from the metres it stands at, so no picture of a wall is needed and it is as sharp from near as from far;
+// only a faint grain of a photograph is laid over it. What was done to a building is in a small table that both the picture and the shadows read.
 
 const ACROSS = 64
-/** Numbers a building has: harm, the share of it that stands, how far it leans along x and z for each metre of height, then a colour and how much of it. */
-const ROWS = 2
+/** Numbers a building has: harm, the share of it that stands, how far it leans along x and z for each metre of height, then a colour and how much of it, then what is whole and black of it. */
+const ROWS = 3
 
 export function tableOf(count: number): CityTable {
   const high = Math.max(1, Math.ceil(count / ACROSS)) * ROWS
@@ -17,6 +18,7 @@ export function tableOf(count: number): CityTable {
     texture,
     set(who, ...four) { data.set(four, at(who, 0)); texture.needsUpdate = true },
     tint(who, color) { data.set(color ? [color.r, color.g, color.b, 1] : [0, 0, 0, 0], at(who, 1)); texture.needsUpdate = true },
+    wear(who, held, char) { data.set([held, char, 0, 0], at(who, 2)); texture.needsUpdate = true },
     clear() { data.fill(0); for (let who = 0; who < count; who++) data[at(who, 0) + 1] = 1; texture.needsUpdate = true },
   }
   table.clear()
@@ -33,7 +35,7 @@ transformed.xz += done.zw * transformed.y + sway * pow(max(transformed.y, 0.0) /
 transformed.y -= (1.0 - done.y) * foot.z;`
 
 const PARTS = `
-varying vec2 vWall; varying vec4 vLook; varying vec4 vDone; varying vec4 vTint; varying vec3 vWorld; varying float vStreet;`
+varying vec2 vWall; varying vec4 vLook; varying vec4 vDone; varying vec4 vTint; varying vec4 vWear; varying vec3 vWorld; varying float vStreet;`
 export const HELP = `
 float h1(vec2 p) { vec3 q = fract(vec3(p.xyx) * 0.1031); q += dot(q, q.yzx + 33.33); return fract((q.x + q.y) * q.z); }
 float n2(vec2 p) { vec2 i = floor(p), f = fract(p); f = f * f * (3.0 - 2.0 * f); return mix(mix(h1(i), h1(i + vec2(1, 0)), f.x), mix(h1(i + vec2(0, 1)), h1(i + vec2(1, 1)), f.x), f.y); }
@@ -62,18 +64,26 @@ vec3 roomBehind(vec2 at, vec3 ray, vec2 size, float one) {
 `
 
 const PAINT = `
+  // The grain of a photograph of fine ground, as even as plaster, by the metres of the wall or of the roof (looks/grain.ts).
+  float rough1 = 1.0 + (texture2D(photo, (vLook.y > 1.5 ? vWorld.xz / unit : vWall) / 3.0).r * 1.992 - 1.0) * 1.3;
   glassy = 0.0; mirror = vec3(0.0); lamps = vec3(0.0);
   float run = vLook.x, kind = vLook.y, seed = vLook.z, top = vLook.w, harm = vDone.x, up = vWall.y;
   vec3 wall = mix(diffuseColor.rgb, vTint.rgb, vTint.a);
   // Nothing that stands in the air for years keeps its full colour.
   wall = mix(vec3(dot(wall, vec3(0.3, 0.55, 0.15))), wall, 0.8);
+  if (!(kind > 0.5 && kind < 1.5)) wall *= rough1;
   vec3 base = wall;
   float manner = isGlassKind(kind) ? 0.9 : fract(seed * 23.7);
   bool isWall = kind < 1.5, isGlass = kind > 0.5 && kind < 1.5, isRoof = kind > 1.5 && kind < 2.5;
-  if (harm > 0.45) {
-    if (!isWall) discard;
+  // How far it has broken up: all the way, unless it is still on its way down.
+  float broke = 1.0 - vWear.x;
+  if (harm > 0.45 && broke > 0.02) {
+    // What is not wall goes piece by piece as the house comes down, not all at once.
+    if (!isWall && h1(floor(vWorld.xz / (unit * 3.0)) + seed * 19.0) < smoothstep(0.03, 0.75, broke)) discard;
+  }
+  if (harm > 0.45 && isWall) {
     // What is left ends in a torn edge, which takes no more than half of what stands: of a low house nothing else would be left.
-    float whole1 = top * 0.12 + 7.0, torn = min(1.0, vDone.y * top * 0.55 / whole1);
+    float whole1 = top * 0.12 + 7.0, torn = min(1.0, vDone.y * top * 0.55 / whole1) * smoothstep(0.0, 0.8, broke);
     if (up > top - torn * ((top * 0.12 + 5.0) * n2(vec2(vWall.x * 0.35 + seed * 91.0, 3.0)) + 2.0 * h1(vec2(floor(vWall.x / 2.5), seed * 40.0)))) discard;
   }
   float streak = n2(vec2(vWall.x * 0.6 + seed * 37.0, up * 0.05)) * 0.5 + n2(vec2(vWall.x * 3.0, up * 0.25 + seed * 9.0)) * 0.5;
@@ -138,9 +148,12 @@ const PAINT = `
     } else wall *= (0.86 + 0.26 * h1(floor(vec2(r1.x / 0.6, up / 0.35)))) * (1.0 - 0.28 * near1 * bar(up / 0.35, 0.0, 0.2, fwidth(up) / 0.35));
     diffuseColor.rgb = wall * (0.74 + 0.45 * grit);
   } else diffuseColor.rgb = wall * (0.8 + 0.32 * streak) * (1.0 - 0.4 * bar(up / 0.4, 0.0, 0.3, fwidth(up) / 0.4) * step(0.5, fract(seed * 77.0)));
-  diffuseColor.rgb = mix(diffuseColor.rgb, vec3(0.055, 0.048, 0.042), clamp(harm * (0.75 + 0.7 * streak), 0.0, 0.95));
+  // What is broken is grey with its own dust; black is what has burnt, and only as long as it has.
+  diffuseColor.rgb = mix(diffuseColor.rgb, vec3(0.20, 0.175, 0.15), clamp(harm * broke * (0.3 + 0.5 * streak), 0.0, 0.62));
+  diffuseColor.rgb = mix(diffuseColor.rgb, vec3(0.055, 0.048, 0.042), clamp(vWear.y * (0.75 + 0.7 * streak), 0.0, 0.95));
   // The inner side of the edge of a roof is a wall too; what else is seen from behind is the inside of a ruin.
-  if (!gl_FrontFacing && (harm > 0.45 || up < top - 1.2)) { diffuseColor.rgb = vec3(0.05, 0.045, 0.04); glassy = 0.0; lamps = vec3(0.0); }
+  if (!gl_FrontFacing && ((harm > 0.45 && broke > 0.02) || up < top - 1.2)) { // Its own walls seen from inside, in shade: one grey for every house made what was left of them a slab.
+    diffuseColor.rgb = mix(mix(wall * 0.45, vec3(0.13, 0.115, 0.10), 0.35), vec3(0.04, 0.035, 0.03), vWear.y); glassy = 0.0; lamps = vec3(0.0); }
   // Less light reaches the foot of a street.
   diffuseColor.rgb *= mix(0.62, 1.0, smoothstep(0.0, 14.0, up));`
 
@@ -151,10 +164,10 @@ export function lookOf(table: CityTable, air: { top: Color; horizon: Color }, me
   const moved = { table: { value: table.texture }, sway }
   const walls = new MeshStandardMaterial({ vertexColors: true, roughness: 0.88, side: DoubleSide })
   walls.onBeforeCompile = (s) => {
-    Object.assign(s.uniforms, moved, { night, low, unit: { value: metre }, skyTop: { value: air.top }, skyLow: { value: air.horizon } })
+    Object.assign(s.uniforms, moved, { night, low, photo: { value: grainFor('earth') }, unit: { value: metre }, skyTop: { value: air.top }, skyLow: { value: air.horizon } })
     s.vertexShader = s.vertexShader.replace('#include <common>', `#include <common>${PLACE}\nattribute vec2 wall; attribute vec4 look;${PARTS}`)
-      .replace('#include <begin_vertex>', `#include <begin_vertex>\nvWall = wall; vLook = look;${MOVE}\nvDone = done; vTint = tableAt(1.0); vStreet = transformed.y; vWorld = (modelMatrix * vec4(transformed, 1.0)).xyz;`)
-    s.fragmentShader = s.fragmentShader.replace('#include <common>', `#include <common>\nuniform vec3 skyTop; uniform vec3 skyLow; uniform float night; uniform float low; uniform float unit;${PARTS}${HELP}${ROOM}\nbool isGlassKind(float k) { return k > 0.5 && k < 1.5; }\nfloat glassy; vec3 mirror; vec3 lamps;`)
+      .replace('#include <begin_vertex>', `#include <begin_vertex>\nvWall = wall; vLook = look;${MOVE}\nvDone = done; vTint = tableAt(1.0); vWear = tableAt(2.0); vStreet = transformed.y; vWorld = (modelMatrix * vec4(transformed, 1.0)).xyz;`)
+    s.fragmentShader = s.fragmentShader.replace('#include <common>', `#include <common>\nuniform vec3 skyTop; uniform vec3 skyLow; uniform float night; uniform float low; uniform float unit; uniform sampler2D photo;${PARTS}${HELP}${ROOM}\nbool isGlassKind(float k) { return k > 0.5 && k < 1.5; }\nfloat glassy; vec3 mirror; vec3 lamps;`)
       .replace('#include <color_fragment>', `#include <color_fragment>\nif (vStreet < -0.5) discard;${PAINT}`)
       .replace('#include <roughnessmap_fragment>', 'float roughnessFactor = mix(roughness, 0.25, glassy);')
       .replace('#include <opaque_fragment>', 'outgoingLight = mix(outgoingLight, mirror, glassy * (1.0 - night * 0.8)) + lamps;\n#include <opaque_fragment>')

@@ -1,10 +1,11 @@
 import { BufferAttribute, type BufferGeometry, Color, DataTexture, LinearFilter, LinearMipmapLinearFilter, MeshStandardMaterial, type MeshStandardMaterialParameters, RepeatWrapping, RGBAFormat, SRGBColorSpace, type Texture } from 'three'
 import { RoundedBoxGeometry } from 'three/examples/jsm/geometries/RoundedBoxGeometry.js'
 import { tiled } from './noise'
-import type { LabSurface, LabSurfaceOptions } from '../../types/lab'
+import type { LabPhoto, LabPhotos, LabSurface, LabSurfaceOptions } from '../../types/lab'
 
 // Ready surfaces and parts for the shapes of an experiment (fx.surface, fx.box, fx.fit): what a wall, a plank or a hull looks like from near, worked out here,
-// since the frame can load no picture. Each is one square that repeats without a seam, with its colour, its relief and how rough it is.
+// since the frame can load no picture. Each is one square that repeats without a seam, with its colour, its relief and how rough it is. Over what is worked out lies the
+// grain of a photograph, once that has been read (grain.ts).
 
 const SIDE = 256
 /** How strongly the relief bends the light. */
@@ -15,6 +16,11 @@ const EDGE_STEPS = 3
 /** A point of a surface: how light its colour is (1: as given), how high it stands from 0 to 1, how rough it is, and how far its colour goes to the second one. */
 interface Point { light: number; high: number; rough: number; other?: number }
 interface Kind { color: string; other: string; metal?: number; relief?: number; at: (u: number, v: number) => Point }
+
+/** How deep the grain of a photograph is felt. */
+const GRAIN_HIGH = 0.5
+/** Whose grain a surface has; what is glazed, woven or made of metal keeps its own. */
+const GRAIN: Partial<Record<LabSurface, LabPhoto>> = { brick: 'earth', concrete: 'earth', stone: 'stone', wood: 'wood', asphalt: 'asphalt', earth: 'earth' }
 
 const clamp = (n: number) => Math.max(0, Math.min(1, n))
 const smooth = (from: number, to: number, n: number) => { const t = clamp((n - from) / (to - from)); return t * t * (3 - 2 * t) }
@@ -119,23 +125,10 @@ const byte = (n: number) => clamp(n) * 255
 
 type Maps = Required<Pick<MeshStandardMaterialParameters, 'map' | 'normalMap' | 'roughnessMap'>>
 /** All of a kind that its colours do not change: its relief, its shine, and for each point how light it is and how far it goes to the second colour. */
-interface Form { light: Float64Array; other: Float64Array; normalMap: DataTexture; roughnessMap: DataTexture }
+interface Form { light: Float64Array; other: Float64Array; normalMap: DataTexture; roughnessMap: DataTexture; /** Calls when the grain of its photograph has been laid on it, if that is still to come. */ later(then: () => void): void }
 const forms = new Map<string, Form>()
-// These loops run for every point before a scene is seen, so nothing is made in them: no lists and no functions.
-function formOf(kind: Kind, name: string): Form {
-  const held = forms.get(name)
-  if (held) return held
-  const [slopes, rough] = [new Uint8Array(SIDE * SIDE * 4), new Uint8Array(SIDE * SIDE * 4)]
-  const [light, other, high] = [new Float64Array(SIDE * SIDE), new Float64Array(SIDE * SIDE), new Float32Array(SIDE * SIDE)]
-  for (let i = 0; i < high.length; i++) {
-    const p = kind.at(((i % SIDE) + 0.5) / SIDE, (Math.floor(i / SIDE) + 0.5) / SIDE)
-    light[i] = p.light
-    other[i] = clamp(p.other ?? 0)
-    high[i] = p.high
-    rough[i * 4] = rough[i * 4 + 2] = rough[i * 4 + 3] = 255
-    rough[i * 4 + 1] = byte(p.rough)
-  }
-  const strength = RELIEF * (kind.relief ?? 1)
+/** Which way each point of a relief faces, written into its picture. */
+function slope(slopes: Uint8Array, high: Float32Array, strength: number): void {
   for (let y = 0; y < SIDE; y++) {
     const row = y * SIDE
     const above = ((y + SIDE - 1) % SIDE) * SIDE
@@ -151,7 +144,41 @@ function formOf(kind: Kind, name: string): Form {
       slopes[at + 3] = 255
     }
   }
-  const form = { light, other, normalMap: picture(slopes), roughnessMap: picture(rough) }
+}
+// These loops run for every point before a scene is seen, so nothing is made in them: no lists and no functions.
+function formOf(kind: Kind, name: string): Form {
+  const held = forms.get(name)
+  if (held) return held
+  const [slopes, rough] = [new Uint8Array(SIDE * SIDE * 4), new Uint8Array(SIDE * SIDE * 4)]
+  const [light, other, high] = [new Float64Array(SIDE * SIDE), new Float64Array(SIDE * SIDE), new Float32Array(SIDE * SIDE)]
+  for (let i = 0; i < high.length; i++) {
+    const p = kind.at(((i % SIDE) + 0.5) / SIDE, (Math.floor(i / SIDE) + 0.5) / SIDE)
+    light[i] = p.light
+    other[i] = clamp(p.other ?? 0)
+    high[i] = p.high
+    rough[i * 4] = rough[i * 4 + 2] = rough[i * 4 + 3] = 255
+    rough[i * 4 + 1] = byte(p.rough)
+  }
+  const strength = RELIEF * (kind.relief ?? 1)
+  slope(slopes, high, strength)
+  const [normalMap, roughnessMap] = [picture(slopes), picture(rough)]
+  const photo = GRAIN[name as LabSurface]
+  const photos = photo && (globalThis as { labPhotos?: LabPhotos }).labPhotos
+  let waiting = false
+  if (photo && photos) {
+    waiting = true
+    photos.when(photo, (grain) => {
+      waiting = false
+      for (let i = 0; i < high.length; i++) {
+        light[i]! *= grain[i]!
+        high[i]! += (grain[i]! - 1) * GRAIN_HIGH
+      }
+      slope(slopes, high, strength)
+      normalMap.needsUpdate = true
+    })
+  }
+  const later = (then: () => void) => { if (waiting) photos!.when(photo!, then) }
+  const form = { light, other, normalMap, roughnessMap, later }
   forms.set(name, form)
   return form
 }
@@ -165,16 +192,20 @@ function mapsOf(kind: Kind, name: string, color: string, other: string): Maps {
   // Mixed as they are written, not as light: that is how the picture holds them.
   const [a, b] = [color, other].map((c) => new Color(c).getRGB({ r: 0, g: 0, b: 0 }, SRGBColorSpace)) as [{ r: number; g: number; b: number }, { r: number; g: number; b: number }]
   const colours = new Uint8Array(SIDE * SIDE * 4)
-  for (let i = 0; i < form.light.length; i++) {
-    const t = form.other[i]!
-    const light = form.light[i]!
-    colours[i * 4] = byte((a.r + (b.r - a.r) * t) * light)
-    colours[i * 4 + 1] = byte((a.g + (b.g - a.g) * t) * light)
-    colours[i * 4 + 2] = byte((a.b + (b.b - a.b) * t) * light)
-    colours[i * 4 + 3] = 255
+  const paint = () => {
+    for (let i = 0; i < form.light.length; i++) {
+      const t = form.other[i]!
+      const light = form.light[i]!
+      colours[i * 4] = byte((a.r + (b.r - a.r) * t) * light)
+      colours[i * 4 + 1] = byte((a.g + (b.g - a.g) * t) * light)
+      colours[i * 4 + 2] = byte((a.b + (b.b - a.b) * t) * light)
+      colours[i * 4 + 3] = 255
+    }
   }
+  paint()
   const map = picture(colours)
   map.colorSpace = SRGBColorSpace
+  form.later(() => { paint(); map.needsUpdate = true })
   const maps: Maps = { map, normalMap: form.normalMap, roughnessMap: form.roughnessMap }
   made.set(key, maps)
   return maps
@@ -191,7 +222,10 @@ export function surface(asked: LabSurface, options: LabSurfaceOptions = {}): Mes
   if (repeat !== 1) {
     // The pictures themselves stay shared; how often they repeat is this material's own.
     const own = (t: Texture | null) => { const c = t!.clone(); c.repeat.set(repeat, repeat); return c }
-    maps = { map: own(maps.map), normalMap: own(maps.normalMap), roughnessMap: own(maps.roughnessMap) }
+    const mine = { map: own(maps.map), normalMap: own(maps.normalMap), roughnessMap: own(maps.roughnessMap) }
+    // A copy is not told when what it was copied from is painted again.
+    formOf(kind, name).later(() => { for (const t of Object.values(mine)) t.needsUpdate = true })
+    maps = mine
   }
   const material = new MeshStandardMaterial({ ...maps, metalness: kind.metal ?? 0, roughness: 1, ...more })
   // Its colour without the picture (lowPoly.ts).

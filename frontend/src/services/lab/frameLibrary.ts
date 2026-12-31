@@ -1,3 +1,4 @@
+import { keepsOwnTime } from '../../domain/labCode'
 import type { LabLibraryPart } from '../../types/lab'
 
 const LOAD: Record<LabLibraryPart, () => Promise<{ default: string }>> = {
@@ -13,11 +14,10 @@ const LOAD: Record<LabLibraryPart, () => Promise<{ default: string }>> = {
   code: () => import('virtual:frame-library/code'),
   inputs: () => import('virtual:frame-library/inputs'),
 }
-const CODEPAD = /\bcodepad\s*\(/
 /** What in an experiment's code asks for a part. The effects draw with the scene's part, so they bring it, and the land, space, the city, the ships and vehicles and the physics are put among the effects; a city stands on the land. Their order is the order they run in. The clock,
  * which takes over the time of all that follows, is for every one but a code pad: that has its own Start and Stop, and its programs keep the real time. */
 const ASKED: readonly [LabLibraryPart, Pick<RegExp, 'test'>][] = [
-  ['clock', { test: (code) => !CODEPAD.test(code) }],
+  ['clock', { test: (code) => !keepsOwnTime(code) }],
   ['scene', /\b(?:THREE|stage3d|OrbitControls|fx)\b/],
   ['effects', /\bfx\b|\bglow\b/],
   ['land', /\bfx\s*\.\s*(?:land|life|city)\b|\{[^}]*\b(?:land|life|city)\b[^}]*\}\s*=\s*fx\b/],
@@ -26,7 +26,7 @@ const ASKED: readonly [LabLibraryPart, Pick<RegExp, 'test'>][] = [
   ['craft', /\bfx\s*\.\s*(?:ship|vehicle)\b|\{[^}]*\b(?:ship|vehicle)\b[^}]*\}\s*=\s*fx\b/],
   ['physics', /\bfx\s*\.\s*world\b|\{[^}]*\bworld\b[^}]*\}\s*=\s*fx\b/],
   ['flat', /\b(?:stage2d|plot2d)\s*\(/],
-  ['code', CODEPAD],
+  ['code', { test: keepsOwnTime }],
   // Any mention: a page that took the inputs under another name, or asks first whether they are there, was left without them.
   ['inputs', /\binputs\b/],
 ]

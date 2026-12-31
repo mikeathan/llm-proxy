@@ -1,4 +1,5 @@
 import { fieldOf } from '../field/field'
+import { solidsOf } from '../field/solids'
 import { AdditiveBlending, BufferAttribute, BufferGeometry, Color, DoubleSide, DynamicDrawUsage, Mesh, PointLight, ShaderMaterial, Vector3 } from 'three'
 import type { LabFrameClock, LabSceneShares, LabStage } from '../../types/lab'
 import type { LabPoint } from '../../types/lab/physics'
@@ -95,7 +96,8 @@ export function lightning(stage: LabStage, now = (globalThis as { labClock?: Lab
     }
   }
 
-  const topAt = (x: number, z: number) => Math.max(shares.city?.topAt(x, z) ?? -Infinity, shares.topAt?.(x, z) ?? 0)
+  /** The roof or the tree a page has set there is struck, and not the ground within. */
+  const topAt = (x: number, z: number) => Math.max(solidsOf(scene).topAt(x, z), shares.topAt?.(x, z) ?? -Infinity)
   const away = () => Math.max(1e-3, camera.position.distanceTo(controls.target))
   /** Before the camera, near what it looks at and beyond, and there where something is high. */
   function somewhere(): Vector3 {

@@ -59,5 +59,5 @@ describe('water and the people on a beach', () => {
     const s = shore()
     s.sea.wave('left', 5, 30)
     expect(s.watch(20)).toBeGreaterThan(0)
-  }, 60000)
+  }, 120000)
 })

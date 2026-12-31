@@ -29,4 +29,4 @@ We will keep the bodies in the library: `fx.life` gives a herd of one of ten kin
 - **Flat pictures that face the camera**: seen through from above and close by.
 
 ## Links
-- Extends ADR-0195 and ADR-0188. Code: `frontend/src/lab/life/life.ts`, `frontend/src/lab/life/`, `frontend/src/lab/city/folk.ts`.
+- Extends ADR-0195 and ADR-0188. Code: `frontend/src/lab/life/life.ts`, `frontend/src/lab/life/`, `frontend/src/lab/city/street/folk.ts`.

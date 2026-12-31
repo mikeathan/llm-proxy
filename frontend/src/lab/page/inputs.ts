@@ -52,9 +52,9 @@ export function inputsOf({ say, clock }: World) {
 
   function move(held: Held, value: Value | undefined) {
     held.input.value = value
-    // What the page does here is its own code, which may set the camera: a view that is held stays (hold.ts).
-    const keep = (globalThis as { labHold?: (run: () => void) => void }).labHold
-    if (keep) keep(() => held.run?.(value))
+    // What the page does here is its own code, which may set the camera: a view that is held stays (hold.ts). A choice or a button is the owner asking for what it shows.
+    const keep = (globalThis as { labHold?: (run: () => void, asked?: boolean) => void }).labHold
+    if (keep) keep(() => held.run?.(value), held.input.kind === 'choice' || held.input.kind === 'button')
     else held.run?.(value)
     // The picture shows it at once, also while time stands still.
     clock?.look(true)

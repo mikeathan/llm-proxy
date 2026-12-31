@@ -294,7 +294,7 @@ eval, audit or merged phase teaches something (newest last within each section).
 - 2026-12-26 (speed of `fx.surface`): over half of that start was its pictures. The relief of a kind was worked out again for every colour, and the loops made lists and functions for every point. Worked out once for each kind and in plain numbers (`frontend/src/lab/looks/surfaces.ts`, `noise.ts`), 24 pictures took 0.37 s and not 1.64 s, byte for byte the same; the scene starts in 6.2 s and not 11.0 with the optimiser off.
 - 2026-12-26 (owner: in a tsunami "the cars are still moving around"): three faults of the engine, none of the page. (1) The cars of `fx.city` knew nothing of `fx.water`: with 11.7 m of water over the town all 420 were at street height and 378 still drove. (2) A "wet film" was 0.3% of the sea's
   size, which is **9 m in a town where a unit is 20 m**: 1.4 to 5.8 m of water was drawn as dry streets and soaked away at 80% a second, so houses fell to nothing that could be seen. (3) Flat land within 0.1% of the size above the sea (3 m there) was lowered to its bed. **A limit
-  written as a share of the size is wrong as soon as a scene has real sizes**: look for others (`filmOf`, `frontend/src/lab/water/water.ts`; `drift`, `frontend/src/lab/city/moving.ts`).
+  written as a share of the size is wrong as soon as a scene has real sizes**: look for others (`filmOf`, `frontend/src/lab/water/water.ts`).
 - 2026-12-26 (same): a flood keeps its water now, so waves that a page tuned to the old engine add up: the owner's scene reaches 36 m at the quay for the 10 m that was asked. Its own heights are to be lowered by a change of that experiment.
 - 2026-12-26 (owner: Play "does not work" when zoomed in on a phone, after #556): **`sticky` and `fixed` hold to the whole window, not to the part a zoomed-in page shows.** At 2.5 times Play stood at y 582 of a view that ended at 264, though the test of #556 passed: it scrolled and never zoomed. `Emulation.setPageScaleFactor` zooms a page
   in a browser test; `Input.synthesizePinchGesture` and `synthesizeScrollGesture` did nothing even outside the picture, so what they "show" is nothing: send `Input.dispatchTouchEvent` instead (`frontend/e2e/lab.visual.spec.ts`).
@@ -399,7 +399,7 @@ eval, audit or merged phase teaches something (newest last within each section).
 - 2026-12-30 (a black Lab scene): a saved page made its stage with `light: 'none'` and relied on `fx.sky` for daylight; the sky then lit nothing, and only the water (its own shader) showed. `shares.daylight` (`lab/stage/stageLight.ts`) now lights such a stage.
 - 2026-12-30 (tapping a scene): what grows has `raycast` switched off (`lab/land/stands.ts`) and city meshes are `backdrop`, so an ordinary ray misses both; `lab/touch/touch.ts` raycasts `userData.grows` through the prototype and follows the ray over `city.topAt` and `land.heightAt`.
 - 2026-12-30 (tapping a city): `shares.city.standing` holds only the houses the page is told of; most of what the opening view shows is in the ring round them, so act through `city.tap` (`lab/city.ts`). Its framing box is a mesh that is not drawn and still stops a ray: skip by `isThere` (`lab/camera/zoom.ts`). Unit tests with a fake scene showed neither; try a tap in a browser.
-- 2026-12-30 (Lab, roads): village roads were one ribbon from centre to centre, told its height every 24 m, so they ran through the church, floated over hills and dived down the river's gorge. `lab/land/roads.ts` lays them every 3 m, ends them where houses stand (the painted streets take over) and bridges a water from rim to rim, also when the far bank is inside a village.
+- 2026-12-30 (Lab, roads): village roads were one ribbon from centre to centre, told its height every 24 m, so they ran through the church, floated over hills and dived down the river's gorge. `lab/land/road/roads.ts` lays them every 3 m, ends them where houses stand (the painted streets take over) and bridges a water from rim to rim, also when the far bank is inside a village.
 - 2026-12-30 (Lab, tapping): a village house and a tree are both `grows` copies; a tap on one must act by the copy's root (`instanceId`, `land.one`), not the point the ray met, and a house is outside the fire's grid and left out by `land.fell`. A wet crate takes no flame from `thing.burn`, and what `sea.float` carries is put in place by the page at every step, so a push is an offset added after it (`lab/touch/single.ts`). Never say a thing was knocked over without the count.
 - 2026-12-30 (Lab, quake): `city.sway` was described as "shakes all in a quake" and a page passed one fixed value of 70 m at 100 m of height, which leant the whole city over. The library now does the swinging, caps it and lets it die away (`lab/city/shake.ts`); a helper a model calls must do what its name says with a constant.
 - 2026-12-30 (Lab, flood looks): water that ran onto land looked like clear sea over the village, and dry cells that only met water corner to corner drew as blue wedges on the shore. `lab/water/surf.ts` `runAshore` now looks at all 8 neighbours, and land flooded from a sea or river is silted.
@@ -437,3 +437,36 @@ eval, audit or merged phase teaches something (newest last within each section).
   wrapper of the draw call instead. A paused scene may be woken once more after it opened: poll until it settles.
 - **2026-12-31, Lab, shelter cost** — a store of answers smaller than one pass over what asks (20 000 for 65 000 ground points) is worse than none: it empties and
   fills at every pass, and a text key per point costs on its own. It added 6 ms to a phone's worst frames; a number as the key took most of it back.
+- **2026-12-31, Lab, textures** — a mesh with a new material added inside `scene.onBeforeRender` left the city's walls with their data table and the sky's
+  reflection on one texture unit (`GL_INVALID_OPERATION: Two textures of different types`, houses not drawn right). Make mesh and material at build time and only
+  set the geometry later (`lab/land/land.ts`). Saved-scene specs do not read the console: capture it when a shader or a mesh changes.
+- **2026-12-31, Lab, shaders** — a shader that does not compile raises no page error: the water simply was not there. `long` is reserved in GLSL; a backtick in a
+  GLSL comment ends the JavaScript string.
+- **2026-12-31, Lab, surf** — surf by depth showed nothing: a sea bed drops several metres within one grid cell. Go by distance from dry land (`lab/water/looks.ts`).
+- **2026-12-31, Lab, lakes** — the "a level under the ground is a depth" rule put a dam scene's lake 3 m over its crest, which was the water bubbling outside it.
+  Cap a lake under the walls beside it, counting only thick things, or lamp posts hold the water (`lab/water/lakes.ts`, `lab/physics/dams.ts`).
+- **2026-12-31, Lab, known flake** — `lab/field/engine.test.ts` "fire lit by the page house" fails about 1 run in 15, with or without this work.
+- **2026-12-31, Lab, warm-up** — a mesh hidden until it has its shape was hidden again for good: `lab/stage/warm.ts` shows hidden meshes while it warms and
+  hides what it found hidden. Start it with a triangle of no size instead. No test saw that all roads were gone: look at the picture after a change to meshes.
+
+- **2026-12-31, Lab, textures** — the frame's CSP loads only `data:`, so a photograph is inside the library (`?inline`), decoded in the frame and laid as
+  grain only (`lab/looks/grain.ts`): whole photographs fought the colours and joints a scene asks for. A copy of a texture (another repeat) has its own version
+  and must be marked for a new upload too. The photographs are in the scene part, once, for effects and city alike.
+- **2026-12-31, Lab, blast reach** — a named air burst at 15 kt flattens about 2 km and breaks windows much farther; one bomb model for ground and air bursts left
+  people unharmed a few kilometres off (`lab/events/blastSize.ts`).
+- **2026-12-31, Lab, lakes** — a lid taken from any wall near the water drained a lake round a rock: only joined walls with low ground beyond them that the water
+  does not reach hold it (`lab/water/lakes.ts`). The hollow is found one step after the walls stand, so a still picture takes that second step (`lab/stage/stage.ts`).
+- **2026-12-31, Lab, held view** — a page calling `controls.update()` in its step used up a drag's glide, which the hold then put back: updates are off while its code
+  runs under a hold.
+- **2026-12-31, Lab, solid world** — bodies made only near loose things cost nothing that could be measured (200 things on a wooded hill: 16.7 ms a picture, desktop and phone size;
+  `lab/physics/around.ts`). Whether a hit brings down a house goes by its whole footprint: by one wall, a crate knocked it down.
+- **2026-12-31, Lab, water shards** — churned water showed its triangles as shards because the pattern was moved by the lean of the face times its height; steep faces now take it from one side
+  (`lab/effects.ts`).
+- **2026-12-31, Lab, walls** — pieces cut to fit wedge in their hole and stop what made it: they and it pass the rim for 12 steps and leave at their shared speed. What broke a thing also
+  bounced off it, since the engine solves the contact first: its speed is set after the break. Two hits in one step need two holes (`lab/physics/world.ts`).
+- **2026-12-31, Lab, taps** — a tap at the sky walked the land in 40,000 even steps, up to nine times; steps now grow with distance (`lab/touch/touch.ts`).
+- **2026-12-31, Lab, water's edge** — the owner's saved dam and tsunami showed shards of water up the slopes that no scene of our own did, with no error and 60 pictures a second. The drawn sheet
+  between two cells stands off the ground wherever one of them is high: a wet skin, a stained dry cell, or an edge cell that took the mean of a pool and a skin far above it. All go by the lowest water beside
+  them now (`offCliffs`, `runAshore` in `lab/water/surf.ts`). To look: run the saved scenes with their own button pressed (it is in the page, not the frame) and take many pictures over 45 s; shards come and go.
+- **2026-12-31, Lab, city heights** — two city tests timed out on CI only (5 s; 1.5 s here). It was no slow runner: cars that look at what stands ahead asked `city.topAt` so often that it took 4 ms a picture. The walls lie
+  in 10 m squares with a box each now (`lab/city.ts`). When a test times out on CI, compare its time with the last green run before raising its limit.

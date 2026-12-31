@@ -9,6 +9,8 @@ type Face = Vector3[]
 
 const COUNT: Record<Stuff['into'], number> = { chunks: 8, splinters: 7, shards: 14 }
 const EPS = 1e-7
+/** Where a large thing is struck in one place its pieces may be this small a share of it. */
+const LEAST_STRUCK = 0.0008
 /** More points than this say no more about a form that is about to be broken. */
 const MOST_POINTS = 240
 
@@ -79,8 +81,9 @@ function shapeOf(faces: Face[], middle: Vector3): { geometry: BufferGeometry; po
   return { geometry, points }
 }
 
-/** The pieces of what is drawn with these points: at most `most` of them, none smaller than a share of the whole. */
-export function piecesOf(points: Float32Array, into: Stuff['into'], most: number, chance: () => number): Piece[] {
+/** The pieces of what is drawn with these points: at most `most` of them, none smaller than a share of the whole. With `struck` they are small round that place
+ * and large far from it, and as many as `most` says. */
+export function piecesOf(points: Float32Array, into: Stuff['into'], most: number, chance: () => number, struck?: { at: Vector3; reach: number }): Piece[] {
   if (points.length < 12) return []
   let whole: Face[]
   try {
@@ -98,8 +101,9 @@ export function piecesOf(points: Float32Array, into: Stuff['into'], most: number
     const sides = [0, 1, 2].map((k) => box[k + 3]! - box[k]!)
     long.setComponent(sides.indexOf(Math.max(...sides)), 1)
   }
-  for (let tries = 0; list.length < Math.min(most, COUNT[into]) && tries < 40; tries++) {
-    list.sort((a, b) => b.volume - a.volume)
+  for (let tries = 0; list.length < (struck ? most : Math.min(most, COUNT[into])) && tries < 40 + (struck ? 2 * most : 0); tries++) {
+    const share = ({ volume, middle }: { volume: number; middle: Vector3 }) => (struck ? volume / (1 + (middle.distanceTo(struck.at) / struck.reach) ** 2) : volume)
+    list.sort((a, b) => share(b) - share(a))
     const big = list[0]!
     const normal = new Vector3(chance() - 0.5, chance() - 0.5, chance() - 0.5)
     // Wood comes apart along its length, and only now and then across it.
@@ -110,7 +114,7 @@ export function piecesOf(points: Float32Array, into: Stuff['into'], most: number
     const halves = [cut(big.faces, normal, far), cut(big.faces, normal.clone().negate(), -far)]
     if (!halves[0] || !halves[1]) continue
     const made = halves.map((faces) => ({ faces: faces!, ...volumeAndMiddle(faces!) }))
-    if (made.some((m) => m.volume < all * 0.004)) continue
+    if (made.some((m) => m.volume < all * (struck ? LEAST_STRUCK : 0.004))) continue
     list.splice(0, 1, ...made)
   }
   return list.map(({ faces, middle, volume }) => ({ ...shapeOf(faces, middle), at: middle, volume }))

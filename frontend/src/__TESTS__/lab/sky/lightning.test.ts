@@ -1,4 +1,4 @@
-import { Scene, Vector3 } from 'three'
+import { BoxGeometry, Mesh, MeshStandardMaterial, Scene, Vector3 } from 'three'
 import { afterEach, describe, expect, it, vi } from 'vitest'
 import { lightning } from '../../../lab/sky/lightning'
 import type { LabSceneShares, LabStage } from '../../../types/lab'
@@ -30,6 +30,13 @@ function storm() {
 afterEach(() => { vi.unstubAllGlobals() })
 
 describe('lightning', () => {
+  it('strikes the roof of what a page has built there, and not the ground within', () => {
+    const { l, scene } = storm()
+    const house = new Mesh(new BoxGeometry(6, 9, 6), new MeshStandardMaterial())
+    house.position.set(-10, 4.5, 0)
+    scene.add(house)
+    expect(l.strike([-10, 0, 0]).y).toBeCloseTo(9)
+  })
   it('never strikes by itself where there is none, and more often the more there is', () => {
     expect(storm().strikes(0, 30).peak).toBe(0)
     const [few, many] = [storm().strikes(0.1, 240).many, storm().strikes(1, 240).many]

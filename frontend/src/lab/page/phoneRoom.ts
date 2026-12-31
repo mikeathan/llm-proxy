@@ -30,6 +30,16 @@ function walk(el: Element) {
   }
 }
 
+const WIDE = 'data-lab-wide'
+/** A grown picture takes the frame from side to side: a page that held it to a width of its own left the frame's ground on both sides of it. */
+export function widen(page: Document, grown: boolean) {
+  for (const el of page.querySelectorAll(`[${WIDE}]`)) el.removeAttribute(WIDE)
+  const canvas = page.querySelector('canvas[data-lab-stage]')
+  if (!grown || !canvas || page.querySelectorAll('canvas').length > 1) return
+  if (!page.getElementById(WIDE)) page.head.append(Object.assign(page.createElement('style'), { id: WIDE, textContent: `[${WIDE}] { max-width: none !important }` }))
+  for (let el = canvas.parentElement; el && el !== page.body; el = el.parentElement) el.setAttribute(WIDE, '')
+}
+
 /** Gives back whether the picture may grow: not on a wide screen for a page with more than that under it, or with several pictures, whose words stay between them. */
 export function quietText(page: Document, grown: boolean, wide = false): boolean {
   for (const el of page.querySelectorAll(`[${QUIET}]`)) el.removeAttribute(QUIET)

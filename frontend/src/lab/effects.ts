@@ -4,6 +4,7 @@ import { makeRig } from '../utils/canvas/sceneEffects'
 import { noise, noisePicture, texture } from './looks/noise'
 import { beam } from './sky/beam'
 import { floatsOn } from './water/float'
+import { FAR_OFF, isSea, looksOf, offShore, toned } from './water/looks'
 import { frontSpray } from './water/frontSpray'
 import { churn } from './water/bore'
 import { wreckageOn } from './water/wreckage'
@@ -14,7 +15,7 @@ import { liquid } from './liquid/liquid'
 import { particles } from './looks/particles'
 import { MOST_RINGS, splashesOn } from './water/splash'
 import { isSmall } from './small'
-import { between, carriedBy, feltIn, FOAM_KEPT, MOST_FOAM, seaRound, STEEP, offCliffs, runAshore } from './water/surf'
+import { between, carriedBy, feltIn, FOAM_KEPT, MOST_FOAM, seaRound, STEEP, offCliffs, onLand, runAshore } from './water/surf'
 import { changingSky } from './sky/skyChange'
 import { lightBySky } from './sky/skyLight'
 import { box, fit, surface } from './looks/surfaces'
@@ -22,6 +23,7 @@ import { shade } from './stage/shade'
 import { vec } from './vec'
 import { seenBy } from './stage/tones'
 import { ruinsOf } from './events/ruin'
+import { standingIn } from './water/standing'
 import { washOf } from './water/washaway'
 import { DRY, filmOf, shallowWater } from './water/water'
 import { weather } from './sky/weather'
@@ -126,11 +128,11 @@ function sky(stage: LabStage, options: LabSkyOptions = {}) {
 }
 
 const WATER_VERTEX = `
-attribute float foam; attribute float mud; attribute float stain; varying float vStain; attribute vec2 runs; attribute float deepness; varying vec3 place; varying vec3 facing; varying float vFoam; varying float vMud; varying vec2 vRuns; varying float vDeep;
+attribute float foam; attribute float mud; attribute float stain; varying float vStain; attribute vec2 runs; attribute float deepness; attribute float shore; varying float vShore; varying vec3 place; varying vec3 facing; varying float vFoam; varying float vMud; varying vec2 vRuns; varying float vDeep;
 uniform float time; uniform float crest;
 ${WAVES_GLSL}
 void main() {
-  vFoam = foam; vMud = mud; vRuns = runs; vDeep = deepness; vStain = stain;
+  vFoam = foam; vMud = mud; vRuns = runs; vDeep = deepness; vStain = stain; vShore = shore;
   vec4 w = modelMatrix * vec4(position, 1.0); vec3 n = normal;
   if (side > 0.0) {
     // The square's edge is calm, and the still sea round it lies beyond: both are level there.
@@ -141,7 +143,7 @@ void main() {
   }
   facing = normalize(mat3(modelMatrix) * n); place = w.xyz; gl_Position = projectionMatrix * viewMatrix * w;
 }`
-const WATER_FRAGMENT = `
+const waterFragment = (small: boolean) => `
 uniform float boil;
 uniform sampler2D grain; uniform vec3 deep; uniform vec3 shallow; uniform vec3 silt; uniform vec3 top; uniform vec3 horizon; uniform vec3 sun; uniform vec3 sunColor; uniform float time; uniform float unit; uniform float fathom; uniform float film; uniform float ripples;
 varying vec3 place; varying vec3 facing; varying float vFoam; varying float vMud; varying vec2 vRuns; varying float vDeep; varying float vStain;
@@ -176,6 +178,8 @@ vec2 swellBeyond(vec3 at, float far) {
 const float TURN = 1.4;
 vec2 slopeAt(vec2 p) { return (texture2D(grain, p * 1.7 + time * vec2(0.012, 0.008)).ba - 0.5) + (texture2D(grain, p * 5.3 - time * vec2(0.016, 0.021)).ba - 0.5) * 0.7; }
 float laceAt(vec2 p) { return texture2D(grain, p * 4.0).r * 0.3 + texture2D(grain, p * 9.0 + 0.37).g * 0.4 + texture2D(grain, p * 23.0 + 0.71).r * 0.45; }
+float laceIn(vec2 p, vec2 dx, vec2 dy) { return textureGrad(grain, p * 4.0, dx * 4.0, dy * 4.0).r * 0.3 + textureGrad(grain, p * 9.0 + 0.37, dx * 9.0, dy * 9.0).g * 0.4 + textureGrad(grain, p * 23.0 + 0.71, dx * 23.0, dy * 23.0).r * 0.45; }
+${looksOf(small)}
 void main() {
   if (vDeep < ${DRY.toFixed(3)}) {
     // Where the water has been, the land is left brown and wet, in patches.
@@ -186,8 +190,13 @@ void main() {
   }
   vec3 view = cameraPosition - place; float far = length(view); view /= far;
   vec3 up = normalize(facing);
-  // On a steep face the pattern goes up it too: laid on from above it would be drawn out into threads.
-  vec2 p = (place.xz - up.xz * (place.y / max(0.35, length(up.xz) + 0.35))) / unit;
+  // On a steep face, such as a fall, the pattern goes up it: laid on from above it would be drawn out into threads. It is laid on from one side or the other
+  // and not moved by how the face leans, or churned water high over the sea would show each of its triangles as a shard.
+  vec3 q = place / unit, qx = dFdx(q), qy = dFdy(q);
+  vec2 p = q.xz, dx = qx.xz, dy = qy.xz;
+  if (up.y < 0.55) {
+    if (abs(up.x) > abs(up.z)) { p = q.zy; dx = qx.zy; dy = qy.zy; } else { p = q.xy; dx = qx.xy; dy = qy.xy; }
+  }
   // The pattern goes with the water, for a moment at a time: two of them take turns, so that neither is seen to start again.
   float t = time / TURN; vec2 phase = fract(vec2(t, t + 0.5)); float turn = abs(phase.x * 2.0 - 1.0);
   vec2 drift = vRuns * TURN / unit;
@@ -198,6 +207,12 @@ void main() {
   slope *= ripples * (0.55 + 0.5 * min(1.0, speed / 6.0) + 0.9 * vMud * min(1.0, speed / 4.0)) / (1.0 + far / unit * 0.7);
   slope += mix(slopeAt(pa * 0.23), slopeAt(pb * 0.23), turn) * ripples * (vMud * 0.6 + 0.5 * min(1.0, speed / 5.0));
   float lace = mix(laceAt(pa), laceAt(pb), turn);
+  // In metres: where this is, how deep, how fast it runs, and how much of the world one dot of the picture holds.
+  vec2 at = place.xz / metre; float depth = vDeep / metre, race = speed / metre;
+  float dot1 = max(length(fwidth(at)), 0.001);
+  // Not carried by the current: moved by its speed times the time, places side by side drift ever further apart, and the water turns to noise. The ripples above
+  // go with it, a moment at a time.
+  slope += windAt(at, dot1) * ripples;
   if (side > 0.0) {
     // The foam of a swell is drawn out along its crests and torn across them.
     vec2 dir = normalize(waves[0].xy + vec2(1e-5, 0.0));
@@ -205,6 +220,11 @@ void main() {
     lace = mix(lace, laceAt(q) * 0.65 + laceAt(q * 2.7 + 0.19) * 0.45, 0.75);
   }
   float foam = max(vFoam, ringsAt(place.xz, slope) * 0.9);
+  // Surf rolls up the shore of a sea, and a flood that runs hard over land is white with it.
+  if (surf > 0.0) foam = max(foam, surf * surfAt(at, ${FAR_OFF.toFixed(1)} - vShore, depth, dot1) * 0.85);
+  float flooding = smoothstep(0.05, 0.3, vStain);
+  float torrent = flooding * smoothstep(1.0, 6.0, race);
+  if (torrent > 0.0) foam = max(foam, torrent * (0.2 + 0.5 * smoothstep(0.52, 0.75, mix(laceIn(pa * 0.6, dx * 0.6, dy * 0.6), laceIn(pb * 0.6, dx * 0.6, dy * 0.6), turn))));
   vec2 beyond = side > 0.0 ? swellBeyond(place, far) : vec2(0.0);
   vec3 n = normalize(up - vec3(beyond.x, 0.0, beyond.y) + vec3(slope.x, 0.0, slope.y) + vec3(slope.x, 0.0, slope.y) * vFoam * 2.0);
   float fresnel = 0.02 + 0.98 * pow(1.0 - max(dot(n, view), 0.0), 5.0);
@@ -218,7 +238,7 @@ void main() {
   float dirt = clamp(vMud * 1.25 + (lace - 0.55) * 1.6 * (1.0 - vMud) * step(0.02, vMud), 0.0, 1.0);
   // Muddy water is no flat paint: it swirls in clouds of soil, and is darker where it is deep.
   if (dirt > 0.0) {
-    float swirl = mix(laceAt(pa * 0.17), laceAt(pb * 0.17), turn);
+    float swirl = mix(laceIn(pa * 0.17, dx * 0.17, dy * 0.17), laceIn(pb * 0.17, dx * 0.17, dy * 0.17), turn);
     vec3 soil = silt * (light + 0.12) * (0.45 + 1.1 * swirl) * (0.8 + 0.4 * lace) * (1.12 - 0.5 * thick);
     body = mix(body, soil, dirt * 0.92);
   }
@@ -227,13 +247,21 @@ void main() {
   // Foam is torn, not a sheet: thin threads where there is little, and where there is most a churned white with darker hollows.
   float torn = clamp((lace - 0.55) * 2.6 + 0.5, 0.0, 1.0);
   float white = smoothstep(1.0 - foam, 1.5 - foam, torn + foam * 0.12) * smoothstep(0.02, 0.12, foam);
+  // Its threads show well before it closes over, while they are wider than a dot of the picture.
+  float threaded = smoothstep(0.06, 0.45, foam) * (1.0 - smoothstep(0.004, 0.02, max(abs(dx.x) + abs(dy.x), abs(dx.y) + abs(dy.y))));
+  if (threaded > 0.0) white = max(white, mix(laceThreads(pa, dx, dy), laceThreads(pb, dx, dy), turn) * threaded * 0.85);
   vec3 froth = mix(mix(vec3(0.95), sunColor, 0.35), silt * 1.5, dirt * 0.45) * (0.4 + 0.5 * max(dot(n, sun), 0.0)) * (0.55 + 0.6 * torn);
   colour = mix(colour, froth, white * 0.94);
   colour = mix(colour, horizon, smoothstep(unit * 2.0, unit * 9.0, far) * 0.92);
   // Shallow clean water shows its bed, and so does the thin sheet at the edge of a muddy one.
   float clear = mix(mix(0.18, 0.45, clamp(vMud * 2.0, 0.0, 1.0)), 1.0, smoothstep(0.0, 0.9, thick));
+  // Water is seen through less the deeper it is in metres, whatever the sea beside it, and hardly at all where it pours over land.
+  clear = max(clear, 0.25 + 0.65 * (1.0 - exp(-depth / 0.9)));
+  clear = max(clear, flooding * (0.62 + 0.25 * smoothstep(0.5, 3.0, race)));
   float muddy = vMud * 0.93 * smoothstep(film * 0.25, film * 1.5, vDeep);
-  float there = max(max(white, muddy), clear) * smoothstep(0.0, film, vDeep);
+  // The very edge is ragged, not the straight sides of the cells.
+  float edge = max(0.0, vDeep + (mix(lace, laceAt(p * 2.3), 0.6) - 0.6) * film * 3.0 * step(vDeep, film * 4.0));
+  float there = max(max(white, muddy), clear) * smoothstep(0.0, film * 1.6, edge);
   // Under water too thin to see, the ground it wetted is seen as it is where there is none.
   float wetted = min(0.8, vStain) * step(0.05, vStain) * (1.0 - smoothstep(film * 0.5, film * 3.0, vDeep)) * smoothstep(0.1, 0.55, lace + vStain * 0.3);
   // With no air the water boils off: it churns white, and thins away.
@@ -264,13 +292,13 @@ function water(stage: LabStage, options: LabWaterOptions = {}) {
   // A ground or a height of the page's own says where the surface is; only without them are there waves of the card's.
   const swell = flow || height ? [] : wavesOf(options.waves, stage.scene.userData.metre)
   const material = new ShaderMaterial({
-    vertexShader: WATER_VERTEX, fragmentShader: WATER_FRAGMENT, transparent: true, side: DoubleSide,
+    vertexShader: WATER_VERTEX, fragmentShader: waterFragment(isSmall()), transparent: true, side: DoubleSide,
     // A floor drawn at the very level of the sea lies under it.
     polygonOffset: true, polygonOffsetFactor: -1, polygonOffsetUnits: -24,
     uniforms: {
-      grain: { value: noisePicture() }, deep: { value: new Color(options.deep ?? '#06304a') }, shallow: { value: new Color(options.shallow ?? '#2fa39c') }, silt: { value: new Color(options.mud ?? '#6b5a3f') }, top: { value: air?.top ?? haze }, horizon: { value: haze },
+      grain: { value: noisePicture() }, deep: { value: toned(options.deep ?? '#06304a') }, shallow: { value: toned(options.shallow ?? '#2fa39c') }, silt: { value: new Color(options.mud ?? '#6b5a3f') }, top: { value: air?.top ?? haze }, horizon: { value: haze },
       sun: { value: air?.sun ?? new Vector3(0.5, 0.6, 0.4).normalize() }, sunColor: { value: air?.sunColor ?? new Color('#ffffff') }, time: { value: 0 }, boil: { value: 0 }, unit: { value: size / 2 }, fathom: { value: fathom }, film: { value: flow?.film ?? DRY }, ripples: { value: ripples },
-      waves: { value: Array.from({ length: MOST_WAVES }, (_w, i) => new Vector4(...(swell[i] ?? [0, 0, 0, 0]))) }, side: { value: swell.length ? size : 0 }, crest: { value: STEEP },
+      waves: { value: Array.from({ length: MOST_WAVES }, (_w, i) => new Vector4(...(swell[i] ?? [0, 0, 0, 0]))) }, side: { value: swell.length ? size : 0 }, crest: { value: STEEP }, surf: { value: isSea(flow, n) ? 1 : 0 },
     },
   })
   const splashes = splashesOn(stage)
@@ -281,6 +309,7 @@ function water(stage: LabStage, options: LabWaterOptions = {}) {
   const shares = stage.scene.userData as LabSceneShares
   const wreckage = flow && wreckageOn(stage.scene)
   const wash = flow && washOf(stage, wreckage!.spill)
+  const standing = flow && standingIn(stage.scene, flow.block)
   const breaks = flow && frontSpray(stage)
   if (flow) ruinsOf(stage)
   // What stands in the water asks here: the cars of fx.city, which is a part of its own.
@@ -289,6 +318,7 @@ function water(stage: LabStage, options: LabWaterOptions = {}) {
     shares.displace = flow.displace
     shares.bed = { size, cells: n, land: flow.land }
     shares.barrier = flow.block
+    shares.unsettled = () => flow.unsettled
   }
   shares.splash = splashes.splash
   /** The same where nothing flows: a sea that only swells, and the still one beyond the square. */
@@ -303,9 +333,12 @@ function water(stage: LabStage, options: LabWaterOptions = {}) {
   const at = geometry.attributes.position as BufferAttribute
   const normal = geometry.attributes.normal as BufferAttribute
   const deepness = new BufferAttribute(new Float32Array(n * n).fill(fathom), 1)
+  // How near dry land each cell of a sea is, for its surf: nothing, which a geometry without it also says, is the open sea.
+  const [shore, offLand] = [new BufferAttribute(new Float32Array(n * n), 1), new Float32Array(n * n)]
+  const surfing = material.uniforms.surf!.value > 0
   const own = {
     foam: new BufferAttribute(carried?.foam ?? new Float32Array(n * n), 1), mud: new BufferAttribute(carried?.mud ?? new Float32Array(n * n), 1),
-    runs: new BufferAttribute(carried?.runs ?? new Float32Array(n * n * 2), 2), stain: new BufferAttribute(carried?.stain ?? new Float32Array(n * n), 1), deepness,
+    runs: new BufferAttribute(carried?.runs ?? new Float32Array(n * n * 2), 2), stain: new BufferAttribute(new Float32Array(n * n), 1), deepness, shore,
   }
   for (const [name, attribute] of Object.entries(own)) geometry.setAttribute(name, attribute)
   const mesh = new Mesh(geometry, material)
@@ -325,7 +358,7 @@ function water(stage: LabStage, options: LabWaterOptions = {}) {
     deepness.setX(i, 2 * DRY)
     own.foam.setX(i, foam)
     own.mud.setX(i, mud)
-  })
+  }, cell)
   /** A river runs on in water that lies still: what is added here is seen to go by, and carries what floats. */
   const drift = () => {
     const current = shares.land?.current
@@ -367,6 +400,7 @@ function water(stage: LabStage, options: LabWaterOptions = {}) {
       // Only a world sets it: without one a page's waves cross its square in the time they were written for, whatever its city's scale.
       if (shares.gravity) flow.gravity = shares.gravity
     }
+    if (drawn) standing?.step(dt, time)
     flow?.advance(dt)
     wash?.step(dt)
     // A calm sea is as it was drawn: it is not worked out again, nor sent to the card.
@@ -374,9 +408,14 @@ function water(stage: LabStage, options: LabWaterOptions = {}) {
     drawn = true
     for (let i = 0; i < tops.length; i++) {
       if (flow) {
-        tops[i] = flow.land[i]! + flow.depth[i]!
+        // Over a wall it stands on the wall.
+        tops[i] = (flow.depth[i]! > DRY ? flow.floor : flow.land)[i]! + flow.depth[i]!
         deepness.setX(i, flow.depth[i]!)
       } else tops[i] = level + (height ? height(at.getX(i), at.getZ(i), time) * calm[i]! : 0)
+    }
+    if (surfing) {
+      offShore(n, cell / (shares.metre ?? 1), flow!.film, flow!.depth, offLand)
+      for (let i = 0; i < offLand.length; i++) shore.setX(i, FAR_OFF - offLand[i]!)
     }
     carried?.update(dt)
     if (carried) drift()
@@ -394,7 +433,9 @@ function water(stage: LabStage, options: LabWaterOptions = {}) {
       const dz = (beside(i < n * (n - 1), i + n) - beside(i >= n, i - n)) / (2 * cell)
       const long = 1 / Math.hypot(dx, 1, dz)
       // What is left on the land, or lies on it as a film, is a little over it, or the land's finer shape hides it in pieces.
-      const wet = !!carried && !hung[i] && carried.stain[i]! > 0 && (flow!.depth[i]! > DRY ? flow!.depth[i]! < flow!.film : top <= flow!.land[i]!)
+      const wet = !!carried && !hung[i] && carried.stain[i]! > 0 && (flow!.depth[i]! > DRY ? flow!.depth[i]! < flow!.film && flow!.floor[i] === flow!.land[i] : onLand(top, flow!.land[i]!, cell))
+      // Where it is drawn under the land its stain is not: between the two it stood off the ground as a brown sheet.
+      if (carried) own.stain.setX(i, wet || flow!.depth[i]! > DRY ? carried.stain[i]! : 0)
       at.setY(i, wet ? Math.max(top, flow!.land[i]!) + cell * STAIN_LIFT : top)
       normal.setXYZ(i, -dx * long, long, -dz * long)
       if (!carried) own.foam.setX(i, Math.min(MOST_FOAM, Math.max(own.foam.getX(i) * FOAM_KEPT ** dt, (Math.hypot(dx, dz) - STEEP) / STEEP)))
@@ -415,7 +456,7 @@ function water(stage: LabStage, options: LabWaterOptions = {}) {
     depthAt: (x: number, z: number) => (flow ? flow.depth[flow.indexOf(x, z)]! : boiled < 1 ? size : 0),
     push: (x: number, z: number, radius: number, amount: number) => flow?.push(x, z, radius, amount),
     wave: (side: LabWaterSide, tall: number, width?: number) => flow?.wave(side, tall, width),
-    block: (x: number, z: number, width: number, deep: number, turn?: number) => flow?.block(x, z, width, deep, turn),
+    block: (x: number, z: number, width: number, deep: number, turn?: number, top?: number) => flow?.block(x, z, width, deep, turn, Number.isFinite(top) ? top : undefined),
     fill: (x: number, z: number, width: number, deep: number, to: number, turn?: number) => flow?.fill(x, z, width, deep, to, turn),
     /** Drawn at once, since a paused stage does not call for the next step. */
     reset() { flow?.reset(); carried?.reset(); wash?.reset(); wreckage?.reset(); breaks?.reset(); splashes.clear(); own.foam.array.fill(0); boiled = 0; material.uniforms.boil!.value = 0; mesh.visible = sea.visible = true; update(0, now) },

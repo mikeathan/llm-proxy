@@ -1,11 +1,13 @@
 import { BufferAttribute, BufferGeometry, Color } from 'three'
-import type { LabRoadLine, LabRoadRules } from '../../types/lab/land'
+import type { LabRoadLine, LabRoadRules } from '../../../types/lab/land'
 
 // The roads between villages (ADR-0195): laid on the ground every few metres, so that they follow each hill and hollow, ended where houses begin, and carried
 // over a river on a bridge.
 
 /** In metres: how wide a road is, how far above the ground it lies, and how often it is told its height. */
-const [WIDE, OVER, STEP] = [7, 0.35, 3]
+const [WIDE, OVER, STEP] = [7, 0.4, 2]
+/** The surface is so many strips side by side, each on the ground by itself: in two, a hill poked through between them. */
+const STRIPS = 4
 /** A road is at most this many steps long. */
 const MOST_STEPS = 2000
 /** No shorter piece of road is laid, and no wider water is bridged, in metres. */
@@ -22,21 +24,25 @@ type Ground = { heightAt(x: number, z: number): number }
 interface Point { x: number; z: number; y: number; on: 'land' | 'water' | 'bridge' | 'houses' | 'own' }
 type Corner = readonly [number, number, number]
 
-/** The places along a line, each with the ground under it. */
-function pointsOf([ax, az, bx, bz]: LabRoadLine, rules: LabRoadRules, ground: Ground): Point[] {
+/** The places along a line, each with the ground under it, so many metres apart. */
+function pointsOf(line: LabRoadLine, rules: LabRoadRules, ground: Ground): Point[] {
   const { metre, level } = rules
-  const long = Math.hypot(bx - ax, bz - az)
-  if (!(long > 0)) return []
-  const steps = Math.min(MOST_STEPS, Math.ceil(long / (STEP * metre)))
-  const [nx, nz] = [-(bz - az) / long, (bx - ax) / long]
-  return Array.from({ length: steps + 1 }, (_v, s): Point => {
-    const t = s / steps
-    const aside = rules.sway?.(t, long, [ax, az, bx, bz]) ?? 0
-    const [x, z] = [ax + (bx - ax) * t + nx * aside, az + (bz - az) * t + nz * aside]
+  const out: Point[] = []
+  const at = (x: number, z: number) => {
     const y = ground.heightAt(x, z)
     const wet = level !== null && y < level + SHORE * metre
-    return { x, z, y, on: rules.own(x, z) ? 'own' : wet ? 'water' : rules.closed(x, z) ? 'houses' : 'land' }
-  })
+    out.push({ x, z, y, on: rules.own(x, z) ? 'own' : wet ? 'water' : rules.closed(x, z) ? 'houses' : 'land' })
+  }
+  if (line.length < 4) return out
+  at(line[0]!, line[1]!)
+  for (let i = 0; i + 3 < line.length && out.length < MOST_STEPS; i += 2) {
+    const [ax, az, bx, bz] = line.slice(i, i + 4) as [number, number, number, number]
+    const long = Math.hypot(bx - ax, bz - az)
+    if (!(long > 0)) continue
+    const steps = Math.min(MOST_STEPS, Math.ceil(long / (STEP * metre)))
+    for (let k = 1; k <= steps; k++) at(ax + ((bx - ax) * k) / steps, az + ((bz - az) * k) / steps)
+  }
+  return out
 }
 
 const apart = (a: Point, b: Point) => Math.hypot(b.x - a.x, b.z - a.z)
@@ -70,14 +76,14 @@ function bridge(points: Point[], { metre, level }: LabRoadRules) {
   }
 }
 
-/** The unbroken pieces of a road that are long enough to be one. */
+/** The unbroken pieces of a road that are long enough to be one. A short road that nothing breaks was planned so: it joins two others. */
 function piecesOf(points: Point[], metre: number): Point[][] {
   const out: Point[][] = [[]]
   for (const p of points) {
     if (p.on === 'land' || p.on === 'bridge') out[out.length - 1]!.push(p)
     else if (out[out.length - 1]!.length) out.push([])
   }
-  return out.filter((piece) => piece.length > 1 && apart(piece[0]!, piece[piece.length - 1]!) >= SHORTEST * metre)
+  return out.filter((piece) => piece.length > 1 && (piece.length === points.length || apart(piece[0]!, piece[piece.length - 1]!) >= SHORTEST * metre))
 }
 
 function builder() {
@@ -99,18 +105,21 @@ function builder() {
 type Builder = ReturnType<typeof builder>
 
 /** One step of a road from one place to the next: its surface in two halves, and under a bridge its sides, walls and a pier now and then. */
-function lay(out: Builder, a: Point, b: Point, rules: LabRoadRules, ground: Ground, pier: boolean) {
+function lay(out: Builder, a: Point, b: Point, [across, onward]: readonly [Aside, Aside], rules: LabRoadRules, ground: Ground, pier: boolean) {
   const { metre } = rules
   const long = apart(a, b) || 1
   const [nx, nz] = [-(b.z - a.z) / long, (b.x - a.x) / long]
   const carried = a.on === 'bridge' && b.on === 'bridge'
   const at = (p: Point, side: number, lift = OVER): Corner => {
-    const [x, z] = [p.x + nx * side * metre, p.z + nz * side * metre]
+    const [ax, az] = p === a ? across : onward
+    const [x, z] = [p.x + ax * side * metre, p.z + az * side * metre]
     return [x, (p.on === 'bridge' ? p.y : ground.heightAt(x, z)) + lift * metre, z]
   }
   const half = WIDE / 2
-  out.quad(ASPHALT, at(a, half), at(a, 0), at(b, half), at(b, 0))
-  out.quad(ASPHALT, at(a, 0), at(a, -half), at(b, 0), at(b, -half))
+  for (let s = 0; s < STRIPS; s++) {
+    const [from, to] = [half - (s / STRIPS) * WIDE, half - ((s + 1) / STRIPS) * WIDE]
+    out.quad(ASPHALT, at(a, from), at(a, to), at(b, from), at(b, to))
+  }
   if (!carried) return
   for (const side of [half, -half]) out.quad(STONE, at(a, side, OVER + WALL), at(a, side, OVER - DECK), at(b, side, OVER + WALL), at(b, side, OVER - DECK))
   out.quad(STONE, at(a, half, OVER - DECK), at(a, -half, OVER - DECK), at(b, half, OVER - DECK), at(b, -half, OVER - DECK))
@@ -126,6 +135,14 @@ function lay(out: Builder, a: Point, b: Point, rules: LabRoadRules, ground: Grou
   }
 }
 
+type Aside = readonly [number, number]
+/** Which way is aside at a place of a road: across the line from the place before it to the place after, so that the steps of a bend meet and do not fan out. */
+function asideAt(piece: readonly Point[], i: number): Aside {
+  const [a, b] = [piece[Math.max(0, i - 1)]!, piece[Math.min(piece.length - 1, i + 1)]!]
+  const long = apart(a, b) || 1
+  return [-(b.z - a.z) / long, (b.x - a.x) / long]
+}
+
 export function roadsOf(lines: readonly LabRoadLine[], rules: LabRoadRules, ground: Ground): BufferGeometry | null {
   const out = builder()
   const every = Math.max(1, Math.round(PIERS / STEP))
@@ -137,7 +154,7 @@ export function roadsOf(lines: readonly LabRoadLine[], rules: LabRoadRules, grou
       for (let i = 1; i < piece.length; i++) {
         const [a, b] = [piece[i - 1]!, piece[i]!]
         carried = a.on === 'bridge' ? carried + 1 : 0
-        lay(out, a, b, rules, ground, carried % every === Math.ceil(every / 2))
+        lay(out, a, b, [asideAt(piece, i - 1), asideAt(piece, i)], rules, ground, carried % every === Math.ceil(every / 2))
       }
     }
   }

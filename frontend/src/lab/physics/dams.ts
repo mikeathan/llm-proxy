@@ -4,11 +4,13 @@ import type { LabSolid } from '../../types/lab/physics'
 import { boxOf } from './bodies'
 import type { Thing } from './thing'
 
-// What stands fixed in the flowing water of a scene and rises out of it holds it back (ADR-0209): a dam, a sea wall, a pier. It does so by being there, and
-// lets the water through when it breaks, comes loose or is taken away.
+// What stands fixed in the flowing water of a scene and rises out of it holds it back (ADR-0209): a dam, a sea wall, a pier. It does so by being there, lets
+// the water over it where that stands higher than its top, and through when it breaks, comes loose or is taken away.
 
 /** A wall must stand so much above the land it is on, in metres, to hold anything back. */
 const RISES = 0.5
+/** A wall says how high a lake behind it may stand only where it is so thick, in metres: a rail or a lamp post on a dam is no part of its height. */
+const THICK = 1
 /** What is flatter than this share of its narrower side is a floor or a sheet of ground, not a wall. */
 const SHEET = 0.15
 /** A thing this wide both ways, as a share of the water's square, is the ground itself. */
@@ -51,7 +53,7 @@ function placed(thing: Thing, solid: LabSolid): Box {
 }
 
 /** Whether a box stands on the land under the water and out of it far enough to hold some back. */
-function holds(box: Box, { size, cells, land }: NonNullable<LabSceneShares['bed']>, metre: number): boolean {
+export function holds(box: Box, { size, cells, land }: NonNullable<LabSceneShares['bed']>, metre: number): boolean {
   const { x, z, width, deep, turn, low, high } = box
   if (high - low <= SHEET * Math.min(width, deep) || Math.min(width, deep) > GROUND_WIDE * size) return false
   const cell = size / (cells - 1)
@@ -83,7 +85,7 @@ export function damsOf(shares: LabSceneShares) {
       loosen(thing)
       const boxes = thing.solids.map((solid) => placed(thing, solid)).filter((box) => holds(box, bed, metre))
       const { p, q } = thing
-      held.set(thing, { pose: [p.x, p.y, p.z, q.y, q.w], walls: boxes.map((box) => barrier(box.x, box.z, box.width, box.deep, box.turn)) })
+      held.set(thing, { pose: [p.x, p.y, p.z, q.y, q.w], walls: boxes.map((box) => barrier(box.x, box.z, box.width, box.deep, box.turn, box.high, Math.min(box.width, box.deep) < THICK * metre)) })
     }
   }
 }

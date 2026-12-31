@@ -1,5 +1,7 @@
 import * as three from 'three'
 import { OrbitControls } from 'three/examples/jsm/controls/OrbitControls.js'
+import { photosOf } from './looks/grain'
+import { PHOTO_SIDE, readPhoto } from './looks/photos/read'
 import { stage3d } from './stage/stage'
 
 // What the page hands the closed frame before an experiment's own script when it draws in 3D (ADR-0188): three.js as the global THREE, and a stage (stage.ts).
@@ -23,4 +25,5 @@ three.Color.prototype.setStyle = function (this: three.Color, style: string, spa
 }
 
 // Models write OrbitControls both ways.
-Object.assign(globalThis, { THREE: { ...three, OrbitControls }, OrbitControls, stage3d })
+// The photographs are here once, for the ready surfaces and the city alike.
+Object.assign(globalThis, { THREE: { ...three, OrbitControls }, OrbitControls, stage3d, labPhotos: photosOf(PHOTO_SIDE, readPhoto) })

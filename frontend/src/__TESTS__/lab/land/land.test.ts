@@ -253,13 +253,17 @@ describe('fx.land', () => {
     expect(places().filter((p) => Math.hypot(p.x - 8, p.z) < 3 && p.high > 0.5)).toEqual([])
   })
   it('lets a herd begin beside what the page has set up, and in the same places at each start', () => {
-    const { scene, draw, steps } = setting({ trees: 0 }, (s) => { s.add(new Mesh(new BoxGeometry(8, 4, 8))) })
+    const { scene, draw, steps } = setting({ trees: 0 }, (s) => { s.add(new Mesh(new BoxGeometry(8, 4, 8), new MeshStandardMaterial())) })
     const again: (() => void)[] = []
     const herd = life({ scene, onFrame: (s: LabStep) => { steps.push(s) }, onRestart: (r: () => void) => { again.push(r) } } as unknown as LabStage, { kind: 'sheep', count: 20, spread: 8 })
     const begin = () => { for (const s of steps) s(0, 0); return herd.members.map((m) => [m.x, m.z] as const) }
-    const first = begin()
-    expect(first.filter(([x, z]) => Math.abs(x) < 4 && Math.abs(z) < 4)).toEqual([])
+    begin()
+    // The rocks come with the first picture, and the herd then makes room for them.
     draw()
+    const first = herd.members.map((m) => [m.x, m.z] as const)
+    expect(first.filter(([x, z]) => Math.abs(x) < 4 && Math.abs(z) < 4)).toEqual([])
+    const { land: made } = scene.userData as LabSceneShares
+    for (const [x, z] of first) expect(made!.stands!(x, z, 0)).toBe(false)
     for (const r of again) r()
     expect(begin()).toEqual(first)
   })

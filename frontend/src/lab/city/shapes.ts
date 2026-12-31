@@ -137,6 +137,20 @@ export function farOf(s: CitySolid): CitySolid {
 }
 
 /** `whoOf`: the number each has in the city's table, where these are only some of them. `bare`: with nothing on the flat roofs. */
+/** The colour of a part's walls: the map's own, or one by what it is and by its chance. */
+function wallOf(part: CityPart, s: CitySolid, seed: number, bar: boolean): number {
+  if (part.color >= 0) return part.color
+  if (bar) return STEEL
+  return s.height > TOWER && seed < 0.7 ? GLASS[Math.floor(seed * 97) % GLASS.length]! : WALLS[Math.floor(seed * 971) % WALLS.length]!
+}
+/** What a building is painted: its walls and its roof, for what is left of it when it comes down. */
+export function paintOf(s: CitySolid): { wall: number; roof: number } {
+  const top = s.parts.reduce((a, b) => (b.height > a.height ? b : a))
+  const seed = chance(s.x, s.z, s.parts.indexOf(top) ? 1 : 0)
+  const roofs = top.pitched ? TILES : ROOFS
+  return { wall: wallOf(top, s, seed, false), roof: roofs[Math.floor(seed * 613) % roofs.length]! }
+}
+
 export function shapeOf(solids: readonly CitySolid[], whoOf: (i: number) => number = (i) => i, bare = false): BufferGeometry {
   const [position, normal, color, wall, look, foot] = [growing(3), growing(3), growing(3), growing(2), growing(4), growing(4)]
   const lights = new Map<number, readonly [number, number, number]>()
@@ -182,7 +196,7 @@ export function shapeOf(solids: readonly CitySolid[], whoOf: (i: number) => numb
       const span = boxOf(outline)
       const open = floats(part, s.parts)
       const bar = (open || hangs(s)) && Math.min(span.width, span.depth) < SLENDER
-      const c = part.color >= 0 ? part.color : bar ? STEEL : tall && seed < 0.7 ? GLASS[Math.floor(seed * 97) % GLASS.length]! : WALLS[Math.floor(seed * 971) % WALLS.length]!
+      const c = wallOf(part, s, seed, bar)
       // Blue-grey walls of something high are glass.
       const kind = bar ? KIND.plain : tall && (c & 255) >= ((c >> 16) & 255) ? KIND.glass : KIND.wall
       const four = part.pitched && outline.length === 8 && part.rings.length === 1

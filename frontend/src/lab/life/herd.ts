@@ -77,10 +77,14 @@ export function herdOf(kind: LabBeing, count: number, metre: number, seed: numbe
       gait.setY(i, gait.getY(i) + (hard - gait.getY(i)) * Math.min(1, dt * 6))
       gait.setW(i, m.bows)
       const [c, s] = [Math.cos(m.turn) * k, Math.sin(m.turn) * k]
-      a.set([c, 0, -s, 0, 0, k, 0, 0, s, 0, c, 0, m.x, m.y, m.z, 1], i * 16)
+      // One who is down lies back, head away from the way they faced, a hand's breadth off the ground.
+      const [up, over] = [Math.cos((m.down ?? 0) * Math.PI / 2), Math.sin((m.down ?? 0) * Math.PI / 2)]
+      a.set([c * up, over * k, -s * up, 0, -c * over, up * k, s * over, 0, s, 0, c, 0, m.x, m.y + over * 0.15 * k, m.z, 1], i * 16)
     })
     mesh.visible = any
     mesh.instanceMatrix.needsUpdate = gait.needsUpdate = true
   }
-  return { mesh, members, show }
+  geometry.computeBoundingBox()
+  const { min, max } = geometry.boundingBox!
+  return { mesh, members, show, room: metre * Math.max(max.x, -min.x, max.z, -min.z), tall: metre * max.y }
 }

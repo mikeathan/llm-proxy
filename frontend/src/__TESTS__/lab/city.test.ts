@@ -3,6 +3,7 @@ import { Box3, BoxGeometry, Color, Euler, Fog, Group, type InstancedMesh, Matrix
 import { beforeAll, describe, expect, it, vi } from 'vitest'
 import { invent } from '../../lab/city/invent'
 import { areasOf, farOf, flatOf, KIND, shapeOf, solidsOf } from '../../lab/city/shapes'
+import { land } from '../../lab/land/land'
 import { worldOf } from '../../lab/physics/world'
 import type { LabStage, LabStep, LabWaterFelt } from '../../types/lab'
 import type { CityPart, CityPlan, CityStyle } from '../../types/lab/city'
@@ -152,7 +153,38 @@ describe('fx.city', () => {
     expect(city.buildings.length).toBeLessThan(flat.buildings.length)
     for (const b of city.buildings) expect(land.heightAt(b.x, b.z)).toBe(7)
     expect(city.heightAt(200, 200)).toBeCloseTo(7)
-    expect(metreOf({ size: 150, ground: false }, { land: { metre: 0.5, heightAt: () => -3 } }).city.group.position.y).toBe(0)
+    // In a hollow it stands on its floor and does not hang over it; over a sea there is nothing to stand on.
+    expect(metreOf({ size: 150, ground: false }, { land: { metre: 0.5, heightAt: () => -3 } }).city.group.position.y).toBe(-3)
+    expect(metreOf({ size: 150, ground: false }, { land: { metre: 0.5, level: 0, heightAt: () => -3 } }).city.group.position.y).toBe(0)
+  })
+
+  it('levels the hills of a land under it, and builds neither houses nor streets in the sea or on a mountain', () => {
+    const scene = new Scene()
+    const stage = { scene, sun: null, camera: undefined, controls: { target: new Vector3() }, onFrame: () => {} } as unknown as LabStage
+    // Hills under the city, the sea to the left of it and a mountain in one corner.
+    const height = (x: number, z: number) => (x < -40 ? -8 : 4 + 2 * Math.sin(x / 9) * Math.cos(z / 7) + (x > 45 && z > 45 ? 60 : 0))
+    land(stage, () => {}, { size: 400, height, level: 0, seed: 3, around: 'sea' })
+    const { heightAt } = scene.userData.land as { heightAt(x: number, z: number): number }
+    const far = heightAt(150, -20)
+    const city = fx.city(stage, { seed: 7, size: 150, ground: false })
+    const [up, off] = [city.group.position.y, { house: 0, street: 0 }]
+    expect(up).toBeGreaterThan(2)
+    for (const b of city.buildings) off.house = Math.max(off.house, Math.abs(heightAt(b.x, b.z) - up))
+    for (const r of city.roads) for (const [x, z] of r.points) off.street = Math.max(off.street, Math.abs(heightAt(x, z) - up))
+    expect(city.buildings.length).toBeGreaterThan(200)
+    expect(city.roads.length).toBeGreaterThan(5)
+    expect(off.house).toBeLessThanOrEqual(city.metre)
+    expect(off.street).toBeLessThanOrEqual(city.metre)
+    expect(heightAt(-60, 0)).toBeLessThan(0)
+    expect(heightAt(60, 60)).toBeGreaterThan(40)
+    expect(heightAt(150, -20)).toBeCloseTo(far)
+    // The land was made before the city and could only guess how large a tree is beside its houses.
+    const camera = new PerspectiveCamera()
+    Object.assign(stage, { camera })
+    expect(scene.userData.land.metre).toBeCloseTo(1)
+    scene.updateMatrixWorld()
+    scene.onBeforeRender({} as never, scene, camera, null as never, null as never, null as never)
+    expect(scene.userData.land.metre).toBeCloseTo(city.metre)
   })
 
   it('spares the houses a hill of its land hides from a blast, unless it went off high over them', () => {

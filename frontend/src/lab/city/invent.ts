@@ -16,6 +16,8 @@ const GLASS = [0x7f97a6, 0x6d8494, 0x8fa3a8, 0x5f7688, 0x9aa7a6, 0x7d8c85]
 const PAVEMENT = 3
 const RIVER = 75
 const BANK = 14
+/** A street is drawn through a place every so many metres, and no block is built that is narrower than this. */
+const [BENDS, LEAST_BLOCK] = [30, 12]
 
 interface Streets { across: [number, number]; along: [number, number]; wide: number; usual: [number, number]; boulevards: number; bend: number; loose: number }
 const STREETS: Record<CityStyle, Streets> = {
@@ -81,6 +83,38 @@ export function invent({ style, tallest = TALLEST[style], park, river, seed, wid
   }
   // Where two streets cross is moved a little, for the blocks and the streets there alike: an old town has no straight lines.
   const crossings = xs.map(() => zs.map((): Point => [between(-1, 1) * streets.loose, between(-1, 1) * streets.loose]))
+  const node = (i: number, j: number): Point => [xs[i]!.at + crossings[i]![j]![0], zs[j]!.at + crossings[i]![j]![1]]
+  /** The places a street is drawn through from one crossing up to the next, before it is bent. */
+  const between1 = (p: Point, q: Point): Point[] => {
+    const steps = Math.max(1, Math.round(Math.hypot(q[0] - p[0], q[1] - p[1]) / BENDS))
+    return Array.from({ length: steps }, (_v, s) => [p[0] + ((q[0] - p[0]) * s) / steps, p[1] + ((q[1] - p[1]) * s) / steps] as const)
+  }
+  /** The four corners of a block, behind the pavements of the streets round it as they are drawn: a street that leans or bows into the block pushes its side
+   * back. Null where nothing is left between them. */
+  function blockOf(i: number, j: number): [Point, Point, Point, Point] | null {
+    const round = [node(i, j), node(i + 1, j), node(i + 1, j + 1), node(i, j + 1)] as const
+    const middle = bend(...([0, 1].map((k) => round.reduce((sum, p) => sum + p[k]!, 0) / 4) as unknown as Point))
+    const widths = [zs[j]!, xs[i + 1]!, zs[j + 1]!, xs[i]!].map((line) => line.width / 2 + PAVEMENT)
+    const sides = round.map((p, k) => {
+      const q = round[(k + 1) % 4]!
+      const [a, b] = [bend(...p), bend(...q)]
+      const long = Math.hypot(b[0] - a[0], b[1] - a[1]) || 1
+      const way = Math.sign((middle[0] - a[0]) * (a[1] - b[1]) + (middle[1] - a[1]) * (b[0] - a[0])) / long
+      const [nx, nz] = [(a[1] - b[1]) * way, (b[0] - a[0]) * way]
+      // From the crossing at either end, whichever way the street is drawn: its places are the same.
+      const bows = Math.max(0, ...(k < 2 ? between1(p, q) : between1(q, p)).map((o) => { const at = bend(...o); return (at[0] - a[0]) * nx + (at[1] - a[1]) * nz }))
+      return { nx, nz, off: a[0] * nx + a[1] * nz + widths[k]! + bows }
+    })
+    const corners = sides.map((s, k): Point => {
+      const before = sides[(k + 3) % 4]!
+      const turn = before.nx * s.nz - before.nz * s.nx
+      return [(before.off * s.nz - s.off * before.nz) / turn, (before.nx * s.off - s.nx * before.off) / turn]
+    }) as [Point, Point, Point, Point]
+    // Where the streets come too near each other the corners change places.
+    const [a, b, c, d] = corners
+    const open = sides.every((s, k) => { const o = corners[(k + 2) % 4]!; return o[0] * s.nx + o[1] * s.nz - s.off > LEAST_BLOCK })
+    return open ? [a, b, d, c] : null
+  }
   const riverAt = (x: number) => half * 0.34 + 90 * swings * Math.sin(x / (420 * swings) + seed)
 
   // Heights gather round one middle, with a smaller second one, as real cities do.
@@ -167,16 +201,16 @@ export function invent({ style, tallest = TALLEST[style], park, river, seed, wid
   const fill = { modern, old, low }[style]
 
   for (let i = 0; i < xs.length - 1; i++) for (let j = 0; j < zs.length - 1; j++) {
-    const side = (line: { at: number; width: number }) => line.width / 2 + PAVEMENT
-    const [x0, x1, z0, z1] = [xs[i]!.at + side(xs[i]!), xs[i + 1]!.at - side(xs[i + 1]!), zs[j]!.at + side(zs[j]!), zs[j + 1]!.at - side(zs[j + 1]!)]
-    const corner = (x: number, z: number, p: number, q: number) => bend(x + crossings[p]![q]![0], z + crossings[p]![q]![1])
-    const [a, b, c, d] = [corner(x0, z0, i, j), corner(x1, z0, i + 1, j), corner(x0, z1, i, j + 1), corner(x1, z1, i + 1, j + 1)]
+    const corners = blockOf(i, j)
+    if (!corners) continue
+    const [a, b, c, d] = corners
     const at = (u: number, v: number): Point => [0, 1].map((k) => (a[k]! * (1 - u) + b[k]! * u) * (1 - v) + (c[k]! * (1 - u) + d[k]! * u) * v) as unknown as Point
     const middle = at(0.5, 0.5)
     // Ragged as well: one block is built where the next is still a field.
     const off = Math.hypot(middle[0], middle[1]) / half / reach(middle[0], middle[1]) + 0.5 * Math.max(0, noise(middle[0] / 240, seed, middle[1] / 240, 3))
     if (off > FAR) continue
-    const wet = river && [x0, x1].some((x) => z0 < riverAt(x) + RIVER / 2 + BANK && z1 > riverAt(x) - RIVER / 2 - BANK)
+    const [z0, z1] = [zs[j]!.at + zs[j]!.width / 2 + PAVEMENT, zs[j + 1]!.at - zs[j + 1]!.width / 2 - PAVEMENT]
+    const wet = river && [xs[i]!, xs[i + 1]!].some(({ at: x }) => z0 < riverAt(x) + RIVER / 2 + BANK && z1 > riverAt(x) - RIVER / 2 - BANK)
     if (wet || (random() < park && off > 0.15)) { plan.green.push([[a, b, d, c].flat()]); continue }
     fill({ at, wide: Math.hypot(b[0] - a[0], b[1] - a[1]), deep: Math.hypot(c[0] - a[0], c[1] - a[1]), off, near: off < NEAR, high: highAt(middle) })
   }
@@ -189,9 +223,7 @@ export function invent({ style, tallest = TALLEST[style], park, river, seed, wid
     nodes.forEach((p, k) => {
       const q = nodes[k + 1]
       if (!q) return
-      const steps = Math.max(1, Math.round(Math.hypot(q[0] - p[0], q[1] - p[1]) / 30))
-      for (let s = 0; s < steps; s++) {
-        const [x, z] = [p[0] + ((q[0] - p[0]) * s) / steps, p[1] + ((q[1] - p[1]) * s) / steps]
+      for (const [x, z] of between1(p, q)) {
         const at = bend(x, z)
         if (Math.hypot(at[0], at[1]) < half * FAR * reach(at[0], at[1]) && (bridge || !wetAt(x, z))) line.push(at[0], at[1])
         else end()
@@ -199,7 +231,6 @@ export function invent({ style, tallest = TALLEST[style], park, river, seed, wid
     })
     end()
   }
-  const node = (i: number, j: number): Point => [xs[i]!.at + crossings[i]![j]![0], zs[j]!.at + crossings[i]![j]![1]]
   xs.forEach(({ width }, i) => run(width, zs.map((_z, j) => node(i, j)), width === streets.wide || i % 5 === 0))
   zs.forEach(({ width }, j) => run(width, xs.map((_x, i) => node(i, j)), false))
   if (river) {

@@ -53,10 +53,20 @@ export function clotsOf(most: number, color: string, cools: number, sank: (x: nu
     mesh.count = all.length
     mesh.instanceMatrix.needsUpdate = warm.needsUpdate = true
   }
+  /** Meets the side of something: springs back from it, along x or z as it came in. */
+  function rebound(c: Flying, y: number, dt: number, within: NonNullable<LabClotsAround['within']>) {
+    const [x, z] = [c.x - c.vx * dt, c.z - c.vz * dt]
+    // What begins inside something, as in a barrel, has to get out of it first.
+    if (within(x, y, z)) return
+    const across = within(c.x, y, z)
+    if (across) { c.x = x; c.vx *= -BOUNCES }
+    if (!across || within(x, y, c.z)) { c.z = z; c.vz *= -BOUNCES }
+  }
   /** Strikes the ground: springs off it by its slope, or stays. */
-  function strike(c: Flying, floor: number, { gravity, groundAt }: LabClotsAround) {
+  function strike(c: Flying, floor: number, { gravity, groundAt, landsOn }: LabClotsAround) {
     const e = c.radius * 2
-    normal.set(groundAt(c.x - e, c.z) - groundAt(c.x + e, c.z), 2 * e, groundAt(c.x, c.z - e) - groundAt(c.x, c.z + e)).normalize()
+    const at = (x: number, z: number) => landsOn?.(x, z, floor + e) ?? groundAt(x, z)
+    normal.set(at(c.x - e, c.z) - at(c.x + e, c.z), 2 * e, at(c.x, c.z - e) - at(c.x, c.z + e)).normalize()
     way.set(c.vx, c.vy, c.vz)
     const into = way.dot(normal)
     way.addScaledVector(normal, -into).multiplyScalar(0.5).addScaledVector(normal, Math.max(0, -into) * BOUNCES)
@@ -78,7 +88,7 @@ export function clotsOf(most: number, color: string, cools: number, sank: (x: nu
     },
     step(dt: number, around: LabClotsAround) {
       if (!all.some((c) => !c.lies || c.heat > 0)) return
-      const { gravity, groundAt, waterAt } = around
+      const { gravity, groundAt, waterAt, landsOn, within } = around
       all = all.filter((c) => {
         if (c.heat > 0) c.heat = Math.max(0, c.heat - dt / c.cools)
         if (c.lies) return true
@@ -88,7 +98,10 @@ export function clotsOf(most: number, color: string, cools: number, sank: (x: nu
         c.vy -= gravity * dt
         const water = waterAt(c.x, c.z)
         if (water !== null && c.y < water) { sank(c.x, water, c.z, c.radius); return false }
-        const floor = groundAt(c.x, c.z)
+        // One that has just gone into the ground is set on it below, and is not to be set on it within a wall.
+        const y = Math.max(c.y, groundAt(c.x, c.z) + c.radius * LIES)
+        if (within?.(c.x, y, c.z)) rebound(c, y, dt, within)
+        const floor = landsOn?.(c.x, c.z, c.y - Math.min(0, c.vy) * dt + c.radius) ?? groundAt(c.x, c.z)
         if (c.vy < 0 && c.y < floor + c.radius * LIES) strike(c, floor, around)
         return true
       })

@@ -1,7 +1,11 @@
 <script setup lang="ts">
-import { computed } from "vue"
+import { computed, onMounted, onUnmounted, watch } from "vue"
 import ScrollStrip from "../common/layout/ScrollStrip.vue"
 import BaseButton from "../common/buttons/BaseButton.vue"
+import Icon from "../icons/Icon.vue"
+import { useLabActivity } from "../../composables/lab/useLabActivity"
+import { LAB_BOARD } from "../../constants/lab"
+import { LAB_MARK_WORDS } from "../../constants/shellEager"
 import { useBriefUnread } from "../../composables/newsroom/useBriefUnread"
 import { useAlertsUnread } from "../../composables/newsroom/useAlertsUnread"
 import { unreadAlertsWords, unreadBriefWords } from "../../constants/newsroom"
@@ -30,6 +34,14 @@ const dots = computed<Record<string, string>>(() => ({
 }))
 // A tab's dot: its own board's, or for a group every sub-tab's, said together.
 const tabDot = (t: { id: string; subTabs: { id: string }[] }): string => (t.subTabs.length ? t.subTabs.map((s) => dots.value[s.id]).filter(Boolean).join(", ") : (dots.value[t.id] ?? ""))
+// The Lab's tab turns while a build is waited for, and says how it ended until the Lab is looked at.
+const { mark, see } = useLabActivity()
+const looking = () => { if (props.activeId === LAB_BOARD && document.visibilityState !== "hidden") see() }
+watch([() => props.activeId, mark], looking, { immediate: true })
+onMounted(() => document.addEventListener("visibilitychange", looking))
+onUnmounted(() => document.removeEventListener("visibilitychange", looking))
+const LAB_MARK_ICONS = { building: "spinner", ready: "check", failed: "warning" } as const
+const LAB_MARK_TONES = { building: "text-accent-brand", ready: "text-state-success", failed: "text-state-error" } as const
 const active = () => props.boards.find((b) => b.id === props.activeId)
 const tabs = computed(() => boardTabs(props.boards, props.stacksOn))
 const activeGroup = computed(() => groupOf(props.activeId))
@@ -50,7 +62,7 @@ function rename(event: Event) {
     <!-- relative: the screen-reader words of the tab dot are absolutely placed and must stay inside the strip, not widen the page. -->
     <div class="relative flex items-center gap-2 border-b border-strong">
       <ScrollStrip label="Dashboard boards" :current="activeId" class="min-w-0 flex-1">
-        <button v-for="t in tabs" :key="t.id" type="button" :aria-current="isTabActive(t) ? 'page' : undefined" class="dash-tab" data-test="board-tab" @click="emit('open', t.id)">{{ t.label }}<template v-if="tabDot(t)"><span class="dash-tab-dot" aria-hidden="true" data-test="board-tab-dot" /><span class="sr-only">, {{ tabDot(t) }}</span></template></button>
+        <button v-for="t in tabs" :key="t.id" type="button" :aria-current="isTabActive(t) ? 'page' : undefined" class="dash-tab" data-test="board-tab" @click="emit('open', t.id)">{{ t.label }}<template v-if="t.id === LAB_BOARD && mark"><span class="ml-2 inline-flex" :class="LAB_MARK_TONES[mark]" aria-hidden="true" data-test="board-tab-lab" :data-mark="mark"><Icon :name="LAB_MARK_ICONS[mark]" size="sm" /></span><span class="sr-only">, {{ LAB_MARK_WORDS[mark] }}</span></template><template v-if="tabDot(t)"><span class="dash-tab-dot" aria-hidden="true" data-test="board-tab-dot" /><span class="sr-only">, {{ tabDot(t) }}</span></template></button>
       </ScrollStrip>
     </div>
     <div v-if="subTabs.length" class="flex items-center justify-between gap-3 max-sm:gap-1" data-test="sub-tabs">

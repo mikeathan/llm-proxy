@@ -1,4 +1,4 @@
-import { PointLight, Vector3 } from 'three'
+import { BoxGeometry, Mesh, MeshStandardMaterial, PointLight, Vector3 } from 'three'
 import { beforeEach, describe, expect, it, vi } from 'vitest'
 import { burst } from '../../../lab/burst/burst'
 import type { LabFrameClock, LabSceneShares } from '../../../types/lab'
@@ -24,7 +24,7 @@ function scene(options: LabBurstOptions = {}, shares: Partial<LabSceneShares> = 
   }
   const highest = (seconds: number) => { let top = -Infinity; run(seconds, () => { for (const p of places()) top = Math.max(top, p.y) }); return top }
   const light = () => { let sum = 0; stage.scene.traverse((o) => { if (o instanceof PointLight) sum += o.intensity }); return sum }
-  return { out, run, places, highest, light, restart: () => { for (const r of restarts) r() } }
+  return { scene: stage.scene, out, run, places, highest, light, restart: () => { for (const r of restarts) r() } }
 }
 
 describe('a burst', () => {
@@ -122,5 +122,20 @@ describe('a burst', () => {
     s.run(2)
     expect(s.places().length).toBeGreaterThan(0)
     for (const p of s.places()) expect(Number.isFinite(p.x + p.y + p.z)).toBe(true)
+  })
+})
+
+describe('what a burst throws, and what the page has built', () => {
+  it('lies on a roof and on the ground, and goes through no wall', () => {
+    const s = scene({ height: 20, at: [0, 0, 0] })
+    const house = new Mesh(new BoxGeometry(8, 4, 60), new MeshStandardMaterial())
+    house.position.set(9, 2, 0)
+    s.scene.add(house)
+    s.out.go()
+    const inside = (p: Vector3) => Math.abs(p.x - 9) < 3.7 && Math.abs(p.z) < 29.7 && p.y < 3.7
+    s.run(6, () => { expect(s.places().filter(inside)).toEqual([]) })
+    const on = s.places().filter((p) => Math.abs(p.x - 9) < 3.7 && Math.abs(p.z) < 29.7)
+    expect(on.length).toBeGreaterThan(10)
+    for (const p of on) expect(p.y).toBeGreaterThan(3.9)
   })
 })

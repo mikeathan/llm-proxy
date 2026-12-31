@@ -1,17 +1,21 @@
-import { type BufferGeometry, BoxGeometry, CircleGeometry, Color, Euler, Group, InstancedMesh, Matrix4, Mesh, MeshStandardMaterial, PlaneGeometry, Quaternion, Vector3 } from 'three'
+import { type BufferGeometry, BoxGeometry, CircleGeometry, Color, Group, InstancedMesh, Matrix4, Mesh, MeshStandardMaterial, PlaneGeometry, Quaternion, Vector3 } from 'three'
 import type { LabSceneShares, LabStage, LabWaterFelt } from '../types/lab'
 import type { LabCityForce, LabLoose, LabStanding } from '../types/lab/physics'
-import type { CityPlan, CityStyle, LabCityBuilding, LabCityOptions } from '../types/lab/city'
+import type { CityPlan, CityStyle, CityWaters, LabCityBuilding, LabCityOptions, SlabPlace } from '../types/lab/city'
 import { blocksOf, NEAR } from './city/blocks'
-import { debrisOf } from './city/debris'
+import { streetEndsOf } from './city/ends'
+import { debrisOf, pieceColour, SLAB, slabsOf } from './city/debris'
+import { collapseOf } from './city/collapse'
+import { cityDust } from './city/dust'
 import { cityFires } from './city/fires'
 import { groundOf } from './city/ground'
-import { perched } from './city/perch'
+import { cutTo, fitted, liftOf } from './city/perch'
 import { invent, randomOf, seedOf } from './city/invent'
 import { outlineOf } from './land/outline'
 import { lookOf, tableOf } from './city/look'
-import { carsOf, treesOf } from './city/moving'
-import { folkOf } from './city/folk'
+import { treesOf } from './city/trees'
+import { CAR_ROOM, carsOf } from './city/street/cars'
+import { folkOf } from './city/street/folk'
 import { fieldOf, wrecksTo } from './field/field'
 import { floodedCity } from './water/washaway'
 import { ruinsOf } from './events/ruin'
@@ -19,9 +23,11 @@ import type { LabCause, LabHidden, LabReactor } from '../types/lab/field'
 import { pathsOf, pave, streetsOf } from './city/streets'
 import { isSmall } from './small'
 import { realHeight } from './land/use'
-import { areasOf, flatOf, gridOf, insideRing, ribbonsOf, solidsOf } from './city/shapes'
+import { footingOf } from './field/footing'
+import { solidsOf as thingsOf } from './field/solids'
+import { paintOf, areasOf, flatOf, gridOf, insideRing, ribbonsOf, solidsOf } from './city/shapes'
 import { shakeOf } from './city/shake'
-import { hazeOver } from './sky/haze'
+import { hazeOver, settleHaze } from './sky/haze'
 import { noise } from './looks/noise'
 import type { LabLandMaker } from '../types/lab/land'
 import type { LabHerdMaker } from '../types/lab/life'
@@ -52,6 +58,8 @@ const HIGH = { real: 0.15, invented: 0.42 }
 /** Beyond this harm a building comes down. */
 const FALLS = 0.45
 const RUBBLE = 5
+/** The first houses to fall have a pile worth the name, so many slabs each, from so many that are kept for them: a house that is broken by hand is looked at. */
+const [PILE, PILES] = [12, 720]
 const MOST_RUBBLE = { full: 14_000, few: 6000 }
 /** Of the large houses that a great blast meets hardest, about so many in a hundred are left as shells. */
 const SHELLS = 0.14
@@ -66,10 +74,15 @@ const DEEP = 0.32
 /** The people on its pavements, all of them near the camera. */
 const FOLK = { many: 170, few: 70 }
 const SHADOW_MAP = 4096
+/** On a land of the scene's own the ground is levelled under a city: over so much of its size it goes over into what it was, and what is this much higher or
+ * lower stays a hillside. */
+const [BLENDS, GRADED] = [0.25, 0.08]
 /** What lies flat is a little one above the other, in metres. */
 const LEVEL = { ground: -0.1, green: 0.02, path: 0.07, pavement: 0.12, water: 0.2, street: 0.32 }
 /** From far off those levels are too near each other to tell apart, and a ground of the page's own just under them shows through in stripes: each is drawn this much nearer. */
 const NEARER = { ground: 2, green: 4, path: 5, pavement: 6, water: 8, street: 10 }
+/** The squares in which the walls of its houses are looked up, in metres. */
+const WALLS = 10
 /** The air of a city, in its sizes: clear to behind its last house, which stands 0.875 from the middle, and gone some way beyond it. Thick haze begins nearer and ends sooner. */
 const AIR = { clear: 1, fades: 3, thicker: 1.5 }
 /** How wide what rises over the middle is taken to be for the camera, as a share of the city. */
@@ -86,15 +99,7 @@ const amount = (v: unknown, usual: number) => (typeof v === 'number' && Number.i
 function squareOf(plan: CityPlan): CityPlan {
   const within = (x: number, z: number) => Math.abs(x) <= plan.half && Math.abs(z) <= plan.half
   const all = (ring: readonly number[]) => ring.every((_v, i) => i % 2 === 1 || within(ring[i]!, ring[i + 1]!))
-  const roads = plan.roads.flatMap(({ width, line }) => {
-    const runs: number[][] = [[]]
-    for (let i = 0; i < line.length; i += 2) {
-      if (within(line[i]!, line[i + 1]!)) runs[runs.length - 1]!.push(line[i]!, line[i + 1]!)
-      else runs.push([])
-    }
-    return runs.filter((run) => run.length > 2).map((run) => ({ width, line: run }))
-  })
-  return { ...plan, roads, parts: plan.parts.filter((p) => all(p.rings[0]!)), green: plan.green.filter((a) => all(a[0]!)), water: plan.water.filter((a) => all(a[0]!)) }
+  return { ...plan, roads: cutTo(plan.roads, within), parts: plan.parts.filter((p) => all(p.rings[0]!)), green: plan.green.filter((a) => all(a[0]!)), water: plan.water.filter((a) => all(a[0]!)) }
 }
 
 /** Level under the city and its water, and low hills beyond its last house. */
@@ -104,8 +109,6 @@ function riseOf(half: number, high: number, seed: number, wet: (x: number, z: nu
     return LEVEL.ground + (t ? high * half * t * t * (3 - 2 * t) * (0.5 + 0.5 * noise((x / half) * 0.42 + seed, 3.1, (z / half) * 0.42, 4)) * 2 : 0)
   }
 }
-
-interface Fall { from: number; to: number; age: number; takes: number; leanX: number; leanZ: number }
 
 function city(stage: LabStage, options: LabCityOptions = {}) {
   const given = (globalThis as { labCity?: CityPlan }).labCity
@@ -121,8 +124,8 @@ function city(stage: LabStage, options: LabCityOptions = {}) {
   const declared = shares.metre ?? shares.land?.scaled
   const width = Math.max(WIDTHS.least, Math.min(WIDTHS.most, amount(options.width, declared ? size / declared : WIDTHS.usual)))
   const whole = real ? given : invent({ style, tallest: options.tallest ? amount(options.tallest, 190) : undefined, park: share(options.park, 0.07), river: !!options.river, seed, width })
-  const plan = open ? whole : squareOf(whole)
-  const metre = size / (2 * plan.half)
+  const square = open ? whole : squareOf(whole)
+  const metre = size / (2 * square.half)
   const root = new Group()
   root.scale.setScalar(metre)
   root.userData.yields = true
@@ -141,8 +144,11 @@ function city(stage: LabStage, options: LabCityOptions = {}) {
 
   // Only where the page laid its own ground: a city with a ground of its own is the ground.
   const land = open ? undefined : shares.land
-  const built = solidsOf(plan.parts)
-  const { lift, solids } = land ? perched(built, metre, land.heightAt) : { lift: 0, solids: built }
+  const lift = land ? liftOf(solidsOf(square.parts), metre, land.heightAt, land.level) : 0
+  // Water that lies on the land already knows its ground as it was.
+  if (land && !shares.bed) land.grade?.({ half: size / 2, y: lift, blend: size * BLENDS, most: size * GRADED })
+  const plan = land ? fitted(square, (x, z) => { const y = land.heightAt(x * metre, z * metre); return y < (land.level ?? -Infinity) ? -Infinity : (y - lift) / metre }) : square
+  const solids = solidsOf(plan.parts)
   root.position.y = lift
   const table = tableOf(solids.length)
   const air = (stage.scene.userData.air as { top: Color; horizon: Color } | undefined) ?? { top: new Color('#2a68b8'), horizon: new Color('#bcd6e8') }
@@ -178,15 +184,18 @@ function city(stage: LabStage, options: LabCityOptions = {}) {
   }) : null
   if (!around) lay((open ? new CircleGeometry(plan.half * 40, 64) : new PlaneGeometry(plan.half * 2, plan.half * 2)).rotateX(-Math.PI / 2).translate(0, LEVEL.ground, 0), GROUND, NEARER.ground)
   lay(flatOf(plan.green, LEVEL.green), '#55693a', NEARER.green, 'park')
-  if (!real && style !== 'low') lay(ribbonsOf(pathsOf(plan.green), 0, LEVEL.path), '#a3937a', NEARER.path, 'path')
+  const paths = !real && style !== 'low' ? pathsOf(plan.green) : []
+  if (paths.length) lay(ribbonsOf(paths, 0, LEVEL.path), '#a3937a', NEARER.path, 'path')
   lay(ribbonsOf(plan.roads.filter((r) => r.width >= 8), 6, LEVEL.pavement), '#8f8c85', NEARER.pavement, 'pavement')
   lay(flatOf(plan.water, LEVEL.water), '#2b4c5c', NEARER.water, undefined, 0.12, 'water')
   if (plan.streams?.length) lay(ribbonsOf(plan.streams, 0, LEVEL.water), '#2b4c5c', NEARER.water, undefined, 0.12, 'water')
   lay(streetsOf(plan.roads, LEVEL.street), '#46474a', NEARER.street, 'street')
   const thicker = AIR.thicker * share(options.haze, 0)
-  if (open && options.haze !== 0 && !stage.scene.fog) hazeOver(stage.scene, root, air.horizon, size * (AIR.clear - thicker), size * (AIR.fades - thicker))
+  if (open && options.haze !== 0 && !stage.scene.fog) {
+    hazeOver(stage.scene, root, air.horizon, size * (AIR.clear - thicker), size * (AIR.fades - thicker))
+    settleHaze(stage.scene)
+  }
 
-  const grid = gridOf<number>(50)
   const buildings: LabCityBuilding[] = []
   /** Those of the setting round it: a page is not told of them, but what reaches them harms them too, or the ruin would end in a straight line. */
   const beyond: LabCityBuilding[] = []
@@ -196,33 +205,43 @@ function city(stage: LabStage, options: LabCityOptions = {}) {
   const known = new Map(buildings.map((b) => [b.index, b]))
   const houses = [...buildings, ...beyond]
   const all = new Map(houses.map((b) => [b.index, b]))
-  solids.forEach((s, i) => { for (const part of s.parts) grid.add(i, part.rings[0]!) })
   const inside = (part: { rings: number[][] }, x: number, z: number) => insideRing(part.rings[0]!, x, z) && !part.rings.slice(1).some((hole) => insideRing(hole, x, z))
+  // The parts of the houses in small squares, each with the box round it: whoever goes about asks for the height ahead of it many times a picture.
+  const walls = gridOf<{ house: LabCityBuilding; high: number; whole: number; rings: number[][]; x0: number; x1: number; z0: number; z1: number }>(WALLS)
+  solids.forEach((s, i) => {
+    for (const { height: high, rings } of s.parts) {
+      const [xs, zs] = [0, 1].map((k) => rings[0]!.filter((_v, j) => j % 2 === k)) as [number[], number[]]
+      walls.add({ house: all.get(i)!, high, whole: s.height, rings, x0: Math.min(...xs), x1: Math.max(...xs), z0: Math.min(...zs), z1: Math.max(...zs) }, rings[0]!)
+    }
+  })
   const topAt = (x: number, z: number) => {
     let top = 0
-    for (const i of grid.at(x, z)) {
-      const gone = solids[i]!.height - all.get(i)!.stands / metre
-      for (const part of solids[i]!.parts) if (part.height - gone > top && inside(part, x, z)) top = part.height - gone
+    for (const w of walls.at(x, z)) {
+      if (x < w.x0 || x > w.x1 || z < w.z0 || z > w.z1) continue
+      const high = w.high - (w.whole - w.house.stands / metre)
+      if (high > top && insideRing(w.rings[0]!, x, z) && !w.rings.some((hole, k) => k > 0 && insideRing(hole, x, z))) top = high
     }
     return top
   }
   const cars = carsOf(plan, share(options.traffic, 0.5), random)
-  const trees = treesOf(plan, (x, z) => topAt(x, z) > 0, random)
+  const trees = treesOf(plan, (x, z) => topAt(x, z) > 0, random, paths)
   const debris = debrisOf(() => randomOf(seed + 2000))
   // Broken walls and floors, as slabs. A house has its share of them from when it first falls, so that they lie where houses came down.
-  const most = Math.min(isSmall() ? MOST_RUBBLE.few : MOST_RUBBLE.full, houses.length * RUBBLE)
+  const most = Math.min(isSmall() ? MOST_RUBBLE.few : MOST_RUBBLE.full, houses.length * RUBBLE) + PILES
   const rubble = new InstancedMesh(new BoxGeometry(1, 1, 1), new MeshStandardMaterial({ roughness: 1 }), most)
-  const stones = Math.max(3, Math.min(RUBBLE, Math.floor(most / (houses.length || 1))))
-  const slots = new Map<LabCityBuilding, number>()
+  const stones = Math.max(3, Math.min(RUBBLE, Math.floor((most - PILES) / (houses.length || 1))))
+  /** Where the slabs of each house that has come down lie in the picture's list, and how many are its own. */
+  const slots = new Map<LabCityBuilding, { first: number; n: number; lies: SlabPlace[] }>()
+  let [laid, piled] = [0, 0]
   for (const mesh of [...cars.meshes, debris.mesh, rubble]) {
     mesh.frustumCulled = false
     mesh.castShadow = mesh.receiveShadow = true
     mesh.userData = { shadowed: true, backdrop: true }
     root.add(mesh)
   }
-  const [m, q, none, stone] = [new Matrix4(), new Quaternion(), new Matrix4().makeScale(0, 0, 0), new Color()]
-  const clean = () => { slots.clear(); for (let i = 0; i < rubble.count; i++) rubble.setMatrixAt(i, none); rubble.visible = false }
-  for (let i = 0; i < rubble.count; i++) rubble.setColorAt(i, stone.set(['#5f5850', '#48433d', '#6d665c', '#38342f', '#6b4636'][i % 5]!))
+  const [m, slabAt, slabSize, none, stone] = [new Matrix4(), new Vector3(), new Vector3(), new Matrix4().makeScale(0, 0, 0), new Color()]
+  const clean = () => { slots.clear(); laid = piled = 0; for (let i = 0; i < rubble.count; i++) rubble.setMatrixAt(i, none); rubble.visible = false }
+  for (let i = 0; i < rubble.count; i++) rubble.setColorAt(i, pieceColour(stone, undefined, i))
   clean()
 
   /** Hands a box to the world of the scene, where there is one: the city works in metres round its own middle, the world in the scene's units. */
@@ -241,6 +260,18 @@ function city(stage: LabStage, options: LabCityOptions = {}) {
   const folk = makeHerd && many && stage.camera ? folkOf(makeHerd('person', many, 1, seed), plan, () => randomOf(seed + 3000)) : null
   if (folk) root.add(folk.herd.mesh)
   const [eye, aim] = [new Vector3(), new Vector3()]
+  /** What the page has set on the streets, who else goes about there, and the city's own people and cars for all the others. */
+  const [things, footing] = [thingsOf(stage.scene), footingOf(stage.scene)]
+  const ownCars = { count: cars.count, room: CAR_ROOM * metre, at(i: number) { const c = cars.whereIs(i); return c && { x: c.x * metre + root.position.x, z: c.z * metre + root.position.z, speed: c.speed * metre } } }
+  const ownFolk = folk && { count: folk.herd.members.length, room: folk.herd.room * metre, at(i: number) { const m = folk.herd.members[i]!; return m.gone ? null : { x: m.x * metre + root.position.x, z: m.z * metre + root.position.z, speed: m.speed * metre } } }
+  things.join(ownCars)
+  if (ownFolk) things.join(ownFolk)
+  const met: Pick<CityWaters, 'stands' | 'near'> = {
+    stands: (x, z, room, tall) => { const [px, pz] = [x * metre + root.position.x, z * metre + root.position.z]; return things.at(px, pz, room * metre, footing(px, pz), tall * metre) },
+    near: (x, z, far, to) => things.near(x * metre + root.position.x, z * metre + root.position.z, far * metre, (ox, oz, room, of, i) => {
+      to(of === ownCars ? i >> 1 : -1, (of.at(i)?.speed ?? 0) / metre, (ox - root.position.x) / metre, (oz - root.position.z) / metre, room / metre)
+    }),
+  }
   if (stage.camera) {
     const before = stage.scene.onBeforeRender
     stage.scene.onBeforeRender = function (...drawn) {
@@ -250,43 +281,47 @@ function city(stage: LabStage, options: LabCityOptions = {}) {
       blocks.sort(root.worldToLocal(eye.setFromMatrixPosition(stage.camera.matrixWorld)))
     }
   }
-  const fires = cityFires(stage, metre)
+  const fires = cityFires(stage, metre, root.position)
+  /** Sets houses alight: they blacken as they burn. */
+  const burnt = (some: readonly LabCityBuilding[], seconds?: number) => {
+    for (const b of fires.light(some, seconds)) collapse.heat(b, 1)
+  }
   const lending = () => (shares.world ? lend : undefined)
   const changed = new Set<number>()
   let [buried, buriedAt] = [0, '']
   const standing = buildings.map((b): LabStanding => ({ x: b.x, z: b.z, width: b.width, depth: b.depth, turn: b.turn, get height() { return b.stands } }))
   const own = new Map(houses.map((b, k) => [b, k]))
-  const falling = new Map<LabCityBuilding, Fall>()
   const show = (b: LabCityBuilding, leanX = 0, leanZ = 0) => {
     table.set(b.index, b.harm, b.stands / b.height, leanX, leanZ)
     // While it falls, what is thrown about meets it as it stood: a new solid for each house in every picture held up the whole scene.
-    if (!falling.has(b) && known.has(b.index)) changed.add(own.get(b)!)
+    if (!collapse.has(b) && known.has(b.index)) changed.add(own.get(b)!)
   }
   function pile(b: LabCityBuilding, grown: number) {
     const k = own.get(b)!
     const s = solids[b.index]!
-    const first = slots.get(b) ?? slots.size * stones
-    if (first + stones > rubble.count) return
-    slots.set(b, first)
-    for (let r = 0; r < stones; r++) {
-      const [a, off] = [r * 2.4 + k, Math.sqrt((r + 0.5) / stones) * 0.8]
-      const big = grown * Math.min(14, Math.max(2.5 + s.height * 0.06, Math.min(s.width, s.depth) * 0.45)) * (0.7 + 0.3 * Math.sin(r * 5 + k))
-      m.compose(new Vector3(s.x + Math.cos(a) * off * s.width, big * 0.12, s.z + Math.sin(a) * off * s.depth), q.setFromEuler(new Euler(Math.sin(a) * 0.5, a * 2, Math.cos(a * 3) * 0.5)), new Vector3(big, big * 0.25, big * 0.65))
-      rubble.setMatrixAt(first + r, m)
+    let heap = slots.get(b)
+    if (!heap) {
+      const n = piled + PILE <= PILES ? PILE : stones
+      if (laid + n > rubble.count) return
+      heap = { first: laid, n, lies: slabsOf(s, k, n, (x, z) => s.parts.some((part) => inside(part, x, z))) }
+      laid += n
+      if (n === PILE) piled += n
+      slots.set(b, heap)
+      const paint = paintOf(s)
+      for (let r = 0; r < n; r++) rubble.setColorAt(heap.first + r, pieceColour(stone, paint, r + k))
+      rubble.instanceColor!.needsUpdate = true
     }
+    heap.lies.forEach(({ x, z, within, turn, size }, r) => {
+      const big = grown * size
+      // Within its walls on what still stands of the house, or it lies hidden inside it; outside them on the ground.
+      const stump = within ? b.stands / metre : 0
+      rubble.setMatrixAt(heap.first + r, m.compose(slabAt.set(x, stump + big * SLAB.lies, z), turn, slabSize.set(big, big * SLAB.thick, big * SLAB.deep)))
+    })
     // Until something has fallen, none of it is drawn at all.
     rubble.visible = rubble.instanceMatrix.needsUpdate = true
   }
-  function fall(dt: number) {
-    for (const [b, f] of falling) {
-      f.age += dt
-      const t = Math.min(1, f.age / f.takes)
-      b.stands = f.from + (f.to - f.from) * t * t
-      if (t >= 1) falling.delete(b)
-      show(b, f.leanX * t * t, f.leanZ * t * t)
-      pile(b, t)
-    }
-  }
+  const dust = cityDust(stage, metre, root.position)
+  const collapse = collapseOf({ show: (b, leanX, leanZ, fallen) => { show(b, leanX, leanZ); pile(b, fallen) }, wear: table.wear, dust: dust.at, metre, crowd: dust.crowd })
 
   // The stage fits its shadow to the scene; the lift that keeps a surface from shading itself goes by the size of the shadow's own dots, or it eats every small one.
   let aimed = false
@@ -302,10 +337,11 @@ function city(stage: LabStage, options: LabCityOptions = {}) {
       shadow.map = null
       shadow.normalBias = ((shadow.camera.right - shadow.camera.left) / SHADOW_MAP) * 1.5
     }
-    cars.drive(dt, { waterAt, topAt, alarm, lend: lending() })
+    things.fresh(time)
+    cars.drive(dt, { waterAt, topAt, alarm, lend: lending(), ...met })
     trees.stands.blow(time, shares.wind)
-    folk?.step(dt, root.worldToLocal(eye.setFromMatrixPosition(stage.camera.matrixWorld)), root.worldToLocal(aim.copy(stage.controls.target)), { waterAt, topAt, alarm, shaken: field.shaking })
-    fall(dt)
+    folk?.step(dt, root.worldToLocal(eye.setFromMatrixPosition(stage.camera.matrixWorld)), root.worldToLocal(aim.copy(stage.controls.target)), { waterAt, topAt, alarm, shaken: field.shaking, ...met })
+    collapse.step(dt)
     soil.step(dt)
     fires.step(dt, (b) => awash(b.x / metre, b.z / metre))
   })
@@ -313,7 +349,14 @@ function city(stage: LabStage, options: LabCityOptions = {}) {
   /** Sets one building at once: how harmed it is, how much of its height stands, and a colour of the scene's own (null for its own again). */
   function change(b: LabCityBuilding, to: { harm?: number; height?: number; color?: string | number | null }) {
     if (!all.has(b?.index)) return
-    falling.delete(b)
+    collapse.drop(b)
+    // Made whole again: neither black nor broken any more, and no rubble lies on it.
+    if (to.harm === 0) {
+      collapse.mend(b)
+      const heap = slots.get(b)
+      if (heap) for (let r = 0; r < heap.n; r++) rubble.setMatrixAt(heap.first + r, none)
+      rubble.instanceMatrix.needsUpdate = true
+    }
     if (to.harm !== undefined) b.harm = share(to.harm, b.harm)
     if (to.height !== undefined) b.stands = Math.max(0, Math.min(b.height, Number(to.height) || 0))
     if (to.color !== undefined) table.tint(b.index, to.color === null ? null : new Color(to.color))
@@ -322,7 +365,7 @@ function city(stage: LabStage, options: LabCityOptions = {}) {
   /** The harm the scene has known at a place, in the city's metres from its middle. */
   function alarm(px: number, pz: number) {
     const a = field.alarm(px * metre + root.position.x, pz * metre + root.position.z)
-    return a && { x: (a.x - root.position.x) / metre, z: (a.z - root.position.z) / metre, gone: a.gone }
+    return a && { ...a, x: (a.x - root.position.x) / metre, z: (a.z - root.position.z) / metre }
   }
   /** How hard a place is met by what harms all within a distance of another: less the farther off. */
   const forceOf = (x: number, z: number, radius: number, power: number, reach: number) => (px: number, pz: number) => {
@@ -344,10 +387,10 @@ function city(stage: LabStage, options: LabCityOptions = {}) {
       const lean = (0.03 + 0.14 * ((own.get(b)! * 0.37) % 1)) / (Math.hypot(dx, dz) || 1)
       const give = lending()
       // What water brings down it takes with it: hundreds of pieces rolling under a flood hold the picture up and hardly show.
-      if (give && known.has(b.index) && left < b.stands && !swept) debris.throwFrom({ ...solids[b.index]!, height: b.stands / metre }, { x: x / metre, z: z / metre }, hard, give)
-      if (left < b.stands) falling.set(b, { from: b.stands, to: left, age: 0, takes: 0.8 + (b.height / metre) * 0.02, leanX: dx * lean, leanZ: dz * lean })
+      if (give && known.has(b.index) && left < b.stands && !swept) debris.throwFrom({ ...solids[b.index]!, height: b.stands / metre }, { x: x / metre, z: z / metre }, hard, give, paintOf(solids[b.index]!))
+      if (left < b.stands) collapse.bring(b, { to: left, leanX: dx * lean, leanZ: dz * lean })
     }
-    if (!falling.has(b)) show(b)
+    if (!collapse.has(b)) show(b)
     return true
   }
   const field = fieldOf(stage)
@@ -396,7 +439,7 @@ function city(stage: LabStage, options: LabCityOptions = {}) {
       cars.strike((px, pz) => !awash(px, pz) && force(px * metre, pz * metre) > 0.35 && bare(px, pz))
       // A blast buries rather than burns: only here and there, and in the crater's own reach, is the ground charred.
       soil.burn(x / metre, z / metre, radius / metre, (px, pz) => {
-        const met = awash(px, pz) ? 0 : Math.min(blast ? BURIED : 1, force(px * metre, pz * metre))
+        const met = awash(px, pz) ? 0 : Math.min(BURIED, force(px * metre, pz * metre))
         return met > 0 && !bare(px, pz) ? 0 : met
       })
       const tree = reachesAt(hidden, TREE_TALL)
@@ -413,16 +456,22 @@ function city(stage: LabStage, options: LabCityOptions = {}) {
       const force = Object.assign((far: number) => cause.force(far), { id: cause.id, ground: cause.ground, up: cause.up, near: wrecksTo(cause), hidden: cause.hidden })
       const newly = struck(x, z, cause.radius, force, cause.radius)
       if (lit.id !== cause.id) lit = { id: cause.id, count: 0 }
-      if (!cause.heat || !newly.length || lit.count >= FIRES) return
+      if (!cause.heat || !newly.length) return
+      // Heat scorches what it reaches, the nearer the more, and only close in to black; flames stand on only some of those.
+      for (const b of newly) {
+        const far = Math.hypot(b.x - x, b.z - z) / cause.heat
+        if (far < 1) collapse.heat(b, (1 - far) ** 2)
+      }
+      if (lit.count >= FIRES) return
       const some = newly.filter((b, i) => i % 7 === 0 && Math.hypot(b.x - x, b.z - z) < cause.heat!).slice(0, FIRES - lit.count)
       lit.count += some.length
-      fires.light(some, 90)
+      burnt(some, 90)
     },
     dig: (x, z, radius) => crater(x - root.position.x, z - root.position.z, radius),
     // Brick and stone do not pass fire on: the house that is reached burns and is left standing.
     ignite(x, z) {
       const house = houseAt(x - root.position.x, z - root.position.z)
-      if (house) fires.light([house], TAP_BURNS_S)
+      if (house) burnt([house], TAP_BURNS_S)
     },
     burning: () => fires.burning > 0,
     fire(x, z, within) {
@@ -451,7 +500,7 @@ function city(stage: LabStage, options: LabCityOptions = {}) {
   function tap(x: number, z: number, burn: boolean) {
     const house = houseAt(x, z)
     if (!house) return false
-    if (burn) { fires.light([house], TAP_BURNS_S); return true }
+    if (burn) { burnt([house], TAP_BURNS_S); return true }
     const before = house.harm
     // Met at its own middle: a tap comes down on a roof or a wall, far from that in a large house.
     hit(house.x, house.z, TAP_NEAR * metre, 1)
@@ -473,8 +522,8 @@ function city(stage: LabStage, options: LabCityOptions = {}) {
     for (const b of houses) {
       if (!within(b.x / metre, b.z / metre)) continue
       change(b, { harm: 1, height: 0 })
-      const first = slots.get(b)
-      if (first !== undefined) for (let r = 0; r < stones; r++) rubble.setMatrixAt(first + r, none)
+      const at = slots.get(b)
+      if (at) for (let r = 0; r < at.n; r++) rubble.setMatrixAt(at.first + r, none)
     }
     rubble.instanceMatrix.needsUpdate = true
     cars.lose(within)
@@ -486,8 +535,9 @@ function city(stage: LabStage, options: LabCityOptions = {}) {
   const ground = { half: size / 2, open, get dug() { return soil.dug }, heightAt: (x: number, z: number) => lift + soil.heightAt(x / metre, z / metre) * metre }
   const highest = (x: number, z: number) => lift + (topAt(x / metre, z / metre) || soil.heightAt(x / metre, z / metre)) * metre
   shares.city = {
-    ground, topAt: highest, standing, changed, hit, wash, crater, tap, reset: () => made.reset(),
-    burn: (some, seconds) => fires.light((some as LabCityBuilding[]).filter((b) => known.has(b.index)), seconds),
+    ground, roots: trees.roots, trunk: (x, z, room) => trees.trunk((x - root.position.x) / metre, (z - root.position.z) / metre, room / metre), topAt: highest, standing, changed, hit, wash, crater, tap, reset: () => made.reset(),
+    streetEnds: () => streetEndsOf(plan.roads).map(([x, z]) => [x * metre + root.position.x, z * metre + root.position.z]),
+    burn: (some, seconds) => burnt((some as LabCityBuilding[]).filter((b) => known.has(b.index)), seconds),
   }
 
   const long = (r: { line: number[] }) => {
@@ -498,7 +548,7 @@ function city(stage: LabStage, options: LabCityOptions = {}) {
   const made = {
     group: root, real, size, metre, buildings, roads, hit, change, crater,
     /** Sets some of these houses alight, with flames and a column of smoke each, for so many seconds. */
-    burn: (houses: readonly LabCityBuilding[] = [], seconds?: number) => fires.light(Array.isArray(houses) ? houses.filter((b) => known.has(b?.index)) : [], amount(seconds, 90)),
+    burn: (houses: readonly LabCityBuilding[] = [], seconds?: number) => burnt(Array.isArray(houses) ? houses.filter((b) => known.has(b?.index)) : [], amount(seconds, 90)),
     /** How dark it is, 0 to 1: the windows light up. The light of the scene is the scene's own. */
     get night() { return look.night.value },
     set night(v: number) { look.night.value = share(v, 0) },
@@ -523,7 +573,8 @@ function city(stage: LabStage, options: LabCityOptions = {}) {
       return { from: [a![0]! * metre, 0, a![1]! * metre], to: [b![0]! * metre, 0, b![1]! * metre] }
     },
     reset() {
-      falling.clear()
+      collapse.clear()
+      dust.reset()
       ;[buried, buriedAt] = [0, '']
       fronts = []
       table.clear()

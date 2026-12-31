@@ -27,8 +27,8 @@ const SIGHT = 40
 const NEXT_TO = 0.15
 const CLIMBS = 1.5
 
-/** The widest level thing with the scene standing on it and the camera above it; null where there is none. */
-function ownGround(scene: Scene, eye: Vector3): Mesh | null {
+/** The widest level thing with the scene standing on it and the camera above it; null where there is none. `may` says of a thing whether it could be one. */
+export function ownGround(scene: Scene, eye: Vector3, may: (mesh: Mesh) => boolean = () => true): Mesh | null {
   scene.updateMatrixWorld()
   const all = new Box3()
   const found: { mesh: Mesh; box: Box3 }[] = []
@@ -38,7 +38,7 @@ function ownGround(scene: Scene, eye: Vector3): Mesh | null {
     const box = new Box3().setFromObject(mesh)
     if (box.isEmpty() || !Number.isFinite(box.min.length() + box.max.length())) return
     all.union(box)
-    if (([mesh.material].flat() as Material[]).every((m) => m.visible)) found.push({ mesh, box })
+    if (([mesh.material].flat() as Material[]).every((m) => m.visible) && may(mesh)) found.push({ mesh, box })
   })
   const wide = Math.min(all.max.x - all.min.x, all.max.z - all.min.z)
   const isGround = ({ box }: { box: Box3 }) => {

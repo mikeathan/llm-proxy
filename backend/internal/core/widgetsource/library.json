@@ -1,7 +1,7 @@
 {
   "fx": ["beam", "bombs", "box", "burst", "city", "fit", "glow", "land", "life", "liquid", "noise", "particles", "ship", "sky", "space", "strike", "surface", "texture", "vehicle", "water", "weather", "world"],
   "inputs": ["button", "choice", "slider", "switch"],
-  "stage3d": ["camera", "controls", "fit", "fly", "follow", "onFrame", "onRestart", "paused", "renderer", "scene", "sun"],
+  "stage3d": ["camera", "controls", "fit", "fly", "follow", "onFrame", "onPress", "onRestart", "paused", "renderer", "scene", "sun"],
   "stage2d": ["canvas", "color", "drag", "draw", "onFrame", "onPress", "onRestart", "paused", "show", "view"],
   "plot2d": ["add", "clear", "set"],
   "fx.sky": ["change", "mesh", "reset", "uniforms"],

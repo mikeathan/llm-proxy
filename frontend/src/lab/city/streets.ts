@@ -1,3 +1,4 @@
+import { grainFor } from '../looks/grain'
 import { BufferAttribute, BufferGeometry, type MeshStandardMaterial } from 'three'
 import type { CityRoad } from '../../types/lab/city'
 import { gridOf } from './shapes'
@@ -119,6 +120,8 @@ const GRASS = `
 const GRAVEL = `
   diffuseColor.rgb *= 0.8 + 0.4 * n2(vGround * 2.3) * n2(vGround * 9.0) + 0.1 * n2(vGround * 0.2);`
 const LOOKS = { street: STREET, pavement: SLABS, park: GRASS, path: GRAVEL } as const
+/** Whose grain lies on each (looks/grain.ts). */
+const GRAIN = { street: 'asphalt', pavement: 'earth', park: 'earth', path: 'earth' } as const
 
 /** Paints a flat part of the city. What else is laid on it, its own `onBeforeCompile`, comes on top. */
 export function pave(material: MeshStandardMaterial, look: keyof typeof LOOKS): MeshStandardMaterial {
@@ -131,7 +134,9 @@ export function pave(material: MeshStandardMaterial, look: keyof typeof LOOKS): 
       s.fragmentShader = s.fragmentShader.replace('#include <common>', '#include <common>\nvarying vec4 vLane;')
     }
     if (!s.fragmentShader.includes('float h1(')) throw new Error('the ground of a city is painted without its noise')
-    s.fragmentShader = s.fragmentShader.replace('#include <color_fragment>', `#include <color_fragment>${LOOKS[look]}`)
+    s.uniforms.photo = { value: grainFor(GRAIN[look]) }
+    s.fragmentShader = s.fragmentShader.replace('#include <common>', '#include <common>\nuniform sampler2D photo;')
+      .replace('#include <color_fragment>', `#include <color_fragment>${LOOKS[look]}\n  diffuseColor.rgb *= texture2D(photo, vGround / 4.0).r * 1.992;`)
   }
   material.customProgramCacheKey = () => `lab-${look}`
   return material

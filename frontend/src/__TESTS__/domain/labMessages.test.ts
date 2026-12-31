@@ -45,3 +45,9 @@ describe('what an experiment says to the page', () => {
     expect(inputsMoved([{ ...slider, value: 5 } as never, { id: '3', kind: 'button', label: 'Go' }])).toBe(false)
   })
 })
+
+describe('a scene that would move the camera', () => {
+  it('is told of with nothing else taken from what it says', () => {
+    expect(parseLabMessage({ type: 'lab-camera', follow: true, html: '<b>' })).toEqual({ type: 'camera' })
+  })
+})

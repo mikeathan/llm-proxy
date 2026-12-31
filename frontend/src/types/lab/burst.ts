@@ -41,4 +41,6 @@ export interface LabBurst {
 /** One thrown piece as it leaves: its place, speed and radius. */
 export interface LabClot { x: number; y: number; z: number; vx: number; vy: number; vz: number; radius: number }
 /** What the pieces in the air fall by, land on and sink in. */
-export interface LabClotsAround { gravity: number; groundAt: (x: number, z: number) => number; waterAt: (x: number, z: number) => number | null }
+export interface LabClotsAround { gravity: number; groundAt: (x: number, z: number) => number; waterAt: (x: number, z: number) => number | null
+  /** The highest they could land on, coming down from a height: a roof before the ground; left out, the ground. */ landsOn?: (x: number, z: number, from: number) => number
+  /** Whether a place is inside something that stands there. */ within?: (x: number, y: number, z: number) => boolean }

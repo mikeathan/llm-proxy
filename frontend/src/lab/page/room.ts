@@ -1,6 +1,6 @@
 import type { LabFrameClock } from '../../types/lab'
 import type { LabPageMessage } from '../../types/lab/frame'
-import { handOverQuiet, quietText } from './phoneRoom'
+import { handOverQuiet, quietText, widen } from './phoneRoom'
 
 // How much room the picture of an experiment has (ADR-0200). In the page it is as high as the experiment asked for. On the full screen the page round the frame
 // says how high that is, and the picture takes all that the rest of the experiment leaves of it.
@@ -33,6 +33,7 @@ export function hearRoom(run: (height: number | null, most?: number, grow?: bool
   let figures: (() => void) | null = null
   let wide = false
   const quiet = (grown: boolean) => {
+    widen(document, grown)
     const may = quietText(document, grown, wide)
     figures ??= handOverQuiet(document, (message) => window.parent.postMessage(message, '*'))
     figures()

@@ -1,10 +1,10 @@
-import { type Box3, BufferGeometry, Line, LineBasicMaterial, MOUSE, TOUCH, Vector2, Vector3 } from 'three'
+import { type Box3, BufferGeometry, Line, LineBasicMaterial, MOUSE, TOUCH, type Vector2, Vector3 } from 'three'
 import { hit, insides, sectionPlane, seeThrough, sizeOf, wireframe } from '../looks/inspect'
 import { isSmall } from '../small'
 import { onTap } from '../touch/tap'
-import { touchOf } from '../touch/touch'
+import { grabbing } from '../touch/grab'
 import { box, button, colour, draw, iconButton, labelled, row, show, TAP } from './viewButtons'
-import type { LabAxis, LabFrameClock, LabStage, LabTouchKind, LabUndo } from '../../types/lab'
+import type { LabAxis, LabFrameClock, LabStage, LabTouching, LabTouchKind, LabUndo } from '../../types/lab'
 
 // The tools on the picture of a stage: what the one who looks at it may do with the view, whatever the experiment itself offers, as in a program for drawing
 // solids (inspect.ts does the work). Closed, they are one button in the corner, so the picture is left alone. Open, they stand in four kinds, one at a time:
@@ -23,6 +23,7 @@ const VIEWS: readonly [string, string, readonly [number, number, number]][] = [
 const AXES: readonly LabAxis[] = ['x', 'y', 'z']
 /** What a tap may do, and what is asked for then. */
 const TOUCHES: readonly [LabTouchKind, string, string][] = [['push', 'Push', 'Tap something to push it'], ['break', 'Break', 'Tap something to break it'], ['burn', 'Burn', 'Tap something to set it alight']]
+const GRAB = 'Drag a loose thing to carry it, and let go to throw it'
 const HOLD = 'Hold the view: what happens in the scene leaves it where you put it'
 const FREE = 'Free camera: go below the ground and the water. It passes through everything else either way.'
 /** How the view is moved without these tools. */
@@ -48,12 +49,20 @@ interface Doing {
   hold: (on: boolean) => void
   /** Says how fast the stage draws, until what it gives back is called. */
   speed: (to: (words: string) => void) => () => void
+  /** What is under a tap, and what the tools do to it. */
+  touch: LabTouching
+  /** A place of the window as a place of the picture, -1 to 1 each way. */
+  placeOf: (x: number, y: number) => Vector2
+  /** A tool takes the taps on the picture, and the page gets none. */
+  taps: (on: boolean) => void
+  /** Things can be carried from the start. */
+  grab: boolean
   /** Draws with few, flat faces or as it was made; not there where the page fixed its look. */
   lower?: (on: boolean) => void
 }
 
 /** Puts the tools over the canvas. Gives back what puts the switches that are on upon what the page has added since. */
-export function addViewTools(host: HTMLElement, stage: LabStage, { reset, look, wake, take, aim, floor, hold, speed, lower }: Doing): () => void {
+export function addViewTools(host: HTMLElement, stage: LabStage, { reset, look, wake, take, aim, floor, hold, speed, touch, placeOf, taps, grab, lower }: Doing): () => void {
   const { scene, camera, controls, renderer } = stage
   const said = box('position:absolute;left:8px;bottom:8px;max-width:calc(100% - 16px);box-sizing:border-box;display:none;padding:4px 8px;font-size:12px;pointer-events:none', 'card')
   said.setAttribute('role', 'status')
@@ -118,20 +127,17 @@ export function addViewTools(host: HTMLElement, stage: LabStage, { reset, look, 
 
   /** The switches that take the taps on the picture: one at a time. */
   const takers: HTMLButtonElement[] = []
-  const taker = (into: HTMLElement, b: HTMLButtonElement, act: () => () => void) => {
+  const taker = (into: HTMLElement, b: HTMLButtonElement, act: () => () => void, { on: first = false, tapped = true } = {}) => {
     takers.push(b)
     const run = undone(act)
     toggle(into, b, (wanted) => {
       if (wanted) for (const other of takers) if (other !== b && other.getAttribute('aria-pressed') === 'true') other.click()
       run(wanted)
-    })
+      if (tapped) taps(wanted)
+    }, first)
+    if (first) run(true)
   }
   const canvas = renderer.domElement
-  /** A place of the window as a place of the picture, -1 to 1 each way. */
-  const placeOf = (x: number, y: number) => {
-    const r = canvas.getBoundingClientRect()
-    return new Vector2(((x - r.left) / r.width) * 2 - 1, 1 - ((y - r.top) / r.height) * 2)
-  }
 
   const tabs: { sheet: HTMLElement; tab: HTMLButtonElement }[] = []
   /** Shows one kind of tools and hides the others. */
@@ -182,19 +188,28 @@ export function addViewTools(host: HTMLElement, stage: LabStage, { reset, look, 
   if (lower) toggle(from, button('Low poly', 'Few, flat faces and plain colours'), lower)
 
   const { line: feel } = kind('Touch', 'Tap the scene and see what it does')
-  const touch = touchOf(stage)
+  /** A picture that stands still would show nothing of what was done: time goes on. */
+  const goOn = () => {
+    const clock = (globalThis as { labClock?: LabFrameClock }).labClock
+    if (clock) {
+      clock.playing = true
+      clock.goTo(null)
+    }
+    wake()
+  }
+  taker(feel, button('Grab', GRAB), () => {
+    const stop = grabbing(stage, canvas, { find: touch.find, placeOf, goOn })
+    if (!grab) tell(GRAB)
+    return () => {
+      stop()
+      tell('')
+    }
+  }, { on: grab, tapped: false })
   for (const [doing, name, asks] of TOUCHES) taker(feel, button(name, asks), () => {
     const stop = onTap(canvas, (x, y) => {
       const { done, words } = touch(doing, placeOf(x, y))
       tell(words)
-      if (!done) return
-      // A picture that stands still would show nothing of what was done: time goes on.
-      const clock = (globalThis as { labClock?: LabFrameClock }).labClock
-      if (clock) {
-        clock.playing = true
-        clock.goTo(null)
-      }
-      wake()
+      if (done) goOn()
     })
     tell(asks)
     return () => {

@@ -5,6 +5,7 @@ import { HttpError } from '../../services/httpClient'
 import { errorMessage } from '../../utils/errors'
 import { usePersistedState } from '../ui/usePersistedState'
 import { usePolling } from '../ui/usePolling'
+import { noteLabList } from './useLabActivity'
 import type { LabBrief, LabChange, LabEdit, LabExperiment, LabModelTotal, LabPurpose, LabVersion } from '../../types/lab'
 import type { WidgetFault } from '../../types/widgets'
 
@@ -61,6 +62,7 @@ export function useLab() {
       const id = openId.value
       const [kept, open] = await Promise.all([LabService.list(), id ? LabService.open(id).catch(goneOr) : null])
       list.value = kept.experiments
+      noteLabList(kept.experiments)
       models.value = kept.models
       if (open) take(open)
       else if (id && id === openId.value) close()

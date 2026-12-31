@@ -2,7 +2,7 @@ import { createServer, type Server } from 'node:http'
 import type { AddressInfo } from 'node:net'
 import { expect, test, type Page } from '@playwright/test'
 import { expectNoSidewaysScroll, expectTapArea, lookAt } from './support/adminApi'
-import { AT, CUBE, openLab, openStill, openCube, frameOf } from './support/lab'
+import { AT, CUBE, openLab, openStill, openCube, frameOf, letSceneMove } from './support/lab'
 import { inFrame } from './support/widgetFrame'
 import { tileOf } from '../src/__TESTS__/support/mapTile'
 import { LAB_BROWSER } from './support/labBrowser'
@@ -966,6 +966,9 @@ test('what strikes a city leaves a crater, fires and ruins, and Start again puts
   page.on('console', (m) => { if (m.type() === 'error' && /shader|WebGL|THREE/i.test(m.text())) errors.push(m.text()) })
   await openLab(page, STRUCK)
   await openCube(page)
+  // The story begins anew once the scene may take the camera along.
+  await letSceneMove(page)
+  await page.locator('[data-test="lab-again"]').click()
   await page.locator('[data-test="lab-speed-choice"]').selectOption('4')
   type Held = { labClock: { time: number }; city: { heightAt(x: number, z: number): number; buildings: { stands: number; height: number }[] }; rock: { visible: boolean }; stage: { camera: { position: { x: number; y: number; z: number } } } }
   const read = () => frameOf(page).evaluate(() => {
@@ -999,6 +1002,7 @@ stage.onFrame((dt, time) => { ball.position.set(Math.min(20, time * 2) - 10, 1.1
 test('a view that follows something can be zoomed, and goes on following from there', async ({ page }) => {
   await openLab(page, FOLLOWED)
   await openCube(page)
+  await letSceneMove(page)
   type Held = { stage: { camera: { position: { x: number; y: number; z: number } } }; ball: { position: { x: number } } }
   const read = () => frameOf(page).evaluate(() => {
     const { stage, ball } = globalThis as unknown as Held
@@ -1006,6 +1010,7 @@ test('a view that follows something can be zoomed, and goes on following from th
     return { ball: ball.position.x, beside: x - ball.position.x, y, z }
   })
   await expect.poll(async () => (await read()).ball, { timeout: 15_000 }).toBeGreaterThan(-9)
+  await expect.poll(async () => Math.abs((await read()).beside)).toBeLessThan(0.05)
   const before = await read()
   // The 0 turns a -0 into 0, which toEqual tells apart.
   expect([before.beside, before.y, before.z].map((v) => Number(v.toFixed(1)) + 0)).toEqual([0, 5.1, 14])
@@ -1035,11 +1040,15 @@ for (const [name, move, end] of [['a flight', 'stage.fly([20, 8, 0], [0, 0, 0], 
     const opened = await read()
     expect(Math.hypot(...opened)).toBeGreaterThan(4)
     await page.locator('[data-test="lab-play"]').click()
+    // A flight to the opening view is let through by itself; to follow something is the scene moving the camera, which the owner lets it.
+    if (name === 'following') await letSceneMove(page)
     const arrives = () => expect.poll(async () => (await read()).map((v) => Number(v.toFixed(1))), { timeout: 20_000 }).toEqual(end)
     await arrives()
     await page.locator('[data-test="lab-play"]').click()
     await page.locator('[data-test="lab-again"]').click()
-    await expect.poll(async () => Math.hypot(...(await read()).map((v, i) => v - opened[i]!)), { timeout: 20_000 }).toBeLessThan(0.5)
+    // The view stays where it is unless the scene may move it.
+    if (name === 'following') await expect.poll(async () => Math.hypot(...(await read()).map((v, i) => v - opened[i]!)), { timeout: 20_000 }).toBeLessThan(0.5)
+    else expect((await read()).map((v) => Number(v.toFixed(1)))).toEqual(end)
     await page.locator('[data-test="lab-play"]').click()
     await arrives()
   })

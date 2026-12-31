@@ -1,4 +1,4 @@
-import { BoxGeometry, Group, Mesh, MeshStandardMaterial, PointLight, Scene } from 'three'
+import { BoxGeometry, Color, Group, InstancedMesh, Matrix4, Mesh, MeshStandardMaterial, PointLight, Scene, Vector3 } from 'three'
 import { describe, expect, it, vi } from 'vitest'
 import { ruinsOf } from '../../../lab/events/ruin'
 import { fieldOf } from '../../../lab/field/field'
@@ -57,7 +57,10 @@ describe('what breaks a house that a page built', () => {
     s.flood(9, 2)
     s.run(8)
     const rubble = s.stage.scene.children.find((o) => o.userData.backdrop)!
-    for (const p of rubble.children) expect(p.position.y).toBeLessThan(1.5)
+    // In a heap that is lower than the house was, and most of it on the ground.
+    const heights = rubble.children.map((p) => p.position.y)
+    expect(Math.max(...heights)).toBeLessThan(3)
+    expect(heights.reduce((a, b) => a + b, 0) / heights.length).toBeLessThan(1.5)
     s.ruins.reset()
     expect(s.house.visible).toBe(true)
     expect(s.house.children.find((o) => o instanceof PointLight)!.visible).toBe(true)
@@ -200,5 +203,30 @@ describe('water that has broken out, and the living', () => {
     expect(field.alarm(0, 0)).toBeNull()
     field.add({ surge: (x, z, within) => (within >= 10 ? { x: x - 10, z } : null) })
     expect(field.alarm(0, 0)).toEqual({ x: -10, z: 0, gone: false })
+  })
+})
+
+describe('what a broken house looks like', () => {
+  it('comes apart from the top down and not all in one picture', () => {
+    const s = scene()
+    s.ruins.blast(-30, 0, 45)
+    const rubble = s.stage.scene.children.find((o) => o.userData.backdrop)!
+    const heights = () => rubble.children.map((p) => p.position.y)
+    const began = heights()
+    const [low, high] = [began.indexOf(Math.min(...began)), began.indexOf(Math.max(...began))]
+    s.run(0.4)
+    expect(heights()[low]).toBe(began[low])
+    expect(heights()[high]).not.toBe(began[high])
+  })
+  it('keeps the colour of each copy of a shape drawn many times over', () => {
+    const s = scene()
+    const walls = new InstancedMesh(new BoxGeometry(1, 1, 1), new MeshStandardMaterial(), 5)
+    for (let i = 0; i < 5; i++) { walls.setMatrixAt(i, new Matrix4().makeTranslation(i, 0.5, 0)); walls.setColorAt(i, new Color('#aa3322')) }
+    const group = new Group()
+    group.add(walls)
+    s.stage.scene.add(group)
+    expect(s.ruins.knock(group, new Vector3(1, 0, 0))).toBe(true)
+    const rubble = s.stage.scene.children.find((o) => o.userData.backdrop)!
+    for (const p of rubble.children) expect(((p as Mesh).material as MeshStandardMaterial).color.getHexString()).toBe('aa3322')
   })
 })

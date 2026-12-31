@@ -3,6 +3,7 @@ import type { BufferGeometry, InstancedMesh, Material, Mesh, Object3D, Quaternio
 import type RAPIER from '@dimforge/rapier3d-compat'
 import type { Thing } from '../../lab/physics/thing'
 import type { LabWaterFelt } from '.'
+import type { LabRoots } from './land'
 import type { LabThickFelt } from './liquid'
 
 // The physics of the Lab's scenes (ADR-0193): what a page writes with fx.world, and what the parts of the library hand each other for it.
@@ -143,6 +144,8 @@ export interface LabLoose {
   write(p: Vector3, q: Quaternion): void
   speed?: Vector3
   spin?: Vector3
+  /** False for what is a broken piece already. */
+  breaks?: false
   /** Told when it is no longer carried, and when all starts again. */
   freed?(): void
   reset?(): void
@@ -154,7 +157,8 @@ export interface LabWorldShare {
   /** As the world's own `look`. */
   look?: LabWorld['look']
   /** A tap's Break and Burn (touch.ts): false where nothing came of it. */
-  smash?(thing: LabThing): boolean
+  /** `at`: where it is struck; a fixed thing breaks there and stands on. */
+  smash?(thing: LabThing, at?: Vector3): boolean
   light?(thing: LabThing): boolean
   loose(spec: LabLoose): LabLooseHandle | null
   /** The nearest way out of what is solid there, and how fast that goes; false in the open. */
@@ -169,8 +173,14 @@ export type LabCityForce = ((distance: number) => number) & { id?: number; groun
 export interface LabCityShare {
   /** `dug` counts its craters; with one, its ground is no longer flat (`heightAt`). */
   ground: { half: number; open: boolean; readonly dug: number; heightAt(x: number, z: number): number }
+  /** Whether the trunk of one of its trees stands within so far of a place. */
+  trunk?(x: number, z: number, room: number): boolean
+  /** Calls with its trees there, as something to run into. */
+  roots?: LabRoots
   /** The height of what stands there, or else of the ground. */
   topAt(x: number, z: number): number
+  /** Where its main streets leave it, x and z in the scene: the land's roads lead there. */
+  streetEnds(): [number, number][]
   standing: readonly LabStanding[]
   /** Those that have another height since the world last asked; one that comes down is in it when it lies. */
   changed: Set<number>
@@ -214,8 +224,14 @@ export interface LabAround {
   water: ((x: number, z: number) => LabWaterFelt | null) | null
   thick: ((x: number, z: number) => LabThickFelt | null) | null
 }
-export interface LabPull { to: () => Vector3 | null; from: Thing | null; radius: () => number; strength: number; later: boolean }
+export interface LabPull { to: () => Vector3 | null; /** What of the page they are pulled to. */ of?: Object3D | null; from: Thing | null; radius: () => number; strength: number; later: boolean }
 export interface LabJoined { a: Thing; b: Thing | null; options: LabJoinOptions; joint: RAPIER.ImpulseJoint | null; later: boolean }
+/** A piece of a fixed thing that stands on where the rest was broken out of it (lab/physics/walls.ts). */
+export interface LabWallPart { thing: Thing; /** Held by the ground or by what carries the whole. */ founded: boolean; beside: Set<LabWallPart> }
+/** Where a thing was hit, in the scene, and which places of it that breaks. */
+export interface LabBroken { at: Vector3; /** About how wide the hole is. */ reach: number; loosens: (place: Vector3) => boolean }
+/** What breaks by a hit: how fast that was, where, and how what hit it went before, of which it keeps a share. */
+export interface LabBreaking { fast: number; hit: LabBroken; by: Thing | null; went: Vector3 | null; keeps: number }
 export interface LabPiece { geometry: BufferGeometry; points: Float32Array; at: Vector3; volume: number }
 export interface LabSoftBody {
   body: RAPIER.SoftBody

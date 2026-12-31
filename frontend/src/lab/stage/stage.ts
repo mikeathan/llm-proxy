@@ -5,7 +5,7 @@ import { aimKeyLight, configureRenderer, environmentFor, KEY_TURN } from '../../
 import { floorOf } from '../camera/cameraFloor'
 import { ballOf, frameCamera, isBackdrop, nearOf, pointsOf, thingsOf } from '../camera/framing'
 import { flightOf } from '../camera/flight'
-import { holding, keepWhileRun } from '../camera/hold'
+import { holding, keepWhileRun, sceneCameraOf } from '../camera/hold'
 import { steadyLights } from './lights'
 import { lowPoly } from '../looks/lowPoly'
 import { ownerMoves, quietly, watchListeners } from '../camera/ownerMoves'
@@ -20,6 +20,8 @@ import { addViewTools } from './stageView'
 import { breakTies } from './ties'
 import { keepHues } from './tones'
 import { isSmall } from '../small'
+import { pressesOf } from '../touch/press'
+import { touchOf } from '../touch/touch'
 import { showHidden } from './warm'
 import { zoomToThings } from '../camera/zoom'
 import type { SceneRig } from '../../types/canvas'
@@ -49,6 +51,8 @@ const REACH_CHANGE = 1.2
 const AWAKE_MS = 500
 /** A still stage is drawn this often all the same, for a change nothing here could see. New shapes are given their shadow and their place in depth as often. */
 const STILL_MS = 1000
+/** Below this share of the dots a stage started with, its device cannot keep up (pace.ts). */
+const SHADOWS_REST = 0.8
 /** The share of a land's side that is lit with shadows, from the middle. */
 const LAND_LIT = 0.55
 const VIEW_FROM = new three.Vector3(0.45, 0.4, 1).normalize()
@@ -145,7 +149,9 @@ function makeStage(host: Element, options: LabStageOptions): LabStage {
   controls.enableDamping = true
   // A scene that turns by itself turns by the time that passed (tick). Asked without it, as by a change of the view, it does not turn at all.
   const turnBy = controls.update.bind(controls)
-  controls.update = (dt = 0) => turnBy(dt)
+  /** While the page's own code runs off a view that is held, its updates would use up part of a drag's glide, which is then put back: a drag turned half as far. */
+  let keptOff = false
+  controls.update = (dt = 0) => (keptOff ? false : turnBy(dt))
   const lights = stageLight(scene, () => environmentFor(renderer), options.light)
 
   let fitted = false
@@ -157,16 +163,52 @@ function makeStage(host: Element, options: LabStageOptions): LabStage {
       if (steps.length === 1) clock?.onStep(pass)
     },
     onRestart: (run) => clock?.onRestart(run),
-    fit: (subject, from = VIEW_FROM) => { if (!shares.held) lookFrom(from, subject) },
+    onPress: (run) => quietly(() => presses.add(run)),
+    fit: (subject, from = VIEW_FROM) => { if (allowed()) lookFrom(from, subject) },
     fly: (to, target, seconds) => travel(() => flight.fly(to, target, seconds)),
     follow: (what, from, seconds) => travel(() => flight.follow(what, from, seconds)),
   }
+  /** A place of the window as a place of the picture, -1 to 1 each way. */
+  const placeOf = (x: number, y: number) => {
+    const r = canvas.getBoundingClientRect()
+    return new three.Vector2(((x - r.left) / r.width) * 2 - 1, 1 - ((y - r.top) / r.height) * 2)
+  }
+  const touch = touchOf(stage)
+  const presses = pressesOf(canvas, { find: touch.find, placeOf, wake })
   /** For a sky (effects.ts), which is made while the page's script runs, before the first picture. */
   shares.daylight = (bright) => {
     lights.daylight(bright)
     stage.sun = lights.sun
   }
   const flight = flightOf(stage)
+  /** A travel the owner chose goes on though the scene may not move the view by itself. */
+  let chosen = false
+  /** The last travel asked for, made again when the owner lets the scene move the view. */
+  let wanted: (() => void) | undefined
+  const view = sceneCameraOf(() => { flight.stop(); chosen = false }, undefined, () => { if (placed && !shares.held) wanted?.() })
+  /** Whether the opening view is in place: from then on the scene moves the camera only where the owner lets it (hold.ts). */
+  let placed = false
+  const stays = () => placed && view.stays
+  shares.stays = stays
+  shares.byItself = view.byItself
+  /** Whether the scene may move the view just now; one it may not is told of, for the switch to be shown. */
+  const allowed = () => {
+    if (shares.held) return false
+    if (!stays()) return true
+    view.tried()
+    return false
+  }
+  /** Runs the page's own code off a view it may not move. A flight to the opening view is let through to its end. */
+  const keeping = (run: () => void) => {
+    const opening = flight.flies && !flight.follows
+    const held = !!shares.held || (stays() && !opening)
+    keptOff = held
+    try {
+      if (holding(camera, controls.target, held, run) && !shares.held) view.tried()
+    } finally {
+      keptOff = false
+    }
+  }
   /** The travels a page asks for as it is built are those of its start, and are made again at each. */
   const firstTravels: (() => void)[] = []
   let travels = false
@@ -176,7 +218,11 @@ function makeStage(host: Element, options: LabStageOptions): LabStage {
     // They begin once the camera has its first place, which is the whole scene where the page gave none.
     if (!fitted) return void firstTravels.push(go)
     settle()
-    if (!shares.held) go()
+    wanted = go
+    const owners = view.asking
+    if (!allowed()) return
+    go()
+    chosen = owners
   }
   controls.addEventListener('start', () => flight.hold())
   /** A view that still glides from a drag would carry on from wherever it is put: without damping, one update uses up what is left of it. */
@@ -219,11 +265,11 @@ function makeStage(host: Element, options: LabStageOptions): LabStage {
     controls.update()
     moves.go(to.place, to.target)
   }
-  keepWhileRun((run) => holding(camera, controls.target, !!shares.held, run))
+  keepWhileRun((run, asked) => (asked ? view.asked(() => keeping(run)) : keeping(run)))
   // The page's own onRestart runs between these two, and may set the camera.
   let kept: (() => void) | null = null
   clock?.beforeRestart(() => {
-    if (!shares.held) return
+    if (!shares.held && !stays()) return
     const [place, turn, at] = [camera.position.clone(), camera.quaternion.clone(), controls.target.clone()]
     kept = () => { camera.position.copy(place); camera.quaternion.copy(turn); controls.target.copy(at) }
   })
@@ -240,7 +286,7 @@ function makeStage(host: Element, options: LabStageOptions): LabStage {
   let low = options.poly === 'low'
   const drawLow = lowPoly()
   const aim = zoomToThings(stage, () => (opening ? opening.camera.distanceTo(opening.target) : Infinity))
-  const stillOn = addViewTools(box, stage, { aim, take: () => { moves.stop(); flight.hold() }, reset: () => softly(reset), look: (from) => softly(() => lookFrom(from, undefined, thingsOf)), wake, floor, speed: meter.watch, hold: (on) => { shares.held = on; if (on) flight.stop() }, ...(options.poly ? {} : { lower: (on) => { low = on } }) })
+  const stillOn = addViewTools(box, stage, { aim, take: () => { moves.stop(); flight.hold() }, reset: () => softly(reset), look: (from) => softly(() => lookFrom(from, undefined, thingsOf)), wake, floor, speed: meter.watch, hold: (on) => { shares.held = on; if (on) flight.stop() }, touch, placeOf, taps: presses.take, grab: options.grab === true, ...(options.poly ? {} : { lower: (on) => { low = on } }) })
   const home = { camera: camera.position.clone(), target: controls.target.clone() }
   const moved = () => !camera.position.equals(home.camera) || !controls.target.equals(home.target)
 
@@ -278,7 +324,8 @@ function makeStage(host: Element, options: LabStageOptions): LabStage {
     const reshaped = Math.abs(camera.aspect - width / height) > RESHAPED
     camera.aspect = width / height
     camera.updateProjectionMatrix()
-    if (reshaped && fitted && !shares.held && fit?.place.equals(camera.position)) {
+    // Not one that is on its way somewhere: fitted anew, the flight or the follow would be ended.
+    if (reshaped && fitted && !shares.held && !flight.flies && fit?.place.equals(camera.position)) {
       const opened = !!opening?.camera.equals(camera.position)
       lookFrom(fit.from, fit.subject, fit.of)
       if (opened) opening = { camera: camera.position.clone(), target: controls.target.clone() }
@@ -341,28 +388,37 @@ function makeStage(host: Element, options: LabStageOptions): LabStage {
     time += dt
     stepped = true
     // One that fails is told of, and holds up none of the others: the water, the city and the rest go on.
-    holding(camera, controls.target, !!shares.held, () => {
+    keeping(() => {
       for (const step of steps) try { step(dt, time) } catch (e) { globalThis.reportError(e) }
-      flight.step(dt)
     })
+    if (chosen && !shares.held) flight.step(dt)
+    else keeping(() => flight.step(dt))
+    placed = true
+  }
+  /** The steps of a picture that then stands still: a lake finds its hollow one step after its walls stand. */
+  const still = () => {
+    pass(FIRST_STEP)
+    if (shares.unsettled?.()) pass(FIRST_STEP)
   }
   // As when it was opened: the time from 0, and one step that puts things in their place.
   clock?.beforeRestart(() => {
     if (!travels) return
     moves.stop()
-    if (shares.held) return
+    if (shares.held || stays()) return
     reset()
     for (const go of firstTravels) go()
   })
   clock?.afterRestart(() => {
     time = 0
-    pass(FIRST_STEP)
+    still()
     wake()
   })
   /** Lays the shadows where they are looked at (shadowReach.ts). */
   let followShadow: ((target: three.Vector3, off: number) => boolean) | null = null
   /** When the shadows were last drawn. */
   let cast = -Infinity
+  /** Whether the last picture kept the shadows of the one before to save time. */
+  let rested = false
   const tick = (now: number) => {
     // The first picture is one of a scene that has all it needs.
     if (!fitted && clock?.waiting) return nextFrame(tick)
@@ -388,7 +444,7 @@ function makeStage(host: Element, options: LabStageOptions): LabStage {
       for (const go of firstTravels) go()
       opening = { camera: camera.position.clone(), target: controls.target.clone() }
       // Many pages put their things in place only as they move them: one step makes the picture that then stands still.
-      if (clock) pass(FIRST_STEP)
+      if (clock) still()
     }
     if (!clock) pass(dt)
     if (moves.goes) {
@@ -424,7 +480,10 @@ function makeStage(host: Element, options: LabStageOptions): LabStage {
       const relaid = followShadow?.(controls.target, camera.position.distanceTo(controls.target)) ?? false
       if (!warmed) warmUp()
       // Where only the view goes round what stands, the shadows are as they were; they are drawn anew as often as a still picture is all the same.
-      const kept = turned && !moving && !relaid && now - cast < STILL_MS
+      const still = turned && !moving && !relaid && now - cast < STILL_MS
+      // Where the pictures were too slow, shadows are drawn anew with every other one: they lag what moves by one picture, and cost half.
+      rested = !still && !rested && !relaid && (shares.pace ?? 1) < SHADOWS_REST
+      const kept = still || rested
       if (!kept) cast = now
       // A page may have set its shadows to be drawn only when it says so: that stays.
       const asked = renderer.shadowMap.autoUpdate

@@ -50,7 +50,9 @@ export const noise = (x: number, y = 0, z = 0, octaves = 5) => layered(x, y, z, 
 /** Noise from 0 to 1 over a square that repeats without a seam: `cells` across, another one for each `seed`. */
 export const tiled = (u: number, v: number, cells: number, octaves: number, seed: number) => layered(u * cells, v * cells, seed * 101, octaves, cells)
 
-const SIDE = 256
+/** Dots along each side of the tile of noise. */
+export const NOISE_SIDE = 256
+const SIDE = NOISE_SIDE
 const CELLS = 8
 /** A tile of noise that repeats: a soft one in red, a finer one in green, and the slope of the red one in blue and alpha. */
 export function noisePicture(): DataTexture {

@@ -2,7 +2,7 @@ import type { LabAlarm } from './field'
 import type { LabWaterFelt } from '.'
 import type { MapTile } from '../places'
 import type { LabLoose, LabLooseHandle } from './physics'
-import type { Color, DataTexture, Material, MeshStandardMaterial, Vector2 } from 'three'
+import type { Color, DataTexture, Material, MeshStandardMaterial, Quaternion, Vector2 } from 'three'
 
 // The Lab's cities (ADR-0192): what the page and the frame hand each other, and what the frame draws them from.
 
@@ -69,6 +69,10 @@ export interface CityWaters {
   alarm?: ((x: number, z: number) => LabAlarm | null) | undefined
   /** Whether the ground moves. */
   shaken?: (() => boolean) | undefined
+  /** Whether something of the page or the land stands within `room` of a place, in the way of what is so tall (lab/field/solids.ts). */
+  stands?: ((x: number, z: number, room: number, tall: number) => boolean) | undefined
+  /** Calls with each one who goes about within so far of a place: the number of the city's own car, or -1, and how fast it goes, 0 where that is not known. */
+  near?: ((x: number, z: number, far: number, to: (car: number, speed: number, x: number, z: number, room: number) => void) => void) | undefined
   /** Where the scene has a world (fx.world): hands it a box of the city, in metres, for it to move. */
   lend?: ((spec: LabLoose) => LabLooseHandle | null) | undefined
 }
@@ -85,6 +89,30 @@ export interface CityTable {
   texture: DataTexture
   set(who: number, harm: number, stands: number, leanX: number, leanZ: number): void
   tint(who: number, color: Color | null): void
+  /** What share of a house is still whole, and how black it is, both 0 to 1. */
+  wear(who: number, held: number, char: number): void
+  clear(): void
+}
+/** What a falling house tells the city that draws it (lab/city/collapse.ts). `metre` is in the units of its sizes. */
+/** Where a slab of a fallen house lies, in metres from the city's middle, how long it is, and whether that is within the walls. */
+export interface SlabPlace { x: number; z: number; within: boolean; turn: Quaternion; size: number }
+export interface LabCollapseShows {
+  show(b: LabCityBuilding, leanX: number, leanZ: number, fallen: number): void
+  wear(who: number, held: number, char: number): void
+  /** A puff at the foot of a house; where so many fall at once that not each can have its own, it stands for `many`. */
+  dust(b: LabCityBuilding, fallen: number, many: number): void
+  metre: number
+  /** So many houses that fall at once there is dust for. */
+  crowd: number
+}
+export interface LabCollapse {
+  bring(b: LabCityBuilding, to: { to: number; leanX: number; leanZ: number }): void
+  heat(b: LabCityBuilding, much: number): void
+  has(b: LabCityBuilding): boolean
+  drop(b: LabCityBuilding): void
+  /** Forgets that it was ever burnt or broken: it was made whole. */
+  mend(b: LabCityBuilding): void
+  step(dt: number): void
   clear(): void
 }
 export interface CityLook { walls: MeshStandardMaterial; shadow: Material; night: { value: number }; low: { value: number }; sway: { value: Vector2 } }

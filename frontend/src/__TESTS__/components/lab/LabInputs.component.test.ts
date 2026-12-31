@@ -53,6 +53,13 @@ describe('LabInputs', () => {
     expect(w.emitted('set')).toEqual([['0', 20.5], ['1', '<b>calm</b>'], ['2', false]])
     expect(w.emitted('press')).toEqual([['3']])
   })
+  it('offers to let the scene move the camera only where it would, off at first', async () => {
+    const w = mount(LabInputs, { props: { inputs: ALL } })
+    expect(w.find('[data-test="lab-camera-follows"]').exists()).toBe(false)
+    await w.setProps({ camera: false })
+    await w.get('[data-test="lab-camera-follows"] input').setValue(true)
+    expect(w.emitted('camera')).toEqual([[true]])
+  })
   it('offers the way back only once something was moved', async () => {
     const w = mount(LabInputs, { props: { inputs: ALL } })
     expect(w.find('[data-test="lab-inputs-reset"]').exists()).toBe(false)

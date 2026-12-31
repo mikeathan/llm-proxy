@@ -1,6 +1,8 @@
-import { Box3, BoxGeometry, type BufferGeometry, Group, type InstancedMesh, type Light, Matrix4, Mesh, type Object3D, Quaternion, Vector3 } from 'three'
+import { Box3, BoxGeometry, BufferAttribute, type BufferGeometry, Color, Group, type InstancedMesh, type Light, type Material, Matrix4, Mesh, type MeshStandardMaterial, type Object3D, Quaternion, Vector3 } from 'three'
 import type { LabFrameClock, LabRuins, LabSceneShares, LabStage, LabSturdy, LabWaterForce } from '../../types/lab'
 import { blazeOf } from './blaze'
+import { tumbleOf } from './tumble'
+import { footingOf } from '../field/footing'
 import { isSmall } from '../small'
 import { fieldOf, wrecksTo } from '../field/field'
 import type { LabReactor } from '../../types/lab/field'
@@ -17,11 +19,13 @@ const SUNK = 3
 const [HARMLESS, BREAKS, PLAIN] = [1, 6, 6]
 /** A part longer than this is cut into blocks about this large, in metres, and no part into more, nor all of a house into more. */
 const [BLOCK, CUTS, PIECES] = [2, 12, 70]
+/** Half the thickness a sheet is given, in metres: one of none would lie in the ground. And the soonest any piece goes, in shares of the time a house takes. */
+const [THIN, LEAST_WAIT] = [0.05, 0.02]
 const MOST = { full: 500, few: 180 }
-const FALLS = 9.8
+/** A house comes apart from the top down over so many seconds: all of it in one picture, it was as if it had been swapped for a heap. */
+const PEELS_S = 0.9
 /** A swing below this, in metres at 100 m, leaves a house standing; what is above it adds up until this much has brought down one of the plain height. */
 const [SWAYS, SHAKEN] = [1, 6]
-interface Piece { mesh: Mesh; speed: Vector3; spin: Vector3; still: boolean; half: number; floats: boolean }
 interface Standing { root: Object3D; centre: Vector3; size: Vector3; harm: number; shaken: { harm: number } }
 
 export function ruinsOf(stage: LabStage): LabRuins {
@@ -30,19 +34,23 @@ export function ruinsOf(stage: LabStage): LabRuins {
   const most = isSmall() ? MOST.few : MOST.full
   const rubble = new Group()
   rubble.userData = { backdrop: true, rubble: true }
-  const pieces: Piece[] = []
+  const metre = () => shares.metre ?? shares.land?.metre ?? 1
+  const pieces = tumbleOf(stage.scene, metre)
   let standing: Standing[] | null = null
   /** How many things the scene held when its buildings were last looked for. */
   let held = 0
   let gone: { root: Object3D; lights: Light[] }[] = []
   const cut: BufferGeometry[] = []
+  /** Materials made for the colours of single copies of an instanced shape. */
+  const tinted = new Map<string, Material>()
+  /** The foot and the top of the house that is coming apart just now. */
+  const tallest = { min: 0, max: 0 }
   const sturdyHarm = new Map<number, number>()
   const shakenHarm = new Map<number, number>()
   /** How many fixed things of the world have come apart into pieces: they keep their share of the room. */
   let taken = 0
   const [box, size, centre] = [new Box3(), new Vector3(), new Vector3()]
-  const metre = () => shares.metre ?? shares.land?.metre ?? 1
-  const ground = (x: number, z: number) => shares.land?.heightAt?.(x, z) ?? shares.water?.(x, z)?.land ?? 0
+  const ground = footingOf(stage.scene)
 
   /** The plain groups of the scene that look like buildings, however deep the page put them. Looked for once, when it first matters. */
   function found(): Standing[] {
@@ -89,20 +97,21 @@ export function ruinsOf(stage: LabStage): LabRuins {
   const share = () => Math.min(PIECES, Math.floor(most / Math.max(1, houses().length + taken + (shares.sturdy?.().filter(housed).length ?? 0))))
 
   function throwPiece(mesh: Mesh, run: Vector3, push: number) {
+    const high = Math.max(0, Math.min(1, (tallest.max - mesh.position.y) / Math.max(1e-6, tallest.max - tallest.min)))
     const m = metre()
-    mesh.geometry.computeBoundingSphere()
-    const radius = (mesh.geometry.boundingSphere?.radius ?? 0.5) * Math.max(mesh.scale.x, mesh.scale.y, mesh.scale.z)
+    mesh.geometry.computeBoundingBox()
+    const half = mesh.geometry.boundingBox!.getSize(new Vector3()).multiply(mesh.scale).multiplyScalar(0.5)
+    half.set(Math.max(THIN * m, Math.abs(half.x)), Math.max(THIN * m, Math.abs(half.y)), Math.max(THIN * m, Math.abs(half.z)))
     mesh.castShadow = mesh.receiveShadow = true
     // In the scene from the first piece: a scene where nothing has come down holds only what its page put there.
     if (!rubble.parent) stage.scene.add(rubble)
     rubble.add(mesh)
     const jitter = () => (Math.random() - 0.5) * 2 * m
-    pieces.push({
-      // Timber floats off; stone and brick, about one piece in three, stay near where the house stood.
-      mesh, still: false, floats: pieces.length % 3 !== 0, half: Math.min(radius * 0.4, 0.6 * m),
-      speed: new Vector3(run.x * push + jitter(), Math.random() * 2.5 * m, run.z * push + jitter()).multiplyScalar(pieces.length % 3 ? 1 : 0.4),
-      spin: new Vector3(Math.random() - 0.5, Math.random() - 0.5, Math.random() - 0.5).multiplyScalar(5),
-    })
+    // Timber floats off; stone and brick, about one piece in three, stay near where the house stood.
+    const timber = pieces.count % 3 !== 0
+    const speed = new Vector3(run.x * push + jitter(), Math.random() * 2.5 * m, run.z * push + jitter()).multiplyScalar(timber ? 1 : 0.4)
+    const spin = new Vector3(Math.random() - 0.5, Math.random() - 0.5, Math.random() - 0.5).multiplyScalar(5)
+    pieces.add(mesh, half, speed, spin, timber, PEELS_S * Math.max(LEAST_WAIT, high) * (0.85 + 0.3 * Math.random()))
   }
 
   /** One part of a house as it is loose: itself, or blocks of its own size when it is a wall or a roof in one piece. */
@@ -129,6 +138,13 @@ export function ruinsOf(stage: LabStage): LabRuins {
     const [wide, tall, deep] = [full.x / n[0]!, full.y / n[1]!, full.z / n[2]!]
     const block = new BoxGeometry(Math.abs(wide) * 0.96, Math.abs(tall) * 0.96, Math.abs(deep) * 0.96)
     cut.push(block)
+    // A part painted point by point keeps its paint, as the mean of it: a new block has no points of its own colours.
+    const own = geometry.getAttribute('color')
+    if (own) {
+      const mean = [0, 1, 2].map((c) => { let all = 0; for (let v = 0; v < own.count; v++) all += own.getComponent(v, c); return all / own.count })
+      const colours = new Float32Array(block.getAttribute('position')!.count * 3).map((_v, i) => mean[i % 3]!)
+      block.setAttribute('color', new BufferAttribute(colours, 3))
+    }
     const middle = bounds.getCenter(new Vector3()).multiply(scale)
     for (let i = 0; i < n[0]!; i++) for (let j = 0; j < n[1]!; j++) for (let k = 0; k < n[2]!; k++) {
       const mesh = new Mesh(block, part.material)
@@ -143,9 +159,24 @@ export function ruinsOf(stage: LabStage): LabRuins {
   function copiesOf(of: InstancedMesh): Mesh[] {
     of.updateWorldMatrix(true, false)
     const m = new Matrix4()
+    const colour = new Color()
+    /** The shape's material in the colour of one copy of it. */
+    const painted = (i: number) => {
+      const [material] = [of.material].flat()
+      if (!of.instanceColor || !(material as MeshStandardMaterial).color) return of.material
+      of.getColorAt(i, colour)
+      const key = `${material!.uuid} ${colour.getHex()}`
+      let made = tinted.get(key)
+      if (!made) {
+        made = material!.clone()
+        ;(made as MeshStandardMaterial).color.multiply(colour)
+        tinted.set(key, made)
+      }
+      return made
+    }
     return Array.from({ length: of.count }, (_v, i) => {
       of.getMatrixAt(i, m)
-      const part = new Mesh(of.geometry, of.material)
+      const part = new Mesh(of.geometry, painted(i))
       part.applyMatrix4(m.premultiply(of.matrixWorld))
       part.updateMatrixWorld()
       return part
@@ -161,45 +192,18 @@ export function ruinsOf(stage: LabStage): LabRuins {
       else if ((o as Mesh).isMesh && o.visible) parts.push(o as Mesh)
       else if ((o as Light).isLight && o.visible) lights.push(o as Light)
     })
-    let room = Math.min(allowed, most - pieces.length)
+    let room = Math.min(allowed, most - pieces.count)
     if (room <= 0 || !parts.length) return false
     // The largest first, each cut no finer than leaves one piece for every part still to come.
     const bulk = (p: Mesh) => { p.geometry.computeBoundingSphere(); return p.geometry.boundingSphere!.radius * Math.max(p.scale.x, p.scale.y, p.scale.z) }
     parts.sort((a, b) => bulk(b) - bulk(a))
+    box.setFromObject(root)
+    Object.assign(tallest, { min: box.min.y, max: box.max.y })
     for (let i = 0; i < parts.length && room > 0; i++) room -= loosen(parts[i]!, run, Math.max(1, room - (parts.length - 1 - i)))
     for (const l of lights) l.visible = false
     root.visible = false
     gone.push({ root, lights })
     return true
-  }
-
-  function step(dt: number) {
-    if (!(dt > 0)) return
-    const m = metre()
-    for (const p of pieces) {
-      const at = p.mesh.position
-      const felt = shares.water?.(at.x, at.z)
-      const floats = p.floats && !!felt && felt.depth > p.half && at.y < felt.top + p.half
-      if (p.still && !floats) continue
-      p.still = false
-      if (floats) {
-        const ease = Math.min(1, 2.5 * dt)
-        p.speed.x += (felt.runX * 0.85 - p.speed.x) * ease
-        p.speed.z += (felt.runZ * 0.85 - p.speed.z) * ease
-        p.speed.y += ((felt.top - at.y) * 6 - p.speed.y) * Math.min(1, 4 * dt)
-        p.spin.multiplyScalar(1 - ease)
-      } else p.speed.y -= FALLS * m * dt
-      at.addScaledVector(p.speed, dt)
-      p.mesh.rotation.x += p.spin.x * dt
-      p.mesh.rotation.y += p.spin.y * dt
-      p.mesh.rotation.z += p.spin.z * dt
-      const floor = ground(at.x, at.z) + p.half
-      if (at.y > floor) continue
-      at.y = floor
-      p.speed.set(p.speed.x * 0.6, Math.max(0, -p.speed.y * 0.2), p.speed.z * 0.6)
-      p.spin.multiplyScalar(0.5)
-      if (p.speed.length() < 0.6 * m) { p.still = true; p.speed.set(0, 0, 0); p.spin.set(0, 0, 0) }
-    }
   }
 
   const run = new Vector3()
@@ -232,7 +236,7 @@ export function ruinsOf(stage: LabStage): LabRuins {
   const KNOCK = 4
   const ruins: LabRuins = {
     knock(thing, way) {
-      return wreck(thing, run.copy(way).setY(0).setLength(KNOCK * metre()), Math.min(PIECES, most - pieces.length))
+      return wreck(thing, run.copy(way).setY(0).setLength(KNOCK * metre()), Math.min(PIECES, most - pieces.count))
     },
     flood(force, seconds) {
       shares.sturdy?.().filter(housed).forEach((t: LabSturdy) => {
@@ -285,9 +289,11 @@ export function ruinsOf(stage: LabStage): LabRuins {
         for (const l of lights) l.visible = true
       }
       gone = []
-      pieces.length = 0
+      pieces.clear()
       rubble.clear()
       for (const g of cut.splice(0)) g.dispose()
+      for (const made of tinted.values()) made.dispose()
+      tinted.clear()
       standing = null
       taken = 0
       blaze.reset()
@@ -307,7 +313,7 @@ export function ruinsOf(stage: LabStage): LabRuins {
     dry: () => ruins.reset(),
     shake: (metres, seconds) => ruins.shake(metres, seconds),
   }
-  stage.onFrame((dt) => { step(dt); blaze.step(dt) })
+  stage.onFrame((dt, time) => { if (dt > 0) pieces.step(dt, time); blaze.step(dt) })
   field.add(reactor)
   shares.ruins = ruins
   return ruins

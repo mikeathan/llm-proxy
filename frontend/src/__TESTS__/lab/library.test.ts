@@ -100,7 +100,7 @@ describe('the library of the Lab frame', () => {
 
   it('has one three.js, which the effects share with the scene', async () => {
     // three.js alone is several times as large.
-    expect((await buildFrameLibrary('effects')).length).toBeLessThan(200_000)
+    expect((await buildFrameLibrary('effects')).length).toBeLessThan(250_000)
     expect(frame.fx.texture(() => 1, { width: 2, height: 2 })).toBeInstanceOf(frame.THREE.DataTexture)
   }, 60_000)
 

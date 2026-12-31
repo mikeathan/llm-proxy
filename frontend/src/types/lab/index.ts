@@ -1,6 +1,7 @@
 import type { LabHidden } from './field'
+import type { LabFooting, LabSolids } from './solids'
 import type { LabField } from './field'
-import type { BufferGeometry, Color, ColorRepresentation, DirectionalLight, MeshStandardMaterialParameters, Object3D, PerspectiveCamera, Scene, Vector3, WebGLRenderer } from 'three'
+import type { DataTexture, BufferGeometry, Color, ColorRepresentation, DirectionalLight, MeshStandardMaterialParameters, Object3D, PerspectiveCamera, Scene, Vector2, Vector3, WebGLRenderer } from 'three'
 import type { OrbitControls } from 'three/examples/jsm/controls/OrbitControls.js'
 import type { ScriptBuildStage, ScriptBuildView } from '../agentHousekeeping'
 import type { LabLandShare } from './land'
@@ -9,6 +10,8 @@ import type { LabCityShare, LabThing, LabWorldShare } from './physics'
 import type { WidgetFault } from '../widgets'
 
 export type LabState = 'building' | 'ready' | 'failed'
+/** What the Lab's tab says: a build is waited for, or one ended that the owner has not seen. */
+export type LabMark = LabState
 
 /** What an experiment is for, which decides how its page is written; '' leaves it to the model. */
 export type LabPurpose = '' | 'scene' | 'explain' | 'code'
@@ -94,7 +97,17 @@ export type LabTouchKind = 'push' | 'break' | 'burn'
 /** What a tap met, how far off and where. */
 export interface LabTouch { on: 'thing' | 'object' | 'growth' | 'water' | 'city' | 'land'; away: number; at: Vector3; object?: Object3D; thing?: LabThing
   /** Where the one copy of what grows that was tapped stands. */
-  root?: { x: number; z: number } }
+  root?: { x: number; z: number }
+  /** Which copy of an InstancedMesh. */
+  index?: number }
+/** What a page is told of a press on its picture (stage.onPress). */
+export interface LabPress { on: LabTouch['on']; at: Vector3; object: Object3D | null; thing: LabThing | null; index: number | null }
+/** What is under a place of the picture, and what a tap there does to it (lab/touch/touch.ts). */
+export interface LabTouching {
+  (kind: LabTouchKind, at: Vector2): LabTouched
+  /** With `all`, also a ground that is only a setting. */
+  find(at: Vector2, all?: boolean): LabTouch | null
+}
 /** Flames and pushes on single things (lab/touch/single.ts). */
 export interface LabSingles {
   flames(where: (out: Vector3) => Vector3, wide: number, end?: () => void): void
@@ -119,6 +132,8 @@ export interface LabStageOptions {
   below?: boolean
   /** Only where the request itself says low or high poly: the look is then the page's, and there is no switch for it. */
   poly?: 'low' | 'high'
+  /** The loose things of fx.world can be dragged and thrown from the start; without it, that is one of the tools. */
+  grab?: boolean
 }
 
 /** The ready stage a script in the Lab's frame gets from stage3d (src/lab/stage/stage.ts). */
@@ -134,6 +149,8 @@ export interface LabStage {
   onFrame(step: LabStep): void
   /** The page's own onRestart, which is a global: models also write it as a part of the stage. */
   onRestart(run: () => void): void
+  /** Called where the picture is pressed, and not at the end of a drag, with what is there. */
+  onPress(run: (press: LabPress) => void): void
   /** Moves the camera so that all of the scene, or of one object, is in view, from the usual side or from a direction. */
   fit(subject?: Object3D, from?: Vector3): void
   /** Takes the camera to a place, looking at another, in so many seconds: round what it looks at and never over its top. The owner's hand ends it. */
@@ -242,6 +259,12 @@ export type LabSplash = (at: { x: number; y: number; z: number; speed: number; r
 
 /** What the parts of the frame's library, which are built apart, tell each other: it is kept on the scene (`userData`), and may come at any time. */
 export interface LabSceneShares {
+  /** Whether the camera stays where it is whatever the scene does with it (lab/camera/hold.ts). */
+  stays?: () => boolean
+  /** Runs a move of the view that is the scene's own idea, though it follows from an input the owner took: it asks for no more than a step may. */
+  byItself?: (run: () => void) => void
+  /** Whether the water has yet to find the hollows of its lakes: the picture that stands still waits for it. */
+  unsettled?: () => boolean
   /** Gives a stage that was asked for without light the light of a sky, 1 as bright as a day's. */
   daylight?: (bright: number) => void
   /** Set by fx.water: what it does where a thing comes into it (lab/water/splash.ts). */
@@ -257,7 +280,7 @@ export interface LabSceneShares {
   /** Puts so much water, in cubic units, round a place, or takes it away: what a thing pushes aside. */
   displace?: (x: number, z: number, radius: number, volume: number) => void
   /** Stands something solid in the flowing water (fx.world, for what is fixed and dams it). */
-  barrier?: (x: number, z: number, width: number, deep: number, turn: number) => LabWaterWall
+  barrier?: (x: number, z: number, width: number, deep: number, turn: number, top: number, thin: boolean) => LabWaterWall
   /** The land under the flowing water: its heights on a square grid, row by row along z. */
   bed?: { size: number; cells: number; land: Float32Array }
   /** How fast things fall, in units a second squared, where the scene has a world (fx.world). */
@@ -278,6 +301,10 @@ export interface LabSceneShares {
   orbit?: boolean
   /** The top of the ground or the water at a place, as the camera knows it (lab/camera/cameraFloor.ts). */
   topAt?: (x: number, z: number) => number | null
+  /** The solid ground at a place, whoever made it (lab/field/footing.ts). */
+  footing?: LabFooting
+  /** What stands in the scene and who goes about in it (lab/field/solids.ts). */
+  solids?: LabSolids
   /** The light the page chose for its stage, and whether it left the background as it was. */
   setting?: LabSceneSetting
   /** The colours of the sky, where there is one. */
@@ -327,6 +354,8 @@ export interface LabFlowingWater {
   /** How fast it falls, in units a second squared. */
   gravity: number
   land: Float32Array
+  /** What the water of a cell stands on: its land, or the top of a wall there. */
+  floor: Float32Array
   depth: Float32Array
   /** The depth of the still sea. */
   rest: Float32Array
@@ -337,6 +366,8 @@ export interface LabFlowingWater {
   advance: (dt: number) => void
   /** Nothing of it moves until something is written to it. */
   readonly still: boolean
+  /** Whether a lake's hollow is still to be found, a step after it was filled. */
+  readonly unsettled: boolean
   xOf: (i: number) => number
   zOf: (i: number) => number
   indexOf: (x: number, z: number) => number
@@ -347,7 +378,7 @@ export interface LabFlowingWater {
   push: (x: number, z: number, radius: number, amount: number) => void
   displace: (x: number, z: number, radius: number, volume: number) => void
   wave: (side: LabWaterSide, height: number, width?: number) => void
-  block: (x: number, z: number, width: number, deep: number, turn?: number) => LabWaterWall
+  block: (x: number, z: number, width: number, deep: number, turn?: number, top?: number, thin?: boolean) => LabWaterWall
   fill: (x: number, z: number, width: number, deep: number, to: number, turn?: number) => void
   reset: () => void
 }
@@ -380,6 +411,15 @@ export interface LabFloatOptions {
 export interface LabShipOptions { kind?: 'cargo' | 'tanker' | 'cruise' | 'yacht' | 'fishing' | 'sailing'; length?: number; color?: ColorRepresentation }
 export interface LabVehicleOptions { kind?: 'car' | 'truck' | 'bus'; color?: ColorRepresentation }
 
+/** A photograph whose grain is laid on surfaces (looks/grain.ts). */
+export type LabPhoto = 'stone' | 'wood' | 'asphalt' | 'earth'
+export interface LabPhotos {
+  /** Its grain as a picture, half grey until it has been read. */
+  texture(name: LabPhoto): DataTexture
+  /** Calls with its grain, at once or when it has been read; never if it cannot be. */
+  when(name: LabPhoto, use: (grain: Float32Array) => void): void
+}
+export interface LabPhotoHeld { texture: DataTexture; grain?: Float32Array; waiting: ((grain: Float32Array) => void)[] }
 export type LabSurface = 'brick' | 'concrete' | 'stone' | 'wood' | 'metal' | 'rust' | 'tiles' | 'panels' | 'asphalt' | 'grass' | 'earth' | 'fabric' | 'marble'
 /** Its two colours, how often it repeats on a shape that keeps its own texture places, and anything else a MeshStandardMaterial takes. */
 export interface LabSurfaceOptions extends Omit<MeshStandardMaterialParameters, 'color'> { color?: ColorRepresentation; color2?: ColorRepresentation; repeat?: number }
@@ -400,3 +440,6 @@ export interface LabHull {
   over: BufferGeometry
   floor: BufferGeometry
 }
+
+/** A lake a page filled (lab/water/lakes.ts): how high it stands, the cells it was asked for, and those it spread to. */
+export interface Lake { level: number; cells: number[]; added: number[] }

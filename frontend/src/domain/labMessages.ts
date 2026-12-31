@@ -42,6 +42,7 @@ function inputOf(data: unknown): LabInput | null {
 export function parseLabMessage(data: unknown): LabFrameMessage | null {
   if (typeof data !== 'object' || data === null) return null
   const { type, inputs, notes, lines, ask, url } = data as Record<string, unknown>
+  if (type === 'lab-camera') return { type: 'camera' }
   if (type === 'lab-inputs' && Array.isArray(inputs)) {
     const found = new Map<string, LabInput>()
     for (const one of inputs.slice(0, LAB_INPUTS_MAX * 2)) {
