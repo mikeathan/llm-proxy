@@ -24,6 +24,7 @@ const ROOT = 0.01
 const COLOUR = `
 #include <color_vertex>
 { float alive = mix(0.12, 1.0, smoothstep(0.012, 0.04, max(instanceColor.r, max(instanceColor.g, instanceColor.b))));
+  vBurnt = step(alive, 0.5);
   vColor.rgb = color * mix(vec3(alive), instanceColor.rgb, own); }`
 /** A plant bends with the wind, whichever way it is turned. One the camera would be inside draws in its height; every other stays, also before what is looked
  * at. */
@@ -54,6 +55,8 @@ const FRAGMENT = `#include <color_fragment>
       float tear = texture2D(grain, c * 0.6 + kind * vec2(0.37, 0.61)).g;
       if (length(c) + (tear - 0.5) * 2.6 > 0.82) discard;
     }
+    // Fire leaves a crown thin: most of its leaves are gone, and the sky is seen through.
+    if (vBurnt > 0.5 && l.g + k.g < 1.08) discard;
     diffuseColor.rgb *= 0.55 + 0.95 * mix(l.g, k.g, 0.5);
   }`
 
@@ -61,8 +64,8 @@ function matter(uniforms: object, double: boolean) {
   const material = new MeshStandardMaterial({ vertexColors: true, roughness: 0.9, side: double ? 2 : 0 })
   material.onBeforeCompile = (s) => {
     Object.assign(s.uniforms, uniforms)
-    s.vertexShader = s.vertexShader.replace('#include <common>', '#include <common>\nattribute float leaf; attribute float own; attribute vec2 card; uniform vec3 eye; uniform vec2 sway; uniform float time; varying vec3 vLeaf; varying float vLeafy; varying vec2 vCard;').replace('#include <color_vertex>', COLOUR).replace('#include <begin_vertex>', VERTEX)
-    s.fragmentShader = s.fragmentShader.replace('#include <common>', '#include <common>\nuniform sampler2D grain; varying vec3 vLeaf; varying float vLeafy; varying vec2 vCard;').replace('#include <color_fragment>', FRAGMENT)
+    s.vertexShader = s.vertexShader.replace('#include <common>', '#include <common>\nattribute float leaf; attribute float own; attribute vec2 card; uniform vec3 eye; uniform vec2 sway; uniform float time; varying vec3 vLeaf; varying float vLeafy; varying vec2 vCard; varying float vBurnt;').replace('#include <color_vertex>', COLOUR).replace('#include <begin_vertex>', VERTEX)
+    s.fragmentShader = s.fragmentShader.replace('#include <common>', '#include <common>\nuniform sampler2D grain; varying vec3 vLeaf; varying float vLeafy; varying vec2 vCard; varying float vBurnt;').replace('#include <color_fragment>', FRAGMENT)
   }
   material.customProgramCacheKey = () => 'lab-stands'
   return material
