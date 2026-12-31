@@ -110,47 +110,90 @@ export function carriedBy(flow: LabFlowingWater, n: number, tops: Float32Array, 
   }
 }
 
-const BESIDE = [[-1, 0], [1, 0], [0, -1], [0, 1], [-1, -1], [1, -1], [-1, 1], [1, 1]] as const
+/** Calls `see` for each of the up to eight cells beside one, and says which of them share a side with it. Plain loops: it runs for every cell of every picture. */
+function beside(i: number, n: number, see: (j: number, side: boolean) => void): void {
+  const x = i % n
+  const z = (i - x) / n
+  for (let b = z > 0 ? z - 1 : 0; b <= z + 1 && b < n; b++) for (let a = x > 0 ? x - 1 : 0; a <= x + 1 && a < n; a++) if (a !== x || b !== z) see(b * n + a, a === x || b === z)
+}
 
 /** Shallow water that stands so many cell widths over water beside it, and is under so many wet films deep, is a skin left on a cliff. */
 const [WALL, SKIN] = [1, 4]
+/** On a slope that is no cliff it is one where it stands so many cell widths over water that is more than a wet film, and is no deeper than this share of that. */
+const [RISE, THIN] = [0.25, 0.1]
 
 /** A skin of water on a cliff is joined to the sea below it by one steep face, which stood up the rock as a wedge of sea. It is drawn at the level of the
- * water below it, inside the rock. `hung` says which cells that was done to. */
+ * water below it, inside the rock. So it is on a steep slope over open water, where the land between the two lies under that face: it was a mound of water up
+ * the side of a valley. A stream over a slope of its own kind is left. Over dry ground it is the same, up a cliff or on the top of a wall. `hung` says which cells that was done to. */
 export function offCliffs(n: number, cell: number, film: number, depth: Float32Array, tops: Float32Array, hung: Uint8Array): void {
-  const found: [number, number][] = []
+  const isFilm = (i: number) => depth[i]! > DRY && depth[i]! < SKIN * film
+  /** The lowest of what is beside a cell, water or dry ground; and the lowest water there that is more than a wet film, across a corner too. */
+  let [low, body, deep] = [0, 0, 0]
+  const look = (j: number, side: boolean) => {
+    if (side && tops[j]! < low) low = tops[j]!
+    if (tops[j]! < body && depth[j]! >= film && depth[j]! > deep) body = tops[j]!
+  }
+  const below = (i: number) => {
+    low = body = Infinity
+    deep = depth[i]!
+    beside(i, n, look)
+  }
+  const found: number[] = []
   hung.fill(0)
   for (let i = 0; i < tops.length; i++) {
-    if (!(depth[i]! > DRY) || depth[i]! >= SKIN * film) continue
-    const x = i % n
-    let low = Infinity
-    for (const j of [x > 0 ? i - 1 : -1, x < n - 1 ? i + 1 : -1, i - n, i + n]) if (j >= 0 && j < tops.length && depth[j]! > DRY) low = Math.min(low, tops[j]!)
-    if (tops[i]! - low > WALL * cell) found.push([i, low])
+    if (!isFilm(i)) continue
+    below(i)
+    const fall = tops[i]! - body
+    if (tops[i]! - low > WALL * cell || (fall > RISE * cell && depth[i]! < THIN * fall)) found.push(i)
   }
-  for (const [i, low] of found) { tops[i] = low; hung[i] = 1 }
+  // From the lowest up, so that one that hangs over another goes down as far as that did.
+  found.sort((a, b) => tops[a]! - tops[b]!)
+  for (const i of found) {
+    below(i)
+    tops[i] = Math.min(tops[i]!, low, body)
+    hung[i] = 1
+  }
 }
+
+/** Whether what a flood stained is drawn on the land at a dry cell. Where the edge of the water is carried on well under it (`runAshore`), it stays there: lifted
+ * onto the land it drew the water up the slope with it. */
+export const onLand = (top: number, land: number, cell: number) => top <= land && land - top < RISE * cell
 
 /** A dry cell beside water carries that water's level on under the land, so the land itself cuts the edge of the water and not the grid. It is as muddy and as
  * white as that water, or a flood would have a clear rim. Beside is across a corner too: a dry cell left up on a hill shares a triangle with the water, and a
- * blue wedge of sea stood up the slope to it. `looks` gives the foam and the mud of a wet cell and `take` hands them to a dry one. */
-export function runAshore(n: number, depth: Float32Array, tops: Float32Array, looks: (i: number) => readonly [number, number], take: (i: number, foam: number, mud: number) => void): void {
+ * blue wedge of sea stood up the slope to it. The dry cells beyond those lie at that level too, but take nothing: the sheet between the two, coloured still,
+ * came out of the land wherever a slope is hollow at its foot. Water that stands far, in widths of a `cell`, over the lowest beside it has no say: with a wet
+ * skin up a cliff in the mean, the water stood up the rock. `looks` gives the foam and the mud of a wet cell and `take` hands them to a dry one. */
+export function runAshore(n: number, depth: Float32Array, tops: Float32Array, looks: (i: number) => readonly [number, number], take: (i: number, foam: number, mud: number) => void, cell = Infinity): void {
+  const edge: number[] = []
+  const isEdge = new Uint8Array(tops.length)
+  let [sum, wet, foam, mud, lowest] = [0, 0, 0, 0, 0]
+  const sink = (j: number) => { if (depth[j]! > DRY && tops[j]! < lowest) lowest = tops[j]! }
+  const mix = (j: number) => {
+    if (depth[j]! <= DRY || tops[j]! > lowest + RISE * cell) return
+    const [white, brown] = looks(j)
+    sum += tops[j]!
+    foam += white
+    mud += brown
+    wet++
+  }
   for (let i = 0; i < tops.length; i++) {
     if (depth[i]! > DRY) continue
-    const [x, z] = [i % n, Math.floor(i / n)]
-    let [sum, wet, foam, mud] = [0, 0, 0, 0]
-    for (const [u, v] of BESIDE) {
-      const [a, b] = [x + u, z + v]
-      const j = b * n + a
-      if (a < 0 || b < 0 || a >= n || b >= n || depth[j]! <= DRY) continue
-      const [white, brown] = looks(j)
-      sum += tops[j]!
-      foam += white
-      mud += brown
-      wet++
-    }
-    if (!wet) continue
+    lowest = Infinity
+    beside(i, n, sink)
+    if (lowest === Infinity) continue
+    sum = wet = foam = mud = 0
+    beside(i, n, mix)
     tops[i] = Math.min(tops[i]!, sum / wet)
     take(i, foam / wet, mud / wet)
+    isEdge[i] = 1
+    edge.push(i)
+  }
+  let level = 0
+  const carry = (j: number) => { if (!isEdge[j] && depth[j]! <= DRY && tops[j]! > level) tops[j] = level }
+  for (const i of edge) {
+    level = tops[i]!
+    beside(i, n, carry)
   }
 }
 

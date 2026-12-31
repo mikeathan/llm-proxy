@@ -465,3 +465,6 @@ eval, audit or merged phase teaches something (newest last within each section).
 - **2026-12-31, Lab, walls** — pieces cut to fit wedge in their hole and stop what made it: they and it pass the rim for 12 steps and leave at their shared speed. What broke a thing also
   bounced off it, since the engine solves the contact first: its speed is set after the break. Two hits in one step need two holes (`lab/physics/world.ts`).
 - **2026-12-31, Lab, taps** — a tap at the sky walked the land in 40,000 even steps, up to nine times; steps now grow with distance (`lab/touch/touch.ts`).
+- **2026-12-31, Lab, water's edge** — the owner's saved dam and tsunami showed shards of water up the slopes that no scene of our own did, with no error and 60 pictures a second. The drawn sheet
+  between two cells stands off the ground wherever one of them is high: a wet skin, a stained dry cell, or an edge cell that took the mean of a pool and a skin far above it. All go by the lowest water beside
+  them now (`offCliffs`, `runAshore` in `lab/water/surf.ts`). To look: run the saved scenes with their own button pressed (it is in the page, not the frame) and take many pictures over 45 s; shards come and go.

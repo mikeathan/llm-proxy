@@ -2,12 +2,12 @@ import { ruinsOf } from '../events/ruin'
 import { fieldOf } from '../field/field'
 import { floodedLand } from '../water/washaway'
 import { wildfireOf } from './wildfire'
-import { BufferAttribute, Box3, BoxGeometry, BufferGeometry, Color, Float32BufferAttribute, Group, type InstancedMesh, Matrix4, Mesh, MeshStandardMaterial, Object3D, type PerspectiveCamera, Vector3, DoubleSide } from 'three'
+import { BufferAttribute, Box3, BoxGeometry, BufferGeometry, Float32BufferAttribute, Group, type InstancedMesh, Matrix4, Mesh, MeshStandardMaterial, Object3D, type PerspectiveCamera, Vector3, DoubleSide } from 'three'
 import type { LabSceneSetting, LabSceneShares, LabStage } from '../../types/lab'
 import type { LabLandForm, LabLandOptions, LabLandPatch, LabLandPlan } from '../../types/lab/land'
 import { isBackdrop } from '../camera/framing'
 import { grounded } from '../stage/tones'
-import { hazeOver } from '../sky/haze'
+import { distanceOf, hazeOver } from '../sky/haze'
 import { CLIMATES, climateOf, NEVER } from './climates'
 import { FORMS, formShape, riverCurrent, shoreOf, summitOf } from './forms'
 import { patchRadius } from './patches'
@@ -345,7 +345,7 @@ export function land(stage: LabStage, sky: Sky, given: LabLandOptions = {}) {
         const from = stage.sun ? new Vector3().copy(stage.sun.position).sub(stage.sun.target.position).normalize() : undefined
         sky(stage, { ...(LIT[own.light] ?? CLIMATES[climate].sky), ...(from ? { sun: from } : {}) })
       }
-      const far = shares.air?.horizon ?? (scene.background instanceof Color ? scene.background : null)
+      const far = distanceOf(scene)
       if (!scene.fog && far) hazeOver(scene, root, far, size * AIR.clear, size * AIR.fades)
     }
     before.apply(this, drawn)

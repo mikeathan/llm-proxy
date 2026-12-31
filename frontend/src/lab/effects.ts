@@ -15,7 +15,7 @@ import { liquid } from './liquid/liquid'
 import { particles } from './looks/particles'
 import { MOST_RINGS, splashesOn } from './water/splash'
 import { isSmall } from './small'
-import { between, carriedBy, feltIn, FOAM_KEPT, MOST_FOAM, seaRound, STEEP, offCliffs, runAshore } from './water/surf'
+import { between, carriedBy, feltIn, FOAM_KEPT, MOST_FOAM, seaRound, STEEP, offCliffs, onLand, runAshore } from './water/surf'
 import { changingSky } from './sky/skyChange'
 import { lightBySky } from './sky/skyLight'
 import { box, fit, surface } from './looks/surfaces'
@@ -338,7 +338,7 @@ function water(stage: LabStage, options: LabWaterOptions = {}) {
   const surfing = material.uniforms.surf!.value > 0
   const own = {
     foam: new BufferAttribute(carried?.foam ?? new Float32Array(n * n), 1), mud: new BufferAttribute(carried?.mud ?? new Float32Array(n * n), 1),
-    runs: new BufferAttribute(carried?.runs ?? new Float32Array(n * n * 2), 2), stain: new BufferAttribute(carried?.stain ?? new Float32Array(n * n), 1), deepness, shore,
+    runs: new BufferAttribute(carried?.runs ?? new Float32Array(n * n * 2), 2), stain: new BufferAttribute(new Float32Array(n * n), 1), deepness, shore,
   }
   for (const [name, attribute] of Object.entries(own)) geometry.setAttribute(name, attribute)
   const mesh = new Mesh(geometry, material)
@@ -358,7 +358,7 @@ function water(stage: LabStage, options: LabWaterOptions = {}) {
     deepness.setX(i, 2 * DRY)
     own.foam.setX(i, foam)
     own.mud.setX(i, mud)
-  })
+  }, cell)
   /** A river runs on in water that lies still: what is added here is seen to go by, and carries what floats. */
   const drift = () => {
     const current = shares.land?.current
@@ -433,7 +433,9 @@ function water(stage: LabStage, options: LabWaterOptions = {}) {
       const dz = (beside(i < n * (n - 1), i + n) - beside(i >= n, i - n)) / (2 * cell)
       const long = 1 / Math.hypot(dx, 1, dz)
       // What is left on the land, or lies on it as a film, is a little over it, or the land's finer shape hides it in pieces.
-      const wet = !!carried && !hung[i] && carried.stain[i]! > 0 && (flow!.depth[i]! > DRY ? flow!.depth[i]! < flow!.film && flow!.floor[i] === flow!.land[i] : top <= flow!.land[i]!)
+      const wet = !!carried && !hung[i] && carried.stain[i]! > 0 && (flow!.depth[i]! > DRY ? flow!.depth[i]! < flow!.film && flow!.floor[i] === flow!.land[i] : onLand(top, flow!.land[i]!, cell))
+      // Where it is drawn under the land its stain is not: between the two it stood off the ground as a brown sheet.
+      if (carried) own.stain.setX(i, wet || flow!.depth[i]! > DRY ? carried.stain[i]! : 0)
       at.setY(i, wet ? Math.max(top, flow!.land[i]!) + cell * STAIN_LIFT : top)
       normal.setXYZ(i, -dx * long, long, -dz * long)
       if (!carried) own.foam.setX(i, Math.min(MOST_FOAM, Math.max(own.foam.getX(i) * FOAM_KEPT ** dt, (Math.hypot(dx, dz) - STEEP) / STEEP)))

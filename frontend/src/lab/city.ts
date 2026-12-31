@@ -27,7 +27,7 @@ import { footingOf } from './field/footing'
 import { solidsOf as thingsOf } from './field/solids'
 import { paintOf, areasOf, flatOf, gridOf, insideRing, ribbonsOf, solidsOf } from './city/shapes'
 import { shakeOf } from './city/shake'
-import { hazeOver } from './sky/haze'
+import { hazeOver, settleHaze } from './sky/haze'
 import { noise } from './looks/noise'
 import type { LabLandMaker } from '../types/lab/land'
 import type { LabHerdMaker } from '../types/lab/life'
@@ -189,7 +189,10 @@ function city(stage: LabStage, options: LabCityOptions = {}) {
   if (plan.streams?.length) lay(ribbonsOf(plan.streams, 0, LEVEL.water), '#2b4c5c', NEARER.water, undefined, 0.12, 'water')
   lay(streetsOf(plan.roads, LEVEL.street), '#46474a', NEARER.street, 'street')
   const thicker = AIR.thicker * share(options.haze, 0)
-  if (open && options.haze !== 0 && !stage.scene.fog) hazeOver(stage.scene, root, air.horizon, size * (AIR.clear - thicker), size * (AIR.fades - thicker))
+  if (open && options.haze !== 0 && !stage.scene.fog) {
+    hazeOver(stage.scene, root, air.horizon, size * (AIR.clear - thicker), size * (AIR.fades - thicker))
+    settleHaze(stage.scene)
+  }
 
   const grid = gridOf<number>(50)
   const buildings: LabCityBuilding[] = []

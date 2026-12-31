@@ -19,7 +19,8 @@ supersedes:
   crossings and stop for what is in their way. (e) *Building.* Villages, towns and roads fit the ground and each other. (f) *Walls.* What stands fixed and is one simple solid breaks where it is hit; the
   rest stands on, what is left hanging falls, and what broke it goes on, slower. Glass and ice still go as a whole, and so does all of it by `thing.break()`. (g) *Touch.* Things can be carried and thrown,
   `stage.onPress` tells a page what was pressed, Break makes its hole under the finger, and a pushed boat stops at piers and beaches. (h) *Blasts* go off on the ground or water
-  that is there, whatever height the page gave. (i) *Slow devices.* Where pictures are slow, shadows are drawn with every other one, besides the fewer pixels and thinner woods there were.
+  that is there, whatever height the page gave. (i) *Slow devices.* Where pictures are slow, shadows are drawn with every other one, besides the fewer pixels and thinner woods there were. (j) *Edges.* Thin
+  water high on a slope, a cliff or a wall is not drawn, nor the stain of a flood where the water's edge runs on under the land. A city's haze fades into its sky, or into the page's background where there is none.
 - **2.202 (2026-12-31)** — **The Lab: the camera, the viewer, blasts, broken houses and surfaces, fixed in the engine (no scene by name).** (a) *Camera.* A scene no longer moves the
   view unless the switch "Let the scene move the camera" is on; it is offered once a scene has tried. What the owner chooses among an experiment's choices may still move it, a follow
   included, and switching the switch on takes up the last travel asked for. (b) *Viewer.* An experiment opens

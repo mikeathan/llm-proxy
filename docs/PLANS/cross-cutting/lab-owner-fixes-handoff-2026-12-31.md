@@ -13,7 +13,8 @@ subsystems: [admin-ui]
 
 ## Checks
 
-The results of the last run are in the final report of the session. Not run: a real phone, Safari, a scene a model writes anew.
+The results of the last run are in the final report of the session. The seven saved 3D scenes were run in Chromium at desktop and phone
+size, the four with an event button through their event. Not run: a real phone, Safari, a scene a model writes anew.
 
 ## Left, in order
 
