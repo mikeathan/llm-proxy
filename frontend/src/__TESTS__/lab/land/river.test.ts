@@ -1,6 +1,6 @@
 import { beforeAll, describe, expect, it, vi } from 'vitest'
 import { land } from '../../../lab/land/land'
-import type { LabLandForm } from '../../../types/labLand'
+import type { LabLandForm } from '../../../types/lab/land'
 import type { LabStage, LabWaterOptions } from '../../../types/lab'
 import { labStage } from '../../helpers/labStage'
 

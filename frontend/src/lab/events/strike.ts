@@ -7,8 +7,8 @@ import { particles } from '../looks/particles'
 import { isSmall } from '../small'
 import { vec } from '../vec'
 import type { LabFrameClock, LabSceneShares, LabStage } from '../../types/lab'
-import type { LabCityForce } from '../../types/labPhysics'
-import type { LabBlastSize, LabStrike, LabStrikeOptions } from '../../types/labStrike'
+import type { LabCityForce } from '../../types/lab/physics'
+import type { LabBlastSize, LabStrike, LabStrikeOptions } from '../../types/lab/strike'
 
 // A meteor or a great bomb that goes off, for the Lab's stage (ADR-0210): fx.strike(stage, options). The page says how large it is, and all that follows is by
 // that (blastSize.ts): the flash, the ball of fire, the front that runs out and brings down what it reaches, the crater, the fires, the cloud that climbs and

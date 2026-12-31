@@ -1,4 +1,4 @@
-import type { LabFlatStyle, LabFlatText, LabFlatView, LabHeatOptions, LabHeatValues, LabLegendLine, LabLegendScale, LabPen, LabPoint2, LabSpot, LabTurn } from '../../types/labFlat'
+import type { LabFlatStyle, LabFlatText, LabFlatView, LabHeatOptions, LabHeatValues, LabLegendLine, LabLegendScale, LabPen, LabPoint2, LabSpot, LabTurn } from '../../types/lab/flat'
 import type { colorsOf } from './colors'
 import { spotFor } from './labels'
 import { levelOf, tableOf } from './scale'

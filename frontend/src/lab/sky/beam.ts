@@ -1,6 +1,6 @@
 import { AdditiveBlending, Color, CylinderGeometry, DoubleSide, Group, Mesh, ShaderMaterial, SpotLight, Vector3 } from 'three'
 import type { LabBeamOptions, LabSceneShares, LabStage } from '../../types/lab'
-import type { LabPoint } from '../../types/labPhysics'
+import type { LabPoint } from '../../types/lab/physics'
 import { noisePicture } from '../looks/noise'
 import { vec } from '../vec'
 

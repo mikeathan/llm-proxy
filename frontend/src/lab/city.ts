@@ -1,7 +1,7 @@
 import { type BufferGeometry, BoxGeometry, CircleGeometry, Color, Euler, Group, InstancedMesh, Matrix4, Mesh, MeshStandardMaterial, PlaneGeometry, Quaternion, Vector3 } from 'three'
 import type { LabSceneShares, LabStage, LabWaterFelt } from '../types/lab'
-import type { LabCityForce, LabLoose, LabStanding } from '../types/labPhysics'
-import type { CityPlan, CityStyle, LabCityBuilding, LabCityOptions } from '../types/labCity'
+import type { LabCityForce, LabLoose, LabStanding } from '../types/lab/physics'
+import type { CityPlan, CityStyle, LabCityBuilding, LabCityOptions } from '../types/lab/city'
 import { blocksOf, NEAR } from './city/blocks'
 import { debrisOf } from './city/debris'
 import { cityFires } from './city/fires'
@@ -23,8 +23,8 @@ import { areasOf, flatOf, gridOf, insideRing, ribbonsOf, solidsOf } from './city
 import { shakeOf } from './city/shake'
 import { hazeOver } from './sky/haze'
 import { noise } from './looks/noise'
-import type { LabLandMaker } from '../types/labLand'
-import type { LabHerdMaker } from '../types/labLife'
+import type { LabLandMaker } from '../types/lab/land'
+import type { LabHerdMaker } from '../types/lab/life'
 
 // A city for any scene of the Lab (ADR-0192): fx.city(stage, options). It is a real one when the page found the place the experiment names and handed its map to
 // the frame (labCity), and an invented one otherwise; both are the same plain plan, drawn and changed in the same way. All that a scene may want of it is here:

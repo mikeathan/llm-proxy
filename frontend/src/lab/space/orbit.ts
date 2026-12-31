@@ -1,5 +1,5 @@
 import { Vector3 } from 'three'
-import type { LabWay as Way } from '../../types/labSpace'
+import type { LabWay as Way } from '../../types/lab/space'
 
 // The way of one body round another by Kepler's laws: an oval with the other body in one of its ends, gone along faster the nearer it is.
 

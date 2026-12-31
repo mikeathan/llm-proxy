@@ -1,4 +1,4 @@
-import type { LabOfferedPicture, LabPictureHost } from '../../types/labFrame'
+import type { LabOfferedPicture, LabPictureHost } from '../../types/lab/frame'
 
 // The picture of an experiment (ADR-0206): the page round the frame asks for it, and only then it goes out, as an image. A stage says how its canvas is drawn, since one of
 // three.js is empty again once the browser has shown it: it is drawn and read in one go. A page with a canvas of its own hands over the largest as it stands.

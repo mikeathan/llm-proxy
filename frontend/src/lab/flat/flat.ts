@@ -1,5 +1,5 @@
 import type { LabFrameClock } from '../../types/lab'
-import type { LabFlatOptions, LabFlatStage, LabPen } from '../../types/labFlat'
+import type { LabFlatOptions, LabFlatStage, LabPen } from '../../types/lab/flat'
 import { colorsOf } from './colors'
 import { drawAxes, drawLegend, MARGIN } from './frame'
 import { gripsOn } from './grips'

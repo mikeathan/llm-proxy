@@ -1,4 +1,4 @@
-import type { LabLiquidKind, LabLiquidLook } from '../../types/labLiquid'
+import type { LabLiquidKind, LabLiquidLook } from '../../types/lab/liquid'
 
 // The thick liquids a page may name. Any other is one of these with a colour of its own: chocolate is honey, tar is oil.
 

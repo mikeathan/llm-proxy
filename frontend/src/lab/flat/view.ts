@@ -1,4 +1,4 @@
-import type { LabFlatView, LabRange } from '../../types/labFlat'
+import type { LabFlatView, LabRange } from '../../types/lab/flat'
 
 // How the world of a flat picture lies on it: the ranges the page asked for, all of them in view whatever the shape of the picture, and the owner's zoom and shift on top.
 

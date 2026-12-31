@@ -1,7 +1,7 @@
 import { Color, Vector3 } from 'three'
 import type { LabPuff, LabSceneShares, LabStage } from '../../types/lab'
-import type { LabBurst, LabBurstOptions } from '../../types/labBurst'
-import type { LabAround as Around } from '../../types/labPhysics'
+import type { LabBurst, LabBurstOptions } from '../../types/lab/burst'
+import type { LabAround as Around } from '../../types/lab/physics'
 import type { Thing } from './thing'
 
 // Fire (ADR-0193): what burns heats what is near it, until that burns too; water, rain and a place without air put it out. It draws itself.

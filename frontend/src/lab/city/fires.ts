@@ -1,6 +1,6 @@
 import { airless } from '../field/air'
 import type { LabPuff, LabSceneShares, LabStage } from '../../types/lab'
-import type { LabCityBuilding } from '../../types/labCity'
+import type { LabCityBuilding } from '../../types/lab/city'
 
 // Houses that burn (city.burn): flames at their foot and a column of smoke over them, for as long as they are told to, whatever set them alight.
 

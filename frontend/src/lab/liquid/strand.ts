@@ -1,5 +1,5 @@
 import { type Color, CylinderGeometry, Mesh, MeshStandardMaterial } from 'three'
-import type { LabLiquidLook } from '../../types/labLiquid'
+import type { LabLiquidLook } from '../../types/lab/liquid'
 import { heatColour, ownColour } from '../looks/heat'
 
 // A strand that is poured from a height: it falls, gets thinner as it gets faster, and feeds the flow where it lands. The flow itself is a height over the

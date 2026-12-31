@@ -1,4 +1,4 @@
-import type { LabWorldFacts, LabWorldName } from '../../types/labSpace'
+import type { LabWorldFacts, LabWorldName } from '../../types/lab/space'
 
 // The worlds of our sun in numbers (NASA's planetary fact sheets, rounded): kilometres, million kilometres, days, hours and degrees.
 

@@ -1,6 +1,6 @@
 import { Euler, Vector3 } from 'three'
 import type { LabSceneShares, LabWaterWall } from '../../types/lab'
-import type { LabSolid } from '../../types/labPhysics'
+import type { LabSolid } from '../../types/lab/physics'
 import { boxOf } from './bodies'
 import type { Thing } from './thing'
 

@@ -3,7 +3,7 @@ import { describe, expect, it, vi } from 'vitest'
 import { strike } from '../../../lab/events/strike'
 import { fieldOf } from '../../../lab/field/field'
 import type { LabFrameClock, LabSceneShares, LabStage, LabStep } from '../../../types/lab'
-import type { LabStrikeOptions } from '../../../types/labStrike'
+import type { LabStrikeOptions } from '../../../types/lab/strike'
 
 vi.mock('../../../lab/looks/noise', () => ({ noisePicture: () => null }))
 

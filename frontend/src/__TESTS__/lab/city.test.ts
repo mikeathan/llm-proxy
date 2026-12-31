@@ -5,7 +5,7 @@ import { invent } from '../../lab/city/invent'
 import { areasOf, farOf, flatOf, KIND, shapeOf, solidsOf } from '../../lab/city/shapes'
 import { worldOf } from '../../lab/physics/world'
 import type { LabStage, LabStep, LabWaterFelt } from '../../types/lab'
-import type { CityPart, CityPlan, CityStyle } from '../../types/labCity'
+import type { CityPart, CityPlan, CityStyle } from '../../types/lab/city'
 
 const options = { park: 0.07, river: false, seed: 7 }
 const box = (x: number, z: number, w: number, d = w) => [x, z, x + w, z, x + w, z + d, x, z + d]

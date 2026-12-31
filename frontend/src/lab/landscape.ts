@@ -1,5 +1,5 @@
 import type { LabStage } from '../types/lab'
-import type { LabLandOptions } from '../types/labLand'
+import type { LabLandOptions } from '../types/lab/land'
 import { land, landOf } from './land/land'
 import { life } from './life/life'
 import { herdOf } from './life/herd'

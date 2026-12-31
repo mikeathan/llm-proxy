@@ -1,4 +1,4 @@
-import type { LabBlastSize, LabMeteor } from '../../types/labStrike'
+import type { LabBlastSize, LabMeteor } from '../../types/lab/strike'
 
 // How large the blast of a meteor or a bomb is, in metres from where it strikes (ADR-0210). The rules are those of Collins, Melosh and Marcus (2005), "Earth
 // Impact Effects Program" (Meteoritics & Planetary Science 40, 817), which takes its damage from the tests of nuclear bombs (Glasstone and Dolan 1977). They are

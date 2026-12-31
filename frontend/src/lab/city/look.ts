@@ -1,5 +1,5 @@
 import { Color, DataTexture, DoubleSide, FloatType, MeshDepthMaterial, MeshStandardMaterial, RGBAFormat, Vector2 } from 'three'
-import type { CityLook, CityTable } from '../../types/labCity'
+import type { CityLook, CityTable } from '../../types/lab/city'
 
 // How a city looks (ADR-0192): windows, shop fronts, glass and roofs worked out for each point from the metres it stands at, so no picture is needed and a wall
 // is as sharp from near as from far. What was done to a building is in a small table that both the picture and the shadows read.

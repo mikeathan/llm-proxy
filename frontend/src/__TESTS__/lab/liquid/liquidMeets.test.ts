@@ -2,7 +2,7 @@ import { type Mesh } from 'three'
 import { describe, expect, it, vi } from 'vitest'
 import { liquid } from '../../../lab/liquid/liquid'
 import type { LabSceneShares } from '../../../types/lab'
-import type { LabLiquidOptions } from '../../../types/labLiquid'
+import type { LabLiquidOptions } from '../../../types/lab/liquid'
 import { labStage } from '../../helpers/labStage'
 
 function setting(options: LabLiquidOptions, before: (shares: LabSceneShares) => void = () => {}) {

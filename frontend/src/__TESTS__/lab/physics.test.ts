@@ -6,7 +6,7 @@ import { chanceOf } from '../../lab/physics/materials'
 import { piecesOf } from '../../lab/physics/pieces'
 import { worldOf } from '../../lab/physics/world'
 import type { LabSceneShares, LabStage, LabStep } from '../../types/lab'
-import type { LabMaterial, LabThing, LabWorldOptions } from '../../types/labPhysics'
+import type { LabMaterial, LabThing, LabWorldOptions } from '../../types/lab/physics'
 import { labStage } from '../helpers/labStage'
 
 let engine: Promise<typeof RAPIER>

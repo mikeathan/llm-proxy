@@ -1,4 +1,4 @@
-import type { LabFlatColors, LabRange } from '../../types/labFlat'
+import type { LabFlatColors, LabRange } from '../../types/lab/flat'
 
 // Scales of the flat stage: round numbers for an axis, and the colours of a field measured by what is in it.
 

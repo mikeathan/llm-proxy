@@ -9,7 +9,7 @@ import { reliefOf } from '../../../lab/land/relief'
 import { settleOf } from '../../../lab/land/settle'
 import { shapesOf } from '../../../lab/land/shapes'
 import type { LabSceneShares, LabStage, LabStep } from '../../../types/lab'
-import type { LabLandOptions, LabPlant } from '../../../types/labLand'
+import type { LabLandOptions, LabPlant } from '../../../types/lab/land'
 
 function setting(options: LabLandOptions = {}, before: (scene: Scene) => void = () => {}) {
   const steps: LabStep[] = []

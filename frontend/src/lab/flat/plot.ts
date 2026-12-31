@@ -1,5 +1,5 @@
 import type { LabFrameClock } from '../../types/lab'
-import type { LabPlot, LabPlotOptions, LabPoint2 } from '../../types/labFlat'
+import type { LabPlot, LabPlotOptions, LabPoint2 } from '../../types/lab/flat'
 import { box } from '../stage/viewButtons'
 import { colorsOf } from './colors'
 import { drawAxes, MARGIN } from './frame'

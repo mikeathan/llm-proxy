@@ -1,7 +1,7 @@
 import { onBeforeUnmount } from 'vue'
 import { LAB_PICTURE_MS, LAB_PICTURE_SIZES } from '../../constants/lab'
 import { redraw } from '../../utils/canvas/redraw'
-import type { LabPageMessage } from '../../types/labFrame'
+import type { LabPageMessage } from '../../types/lab/frame'
 
 /**
  * Asks the frame of an experiment for its picture (ADR-0206; the frame's end is src/lab/stage/picture.ts). The answer comes from code the owner did not write, so it is only ever

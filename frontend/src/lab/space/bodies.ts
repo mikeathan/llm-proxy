@@ -1,5 +1,5 @@
 import { AdditiveBlending, BackSide, BufferAttribute, BufferGeometry, Color, type ColorRepresentation, DoubleSide, Group, Mesh, MeshStandardMaterial, PlaneGeometry, Points, RingGeometry, ShaderMaterial, SphereGeometry, Vector3, type WebGLRenderer } from 'three'
-import type { LabLamp as Lamp, LabRingLook, LabWorldLook } from '../../types/labSpace'
+import type { LabLamp as Lamp, LabRingLook, LabWorldLook } from '../../types/lab/space'
 import { groundOf, milkyWay } from './bake'
 import { impactUniforms } from './impacts'
 import { AIR_FRAGMENT, AIR_VERTEX, FAR_FRAGMENT, FAR_VERTEX, HALO_FRAGMENT, HALO_VERTEX, RING_FRAGMENT, RING_VERTEX, STAR_FRAGMENT, STAR_VERTEX, SUN_FRAGMENT, SUN_VERTEX, IMPACT_COLOUR, IMPACT_GLOW, IMPACT_PARS, IMPACT_VERTEX } from './shaders'

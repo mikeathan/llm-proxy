@@ -1,5 +1,5 @@
 import { type BufferGeometry, type Color, DynamicDrawUsage, Group, InstancedBufferAttribute, InstancedMesh, Matrix4, MeshStandardMaterial, type Object3D, type PerspectiveCamera, Vector3 } from 'three'
-import type { LabPlantShapes, LabStand } from '../../types/labLand'
+import type { LabPlantShapes, LabStand } from '../../types/lab/land'
 import { noisePicture } from '../looks/noise'
 
 // Many copies of a few shapes that stand about: trees, stones, houses. Each shape is one for near and one for far, and which a copy is drawn with follows the

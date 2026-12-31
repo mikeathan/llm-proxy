@@ -1,6 +1,6 @@
 import { Quaternion, Vector3 } from 'three'
 import type RAPIER from '@dimforge/rapier3d-compat'
-import type { LabEngine as Engine, LabJoined as Joined } from '../../types/labPhysics'
+import type { LabEngine as Engine, LabJoined as Joined } from '../../types/lab/physics'
 import { vec } from '../vec'
 import { alongX } from './bodies'
 import type { Thing } from './thing'

@@ -1,5 +1,5 @@
 import type { LabSceneShares, LabStage } from '../../types/lab'
-import type { LabLifeOptions, LabMember } from '../../types/labLife'
+import type { LabLifeOptions, LabMember } from '../../types/lab/life'
 import { randomOf, seedOf } from '../city/invent'
 import { GAIT, isBeing } from './bodies'
 import { herdOf } from './herd'

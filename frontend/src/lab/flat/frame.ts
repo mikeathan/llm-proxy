@@ -1,4 +1,4 @@
-import type { LabFlatView, LabLegendLine, LabLegendScale, LabSpot } from '../../types/labFlat'
+import type { LabFlatView, LabLegendLine, LabLegendScale, LabSpot } from '../../types/lab/flat'
 import type { colorsOf } from './colors'
 import { numberOf, tableOf, ticksOf } from './scale'
 

@@ -6,7 +6,7 @@ import { BEINGS, bodyOf } from '../../../lab/life/bodies'
 import { herdOf } from '../../../lab/life/herd'
 import { fieldOf } from '../../../lab/field/field'
 import type { LabSceneShares, LabStage, LabStep, LabWaterFelt } from '../../../types/lab'
-import type { LabLifeOptions } from '../../../types/labLife'
+import type { LabLifeOptions } from '../../../types/lab/life'
 
 function herd(options: LabLifeOptions, shares: Partial<LabSceneShares> = {}) {
   const steps: LabStep[] = []

@@ -2,7 +2,7 @@ import { Box3, BoxGeometry, Group, type InstancedMesh, Matrix4, Mesh, MeshStanda
 import { ruinsOf } from '../events/ruin'
 import { singlesOf } from './single'
 import { isThere } from '../camera/zoom'
-import type { LabStanding } from '../../types/labLand'
+import type { LabStanding } from '../../types/lab/land'
 import type { LabFrameClock, LabSceneShares, LabStage, LabTouch, LabTouched, LabTouchKind } from '../../types/lab'
 
 // A tap on the picture of a stage (stageView.ts): the one who looks pushes, breaks or burns what is under the finger, and sees what the scene makes of it.

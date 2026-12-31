@@ -2,7 +2,7 @@ import { describe, expect, it } from 'vitest'
 import { reliefOf } from '../../../lab/land/relief'
 import { settleOf } from '../../../lab/land/settle'
 import { crossingsOf, pathsOf, streetsOf } from '../../../lab/city/streets'
-import type { LabLandPlan } from '../../../types/labLand'
+import type { LabLandPlan } from '../../../types/lab/land'
 
 const level = { heightAt: () => 0, slopeAt: () => 0 }
 const plan = (more: Partial<LabLandPlan> = {}) => ({ size: 1500, height: () => 0, level: null, seed: 7, metre: 1, villages: 0, ...more }) as LabLandPlan

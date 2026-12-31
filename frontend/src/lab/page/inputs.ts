@@ -1,5 +1,5 @@
 import type { LabFrameClock } from '../../types/lab'
-import type { LabInput, LabInputHandle, LabInputKind, LabInputOptions, LabInputRun } from '../../types/labFrame'
+import type { LabInput, LabInputHandle, LabInputKind, LabInputOptions, LabInputRun } from '../../types/lab/frame'
 
 // The inputs of an experiment (ADR-0200): inputs.slider(label, options, run) and its like. A page that builds its own sliders puts them under a tall picture, out
 // of view, each page in its own way. Here the experiment only says what it has; the page round the frame lays it out, beside the picture where there is room.

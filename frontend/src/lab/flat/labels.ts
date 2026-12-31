@@ -1,4 +1,4 @@
-import type { LabSpot } from '../../types/labFlat'
+import type { LabSpot } from '../../types/lab/flat'
 
 // Where the words beside a place go so that they cover no others: the nearest of some places round it that is free and in the picture.
 

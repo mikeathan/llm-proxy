@@ -1,5 +1,5 @@
 import { BoxGeometry, Color, InstancedMesh, Matrix4, MeshStandardMaterial, Quaternion, Vector3 } from 'three'
-import type { LabLoose, LabLooseHandle } from '../../types/labPhysics'
+import type { LabLoose, LabLooseHandle } from '../../types/lab/physics'
 
 // Pieces of houses that come down (ADR-0193): only in a scene with a world, which moves them. What is left of the house and its rubble are the city's own.
 

@@ -1,4 +1,4 @@
-import type { LabOutline } from '../../types/labLand'
+import type { LabOutline } from '../../types/lab/land'
 
 // The edge of a town or a village. No place where people live is round: it is drawn out along one way, sends arms along its roads and leaves bays between them
 // (ADR-0210). How far it reaches each way is a few waves round its middle, which the shader of the ground works out the same (land/soil.ts).

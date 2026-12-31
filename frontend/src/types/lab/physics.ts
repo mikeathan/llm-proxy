@@ -1,9 +1,9 @@
-import type { LabHidden } from './lab/field'
+import type { LabHidden } from './field'
 import type { BufferGeometry, InstancedMesh, Material, Mesh, Object3D, Quaternion, Vector3 } from 'three'
 import type RAPIER from '@dimforge/rapier3d-compat'
-import type { Thing } from '../lab/physics/thing'
-import type { LabWaterFelt } from './lab'
-import type { LabThickFelt } from './labLiquid'
+import type { Thing } from '../../lab/physics/thing'
+import type { LabWaterFelt } from '.'
+import type { LabThickFelt } from './liquid'
 
 // The physics of the Lab's scenes (ADR-0193): what a page writes with fx.world, and what the parts of the library hand each other for it.
 

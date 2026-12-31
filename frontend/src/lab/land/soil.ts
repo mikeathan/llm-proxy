@@ -1,7 +1,7 @@
 import { BufferAttribute, BufferGeometry, Color, Mesh, MeshStandardMaterial, Vector3, Vector4 } from 'three'
 import { craterAt } from '../city/ground'
 import { noise, noisePicture } from '../looks/noise'
-import type { LabLandPlan, LabLandUse } from '../../types/labLand'
+import type { LabLandPlan, LabLandUse } from '../../types/lab/land'
 import { CLIMATES } from './climates'
 import { smooth } from './relief'
 import { NET as STREETS, type settleOf } from './settle'

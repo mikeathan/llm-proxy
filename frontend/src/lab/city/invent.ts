@@ -1,6 +1,6 @@
 import { noise } from '../looks/noise'
 import { MOST_REACH, outlineOf } from '../land/outline'
-import type { CityPart, CityPlan, CityRoad, CityStyle, InventOptions } from '../../types/labCity'
+import type { CityPart, CityPlan, CityRoad, CityStyle, InventOptions } from '../../types/lab/city'
 
 // A city nobody built (ADR-0192), in the same plain numbers as a real one: streets on lines that are not evenly spaced, the whole of it bent a little, blocks
 // between them, and in each block what its style builds there. Everything is in metres.

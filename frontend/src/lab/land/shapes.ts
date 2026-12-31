@@ -2,7 +2,7 @@ import { BufferAttribute, BufferGeometry, Color, ConeGeometry, CylinderGeometry,
 import { mergeGeometries } from 'three/examples/jsm/utils/BufferGeometryUtils.js'
 import { randomOf } from '../city/invent'
 import { noise } from '../looks/noise'
-import type { LabPlant, LabPlantShapes } from '../../types/labLand'
+import type { LabPlant, LabPlantShapes } from '../../types/lab/land'
 
 // What grows and lies about on the land, each one unit high and with two shapes: one of some hundred faces for near and one of a few for far. A crown is
 // clusters of leaves, many small ones near and a few great ones far off. The shade within a crown is in its colours. `own` is 1 for what gets the colour of its copy (plants.ts), and 0 for bark. `leaf` is 1 for leaves,

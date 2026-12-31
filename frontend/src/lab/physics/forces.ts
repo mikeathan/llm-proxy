@@ -1,6 +1,6 @@
 import { Quaternion, Vector3 } from 'three'
-import type { LabAround as Around, LabPull as Pull } from '../../types/labPhysics'
-import type { LabThickFelt } from '../../types/labLiquid'
+import type { LabAround as Around, LabPull as Pull } from '../../types/lab/physics'
+import type { LabThickFelt } from '../../types/lab/liquid'
 import { WATER_DENSE } from './materials'
 import type { Thing } from './thing'
 

@@ -1,7 +1,7 @@
 import { VectorTile, type VectorTileFeature } from '@mapbox/vector-tile'
 import { PbfReader } from 'pbf'
 import type { GeoPoint, MapTile } from '../../types/places'
-import type { CityLand, HeightTile, LandTile } from '../../types/labCity'
+import type { CityLand, HeightTile, LandTile } from '../../types/lab/city'
 import { across, squaresOf } from './cityTiles'
 
 // The country round a real city (ADR-0211): a camera sees kilometres past its square, and what was made up there looked it. The same map at a coarser zoom says

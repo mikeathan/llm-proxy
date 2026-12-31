@@ -1,4 +1,4 @@
-import type { LabWorldKind, LabWorldLook, LabWorldName } from '../../types/labSpace'
+import type { LabWorldKind, LabWorldLook, LabWorldName } from '../../types/lab/space'
 
 // What each world looks like: the four colours its ground goes through, from low to high or from band to band, and what lies round it.
 

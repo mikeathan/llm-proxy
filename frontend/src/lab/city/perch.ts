@@ -1,4 +1,4 @@
-import type { CitySolid } from '../../types/labCity'
+import type { CitySolid } from '../../types/lab/city'
 
 // A city on a ground of the scene's own (ADR-0192) is made level at nought, and a land of the same scene may lie far above that: the city was then under
 // all of it, with its roofs on the grass and its streets dry in a flood.

@@ -1,5 +1,5 @@
 import type { ColorRepresentation, Group, Mesh, Vector3, Vector4 } from 'three'
-import type { LabPoint } from './labPhysics'
+import type { LabPoint } from './physics'
 
 // Space for the Lab's stage (src/lab/space/space.ts, ADR-0201).
 

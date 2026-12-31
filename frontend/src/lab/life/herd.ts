@@ -1,5 +1,5 @@
 import { BufferAttribute, Color, DynamicDrawUsage, InstancedBufferAttribute, InstancedMesh, MeshStandardMaterial } from 'three'
-import type { LabBeing, LabHerd, LabMember } from '../../types/labLife'
+import type { LabBeing, LabHerd, LabMember } from '../../types/lab/life'
 import { randomOf } from '../city/invent'
 import { noisePicture } from '../looks/noise'
 import { bodyOf, COATS, GAIT } from './bodies'

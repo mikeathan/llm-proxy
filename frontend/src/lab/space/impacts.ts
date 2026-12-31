@@ -1,5 +1,5 @@
 import { Box3, type Mesh, type Object3D, type Scene, Vector3, Vector4 } from 'three'
-import type { LabImpact, LabStruck } from '../../types/labSpace'
+import type { LabImpact, LabStruck } from '../../types/lab/space'
 
 // What strikes a world leaves a crater by its size and speed (ADR-0215). Nothing is asked of a page: whatever it moves into a world has struck it.
 

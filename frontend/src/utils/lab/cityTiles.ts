@@ -1,7 +1,7 @@
 import { VectorTile, type VectorTileFeature } from '@mapbox/vector-tile'
 import { PbfReader } from 'pbf'
 import type { GeoPoint, MapTile } from '../../types/places'
-import type { CityPart, CityPlan } from '../../types/labCity'
+import type { CityPart, CityPlan } from '../../types/lab/city'
 
 // A real place as a plan of plain numbers (ADR-0192), from the tiles that draw the map of Around me: outlines, heights, streets, water and parks round a point,
 // in metres. No name, number or position goes on. The tiles are another server's, so all of it is bounded and what cannot be read is left out.

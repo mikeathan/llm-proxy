@@ -1,4 +1,4 @@
-import type { LabBurstKind } from '../../types/labBurst'
+import type { LabBurstKind } from '../../types/lab/burst'
 
 /** What a kind of burst is made of, for one of power 1. Shares are of the height it reaches. */
 interface BurstKind {

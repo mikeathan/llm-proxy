@@ -1,6 +1,6 @@
 import { BoxGeometry, BufferAttribute, BufferGeometry, Matrix4 } from 'three'
 import { mergeGeometries } from 'three/examples/jsm/utils/BufferGeometryUtils.js'
-import type { LabHouse, LabPlantShapes } from '../../types/labLand'
+import type { LabHouse, LabPlantShapes } from '../../types/lab/land'
 import { FIXED, painted } from './shapes'
 
 // The houses of villages and suburbs, in metres, with their front towards z: one shape with windows, a door and a chimney for near, one of a dozen faces for far.

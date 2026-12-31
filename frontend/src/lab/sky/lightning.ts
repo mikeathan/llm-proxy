@@ -1,7 +1,7 @@
 import { fieldOf } from '../field/field'
 import { AdditiveBlending, BufferAttribute, BufferGeometry, Color, DoubleSide, DynamicDrawUsage, Mesh, PointLight, ShaderMaterial, Vector3 } from 'three'
 import type { LabFrameClock, LabSceneShares, LabStage } from '../../types/lab'
-import type { LabPoint } from '../../types/labPhysics'
+import type { LabPoint } from '../../types/lab/physics'
 import { vec } from '../vec'
 
 // Lightning for the weather of the Lab (ADR-0202): a jagged bolt with side arms from the clouds down to what stands high, a flash that lights the scene and the

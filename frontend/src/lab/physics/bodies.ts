@@ -1,6 +1,6 @@
 import { Quaternion, Vector3 } from 'three'
 import type RAPIER from '@dimforge/rapier3d-compat'
-import type { LabEngine as Engine, LabSolid } from '../../types/labPhysics'
+import type { LabEngine as Engine, LabSolid } from '../../types/lab/physics'
 
 // The shapes things have for the engine (ADR-0193): the simple form where a mesh has one, the smallest solid without hollows for a loose thing, and every
 // triangle for one that stays where it is.

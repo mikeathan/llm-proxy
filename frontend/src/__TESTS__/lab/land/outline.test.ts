@@ -2,7 +2,7 @@ import { describe, expect, it } from 'vitest'
 import { invent } from '../../../lab/city/invent'
 import { outlineOf } from '../../../lab/land/outline'
 import { settleOf } from '../../../lab/land/settle'
-import type { LabLandPlan } from '../../../types/labLand'
+import type { LabLandPlan } from '../../../types/lab/land'
 
 const ways = Array.from({ length: 24 }, (_v, k) => (k / 24) * Math.PI * 2)
 const spread = (reaches: number[]) => Math.max(...reaches) / Math.min(...reaches)

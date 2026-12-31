@@ -1,7 +1,7 @@
 import { DataTexture, NearestFilter, RedFormat, UnsignedByteType, Vector4 } from 'three'
 import { randomOf } from '../city/invent'
-import type { LabLandPlan, LabLandUse } from '../../types/labLand'
-import type { CityLand } from '../../types/labCity'
+import type { LabLandPlan, LabLandUse } from '../../types/lab/land'
+import type { CityLand } from '../../types/lab/city'
 import { smooth } from './relief'
 
 // What the land round a scene is used for (ADR-0211): lakes, forests and parks, by the plan's seed. The houses, the roads and the trees ask here, and the

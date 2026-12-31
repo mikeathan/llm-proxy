@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest'
 import { treesOf } from '../../../lab/city/moving'
 import { randomOf } from '../../../lab/city/invent'
-import type { CityPlan } from '../../../types/labCity'
+import type { CityPlan } from '../../../types/lab/city'
 
 // Two wide streets that cross in the middle, one east to west and one north to south.
 const WIDE = 14

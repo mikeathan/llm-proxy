@@ -1,6 +1,6 @@
 import { craterAt } from '../city/ground'
 import { noise } from '../looks/noise'
-import type { LabAround } from '../../types/labLand'
+import type { LabAround } from '../../types/lab/land'
 import { formShape } from './forms'
 
 // How high the land is: what the page says inside its square, and beyond it the same land going on, so that nothing ends at an edge. A coast goes on as a

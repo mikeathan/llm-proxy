@@ -1,6 +1,6 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { answerPictures, offerPicture, pictureNow } from '../../../lab/stage/picture'
-import type { LabPictureHost } from '../../../types/labFrame'
+import type { LabPictureHost } from '../../../types/lab/frame'
 
 const canvasOf = (width: number, height: number) => {
   const canvas = document.createElement('canvas')

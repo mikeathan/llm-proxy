@@ -6,7 +6,7 @@ import { ruinsOf } from '../events/ruin'
 import { isSmall } from '../small'
 import { vec } from '../vec'
 import type { LabSceneShares, LabStage, LabWeatherOptions } from '../../types/lab'
-import type { LabPoint } from '../../types/labPhysics'
+import type { LabPoint } from '../../types/lab/physics'
 
 // Rain, snow, dust and wind for any scene of the Lab (ADR-0193): fx.weather(stage, options). It falls round what is looked at, in shaders alone. A picture of the
 // scene from above, taken a few times a second, says what lies under a roof: there nothing falls, nothing gets wet and no snow lies.

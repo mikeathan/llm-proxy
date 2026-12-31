@@ -2,7 +2,7 @@ import { PointLight, Vector3 } from 'three'
 import { beforeEach, describe, expect, it, vi } from 'vitest'
 import { burst } from '../../../lab/burst/burst'
 import type { LabFrameClock, LabSceneShares } from '../../../types/lab'
-import type { LabBurstOptions } from '../../../types/labBurst'
+import type { LabBurstOptions } from '../../../types/lab/burst'
 import { labStage } from '../../helpers/labStage'
 
 vi.mock('../../../lab/looks/noise', () => ({ noisePicture: () => null }))

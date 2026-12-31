@@ -1,7 +1,7 @@
 import { airless } from '../field/air'
 import { Vector3 } from 'three'
 import type { LabPuff, LabSceneShares, LabStage } from '../../types/lab'
-import type { LabWildfire, LabWildfireGround } from '../../types/labLand'
+import type { LabWildfire, LabWildfireGround } from '../../types/lab/land'
 import { isSmall } from '../small'
 
 // Fire that runs through the woods and grass of the land by itself (ADR-0213): from where it is lit it goes to what stands beside it, faster with the wind and up a

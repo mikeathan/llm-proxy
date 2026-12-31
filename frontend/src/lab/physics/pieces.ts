@@ -1,6 +1,6 @@
 import { BufferAttribute, BufferGeometry, Vector3 } from 'three'
 import { ConvexHull } from 'three/examples/jsm/math/ConvexHull.js'
-import type { LabPiece as Piece, LabStuff as Stuff } from '../../types/labPhysics'
+import type { LabPiece as Piece, LabStuff as Stuff } from '../../types/lab/physics'
 
 // How a thing breaks (ADR-0193): the smallest solid without hollows round it is cut by planes, again and again, always the largest piece next. The pieces fill
 // what was there, so none is made up, and a hole in it is lost.

@@ -1,6 +1,6 @@
 import type { BufferGeometry, ColorRepresentation, InstancedMesh, MeshStandardMaterial, Object3D, Vector4, Color, Vector3 } from 'three'
-import type { LabStage } from './lab'
-import type { CityLand } from './labCity'
+import type { LabStage } from '.'
+import type { CityLand } from './city'
 
 // The land round a scene of the Lab (ADR-0195, lab/land/land.ts).
 

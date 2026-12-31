@@ -1,5 +1,5 @@
 import type { ColorRepresentation, Object3D } from 'three'
-import type { LabPoint } from './labPhysics'
+import type { LabPoint } from './physics'
 
 /** What is thrown out: molten rock with ash, burning gas with black smoke, water with steam, or soil with dust. */
 export type LabBurstKind = 'lava' | 'fire' | 'water' | 'earth'

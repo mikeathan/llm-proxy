@@ -1,5 +1,5 @@
 import type { LabFrameClock } from '../../types/lab'
-import type { LabPageMessage } from '../../types/labFrame'
+import type { LabPageMessage } from '../../types/lab/frame'
 import { handOverQuiet, quietText } from './phoneRoom'
 
 // How much room the picture of an experiment has (ADR-0200). In the page it is as high as the experiment asked for. On the full screen the page round the frame

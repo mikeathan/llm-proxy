@@ -1,7 +1,7 @@
 import { mount } from '@vue/test-utils'
 import { afterEach, beforeEach, describe, expect, it } from 'vitest'
 import LabInputs from '../../../components/lab/LabInputs.vue'
-import type { LabInput } from '../../../types/labFrame'
+import type { LabInput } from '../../../types/lab/frame'
 
 const ALL: LabInput[] = [
   { id: '0', kind: 'slider', label: 'Wind', min: 0, max: 40, step: 0.5, value: 12, start: 12, unit: 'm/s' },

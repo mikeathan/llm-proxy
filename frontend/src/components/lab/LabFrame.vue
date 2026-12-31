@@ -17,8 +17,8 @@ import { errorMessage } from "../../utils/errors"
 import { MAP_CREDITS } from "../../constants/places"
 import { CITY_OF, LAB_AGAIN, LAB_LOADING, LAB_NOT_READ, LAB_PICTURE_AFTER_MS, LAB_SETTLE_MS, LAB_WIDE_FROM } from "../../constants/lab"
 import type { LabClock } from "../../types/lab"
-import type { LabFrameMessage, LabInput } from "../../types/labFrame"
-import type { CityFound } from "../../types/labCity"
+import type { LabFrameMessage, LabInput } from "../../types/lab/frame"
+import type { CityFound } from "../../types/lab/city"
 import type { WidgetFault } from "../../types/widgets"
 
 // One finished version, in the widgets' closed frame with the parts of the Lab's library it needs (ADR-0188). It opens on its first picture and stands still

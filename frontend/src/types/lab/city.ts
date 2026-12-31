@@ -1,7 +1,7 @@
-import type { LabAlarm } from './lab/field'
-import type { LabWaterFelt } from './lab'
-import type { MapTile } from './places'
-import type { LabLoose, LabLooseHandle } from './labPhysics'
+import type { LabAlarm } from './field'
+import type { LabWaterFelt } from '.'
+import type { MapTile } from '../places'
+import type { LabLoose, LabLooseHandle } from './physics'
 import type { Color, DataTexture, Material, MeshStandardMaterial, Vector2 } from 'three'
 
 // The Lab's cities (ADR-0192): what the page and the frame hand each other, and what the frame draws them from.

@@ -1,6 +1,6 @@
 import { Color, Matrix4, Quaternion, Vector3 } from 'three'
 import { randomOf } from '../city/invent'
-import type { LabStanding, LabHouse, LabLandPatch, LabLandPlan, LabLandUse, LabPlant, LabStand } from '../../types/labLand'
+import type { LabStanding, LabHouse, LabLandPatch, LabLandPlan, LabLandUse, LabPlant, LabStand } from '../../types/lab/land'
 import { CLIMATES } from './climates'
 import { patchRadius } from './patches'
 import { ADOBE_WALLS, HOUSE_WALLS, houseOf } from './houses'

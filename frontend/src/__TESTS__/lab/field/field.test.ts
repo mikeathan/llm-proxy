@@ -9,7 +9,7 @@ import { life } from '../../../lab/life/life'
 import { herdOf } from '../../../lab/life/herd'
 import { wildfireOf } from '../../../lab/land/wildfire'
 import { shallowWater } from '../../../lab/water/water'
-import type { CityPlan } from '../../../types/labCity'
+import type { CityPlan } from '../../../types/lab/city'
 import type { LabSceneShares, LabStage, LabStep } from '../../../types/lab'
 import type { LabCause } from '../../../types/lab/field'
 
