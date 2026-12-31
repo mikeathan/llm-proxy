@@ -20,7 +20,7 @@ interface Kind { color: string; other: string; metal?: number; relief?: number; 
 /** How deep the grain of a photograph is felt. */
 const GRAIN_HIGH = 0.5
 /** Whose grain a surface has; what is glazed, woven or made of metal keeps its own. */
-const GRAIN: Partial<Record<LabSurface, LabPhoto>> = { brick: 'concrete', concrete: 'concrete', stone: 'stone', wood: 'wood', asphalt: 'asphalt', earth: 'earth' }
+const GRAIN: Partial<Record<LabSurface, LabPhoto>> = { brick: 'earth', concrete: 'earth', stone: 'stone', wood: 'wood', asphalt: 'asphalt', earth: 'earth' }
 
 const clamp = (n: number) => Math.max(0, Math.min(1, n))
 const smooth = (from: number, to: number, n: number) => { const t = clamp((n - from) / (to - from)); return t * t * (3 - 2 * t) }

@@ -1,5 +1,4 @@
 import asphalt from './asphalt.jpg?inline'
-import concrete from './concrete.jpg?inline'
 import earth from './earth.jpg?inline'
 import stone from './stone.jpg?inline'
 import wood from './wood.jpg?inline'
@@ -11,7 +10,7 @@ import type { LabPhoto } from '../../../types/lab'
 export const PHOTO_SIDE = 256
 /** How much each varies what it is laid on. */
 const PHOTOS: Record<LabPhoto, { data: string; much: number }> = {
-  concrete: { data: concrete, much: 0.07 }, stone: { data: stone, much: 0.14 }, wood: { data: wood, much: 0.11 }, asphalt: { data: asphalt, much: 0.13 }, earth: { data: earth, much: 0.11 },
+  stone: { data: stone, much: 0.14 }, wood: { data: wood, much: 0.11 }, asphalt: { data: asphalt, much: 0.13 }, earth: { data: earth, much: 0.11 },
 }
 
 export function readPhoto(name: LabPhoto, done: (grain: Float32Array) => void): void {

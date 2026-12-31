@@ -121,7 +121,7 @@ const GRAVEL = `
   diffuseColor.rgb *= 0.8 + 0.4 * n2(vGround * 2.3) * n2(vGround * 9.0) + 0.1 * n2(vGround * 0.2);`
 const LOOKS = { street: STREET, pavement: SLABS, park: GRASS, path: GRAVEL } as const
 /** Whose grain lies on each (looks/grain.ts). */
-const GRAIN = { street: 'asphalt', pavement: 'concrete', park: 'earth', path: 'earth' } as const
+const GRAIN = { street: 'asphalt', pavement: 'earth', park: 'earth', path: 'earth' } as const
 
 /** Paints a flat part of the city. What else is laid on it, its own `onBeforeCompile`, comes on top. */
 export function pave(material: MeshStandardMaterial, look: keyof typeof LOOKS): MeshStandardMaterial {

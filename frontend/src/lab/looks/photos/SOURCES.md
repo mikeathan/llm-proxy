@@ -5,7 +5,6 @@ domain): <https://docs.ambientcg.com/license/>.
 
 | file | material |
 | --- | --- |
-| `concrete.jpg` | <https://ambientcg.com/view?id=Concrete034> |
 | `stone.jpg` | <https://ambientcg.com/view?id=Rock030> |
 | `wood.jpg` | <https://ambientcg.com/view?id=Planks023A> |
 | `asphalt.jpg` | <https://ambientcg.com/view?id=Asphalt012> |

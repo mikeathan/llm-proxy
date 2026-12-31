@@ -26,6 +26,12 @@ describe('the grain of a photograph', () => {
     expect(Math.abs(column(SIDE / 4) - column((3 * SIDE) / 4))).toBeLessThan(0.03)
   })
 
+  it('lets no speck stand out far above the rest', () => {
+    const data = picture()
+    data.fill(255, 4 * (SIDE * 20 + 10), 4 * (SIDE * 20 + 10) + 3)
+    expect(Math.max(...grainOf(data, SIDE, 0.08))).toBeLessThan(1 + 0.08 * 3.5)
+  })
+
   it('makes nothing of a picture of one colour', () => {
     const flat = new Uint8ClampedArray(SIDE * SIDE * 4).fill(90)
     expect(grainOf(flat, SIDE, 0.08).every((v) => v === 1)).toBe(true)

@@ -6,6 +6,8 @@ import type { LabPhoto, LabPhotoHeld, LabPhotos } from '../../types/lab'
 
 /** Patches wider than this share of the square are dropped: they are what shows that a picture repeats. */
 const BROAD = 1 / 16
+/** A point stands out from the rest by no more than this many times the usual: one bright speck shows where a picture repeats as a patch does. */
+const MOST = 2.5
 
 /** The grain of a grey picture that is given as RGBA: one number a point, 1 on average, that varies by `much`. */
 export function grainOf(rgba: Uint8ClampedArray, side: number, much: number): Float32Array {
@@ -28,8 +30,13 @@ export function grainOf(rgba: Uint8ClampedArray, side: number, much: number): Fl
   const broad = along(along(grey, (y, x) => y * side + x), (x, y) => y * side + x)
   let [sum, squares] = [0, 0]
   for (let i = 0; i < grey.length; i++) { const d = grey[i]! - broad[i]!; grey[i] = d; sum += d; squares += d * d }
-  const mean = sum / grey.length
-  const wide = Math.sqrt(Math.max(0, squares / grey.length - mean * mean))
+  let mean = sum / grey.length
+  let wide = Math.sqrt(Math.max(0, squares / grey.length - mean * mean))
+  const most = MOST * wide
+  ;[sum, squares] = [0, 0]
+  for (let i = 0; i < grey.length; i++) { const d = Math.max(mean - most, Math.min(mean + most, grey[i]!)); grey[i] = d; sum += d; squares += d * d }
+  mean = sum / grey.length
+  wide = Math.sqrt(Math.max(0, squares / grey.length - mean * mean))
   for (let i = 0; i < grey.length; i++) grey[i] = wide > 1e-6 ? 1 + ((grey[i]! - mean) / wide) * much : 1
   return grey
 }

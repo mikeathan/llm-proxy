@@ -21,7 +21,7 @@ Not run: a real phone, Safari, a frame-time comparison (also with the photo grai
 1. Owner: push and pull request, then merge and deploy.
 2. Owner: look at the saved scenes on a phone. New per-picture work: the water's wave and surf code, the sea's distance to land, dust, longer road meshes.
 3. Known limits: close up, island roads are jagged on steep ground; some roads run straight to the edge; a calm coast is still cut along the land's triangles;
-   a tsunami shows as a foaming rise at the shore, not a wall of water out at sea; houses a page built itself raise no dust when knocked down; the photo grain is faint on city walls; the side gaps beside the viewer were reproduced only with a made-up width limit, not as the owner saw them;
+   a tsunami shows as a foaming rise at the shore, not a wall of water out at sea; houses a page built itself raise no dust when knocked down; the photo grain on city walls is subtle and only surfaces and the city have it (open country, country roads, village houses and rubble do not); the side gaps beside the viewer were reproduced only with a made-up width limit, not as the owner saw them;
    houses inside a crater are gone at once; the saved dam's crest is only about 2 units over its valley floor, so a lake it holds gives a small flood.
 
 First file to open: `frontend/src/lab/water/looks.ts` for the water, `frontend/src/lab/city/collapse.ts` for the collapse.

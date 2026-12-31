@@ -385,7 +385,7 @@ export interface LabShipOptions { kind?: 'cargo' | 'tanker' | 'cruise' | 'yacht'
 export interface LabVehicleOptions { kind?: 'car' | 'truck' | 'bus'; color?: ColorRepresentation }
 
 /** A photograph whose grain is laid on surfaces (looks/grain.ts). */
-export type LabPhoto = 'concrete' | 'stone' | 'wood' | 'asphalt' | 'earth'
+export type LabPhoto = 'stone' | 'wood' | 'asphalt' | 'earth'
 export interface LabPhotos {
   /** Its grain as a picture, half grey until it has been read. */
   texture(name: LabPhoto): DataTexture
