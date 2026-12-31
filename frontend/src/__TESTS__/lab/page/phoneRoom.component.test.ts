@@ -1,5 +1,5 @@
 import { afterEach, describe, expect, it, vi } from 'vitest'
-import { handOverQuiet, quietText } from '../../../lab/page/phoneRoom'
+import { handOverQuiet, quietText, widen } from '../../../lab/page/phoneRoom'
 import { handOverNotes } from '../../../lab/page/notes'
 import { hearRoom } from '../../../lab/page/room'
 
@@ -105,5 +105,23 @@ describe('on a wide screen', () => {
     document.body.innerHTML = `${stage}<p>Then.</p>${stage}<p>Now.</p>`
     expect([quietText(document, true, true), quiet()]).toEqual([false, 0])
     document.body.innerHTML = ''
+  })
+})
+
+describe('a picture that is grown', () => {
+  const held = '<div class="wrap" style="max-width:700px"><div id="box"><canvas data-lab-stage></canvas></div></div><p style="max-width:72ch">words</p>'
+  const widened = () => [...document.querySelectorAll('[data-lab-wide]')].map((e) => e.id || e.className)
+
+  it('is let out of the widths that held it, and held again where it is not grown', () => {
+    document.body.innerHTML = held
+    widen(document, true)
+    expect(widened()).toEqual(['wrap', 'box'])
+    widen(document, false)
+    expect(widened()).toEqual([])
+  })
+  it('is left as it is where there are two pictures to share the width', () => {
+    document.body.innerHTML = `${held}<canvas></canvas>`
+    widen(document, true)
+    expect(widened()).toEqual([])
   })
 })

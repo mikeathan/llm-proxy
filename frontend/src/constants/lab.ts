@@ -69,8 +69,11 @@ export const LAB_NOTE_MAX = 1500
 export const LAB_FIGURES_MAX = 40
 /** From this width on, the inputs lie over the picture and it takes the window's height (LabInputs.vue); the same width as Tailwind's `lg`. */
 export const LAB_WIDE_FROM = 1024
-/** How long after an experiment first speaks the page takes its height to have come, and scrolls to it. */
-export const LAB_SETTLE_MS = 400
+/** The height of the player under a picture, set aside before there is one, so that the picture does not give it up in front of the owner. */
+export const LAB_PLAYER_ROOM = 62
+/** A picture is shown this long after its experiment first speaks, when it has its size; and at the latest after the second, whatever it says. */
+export const LAB_REVEAL_MS = 300
+export const LAB_REVEAL_MOST_MS = 8000
 /** Under this width a window is a phone's, whose height changes by itself. */
 export const LAB_PHONE_BELOW = 640
 /** What stands over and between the picture, its inputs and its player: the top bar, the experiment's name and its status line. */

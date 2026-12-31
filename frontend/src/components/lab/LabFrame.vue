@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { computed, onBeforeUnmount, onMounted, ref, shallowRef } from "vue"
+import { computed, nextTick, onBeforeUnmount, onMounted, ref, shallowRef } from "vue"
 import BaseButton from "../common/buttons/BaseButton.vue"
 import LoadingState from "../common/feedback/LoadingState.vue"
 import WidgetFrame from "../panels/WidgetFrame.vue"
@@ -15,7 +15,7 @@ import { loadFrameLibrary } from "../../services/lab/frameLibrary"
 import { loadCity } from "../../services/lab/cityMap"
 import { errorMessage } from "../../utils/errors"
 import { MAP_CREDITS } from "../../constants/places"
-import { CITY_OF, LAB_AGAIN, LAB_LOADING, LAB_NOT_READ, LAB_PICTURE_AFTER_MS, LAB_SETTLE_MS, LAB_WIDE_FROM } from "../../constants/lab"
+import { CITY_OF, LAB_AGAIN, LAB_LOADING, LAB_NOT_READ, LAB_PICTURE_AFTER_MS, LAB_PLAYER_ROOM, LAB_REVEAL_MOST_MS, LAB_REVEAL_MS, LAB_WIDE_FROM } from "../../constants/lab"
 import type { LabClock } from "../../types/lab"
 import type { LabFrameMessage, LabInput } from "../../types/lab/frame"
 import type { CityFound } from "../../types/lab/city"
@@ -56,19 +56,38 @@ const beside = ref<InstanceType<typeof LabInputs> | null>(null)
 const playerBar = ref<InstanceType<typeof LabPlayer> | null>(null)
 /** Whether the inputs are shown where they can be put away: over the picture, or on a phone. */
 const unfolded = ref(false)
-const { most, grow, wide } = usePictureMost(() => [beside.value?.$el, playerBar.value?.$el], () => `${inputs.value.length} ${moving.value} ${unfolded.value}`)
+const stageful = computed(() => hasStage(props.code))
+/** Whether the frame has told its time, and with it whether it moves. */
+const spoke = ref(false)
+const { most, grow, wide } = usePictureMost(() => [beside.value?.$el, playerBar.value?.$el], () => `${inputs.value.length} ${moving.value} ${unfolded.value} ${spoke.value}`, () => stageful.value && !spoke.value)
+// A stage is given its room before it is there and shown once it has its size: nothing of the picture or the page moves in front of the owner.
+const room = computed(() => (stageful.value && grow.value && most.value ? most.value + (moves.value || !spoke.value ? LAB_PLAYER_ROOM : 0) : 0))
+const revealed = ref(false)
+const shown = computed(() => revealed.value || !stageful.value)
+let reveal: ReturnType<typeof setTimeout> | undefined
+function revealAfter(ms: number) {
+  clearTimeout(reveal)
+  reveal = setTimeout(() => (revealed.value = true), ms)
+}
+function faulted(found: WidgetFault | null) {
+  if (found) revealed.value = true
+  emit("fault", found)
+}
 const { isMobile } = useResponsiveLayout()
 useSpaceToPlay(player.toggle, () => !!props.keys && moves.value)
 
 function restart() {
   keep.value = box.value?.offsetHeight ?? 0
+  revealed.value = false
+  revealAfter(LAB_REVEAL_MOST_MS)
   frame.value?.restart()
 }
 function heard(said: LabClock) {
   if (said.fresh) {
     moves.value = said.moves
     if (follow.value) letFollow(true)
-    if (!settled) settled = setTimeout(comeIntoView, LAB_SETTLE_MS)
+    spoke.value = true
+    revealAfter(LAB_REVEAL_MS)
     if (!props.pictured && !first) first = setTimeout(sendFirst, LAB_PICTURE_AFTER_MS)
   }
   keep.value = 0
@@ -77,12 +96,11 @@ function heard(said: LabClock) {
 const picture = useLabPicture((message) => frame.value?.tell(message))
 let first: ReturnType<typeof setTimeout> | undefined
 // On a wide screen the picture is as high as the window leaves it with the experiment's name at the top. What stands over the name (the page's own header and
-// tabs) is scrolled off once the first picture is there, so that all of the picture and its player are in view.
-let settled: ReturnType<typeof setTimeout> | undefined
+// tabs) is scrolled off as the room for the picture is made, so that all of the picture and its player are in view.
 function comeIntoView() {
   // Not from under the hand of one who is writing the next change.
   if (document.activeElement?.matches("input, textarea")) return
-  if (hasStage(props.code) && window.innerWidth >= LAB_WIDE_FROM) box.value?.closest("[data-lab-top]")?.scrollIntoView({ block: "start" })
+  if (stageful.value && window.innerWidth >= LAB_WIDE_FROM) box.value?.closest("[data-lab-top]")?.scrollIntoView({ block: "start" })
 }
 async function sendFirst() {
   const taken = await picture.take("list")
@@ -90,7 +108,7 @@ async function sendFirst() {
 }
 onBeforeUnmount(() => {
   clearTimeout(first)
-  clearTimeout(settled)
+  clearTimeout(reveal)
 })
 defineExpose({ take: picture.take })
 function said(message: LabFrameMessage) {
@@ -110,10 +128,13 @@ function setInput(id: string, value: number | string | boolean) {
   frame.value?.tell({ type: "lab-input", id, value })
 }
 onMounted(async () => {
+  // Scrolled to as soon as the room is there, which is before the library is.
+  void nextTick().then(comeIntoView)
   try {
     const [text, found] = await Promise.all([loadFrameLibrary(props.code), loadCity(props.code)])
     city.value = found
     library.value = text
+    revealAfter(LAB_REVEAL_MOST_MS)
   } catch (e) {
     problem.value = errorMessage(e, LAB_NOT_READ)
   }
@@ -123,10 +144,9 @@ onMounted(async () => {
 <template>
   <div class="flex flex-col gap-2" data-test="lab-frame">
     <p v-if="problem" class="m-0 text-state-error" role="alert">{{ problem }}</p>
-    <LoadingState v-else-if="!library" :label="LAB_LOADING" />
-    <template v-else>
-      <div ref="box" :style="keep ? { minHeight: `${keep}px` } : undefined">
-        <WidgetFrame ref="frame" :code="code" :title="title" :library="runs" :fills="hasStage(code)" :city="city?.plan ?? null" :most="most" :grow="grow" :wide="wide" @lab="said" @fault="emit('fault', $event)" @clock="heard">
+    <div v-else ref="box" class="relative" :style="keep || room ? { minHeight: `${Math.max(keep, room)}px` } : undefined">
+      <LoadingState v-if="!library || !shown" :label="LAB_LOADING" :class="library ? 'absolute inset-x-0 top-1/3' : ''" />
+      <WidgetFrame v-if="library" ref="frame" :class="shown ? '' : 'opacity-0'" :code="code" :title="title" :library="runs" :fills="hasStage(code)" :city="city?.plan ?? null" :most="most" :grow="grow" :wide="wide" @lab="said" @fault="faulted" @clock="heard">
           <template v-if="hasInputs" #beside="{ full }">
             <LabInputs ref="beside" :inputs="inputs" :camera="moving ? follow : undefined" @camera="letFollow" :full="full" :shown="unfolded" :in-player="moves" @fold="unfolded = $event" @set="setInput" @press="frame?.tell({ type: 'lab-input', id: $event })" @reset="frame?.tell({ type: 'lab-inputs-reset' })" />
           </template>
@@ -137,8 +157,9 @@ onMounted(async () => {
               @toggle="player.toggle" @again="player.again" @seek="player.goTo" @speed="player.setSpeed" @fill="fill"
             />
           </template>
-        </WidgetFrame>
-      </div>
+      </WidgetFrame>
+    </div>
+    <template v-if="library">
       <p v-for="(note, i) in notes" :key="i" class="m-0 break-words text-[length:var(--text-small)] text-secondary max-sm:hidden" data-test="lab-note">{{ note }}</p>
       <div v-if="figures.length" class="flex min-w-0 flex-col gap-1 text-[length:var(--text-small)] text-secondary max-sm:hidden" data-test="lab-figures">
         <p v-for="(line, i) in figures" :key="i" class="m-0 break-words">{{ line }}</p>

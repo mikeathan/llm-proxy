@@ -295,7 +295,8 @@ function makeStage(host: Element, options: LabStageOptions): LabStage {
     const reshaped = Math.abs(camera.aspect - width / height) > RESHAPED
     camera.aspect = width / height
     camera.updateProjectionMatrix()
-    if (reshaped && fitted && !shares.held && fit?.place.equals(camera.position)) {
+    // Not one that is on its way somewhere: fitted anew, the flight or the follow would be ended.
+    if (reshaped && fitted && !shares.held && !flight.flies && fit?.place.equals(camera.position)) {
       const opened = !!opening?.camera.equals(camera.position)
       lookFrom(fit.from, fit.subject, fit.of)
       if (opened) opening = { camera: camera.position.clone(), target: controls.target.clone() }

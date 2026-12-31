@@ -47,3 +47,16 @@ export async function openCube(page: Page) {
   await expect(play).toHaveAccessibleName('Pause')
 }
 export const frameOf = (page: Page) => page.frames().find((f) => f.url().includes('/widgets/frame'))!
+/** Switches on the scene's own moving of the camera, which the page offers once the scene has tried; the inputs are put away again after. */
+export async function letSceneMove(page: Page) {
+  const follows = page.getByText('Let the scene move the camera')
+  const toggle = page.locator('[data-test="lab-inputs-toggle"]')
+  await expect(toggle).toBeVisible({ timeout: 15_000 })
+  const open = await follows.isVisible()
+  if (!open) await toggle.click()
+  // The panel of a phone moves the picture as it opens: a press before it has settled lands on the picture, which takes the view in hand.
+  await page.waitForTimeout(700)
+  await follows.click()
+  await expect(page.locator('[data-test="lab-camera-follows"] input')).toBeChecked()
+  if (!open) await toggle.click()
+}

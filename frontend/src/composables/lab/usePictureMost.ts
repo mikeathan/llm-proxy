@@ -1,5 +1,5 @@
 import { onBeforeUnmount, onMounted, ref, watch } from "vue"
-import { LAB_AROUND_PICTURE, LAB_PHONE_BELOW, LAB_WIDE_FROM } from "../../constants/lab"
+import { LAB_AROUND_PICTURE, LAB_PHONE_BELOW, LAB_PLAYER_ROOM, LAB_WIDE_FROM } from "../../constants/lab"
 
 // How high the picture of an experiment may be in this page. The frame cannot know this: only this page sees its window. On a phone and on a wide screen
 // (where the inputs lie over the picture) it takes all that the window has left, taller than the experiment asked for, inputs or none. Between the two the
@@ -15,8 +15,8 @@ export function pictureMost(window: number, inputs: number, player: number, fill
 
 /** `parts` are the inputs and the player as they are drawn now, `changed` something that is another when they are of another size: how many inputs there are,
  * and whether they are folded. It is measured when those or the window change, and not when the inputs grow by themselves: the Reset row of a first change
- * would shrink the picture and move the controls from under the finger. */
-export function usePictureMost(parts: () => readonly (HTMLElement | undefined)[], changed: () => string) {
+ * would shrink the picture and move the controls from under the finger. While a player is `coming` and not yet drawn, its height is set aside. */
+export function usePictureMost(parts: () => readonly (HTMLElement | undefined)[], changed: () => string, coming: () => boolean = () => false) {
   const most = ref<number>()
   /** Whether the picture may be taller than the experiment asked for. */
   const grow = ref(false)
@@ -27,7 +27,7 @@ export function usePictureMost(parts: () => readonly (HTMLElement | undefined)[]
     const wide = window.innerWidth >= LAB_WIDE_FROM
     over.value = wide
     grow.value = wide || window.innerWidth < LAB_PHONE_BELOW
-    most.value = pictureMost(window.innerHeight, wide ? 0 : (inputs ?? 0), player ?? 0, grow.value)
+    most.value = pictureMost(window.innerHeight, wide ? 0 : (inputs ?? 0), player || (coming() ? LAB_PLAYER_ROOM : 0), grow.value)
   }
   // One source each, compared one by one: a list built anew would differ every time an input moved.
   watch([() => parts()[0], () => parts()[1], changed], measure, { flush: "post" })
