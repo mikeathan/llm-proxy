@@ -58,7 +58,7 @@ only when the conflict cannot be resolved safely.
 - **Frontend edit:** run `npm run build` from `frontend/` after each meaningful edit.
 - **Before finishing:** backend → `go test ./...` + `go run ./tools/check-complexity/`; frontend →
   `npm test` + `npm run build` (+ `npm run test:visual` when UI, theme or tokens change);
-  docs/harness → `./scripts/check-agent-harness.sh`. Then run the
+  docs/harness, or any added, moved or removed source file → `./scripts/check-agent-harness.sh`. Then run the
   Pre-Completion Review (end of file).
 - **TDD required** for features/fixes — Red→Green→Refactor (`.agents/skills/tdd-guide/SKILL.md`).
 

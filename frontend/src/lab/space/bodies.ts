@@ -1,7 +1,8 @@
 import { AdditiveBlending, BackSide, BufferAttribute, BufferGeometry, Color, type ColorRepresentation, DoubleSide, Group, Mesh, MeshStandardMaterial, PlaneGeometry, Points, RingGeometry, ShaderMaterial, SphereGeometry, Vector3, type WebGLRenderer } from 'three'
-import type { LabLamp as Lamp, LabRingLook, LabWorldLook } from '../../types/labSpace'
+import type { LabLamp as Lamp, LabRingLook, LabWorldLook } from '../../types/lab/space'
 import { groundOf, milkyWay } from './bake'
-import { AIR_FRAGMENT, AIR_VERTEX, FAR_FRAGMENT, FAR_VERTEX, HALO_FRAGMENT, HALO_VERTEX, RING_FRAGMENT, RING_VERTEX, STAR_FRAGMENT, STAR_VERTEX, SUN_FRAGMENT, SUN_VERTEX } from './shaders'
+import { impactUniforms } from './impacts'
+import { AIR_FRAGMENT, AIR_VERTEX, FAR_FRAGMENT, FAR_VERTEX, HALO_FRAGMENT, HALO_VERTEX, RING_FRAGMENT, RING_VERTEX, STAR_FRAGMENT, STAR_VERTEX, SUN_FRAGMENT, SUN_VERTEX, IMPACT_COLOUR, IMPACT_GLOW, IMPACT_PARS, IMPACT_VERTEX } from './shaders'
 
 // The shapes of space: a world with its clouds, air and rings, a sun, and the stars far off.
 
@@ -69,6 +70,13 @@ export function worldOf(renderer: WebGLRenderer | undefined, radius: number, loo
   const hot = look.ground === 'lava'
   const material = new MeshStandardMaterial({ map: colours, bumpMap: relief, bumpScale: RELIEF * (look.relief ?? 0), roughnessMap: relief, roughness: relief ? 1 : 0.9, metalness: 0, ...(colours ? {} : { color: look.colors[1] }) })
   if (hot && relief) Object.assign(material, { emissive: new Color(look.colors[2]), emissiveMap: colours, emissiveIntensity: 1.6 })
+  const struck = impactUniforms()
+  material.onBeforeCompile = (shader) => {
+    Object.assign(shader.uniforms, struck)
+    shader.vertexShader = shader.vertexShader.replace('#include <common>', `#include <common>\n${IMPACT_VERTEX}`).replace('#include <begin_vertex>', '#include <begin_vertex>\nvStruck = position;')
+    shader.fragmentShader = shader.fragmentShader.replace('#include <common>', `#include <common>\n${IMPACT_PARS}`).replace('#include <map_fragment>', `#include <map_fragment>\n${IMPACT_COLOUR}`)
+      .replace('#include <emissivemap_fragment>', `#include <emissivemap_fragment>\n${IMPACT_GLOW}`)
+  }
   const ball = new Mesh(BALL, material)
   ball.name = 'ball'
   // Worlds are drawn far too near each other to throw their shadows: each cut a piece out of the next.
@@ -86,7 +94,7 @@ export function worldOf(renderer: WebGLRenderer | undefined, radius: number, loo
   }
   if (look.air) leaning.add(airOf(radius, look.high ?? AIR, look.air, lamp))
   if (look.rings) leaning.add(ringsOf(radius, look.rings, lamp))
-  return { ball, leaning, veil }
+  return { ball, leaning, veil, struck }
 }
 
 export function sunBall(radius: number, color: ColorRepresentation) {

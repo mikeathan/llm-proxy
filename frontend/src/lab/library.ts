@@ -1,6 +1,6 @@
 import * as three from 'three'
 import { OrbitControls } from 'three/examples/jsm/controls/OrbitControls.js'
-import { stage3d } from './stage'
+import { stage3d } from './stage/stage'
 
 // What the page hands the closed frame before an experiment's own script when it draws in 3D (ADR-0188): three.js as the global THREE, and a stage (stage.ts).
 // It is built into one text (vite/frameLibrary.ts) and runs in the frame, never in this page. The builder is told these names (backend

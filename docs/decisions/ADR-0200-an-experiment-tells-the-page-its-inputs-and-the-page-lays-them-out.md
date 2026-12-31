@@ -30,4 +30,4 @@ Each page of the Lab built its own sliders, in its own way, under a tall picture
 - **Better rules for the builder**: it had them, and each page still came out differently.
 
 ## Links
-- Plan: [`lab-improvements.md`](../PLANS/cross-cutting/lab-improvements.md); extends ADR-0188. Amends ADR-0159 for the Lab. Code: `frontend/src/lab/inputs.ts`, `frontend/src/components/lab/LabInputs.vue`.
+- Plan: [`lab-improvements.md`](../PLANS/cross-cutting/lab-improvements.md); extends ADR-0188. Amends ADR-0159 for the Lab. Code: `frontend/src/lab/page/inputs.ts`, `frontend/src/components/lab/LabInputs.vue`.

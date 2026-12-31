@@ -1,4 +1,4 @@
-import type { LabClimate, LabLandColors, LabPlant } from '../../types/labLand'
+import type { LabClimate, LabLandColors, LabPlant } from '../../types/lab/land'
 
 // What a climate looks like: the colours of its ground, how much of it is bare, and what grows there. A page may give colours of its own.
 

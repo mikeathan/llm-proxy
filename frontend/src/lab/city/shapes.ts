@@ -1,5 +1,5 @@
 import { BufferAttribute, BufferGeometry, ShapeUtils, Vector2 } from 'three'
-import type { CityPart, CityPlan, CityRoad, CitySolid } from '../../types/labCity'
+import type { CityPart, CityPlan, CityRoad, CitySolid } from '../../types/lab/city'
 
 // The shapes of a city's plan (ADR-0192), real or invented: all its walls and roofs in one mesh, whose points know their building, and what lies flat.
 

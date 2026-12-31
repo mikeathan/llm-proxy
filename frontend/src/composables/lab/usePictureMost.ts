@@ -20,7 +20,7 @@ export function usePictureMost(parts: () => readonly (HTMLElement | undefined)[]
   const most = ref<number>()
   /** Whether the picture may be taller than the experiment asked for. */
   const grow = ref(false)
-  /** A wide screen, where less is taken from under the picture than on a phone (lab/phoneRoom.ts). */
+  /** A wide screen, where less is taken from under the picture than on a phone (lab/page/phoneRoom.ts). */
   const over = ref(false)
   function measure() {
     const [inputs, player] = parts().map((el) => (el instanceof HTMLElement ? el.offsetHeight : 0))

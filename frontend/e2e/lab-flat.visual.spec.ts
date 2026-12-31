@@ -2,9 +2,10 @@ import { expect, test } from '@playwright/test'
 import { expectNoSidewaysScroll, lookAt } from './support/adminApi'
 import { frameOf, openLab, openStill } from './support/lab'
 import { inFrame } from './support/widgetFrame'
+import { LAB_BROWSER } from './support/labBrowser'
 
 // The flat stage (ADR-0203) in the closed frame itself: sharp, zoomed by its buttons, with things to drag by a pointer and by the keyboard.
-test.use({ launchOptions: { args: ['--disable-features=LocalNetworkAccessChecks,LocalNetworkAccessChecksWebRTC,BlockInsecurePrivateNetworkRequests,PrivateNetworkAccessSendPreflights'] } })
+test.use({ launchOptions: LAB_BROWSER })
 
 const PAGE = `<div id="v"></div><div id="p"></div><script>
 const s = stage2d(document.getElementById('v'), { height: 320, x: [0, 16], y: [0, 9], axes: { x: 'x (m)', y: 'y (m)' }, title: 'A field' })

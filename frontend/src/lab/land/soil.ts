@@ -1,11 +1,11 @@
 import { BufferAttribute, BufferGeometry, Color, Mesh, MeshStandardMaterial, Vector3, Vector4 } from 'three'
 import { craterAt } from '../city/ground'
-import { noise, noisePicture } from '../noise'
-import type { LabLandPlan, LabLandUse } from '../../types/labLand'
+import { noise, noisePicture } from '../looks/noise'
+import type { LabLandPlan, LabLandUse } from '../../types/lab/land'
 import { CLIMATES } from './climates'
 import { smooth } from './relief'
 import { NET as STREETS, type settleOf } from './settle'
-import { LEAST_REACH, MOST_REACH, NARROW, outlineOf } from '../outline'
+import { LEAST_REACH, MOST_REACH, NARROW, outlineOf } from './outline'
 import { USE_GLSL } from './use'
 
 // The ground of the land: one net of points, close together where the scene stands and ever wider apart towards the horizon, and one shader that gives it grass,
@@ -89,7 +89,7 @@ vec3 livedAt(vec2 net, float px, float built, float near, vec3 open) {
 }`
 const PAINT = `
   vec3 up1 = normalize(vUp);
-  vec2 onto = vLand.xz - up1.xz * (vLand.y / max(0.35, length(up1.xz) + 0.35));
+  vec2 onto = vLand.xz;
   vec2 dx1 = dFdx(onto), dy1 = dFdy(onto);
   float off1 = max(0.02 * wide, length(vViewPosition) / scale);
   float lod = log2(off1 * 0.55), step1 = exp2(-floor(lod));
@@ -287,8 +287,8 @@ export function soilOf(plan: LabLandPlan, few: boolean, wooded: (x: number, z: n
       if (far <= radius) act(k * n + i, far)
     }
   }
-  function burn(x: number, z: number, radius: number, power = 1) {
-    near(x, z, radius, (v, far) => { state.setX(v, Math.max(state.getX(v), Math.min(1, power * (1 - (far / radius) ** 2) * 1.3))) })
+  function burn(x: number, z: number, radius: number, power = 1, open?: (x: number, z: number) => boolean) {
+    near(x, z, radius, (v, far) => { if (open?.(position.getX(v), position.getZ(v)) ?? true) state.setX(v, Math.max(state.getX(v), Math.min(1, power * (1 - (far / radius) ** 2) * 1.3))) })
     state.needsUpdate = true
   }
   return {

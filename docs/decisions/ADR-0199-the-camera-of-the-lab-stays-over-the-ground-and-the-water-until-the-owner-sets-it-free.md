@@ -30,4 +30,4 @@ The owner asked (2026-12-27) for camera controls that make it easier to get abou
 - **The physics of ADR-0193**: most scenes load none.
 
 ## Links
-- Plan: [`lab-improvements.md`](../PLANS/cross-cutting/lab-improvements.md); extends ADR-0188. Code: `frontend/src/lab/cameraFloor.ts`, `frontend/src/lab/ownerMoves.ts`, `frontend/src/lab/stageView.ts`.
+- Plan: [`lab-improvements.md`](../PLANS/cross-cutting/lab-improvements.md); extends ADR-0188. Code: `frontend/src/lab/camera/cameraFloor.ts`, `frontend/src/lab/camera/ownerMoves.ts`, `frontend/src/lab/stage/stageView.ts`.

@@ -1,5 +1,5 @@
 import { LAB_INPUT_WORDS_MAX, LAB_FIGURES_MAX, LAB_INPUTS_MAX, LAB_NOTE_MAX, LAB_NOTES_MAX, LAB_OPTIONS_MAX, LAB_PICTURE_MAX, LAB_UNIT_MAX } from '../constants/lab'
-import type { LabFrameMessage, LabInput } from '../types/labFrame'
+import type { LabFrameMessage, LabInput } from '../types/lab/frame'
 
 // What an experiment says of itself to the page (ADR-0200). It comes from code the owner did not write: it is built anew here from the fields that are known,
 // each held to its bounds, and is shown as text and values and never as markup.

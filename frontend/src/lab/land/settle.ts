@@ -1,9 +1,9 @@
 import type { BufferGeometry } from 'three'
 import { randomOf } from '../city/invent'
-import { noise } from '../noise'
-import { MOST_REACH, outlineOf } from '../outline'
+import { noise } from '../looks/noise'
+import { MOST_REACH, outlineOf } from './outline'
 import { builtBlock } from './use'
-import type { LabLandPlan, LabLandUse, LabRoadLine, LabTown } from '../../types/labLand'
+import type { LabLandPlan, LabLandUse, LabRoadLine, LabTown } from '../../types/lab/land'
 import { smooth } from './relief'
 import { roadsOf } from './roads'
 

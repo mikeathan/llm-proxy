@@ -1,13 +1,15 @@
 import { type InstancedMesh, Matrix4, Mesh, MeshStandardMaterial, type Object3D, Quaternion, Vector3 } from 'three'
-import { ruinsOf } from '../ruin'
 import type RAPIER from '@dimforge/rapier3d-compat'
 import type { LabFrameClock, LabSceneShares, LabStage } from '../../types/lab'
-import type { LabAround as Around, LabBlastOptions, LabEngine as Engine, LabHit, LabJoined as Joined, LabJoinOptions, LabKeeper as Keeper, LabLoose, LabLooseHandle, LabPart, LabPoint, LabPull as Pull, LabStanding, LabThing, LabThingOptions, LabWorld, LabWorldOptions } from '../../types/labPhysics'
-import type { LabThickFelt } from '../../types/labLiquid'
+import type { LabAround as Around, LabBlastOptions, LabEngine as Engine, LabHit, LabJoined as Joined, LabJoinOptions, LabKeeper as Keeper, LabLoose, LabLooseHandle, LabPart, LabPoint, LabPull as Pull, LabStanding, LabThing, LabThingOptions, LabWorld, LabWorldOptions } from '../../types/lab/physics'
+import type { LabThickFelt } from '../../types/lab/liquid'
 import { vec } from '../vec'
 import { colliderOf, slipOf, thickened } from './bodies'
 import { damsOf } from './dams'
 import { firesOf } from './fire'
+import { fieldOf } from '../field/field'
+import { ruinsOf } from '../events/ruin'
+import type { LabReactor } from '../../types/lab/field'
 import { act, actSoft, miredIn } from './forces'
 import { glowingOf } from './glowing'
 import { joinedBy } from './joins'
@@ -114,7 +116,42 @@ export function worldOf(starting: Promise<Engine>, stage: LabStage, options: Lab
   const safely = (run: () => void) => { try { run() } catch (e) { host.reportError(e) } }
   const cost = (t: Thing) => (t.gone || t.broken ? 0 : t.gel ? Math.ceil(t.gel.body.numParticles() / POINTS_A_THING) : t.fixed ? 0 : 1)
   const loose = () => things.reduce((sum, t) => sum + cost(t), 0)
-  const fires = firesOf(stage, burntOut)
+  const field = fieldOf(stage, clock)
+  // What a page built beside its world meets what the world sends out, and what is sent out at all: a fire that runs on from here, a blast, a quake.
+  ruinsOf(stage)
+  const fires = firesOf(stage, burntOut, (x, z) => field.without(loose3, () => field.ignite(x, z)))
+  if (around.air <= 0) shares.vacuum = true
+  const shove3 = new Vector3()
+  /** What a cause that goes out has met already: each thing is thrown once. */
+  let met = { id: 0, things: new Set<number>() }
+  const loose3: LabReactor = {
+    ignite(x, z) {
+      for (const t of things) if (!t.gone && !t.broken && Math.hypot(t.p.x - x, t.p.z - z) < t.radius + metre) fires.light(t, around)
+    },
+    fire: (x, z, within) => fires.near(x, z, within),
+    burning: () => fires.burning(),
+    shake(metres, seconds) {
+      if (!world) return
+      // What lies or stands loose is shifted to and fro by the ground under it.
+      const push = Math.min(3, metres) * metre * seconds * 2
+      const turn = steps * STEP * 9
+      for (const t of things) if (!t.gone && !t.broken && !t.fixed && t.moves) t.kick(shove3.set(Math.sin(turn + t.id) * push, 0, Math.cos(turn * 1.3 + t.id) * push))
+    },
+    react({ id, x, z, radius, force, heat, hidden }) {
+      if (!world) return
+      if (met.id !== id) met = { id, things: new Set() }
+      for (const t of [...things]) {
+        if (t.gone || t.broken || t.fixed || met.things.has(t.id)) continue
+        const at = t.position
+        const far = Math.hypot(at.x - x, at.z - z)
+        const hard = far > radius ? 0 : Math.min(1, force(far))
+        if (!hard || hidden?.(at.x, at.z, at.y - t.half.y, t.half.y * 2, new Set(t.mesh ? [t.mesh] : []))) continue
+        met.things.add(t.id)
+        shove(t, new Vector3(x, at.y, z), radius, hard * hard, !!heat && far < heat)
+      }
+    },
+  }
+  field.add(loose3)
   const glowing = glowingOf()
   const keeper: Keeper = {
     get metre() { return metre },
@@ -237,7 +274,7 @@ export function worldOf(starting: Promise<Engine>, stage: LabStage, options: Lab
     return world!.createCollider(c)
   }
   const layFloor = (y: number, wide = 2000 * metre) => stand({ half: new Vector3(wide, 50 * metre, wide), at: new Vector3(0, y - 50 * metre, 0), turn: new Quaternion() })
-  const planOf = (s: LabStanding): Plan => ({ half: new Vector3(s.width / 2, s.height / 2, s.depth / 2), at: new Vector3(s.x, s.height / 2, s.z), turn: new Quaternion().setFromAxisAngle(new Vector3(0, 1, 0), s.turn) })
+  const planOf = (s: LabStanding, floor = 0): Plan => ({ half: new Vector3(s.width / 2, s.height / 2, s.depth / 2), at: new Vector3(s.x, floor + s.height / 2, s.z), turn: new Quaternion().setFromAxisAngle(new Vector3(0, 1, 0), s.turn) })
   /** The ground of a city: flat, or with its craters in it. A floor the page laid at the same height would close them. */
   function layGround({ ground }: NonNullable<LabSceneShares['city']>) {
     for (const part of soil) world!.removeCollider(part, true)
@@ -260,16 +297,19 @@ export function worldOf(starting: Promise<Engine>, stage: LabStage, options: Lab
   function meetCity() {
     const { city } = shares
     if (!city) return
-    if (!soil.length || city.ground.dug !== dug) layGround(city)
+    // On a land of the page's own the land is the ground (meetLand): the city lays none, and its houses stand on what it stands on.
+    const onLand = !city.ground.open && !!shares.land
+    if (!onLand && (!soil.length || city.ground.dug !== dug)) layGround(city)
+    const floorOf = (s: LabStanding) => (onLand ? city.ground.heightAt(s.x, s.z) : 0)
     if (!standing.length) {
-      standing = city.standing.map((s) => (s.height > 0.02 * s.width ? stand(planOf(s)) : null))
+      standing = city.standing.map((s) => (s.height > 0.02 * s.width ? stand(planOf(s, floorOf(s))) : null))
       city.changed.clear()
       return
     }
     for (const i of city.changed) {
       if (standing[i]) world!.removeCollider(standing[i]!, true)
       const s = city.standing[i]!
-      standing[i] = s.height > 0.02 * s.width ? stand(planOf(s)) : null
+      standing[i] = s.height > 0.02 * s.width ? stand(planOf(s, floorOf(s))) : null
     }
     city.changed.clear()
   }
@@ -277,7 +317,7 @@ export function worldOf(starting: Promise<Engine>, stage: LabStage, options: Lab
   /** The land round the scene (fx.land), where neither a city nor the bed of its water is the ground: with its hills, and anew when it is dug. */
   function meetLand() {
     const { land, city, bed } = shares
-    if (!land || city || bed || (soil.length && land.dug === dug)) return
+    if (!land || city?.ground.open || bed || (soil.length && land.dug === dug)) return
     for (const part of soil) world!.removeCollider(part, true)
     dug = land.dug
     if (dug) {
@@ -376,7 +416,7 @@ export function worldOf(starting: Promise<Engine>, stage: LabStage, options: Lab
     around.thick = shares.liquids?.length ? thickAt : null
     dams(things, metre)
     things.forEach((t, i) => {
-      if (around.thick && (steps + i) % TURNS === 0) scorch(t)
+      if ((steps + i) % TURNS === 0) scorch(t)
       if (!t.moves) return
       const was = t.wet
       if (t.gel) actSoft(t, around, pulls, STEP, steps + i)
@@ -403,7 +443,13 @@ export function worldOf(starting: Promise<Engine>, stage: LabStage, options: Lab
   /** What is hot lights what can burn. */
   function scorch(t: Thing) {
     if (t.burning || t.gone || t.broken || !t.stuff.burns || !t.radius) return
-    const felt = thickAt(t.p.x, t.p.z)
+    // A fire that runs over the ground lights what stands by it.
+    if (field.burning() && t.p.y - t.half.y < (shares.land?.heightAt(t.p.x, t.p.z) ?? 0) + 2 * metre) {
+      let near = false
+      field.without(loose3, () => { near = !!field.fire(t.p.x, t.p.z, t.radius) })
+      if (near) return void fires.light(t, around)
+    }
+    const felt = around.thick && thickAt(t.p.x, t.p.z)
     if (felt && felt.heat > LIGHTS && miredIn(t, felt)) fires.light(t, around)
   }
   /** Reads where a thing is now. */
@@ -543,30 +589,37 @@ export function worldOf(starting: Promise<Engine>, stage: LabStage, options: Lab
     for (const t of [...things]) {
       if (t.gone || t.broken || (t.fixed && t.breaks === Infinity)) continue
       const away = t.position.add(t.gel ? push.set(0, 0, 0) : push.copy(t.middle).applyQuaternion(t.q)).sub(from)
-      const far = away.length()
-      const near = 1 - Math.max(0, far - t.radius * 0.5) / reach
+      const near = 1 - Math.max(0, away.length() - t.radius * 0.5) / reach
       if (near <= 0) continue
-      const way = far > 1e-6 ? away.clone().divideScalar(far) : new Vector3(0, 1, 0)
-      let share = near * near * power
-      const wall = far > 0.1 * metre ? world.castRay(new R!.Ray(from, way), far, true, undefined, undefined, undefined, t.rigid ?? undefined, (c) => { const o = byCollider.get(c.handle); return !o || (o.fixed && o !== t) }) : null
-      if (wall && wall.timeOfImpact > 0) share *= SHIELDED
       struck.push(t)
-      free(t)
-      // From below, as the ground gives it back.
-      way.y += 0.25
-      const area = Math.PI * (t.radius / metre) ** 2 * 0.6
-      const fast = Math.min(FASTEST_BLOWN, (BLAST * share * area) / (t.kilos || 1)) * metre
-      const spin = chanceOf(t.id + 77)
-      const hard = BLAST_HITS * share
-      if (hard >= t.breaks) for (const p of breakUp(t, 0)) hurl(p, from, reach, fast)
-      else if (t.moves) {
-        t.kick(way.multiplyScalar(fast))
-        if (t.rigid) t.spin = t.ang.clone().add(new Vector3(spin() - 0.5, spin() - 0.5, spin() - 0.5).multiplyScalar(Math.min(12, fast / (t.radius || 1))))
-      }
-      if (fire && near > 0.45 && !wall) fires.light(t, around)
+      shove(t, from, reach, near * near * power, fire && near > 0.45)
     }
-    shares.city?.hit(from.x, from.z, reach, power)
+    // The rest of the scene is told of it; the things of this world have had it.
+    field.without(loose3, () => {
+      field.strike({ id: field.next(), x: from.x, z: from.z, radius: reach, up: Math.max(0, from.y - (shares.land?.heightAt(from.x, from.z) ?? 0)), heat: fire && !around.submerged && around.air > 0 ? reach * 0.55 : 0, force: (far) => (far > reach ? 0 : power * (1 - (0.75 * far) / reach)) })
+    })
     return struck.filter((t) => !t.gone)
+  }
+  /** Meets one thing with a blast from a place, as hard as `hard`: less behind something fixed. */
+  function shove(t: Thing, from: Vector3, reach: number, hard: number, sets: boolean) {
+    if (!world) return
+    const away = t.position.add(t.gel ? push.set(0, 0, 0) : push.copy(t.middle).applyQuaternion(t.q)).sub(from)
+    const far = away.length()
+    const way = far > 1e-6 ? away.clone().divideScalar(far) : new Vector3(0, 1, 0)
+    const wall = far > 0.1 * metre ? world.castRay(new R!.Ray(from, way), far, true, undefined, undefined, undefined, t.rigid ?? undefined, (c) => { const o = byCollider.get(c.handle); return !o || (o.fixed && o !== t) }) : null
+    const share = wall && wall.timeOfImpact > 0 ? hard * SHIELDED : hard
+    free(t)
+    // From below, as the ground gives it back.
+    way.y += 0.25
+    const area = Math.PI * (t.radius / metre) ** 2 * 0.6
+    const fast = Math.min(FASTEST_BLOWN, (BLAST * share * area) / (t.kilos || 1)) * metre
+    const spin = chanceOf(t.id + 77)
+    if (BLAST_HITS * share >= t.breaks) for (const p of breakUp(t, 0)) hurl(p, from, reach, fast)
+    else if (t.moves) {
+      t.kick(way.multiplyScalar(fast))
+      if (t.rigid) t.spin = t.ang.clone().add(new Vector3(spin() - 0.5, spin() - 0.5, spin() - 0.5).multiplyScalar(Math.min(12, fast / (t.radius || 1))))
+    }
+    if (sets && !wall) fires.light(t, around)
   }
   function hurl(piece: Thing, from: Vector3, reach: number, fast: number) {
     const away = piece.position.sub(from)

@@ -1,4 +1,4 @@
-import type { LabFlatView, LabGrip, LabGripOptions, LabSpot } from '../../types/labFlat'
+import type { LabFlatView, LabGrip, LabGripOptions, LabSpot } from '../../types/lab/flat'
 
 // Things on a flat picture that the owner drags. Each is a button of the page, so that a finger finds it, the keyboard moves it and it has a name.
 

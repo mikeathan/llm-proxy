@@ -1,6 +1,6 @@
 import { BoxGeometry, BufferAttribute, type BufferGeometry, Color, ConeGeometry, CylinderGeometry, IcosahedronGeometry, Matrix4, Vector3 } from 'three'
 import { mergeGeometries } from 'three/examples/jsm/utils/BufferGeometryUtils.js'
-import type { LabBeing } from '../../types/labLife'
+import type { LabBeing } from '../../types/lab/life'
 
 // The bodies of people and animals (ADR-0196), in metres, facing along x, some hundred faces each. Three plans are enough: one that walks upright, one on four
 // legs with proportions of its own, and one with wings. Each point knows the joint it turns about, so the picture card moves the limbs (herd.ts).

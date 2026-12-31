@@ -1,6 +1,6 @@
 import { CanvasTexture, Color, LinearFilter, LinearMipmapLinearFilter, Mesh, OrthographicCamera, PlaneGeometry, RepeatWrapping, Scene, ShaderMaterial, SRGBColorSpace, type Texture, type WebGLRenderer, WebGLRenderTarget } from 'three'
 import { WORLD_LAND_PATH } from '../../constants/worldLand'
-import type { LabWorldLook } from '../../types/labSpace'
+import type { LabWorldLook } from '../../types/lab/space'
 import { isSmall } from '../small'
 import { BAKE_FRAGMENT, BAKE_VERTEX, BAND_FRAGMENT } from './shaders'
 

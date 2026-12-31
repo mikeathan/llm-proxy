@@ -15,7 +15,7 @@ evidence: Owner, 2026-12-27 - "let's fix all the issues and suggestions in this 
 
 ## Already there (not built again)
 - Collisions and floating of solid things: `fx.world` (ADR-0193), which reads the water of `fx.water`.
-- Fewer pixels on a slow device: `frontend/src/lab/pace.ts`. It is extended, not replaced.
+- Fewer pixels on a slow device: `frontend/src/lab/stage/pace.ts`. It is extended, not replaced.
 
 ## Steps, in order, each test first
 | # | Step | Accepted when |

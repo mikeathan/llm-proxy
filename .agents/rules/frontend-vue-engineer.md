@@ -33,6 +33,16 @@ description: Staff Frontend Engineering constitution for Vue 3, TypeScript, UX a
     watchers), not scattered across components — so frontend lifecycle wiring is
     not forgotten or duplicated.
 
+## Folders
+
+-   A folder under `frontend/src` holds at most 15 source files (tests in
+    `__TESTS__` are not counted). Past that, group by **what the files do**, not
+    by file type: no `helpers/` or `misc/`. Tests move to mirror the source.
+-   The harness check enforces it. Folders already over are listed in
+    `scripts/folder-size-debt.txt`, which may only shrink.
+-   A grouping change moves files only, with no behaviour change, one folder per
+    pull request.
+
 ## Vue 3
 
 -   Use `<script setup>` and Composition API.

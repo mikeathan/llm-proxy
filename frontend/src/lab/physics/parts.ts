@@ -1,5 +1,5 @@
 import { type BufferGeometry, Color, type InstancedMesh, type Material, Matrix4, type Mesh, type Object3D, Quaternion, Vector3 } from 'three'
-import type { LabLoose, LabPart, LabSolid } from '../../types/labPhysics'
+import type { LabLoose, LabPart, LabSolid } from '../../types/lab/physics'
 
 // What of a scene stands for a body of the world (ADR-0193): its place is read from what the page made and written back to it, and its form is read from the
 // shape it is drawn with, so that a page says nothing twice.

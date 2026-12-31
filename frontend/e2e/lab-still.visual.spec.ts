@@ -1,9 +1,10 @@
 import { expect, type Page, test } from '@playwright/test'
 import { frameOf, openLab, openStill } from './support/lab'
 import { inFrame } from './support/widgetFrame'
+import { LAB_BROWSER } from './support/labBrowser'
 
 // What the Lab's stage does while a picture stands still and while it moves (ADR-0207). The shade is drawn only by a real graphics card on a wide screen.
-test.use({ launchOptions: { args: ['--disable-features=LocalNetworkAccessChecks,LocalNetworkAccessChecksWebRTC,BlockInsecurePrivateNetworkRequests,PrivateNetworkAccessSendPreflights', '--use-gl=angle', '--use-angle=gl-egl', '--enable-gpu', '--ignore-gpu-blocklist'] } })
+test.use({ launchOptions: LAB_BROWSER })
 
 const page3d = (before: string, after: string) => `<div id="box"></div><script>${before}
 const stage = stage3d(document.getElementById('box'), { height: 360 }); globalThis.stage = stage

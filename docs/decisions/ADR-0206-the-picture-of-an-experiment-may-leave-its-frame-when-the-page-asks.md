@@ -30,4 +30,4 @@ The list of the Lab was words only, two versions could not be looked at together
 - **The picture sent with every change**: it costs tokens each time, and nothing goes back to a model by itself.
 
 ## Links
-- Plan: [`lab-improvements.md`](../PLANS/cross-cutting/lab-improvements.md); extends ADR-0188. Amends ADR-0159 for the Lab. Code: `frontend/src/lab/picture.ts`, `frontend/src/composables/lab/useLabPicture.ts`, `backend/internal/core/lab/picture.go`, `backend/internal/app/stack_model.go`.
+- Plan: [`lab-improvements.md`](../PLANS/cross-cutting/lab-improvements.md); extends ADR-0188. Amends ADR-0159 for the Lab. Code: `frontend/src/lab/stage/picture.ts`, `frontend/src/composables/lab/useLabPicture.ts`, `backend/internal/core/lab/picture.go`, `backend/internal/app/stack_model.go`.

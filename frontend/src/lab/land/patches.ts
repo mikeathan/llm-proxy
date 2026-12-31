@@ -1,5 +1,5 @@
-import { noise } from '../noise'
-import type { LabLandPatch } from '../../types/labLand'
+import { noise } from '../looks/noise'
+import type { LabLandPatch } from '../../types/lab/land'
 
 /** How far a patch reaches so far round: its edge is ragged, and a round one looked planted with a compass. */
 export function patchRadius({ x, z, radius }: LabLandPatch, turn: number, seed: number): number {

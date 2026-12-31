@@ -1,7 +1,7 @@
 import { BoxGeometry, type BufferGeometry, Color, CylinderGeometry, Euler, ExtrudeGeometry, InstancedMesh, Matrix4, MeshStandardMaterial, Quaternion, Shape, Vector3 } from 'three'
 import { mergeGeometries } from 'three/examples/jsm/utils/BufferGeometryUtils.js'
-import type { CityPlan, CityRoad, CityWaters } from '../../types/labCity'
-import type { LabLooseHandle } from '../../types/labPhysics'
+import type { CityPlan, CityRoad, CityWaters } from '../../types/lab/city'
+import type { LabLooseHandle } from '../../types/lab/physics'
 import { painted, shapesOf } from '../land/shapes'
 import { CHARRED, GONE, standsOf, WHOLE } from '../land/stands'
 import { gridOf, insideRing } from './shapes'
@@ -177,7 +177,8 @@ export function carsOf(plan: CityPlan, traffic: number, random: () => number) {
           if (car.swept && car.lent) return car.lent.free()
         }
         if (car.swept) return drift(car, i, dt, around)
-        if (car.stopped) return
+        // Nobody drives on where harm was done.
+        if (car.stopped || around.alarm?.(car.x, car.z)) return
         car.at = (car.at + car.speed * dt) % car.lane.long
         place(car, i)
       })

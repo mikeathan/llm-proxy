@@ -24,7 +24,7 @@ The owner asked to tap on something in a scene and see how it behaves (2026-12-3
 - A page's own click handlers still hear the tap.
 
 ## Alternatives considered
-- **`stage.onPress` for pages**: richer, but no saved scene gains it. It may follow and can use the same tap (`lab/tap.ts`).
+- **`stage.onPress` for pages**: richer, but no saved scene gains it. It may follow and can use the same tap (`lab/touch/tap.ts`).
 - **A tap that always does one thing**: pushing, breaking and burning are not to be guessed from a press.
 - **Grabbing and throwing**: the camera would have to pause while a thing is held; left for later.
 

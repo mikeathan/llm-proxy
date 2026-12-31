@@ -1,31 +1,42 @@
 import { type BufferGeometry, BoxGeometry, CircleGeometry, Color, Euler, Group, InstancedMesh, Matrix4, Mesh, MeshStandardMaterial, PlaneGeometry, Quaternion, Vector3 } from 'three'
 import type { LabSceneShares, LabStage, LabWaterFelt } from '../types/lab'
-import type { LabCityForce, LabLoose, LabStanding } from '../types/labPhysics'
-import type { CityPlan, CityStyle, LabCityBuilding, LabCityOptions } from '../types/labCity'
+import type { LabCityForce, LabLoose, LabStanding } from '../types/lab/physics'
+import type { CityPlan, CityStyle, LabCityBuilding, LabCityOptions } from '../types/lab/city'
 import { blocksOf, NEAR } from './city/blocks'
 import { debrisOf } from './city/debris'
 import { cityFires } from './city/fires'
 import { groundOf } from './city/ground'
+import { perched } from './city/perch'
 import { invent, randomOf, seedOf } from './city/invent'
-import { outlineOf } from './outline'
+import { outlineOf } from './land/outline'
 import { lookOf, tableOf } from './city/look'
 import { carsOf, treesOf } from './city/moving'
 import { folkOf } from './city/folk'
+import { fieldOf, wrecksTo } from './field/field'
+import { floodedCity } from './water/washaway'
+import { ruinsOf } from './events/ruin'
+import type { LabCause, LabHidden, LabReactor } from '../types/lab/field'
 import { pathsOf, pave, streetsOf } from './city/streets'
 import { isSmall } from './small'
 import { realHeight } from './land/use'
 import { areasOf, flatOf, gridOf, insideRing, ribbonsOf, solidsOf } from './city/shapes'
 import { shakeOf } from './city/shake'
-import { hazeOver } from './haze'
-import { noise } from './noise'
-import type { LabLandMaker } from '../types/labLand'
-import type { LabHerdMaker } from '../types/labLife'
+import { hazeOver } from './sky/haze'
+import { noise } from './looks/noise'
+import type { LabLandMaker } from '../types/lab/land'
+import type { LabHerdMaker } from '../types/lab/life'
 
 // A city for any scene of the Lab (ADR-0192): fx.city(stage, options). It is a real one when the page found the place the experiment names and handed its map to
 // the frame (labCity), and an invented one otherwise; both are the same plain plan, drawn and changed in the same way. All that a scene may want of it is here:
 // its buildings and streets as numbers, the height at a place, and ways to harm, lower, colour and shake it. It works in metres inside and in the scene's units
 // outside.
 
+/** So many houses at most are set alight by one cause. */
+const FIRES = 90
+/** How tall a tree is, in metres: what hides it has to be about as tall. */
+const TREE_TALL = 6
+/** So long after its last step a front that a page sends out is taken to have stopped, in seconds, and so many are followed at once. */
+const [FRONT_S, FRONTS] = [0.5, 8]
 const STYLES: readonly CityStyle[] = ['modern', 'old', 'low']
 /** How many metres across an invented city may be. */
 const WIDTHS = { least: 200, usual: 1500, most: 4000 }
@@ -114,6 +125,7 @@ function city(stage: LabStage, options: LabCityOptions = {}) {
   const metre = size / (2 * plan.half)
   const root = new Group()
   root.scale.setScalar(metre)
+  root.userData.yields = true
   stage.scene.add(root)
   shares.metre = metre
   /** The water of the scene (fx.water), or what is thick (fx.liquid), which may be made after the city, in metres from its middle and from its street. */
@@ -127,7 +139,11 @@ function city(stage: LabStage, options: LabCityOptions = {}) {
     return felt ? { top: (felt.top - at.y) / metre, land: (felt.land - at.y) / metre, depth: felt.depth / metre, runX: felt.runX / metre, runZ: felt.runZ / metre, flood: felt.flood } : null
   }
 
-  const solids = solidsOf(plan.parts)
+  // Only where the page laid its own ground: a city with a ground of its own is the ground.
+  const land = open ? undefined : shares.land
+  const built = solidsOf(plan.parts)
+  const { lift, solids } = land ? perched(built, metre, land.heightAt) : { lift: 0, solids: built }
+  root.position.y = lift
   const table = tableOf(solids.length)
   const air = (stage.scene.userData.air as { top: Color; horizon: Color } | undefined) ?? { top: new Color('#2a68b8'), horizon: new Color('#bcd6e8') }
   const look = lookOf(table, air, metre)
@@ -237,7 +253,7 @@ function city(stage: LabStage, options: LabCityOptions = {}) {
   const fires = cityFires(stage, metre)
   const lending = () => (shares.world ? lend : undefined)
   const changed = new Set<number>()
-  let buried = 0
+  let [buried, buriedAt] = [0, '']
   const standing = buildings.map((b): LabStanding => ({ x: b.x, z: b.z, width: b.width, depth: b.depth, turn: b.turn, get height() { return b.stands } }))
   const own = new Map(houses.map((b, k) => [b, k]))
   const falling = new Map<LabCityBuilding, Fall>()
@@ -276,7 +292,8 @@ function city(stage: LabStage, options: LabCityOptions = {}) {
   let aimed = false
   const shake = shakeOf(look.sway.value, metre)
   stage.onFrame((dt, time) => {
-    shake.step(dt)
+    const swings = shake.step(dt)
+    if (swings) field.shake(swings, dt)
     const shadow = stage.sun?.shadow
     if (!aimed && shadow) {
       aimed = true
@@ -285,12 +302,12 @@ function city(stage: LabStage, options: LabCityOptions = {}) {
       shadow.map = null
       shadow.normalBias = ((shadow.camera.right - shadow.camera.left) / SHADOW_MAP) * 1.5
     }
-    cars.drive(dt, { waterAt, topAt, lend: lending() })
+    cars.drive(dt, { waterAt, topAt, alarm, lend: lending() })
     trees.stands.blow(time, shares.wind)
-    folk?.step(dt, root.worldToLocal(eye.setFromMatrixPosition(stage.camera.matrixWorld)), root.worldToLocal(aim.copy(stage.controls.target)), { waterAt, topAt })
+    folk?.step(dt, root.worldToLocal(eye.setFromMatrixPosition(stage.camera.matrixWorld)), root.worldToLocal(aim.copy(stage.controls.target)), { waterAt, topAt, alarm, shaken: field.shaking })
     fall(dt)
     soil.step(dt)
-    fires.step(dt)
+    fires.step(dt, (b) => awash(b.x / metre, b.z / metre))
   })
 
   /** Sets one building at once: how harmed it is, how much of its height stands, and a colour of the scene's own (null for its own again). */
@@ -301,6 +318,11 @@ function city(stage: LabStage, options: LabCityOptions = {}) {
     if (to.height !== undefined) b.stands = Math.max(0, Math.min(b.height, Number(to.height) || 0))
     if (to.color !== undefined) table.tint(b.index, to.color === null ? null : new Color(to.color))
     show(b)
+  }
+  /** The harm the scene has known at a place, in the city's metres from its middle. */
+  function alarm(px: number, pz: number) {
+    const a = field.alarm(px * metre + root.position.x, pz * metre + root.position.z)
+    return a && { x: (a.x - root.position.x) / metre, z: (a.z - root.position.z) / metre, gone: a.gone }
   }
   /** How hard a place is met by what harms all within a distance of another: less the farther off. */
   const forceOf = (x: number, z: number, radius: number, power: number, reach: number) => (px: number, pz: number) => {
@@ -328,41 +350,106 @@ function city(stage: LabStage, options: LabCityOptions = {}) {
     if (!falling.has(b)) show(b)
     return true
   }
-  const flees = (x: number, z: number, radius: number) => folk?.strike(x / metre, z / metre, (radius / metre) * 0.85, (radius / metre) * 2.2)
+  const field = fieldOf(stage)
+  // Page-built things standing in a city are met by what meets its houses.
+  ruinsOf(stage)
+  /** The fronts that a page's own `hit` sends out just now. */
+  let fronts: { id: number; x: number; z: number; radius: number; left: number }[] = []
+  /** The id of the front a hit is a step of: one that grows where it was is the same blast, or all that lies loose would be thrown again at each step. */
+  function frontOf(x: number, z: number, radius: number): number {
+    const at = fronts.find((f) => f.left > 0 && radius >= f.radius && Math.hypot(x - f.x, z - f.z) < metre)
+    if (at) { Object.assign(at, { radius, left: FRONT_S }); return at.id }
+    const id = field.next()
+    fronts = [...fronts.filter((f) => f.left > 0), { id, x, z, radius, left: FRONT_S }].slice(-FRONTS)
+    return id
+  }
+  stage.onFrame((dt) => { for (const f of fronts) f.left -= dt })
+  const flees = (x: number, z: number, radius: number) => field.frighten(x + root.position.x, z + root.position.z, radius)
+  /** Water that runs over a place: what stands in it does not burn, and has the water to do with. */
+  const awash = (px: number, pz: number) => { const felt = waterAt(px, pz); return !!felt?.flood && felt.depth > 0 }
+  /** Whether a blast reaches a place of the city, in its metres: nothing behind a hill or a wall is met. */
+  const reachesAt = (hidden?: LabHidden, tall?: number) => (px: number, pz: number) =>
+    !hidden?.(px * metre + root.position.x, pz * metre + root.position.z, undefined, tall && tall * metre)
   /** Harms all that stands within a distance of a place, less the farther off; what is hit hard comes down as time goes on. Gives back what was newly harmed. */
-  function hit(x: number, z: number, radius: number, power: number | LabCityForce = 1, reach = Math.max(radius, size / 2)) {
+  function struck(x: number, z: number, radius: number, power: number | LabCityForce, reach: number, id?: number) {
     const blast = typeof power === 'function' ? power : null
-    if ([x, z, radius, blast ? 0 : power, reach].some((v) => Number.isNaN(Number(v)))) return []
     const force = blast ? (px: number, pz: number) => { const d = Math.hypot(px - x, pz - z); return d > radius ? 0 : blast(d) } : forceOf(x, z, radius, power as number, reach)
     const now: LabCityBuilding[] = []
     let any = false
+    // A great blast given to `hit` itself is hidden from as one the field tells of. The function is the page's: nothing is written on it.
+    const hidden = blast ? (blast.hidden ?? field.shelter(x + root.position.x, z + root.position.z, blast.near ?? radius, blast.up, id)) : undefined
     for (const b of houses) {
-      if (!harm(b, x, z, force(b.x, b.z), false, !!blast)) continue
+      const met = force(b.x, b.z)
+      if (!harm(b, x, z, met > 0 && hidden?.(b.x + root.position.x, b.z + root.position.z, root.position.y, b.height) ? 0 : met, false, !!blast)) continue
       any = true
       if (known.has(b.index)) now.push(b)
     }
     // A blast's front comes by many times: ground, trees and cars are gone over again only when it is well beyond where it was, or each look holds up the picture.
     const reached = blast ? Math.min(radius, blast.ground ?? radius) : 0
-    const again = !blast || reached > buried * GROWS || reached < buried
-    if (again) buried = reached
+    // Another blast elsewhere starts over, whatever its size.
+    const at = `${blast?.id} ${x} ${z} ${blast?.up}`
+    const again = !blast || at !== buriedAt || reached > buried * GROWS || reached < buried
+    if (again) [buried, buriedAt] = [reached, at]
     // A blast wider than the city scorches the land beyond, also where no house is left to harm.
     if (again && (any || radius / metre > plan.half)) {
-      // A page harms the houses a flood has reached in the same way as those of a blast: nothing round them burns, as the water has the cars, and the trees.
-      if (!waterAt(x / metre, z / metre)?.flood) {
-        cars.strike((px, pz) => force(px * metre, pz * metre) > 0.35)
-        // A blast buries rather than burns: only here and there, and in the crater's own reach, is the ground charred.
-        soil.burn(x / metre, z / metre, radius / metre, (px, pz) => Math.min(blast ? BURIED : 1, force(px * metre, pz * metre)))
-        trees.strike((px, pz) => force(px * metre, pz * metre) > 0.4)
-        around?.burn(x / metre, z / metre, (blast ? reached : radius) / metre, blast ? 0.7 : Math.min(1, power as number))
-      }
-      flees(x, z, radius)
+      const bare = reachesAt(hidden)
+      cars.strike((px, pz) => !awash(px, pz) && force(px * metre, pz * metre) > 0.35 && bare(px, pz))
+      // A blast buries rather than burns: only here and there, and in the crater's own reach, is the ground charred.
+      soil.burn(x / metre, z / metre, radius / metre, (px, pz) => {
+        const met = awash(px, pz) ? 0 : Math.min(blast ? BURIED : 1, force(px * metre, pz * metre))
+        return met > 0 && !bare(px, pz) ? 0 : met
+      })
+      const tree = reachesAt(hidden, TREE_TALL)
+      trees.strike((px, pz) => !awash(px, pz) && force(px * metre, pz * metre) > 0.4 && tree(px, pz))
+      if (!awash(x / metre, z / metre)) around?.burn(x / metre, z / metre, (blast ? reached : radius) / metre, blast ? 0.7 : Math.min(1, power as number), bare)
     }
     return now
   }
+  /** How many houses of the newest cause have been set alight, up to so many. */
+  let lit = { id: 0, count: 0 }
+  const houseReactor: LabReactor = {
+    react(cause: LabCause) {
+      const [x, z] = [cause.x - root.position.x, cause.z - root.position.z]
+      const force = Object.assign((far: number) => cause.force(far), { id: cause.id, ground: cause.ground, up: cause.up, near: wrecksTo(cause), hidden: cause.hidden })
+      const newly = struck(x, z, cause.radius, force, cause.radius)
+      if (lit.id !== cause.id) lit = { id: cause.id, count: 0 }
+      if (!cause.heat || !newly.length || lit.count >= FIRES) return
+      const some = newly.filter((b, i) => i % 7 === 0 && Math.hypot(b.x - x, b.z - z) < cause.heat!).slice(0, FIRES - lit.count)
+      lit.count += some.length
+      fires.light(some, 90)
+    },
+    dig: (x, z, radius) => crater(x - root.position.x, z - root.position.z, radius),
+    // Brick and stone do not pass fire on: the house that is reached burns and is left standing.
+    ignite(x, z) {
+      const house = houseAt(x - root.position.x, z - root.position.z)
+      if (house) fires.light([house], TAP_BURNS_S)
+    },
+    burning: () => fires.burning > 0,
+    fire(x, z, within) {
+      const b = fires.near(x - root.position.x, z - root.position.z, within)
+      return b && { x: b.x + root.position.x, z: b.z + root.position.z }
+    },
+  }
+  field.add(houseReactor, true)
+  const flooded = floodedCity({ get standing() { return standing }, wash }, () => shares.metre ?? metre)
+  field.add(flooded)
+  /** Harms all that stands within a distance of a place, less the farther off, and tells the rest of the scene of it. Gives back what was newly harmed. */
+  function hit(x: number, z: number, radius: number, power: number | LabCityForce = 1, reach = Math.max(radius, size / 2)) {
+    if ([x, z, radius, typeof power === 'function' ? 0 : power, reach].some((v) => Number.isNaN(Number(v)))) return []
+    const id = frontOf(x, z, radius)
+    const now = struck(x, z, radius, power, reach, id)
+    const force = typeof power === 'function' ? power : (far: number) => (far > radius ? 0 : (power as number) * (1 - 0.75 * Math.min(1, far / reach)))
+    field.without(houseReactor, () => field.strike({ id, x: x + root.position.x, z: z + root.position.z, radius, force }))
+    return now
+  }
+  /** The house that stands at a place or a step from it, or none. */
+  function houseAt(x: number, z: number) {
+    const off = (b: LabCityBuilding) => Math.hypot(b.x - x, b.z - z) - Math.max(b.width, b.depth) / 2
+    return houses.reduce<LabCityBuilding | null>((best, b) => (b.stands > 0 && off(b) < (best ? off(best) : TAP_NEAR * metre) ? b : best), null)
+  }
   /** The house under a finger (touch.ts), of all that are drawn, also those round the city: brought down, or set alight. False where none stands there. */
   function tap(x: number, z: number, burn: boolean) {
-    const off = (b: LabCityBuilding) => Math.hypot(b.x - x, b.z - z) - Math.max(b.width, b.depth) / 2
-    const house = houses.reduce<LabCityBuilding | null>((best, b) => (b.stands > 0 && off(b) < (best ? off(best) : TAP_NEAR * metre) ? b : best), null)
+    const house = houseAt(x, z)
     if (!house) return false
     if (burn) { fires.light([house], TAP_BURNS_S); return true }
     const before = house.harm
@@ -391,13 +478,13 @@ function city(stage: LabStage, options: LabCityOptions = {}) {
     }
     rubble.instanceMatrix.needsUpdate = true
     cars.lose(within)
-    folk?.strike(cx, cz, wide * 1.6, wide * 5)
+    flees(x, z, radius * 1.9)
     trees.strike(within, true)
     return true
   }
 
-  const ground = { half: size / 2, open, get dug() { return soil.dug }, heightAt: (x: number, z: number) => soil.heightAt(x / metre, z / metre) * metre }
-  const highest = (x: number, z: number) => (topAt(x / metre, z / metre) || soil.heightAt(x / metre, z / metre)) * metre
+  const ground = { half: size / 2, open, get dug() { return soil.dug }, heightAt: (x: number, z: number) => lift + soil.heightAt(x / metre, z / metre) * metre }
+  const highest = (x: number, z: number) => lift + (topAt(x / metre, z / metre) || soil.heightAt(x / metre, z / metre)) * metre
   shares.city = {
     ground, topAt: highest, standing, changed, hit, wash, crater, tap, reset: () => made.reset(),
     burn: (some, seconds) => fires.light((some as LabCityBuilding[]).filter((b) => known.has(b.index)), seconds),
@@ -437,7 +524,8 @@ function city(stage: LabStage, options: LabCityOptions = {}) {
     },
     reset() {
       falling.clear()
-      buried = 0
+      ;[buried, buriedAt] = [0, '']
+      fronts = []
       table.clear()
       shake.reset()
       houses.forEach((b, k) => { if (b.stands !== b.height && k < buildings.length) changed.add(k); b.harm = 0; b.stands = b.height })
@@ -448,6 +536,9 @@ function city(stage: LabStage, options: LabCityOptions = {}) {
       trees.reset()
       around?.reset()
       folk?.reset()
+      field.clear()
+      // Built anew, the houses are as open to a flood that still runs as the first ones were.
+      flooded.dry!()
       clean()
     },
   }

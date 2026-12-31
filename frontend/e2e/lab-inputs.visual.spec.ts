@@ -2,9 +2,10 @@ import { expect, test } from '@playwright/test'
 import { expectNoSidewaysScroll, expectTapArea, lookAt } from './support/adminApi'
 import { CUBE, frameOf, openLab, openStill } from './support/lab'
 import { inFrame } from './support/widgetFrame'
+import { LAB_BROWSER } from './support/labBrowser'
 
 // What the page round the frame does for an experiment (ADR-0200): it lays out its inputs, and gives its picture the whole of a full screen.
-test.use({ launchOptions: { args: ['--disable-features=LocalNetworkAccessChecks,LocalNetworkAccessChecksWebRTC,BlockInsecurePrivateNetworkRequests,PrivateNetworkAccessSendPreflights'] } })
+test.use({ launchOptions: LAB_BROWSER })
 
 const TURNED = CUBE.replace('let n = 0', `const cube = stage.scene.children.at(-1)
 globalThis.seen = {}

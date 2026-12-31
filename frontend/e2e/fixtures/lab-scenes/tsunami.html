@@ -1,0 +1,340 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<style>
+  #view { max-width: 100%; }
+  .note { margin: 10px 2px 0; font-size: 13px; line-height: 1.45; }
+</style>
+</head>
+<body>
+<div id="view"></div>
+<p class="muted note">Press <b>Send the tsunami</b>: the sea first drains off the beach, then the crest comes in, slows and steepens over the shelf, breaks, floods the fishing village, the grass and the woods, carries the boats and timber inland, and drains back out. Wave height 1&ndash;30&nbsp;m; the wave's length is the swell behind the crest &mdash; from about half the 2.2&nbsp;km sea square (1100&nbsp;m) it is a tsunami that keeps coming and floods, shorter ones break and run back. Simplified: the draw-back is a trough sent ahead of the crest, boats are ferried along the flooding waterline, and the island is a 2.2&nbsp;km diorama (1 unit = 1&nbsp;m) rather than a full-size island.</p>
+<script>
+(function () {
+  'use strict';
+
+  const clamp = (v, lo, hi) => (v < lo ? lo : v > hi ? hi : v);
+  function mixc(a, b, t) {
+    const ar = parseInt(a.slice(1, 3), 16), ag = parseInt(a.slice(3, 5), 16), ab = parseInt(a.slice(5, 7), 16);
+    const br = parseInt(b.slice(1, 3), 16), bg = parseInt(b.slice(3, 5), 16), bb = parseInt(b.slice(5, 7), 16);
+    return '#' + ((1 << 24) +
+      (Math.round(ar + (br - ar) * t) << 16) +
+      (Math.round(ag + (bg - ag) * t) << 8) +
+      Math.round(ab + (bb - ab) * t)).toString(16).slice(1);
+  }
+
+  /* ---------------- storm sky and the hour ---------------- */
+  const HOUR0 = 15;
+  function skyParams(h) {
+    const elev = Math.sin((h - 6) / 12 * Math.PI);
+    const day = clamp((elev + 0.14) / 0.36, 0, 1);
+    const dusk = clamp(1 - Math.abs(elev - 0.05) / 0.24, 0, 1);
+    const az = (h / 24) * Math.PI * 2 + Math.PI * 0.6;
+    const el = elev * 1.15;
+    const ce = Math.cos(el);
+    const sun = [Math.cos(az) * ce, Math.sin(el), Math.sin(az) * ce];
+    const top = mixc('#080d15', '#26323f', day);
+    let horizon = mixc('#101823', '#6f7c87', day);
+    horizon = mixc(horizon, '#a86a48', 0.5 * dusk * (0.4 + 0.6 * day));
+    return {
+      top: top,
+      horizon: horizon,
+      sun: sun,
+      sunColor: mixc('#ff9150', '#c7d2da', day),
+      clouds: 0.92,
+      stars: (1 - day) * 0.3,
+      light: 0.1 + 0.85 * day
+    };
+  }
+
+  const stage = stage3d(document.getElementById('view'), {
+    height: 560, background: '#0b1017', light: 'studio', glow: true
+  });
+
+  const p0 = skyParams(HOUR0);
+  const sky = fx.sky(stage, {
+    top: p0.top, horizon: p0.horizon, sun: p0.sun, sunColor: p0.sunColor,
+    clouds: p0.clouds, stars: p0.stars
+  });
+  sky.change({ light: p0.light }, 0.02);
+
+  /* ---------------- the great tropical island ---------------- */
+  const LAND_SIZE = 2200, SEA_SIZE = 2200, FLOOR = 46;
+  const land = fx.land(stage, {
+    size: LAND_SIZE,
+    form: 'great-island',
+    climate: 'tropical',
+    trees: 0.75,
+    rocks: 0.45,
+    villages: 0.9,
+    treeHeight: 16
+  });
+
+  /* ---------------- the simulated sea ---------------- */
+  const seabed = (x, z) => {
+    const h = land.heightAt(x, z);
+    return h < 0 ? Math.min(h, -FLOOR) : h;
+  };
+  const sea = fx.water(stage, {
+    size: SEA_SIZE,
+    level: land.level,
+    deep: '#04293c',
+    shallow: '#22a396',
+    ripples: 1,
+    ground: seabed
+  });
+
+  /* which side of the island faces the open sea */
+  const SIDES = [
+    { name: 'right', ang: 0, ox: 1, oz: 0 },
+    { name: 'front', ang: Math.PI / 2, ox: 0, oz: 1 },
+    { name: 'left', ang: Math.PI, ox: -1, oz: 0 },
+    { name: 'back', ang: -Math.PI / 2, ox: 0, oz: -1 }
+  ];
+  let chosen = SIDES[0], best = Infinity;
+  for (const s of SIDES) {
+    let sum = 0;
+    for (let i = -3; i <= 3; i++) {
+      const t = i * 150;
+      sum += land.heightAt(s.ox * 1000 + (s.oz !== 0 ? t : 0), s.oz * 1000 + (s.ox !== 0 ? t : 0));
+    }
+    if (sum < best) { best = sum; chosen = s; }
+  }
+  const sideName = chosen.name;
+  const outX = chosen.ox, outZ = chosen.oz;
+  const inX = -outX, inZ = -outZ;
+  const sh = land.shoreAt(chosen.ang);
+  const latX = -outZ, latZ = outX;
+
+  /* camera: off the seaward quarter of the shore, looking in */
+  stage.camera.position.set(sh.x + outX * 520 + latX * 430, 285, sh.z + outZ * 520 + latZ * 430);
+  stage.controls.target.set(sh.x + inX * 55, 26, sh.z + inZ * 55);
+  stage.controls.update();
+
+  /* points along the coast: in the water, and on the beach */
+  function seaPoint(ang) {
+    const s = land.shoreAt(ang), ox = Math.cos(ang), oz = Math.sin(ang);
+    for (let d = 25; d <= 240; d += 12) {
+      const x = s.x + ox * d, z = s.z + oz * d;
+      if (sea.depthAt(x, z) > 2) return { x: x, z: z };
+    }
+    return { x: s.x + ox * 240, z: s.z + oz * 240 };
+  }
+  function shoreLand(ang, lo, hi) {
+    const s = land.shoreAt(ang), ox = Math.cos(ang), oz = Math.sin(ang);
+    for (let d = 10; d <= 260; d += 8) {
+      const x = s.x - ox * d, z = s.z - oz * d;
+      const h = land.heightAt(x, z);
+      if (h >= lo && h <= hi) return { x: x, z: z, y: h };
+    }
+    const x = s.x - ox * 150, z = s.z - oz * 150;
+    return { x: x, z: z, y: Math.max(0.4, land.heightAt(x, z)) };
+  }
+
+  /* ---------------- storm weather ---------------- */
+  const air = fx.weather(stage, { rain: 0.45, snow: 0, dust: 0, wind: [inX * 12, 0, inZ * 12] });
+  air.lightning = 0.25;
+
+  /* ---------------- the fishing village on the beach ---------------- */
+  const world = fx.world(stage, { place: 'earth' });
+
+  const woodWall = fx.surface('wood', { color: '#a8835a', color2: '#5f462a' });
+  const woodPost = fx.surface('wood', { color: '#6f5236', color2: '#3c2a17' });
+  const roofMat = fx.surface('tiles', { color: '#8b6a3e', color2: '#4a3520' });
+  const doorMat = fx.surface('wood', { color: '#5c3f26', color2: '#2f1f10' });
+  const crateMat = fx.surface('wood', { color: '#b08a5c', color2: '#6b4f2c' });
+  const glassMat = new THREE.MeshStandardMaterial({ color: '#16212a', roughness: 0.25, metalness: 0.1 });
+
+  const geoCache = {};
+  function boxMesh(w, h, d, mat, x, y, z) {
+    const key = w + '|' + h + '|' + d;
+    if (!geoCache[key]) geoCache[key] = fx.box(w, h, d, 0.05);
+    const m = new THREE.Mesh(geoCache[key], mat);
+    m.position.set(x, y, z);
+    return m;
+  }
+
+  function addHut(x, gy, z, turn) {
+    const g = new THREE.Group();
+    g.position.set(x, gy, z);
+    g.rotation.y = turn;
+    for (const sx of [-1, 1]) {
+      for (const sz of [-1, 1]) g.add(boxMesh(0.26, 0.85, 0.26, woodPost, sx * 1.5, 0.42, sz * 1.15));
+    }
+    g.add(boxMesh(3.8, 0.22, 3.1, woodWall, 0, 0.95, 0));
+    g.add(boxMesh(3.0, 2.0, 2.5, woodWall, 0, 2.05, 0));
+    g.add(boxMesh(0.9, 1.4, 0.12, doorMat, 0.5, 1.78, 1.3));
+    g.add(boxMesh(0.7, 0.7, 0.1, glassMat, -0.95, 2.4, 1.28));
+    g.add(boxMesh(0.7, 0.7, 0.1, glassMat, 0.95, 2.4, 1.28));
+    g.add(boxMesh(0.1, 0.7, 0.7, glassMat, 1.53, 2.4, 0));
+    const r1 = boxMesh(4.0, 0.18, 1.9, roofMat, 0, 3.4, 0.74);
+    r1.rotation.x = 0.62;
+    g.add(r1);
+    const r2 = boxMesh(4.0, 0.18, 1.9, roofMat, 0, 3.4, -0.74);
+    r2.rotation.x = -0.62;
+    g.add(r2);
+    g.add(boxMesh(4.1, 0.2, 0.22, woodPost, 0, 3.96, 0));
+    world.add(g, { material: 'wood' });
+  }
+
+  for (const a of [chosen.ang - 0.085, chosen.ang - 0.02, chosen.ang + 0.055]) {
+    const p = shoreLand(a, 1.2, 4.2);
+    addHut(p.x, p.y - 0.1, p.z, Math.PI / 2 - a);
+  }
+
+  /* crates and timber on the sand: the wreckage the flood takes inland */
+  for (let i = 0; i < 5; i++) {
+    const a = chosen.ang + (i - 2) * 0.04;
+    const p = shoreLand(a, 0.6, 3.2);
+    const s = 0.7 + 0.05 * ((i * 7) % 7);
+    const m = new THREE.Mesh(fx.box(s, s, s, 0.05), crateMat);
+    m.position.set(p.x + 1.6, p.y + s * 0.5 + 0.12, p.z - 1.2);
+    m.rotation.y = i * 0.7;
+    world.add(m, { material: 'wood' });
+  }
+  for (let i = 0; i < 4; i++) {
+    const a = chosen.ang + (i - 1.5) * 0.05;
+    const p = shoreLand(a, 0.5, 3.2);
+    const m = new THREE.Mesh(fx.box(2.4, 0.16, 0.42, 0.04), crateMat);
+    m.position.set(p.x - 1.4, p.y + 0.3, p.z + 1.2);
+    m.rotation.y = a + i * 0.5;
+    world.add(m, { material: 'wood' });
+  }
+
+  /* ---------------- fishing boats riding the simulated water ---------------- */
+  const boats = [];
+  const boatSpots = [
+    { a: chosen.ang - 0.05, c: '#7d3a2b', h: 0.9 },
+    { a: chosen.ang + 0.01, c: '#2e5b66', h: -0.6 },
+    { a: chosen.ang + 0.07, c: '#8a6a38', h: 2.1 }
+  ];
+  for (const b of boatSpots) {
+    const p = seaPoint(b.a);
+    const boat = fx.ship(stage, { kind: 'fishing', length: 13, color: b.c });
+    boat.position.set(p.x, 0, p.z);
+    boat.rotation.y = b.a + b.h;
+    sea.float(boat);
+    boats.push({ obj: boat, bx: p.x, bz: p.z, carry: 0, max: 260 });
+  }
+
+  /* ---------------- villagers and birds ---------------- */
+  const herds = [];
+  function addPeople(ang, count, spread) {
+    const p = shoreLand(ang, 1.0, 6.0);
+    herds.push(fx.life(stage, { kind: 'person', count: count, at: [p.x, p.z], spread: spread }));
+  }
+  addPeople(chosen.ang - 0.055, 14, 26);
+  addPeople(chosen.ang + 0.03, 8, 22);
+  herds.push(fx.life(stage, {
+    kind: 'bird', count: 20,
+    at: [sh.x - outX * 20, sh.z - outZ * 20], spread: 160
+  }));
+
+  /* ---------------- controls ---------------- */
+  const heightIn = inputs.slider('Wave height', { min: 1, max: 30, step: 0.5, value: 12, unit: 'm' }, () => {});
+  const lengthIn = inputs.slider('Wave length', { min: 150, max: 1500, step: 10, value: 1150, unit: 'm' }, () => {});
+  const windIn = inputs.slider('Wind', { min: 0, max: 40, step: 1, value: 12, unit: 'm/s' }, (v) => {
+    air.wind = [inX * v, 0, inZ * v];
+  });
+  const hourIn = inputs.slider('Hour', { min: 0, max: 24, step: 0.25, value: HOUR0, unit: 'h' }, (v) => {
+    sky.change(skyParams(v), 1.0);
+  });
+  inputs.button('Send the tsunami', () => sendWave());
+
+  /* ---------------- the tsunami ---------------- */
+  const probeX = sh.x + inX * 28, probeZ = sh.z + inZ * 28;
+  let pendingIn = -1, crestH = 12, crestL = 1150;
+  let waveActive = false, sinceSend = 0, flooded = false;
+
+  function wave(h, w) {
+    try { sea.wave(sideName, h, w); } catch (err) { /* the model refuses this wave */ }
+  }
+
+  function sendWave() {
+    crestH = heightIn.value;
+    crestL = lengthIn.value;
+
+    /* a trough ahead of the crest: the sea draws back off the beach */
+    const troughW = clamp(crestL * 0.16, 120, 240);
+    const troughH = -Math.min(0.45 * crestH, 7);
+
+    /* how fast a wave travels over this shelf */
+    let depthSum = 0;
+    for (let i = 1; i <= 5; i++) {
+      const f = i / 5;
+      const x = sh.x + outX * 140 * f, z = sh.z + outZ * 140 * f;
+      depthSum += Math.max(1, -seabed(x, z));
+    }
+    const c = Math.sqrt(9.8 * (depthSum / 5));
+
+    wave(troughH, troughW);
+    pendingIn = (troughW + 40) / c;
+
+    for (const herd of herds) herd.flee(sh.x, sh.z, 360);
+  }
+
+  function releaseCrest() {
+    wave(crestH, crestL);
+    waveActive = true;
+    sinceSend = 0;
+    flooded = false;
+    for (const herd of herds) herd.flee(sh.x, sh.z, 420);
+  }
+
+  stage.onFrame((dt) => {
+    if (dt > 0.05) dt = 0.05;
+
+    if (pendingIn >= 0) {
+      pendingIn -= dt;
+      if (pendingIn <= 0) { pendingIn = -1; releaseCrest(); }
+    }
+
+    if (waveActive) {
+      sinceSend += dt;
+      if (sinceSend > 9) {
+        if (sea.depthAt(probeX, probeZ) > 0.35) flooded = true;
+        else if (flooded && sinceSend > 22) waveActive = false;
+      }
+      if (sinceSend > 150) waveActive = false;
+    }
+
+    /* boats are ferried in with the flood and drawn back out with the ebb */
+    for (const b of boats) {
+      const cx = b.bx + inX * b.carry, cz = b.bz + inZ * b.carry;
+      const ax = b.bx + inX * (b.carry + 7), az = b.bz + inZ * (b.carry + 7);
+      if (waveActive && b.carry < b.max && sea.depthAt(ax, az) > 0.55) {
+        b.carry = Math.min(b.max, b.carry + dt * 12);
+      } else if (b.carry > 0 && sea.depthAt(cx, cz) < 0.3) {
+        b.carry = Math.max(0, b.carry - dt * 9);
+      }
+      b.obj.position.x = b.bx + inX * b.carry;
+      b.obj.position.z = b.bz + inZ * b.carry;
+    }
+  });
+
+  /* ---------------- Start again ---------------- */
+  onRestart(() => {
+    pendingIn = -1;
+    waveActive = false;
+    sinceSend = 0;
+    flooded = false;
+    for (const b of boats) {
+      b.carry = 0;
+      b.obj.position.x = b.bx;
+      b.obj.position.z = b.bz;
+    }
+    sea.reset();
+    land.reset();
+    air.reset();
+    air.rain = 0.45;
+    air.lightning = 0.25;
+    air.wind = [inX * windIn.value, 0, inZ * windIn.value];
+    sky.reset();
+    sky.change(skyParams(hourIn.value), 0.05);
+  });
+})();
+</script>
+</body>
+</html>

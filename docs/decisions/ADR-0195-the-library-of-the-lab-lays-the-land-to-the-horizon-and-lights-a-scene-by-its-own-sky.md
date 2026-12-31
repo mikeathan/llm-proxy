@@ -35,4 +35,4 @@ We will lay the land in the library and not in the page: `fx.land` gives any sce
 - **A picture painted on a dome**: flat as soon as the camera moves, and wrong in another light.
 
 ## Links
-- Extends ADR-0188 and ADR-0192. Code: `frontend/src/lab/land.ts`, `frontend/src/lab/land/`, `frontend/src/lab/skyLight.ts`.
+- Extends ADR-0188 and ADR-0192. Code: `frontend/src/lab/land/land.ts`, `frontend/src/lab/land/`, `frontend/src/lab/sky/skyLight.ts`.

@@ -1,5 +1,5 @@
-import { noise } from '../noise'
-import type { LabAround, LabLandForm, LabLandShape, LabLandShaping } from '../../types/labLand'
+import { noise } from '../looks/noise'
+import type { LabAround, LabLandForm, LabLandShape, LabLandShaping } from '../../types/lab/land'
 import { smooth } from './relief'
 
 // Whole shapes of land by name (ADR-0208): fx.land(stage, { form: 'island' }). A page that had to work out its own island made a smooth disc with a bump on it.

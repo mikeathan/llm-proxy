@@ -1,8 +1,10 @@
 import { expect, type Page, test } from '@playwright/test'
 import { frameOf, openLab, openStill } from './support/lab'
 import { inFrame } from './support/widgetFrame'
+import { LAB_BROWSER } from './support/labBrowser'
 
-// A tap on a scene of the Lab: what is there already answers (lab/touch.ts).
+test.use({ launchOptions: LAB_BROWSER })
+// A tap on a scene of the Lab: what is there already answers (lab/touch/touch.ts).
 
 // A house of parts in the middle of the picture, and a sky over a stage that asked for no light of its own.
 const HOUSE = `<div id="box"></div><script>
@@ -69,8 +71,9 @@ async function touching(page: Page, code: string) {
 
 test('a tap in a city brings a house down', async ({ page }) => {
   const tap = await touching(page, CITY)
-  // The city's picture is made after the frame is.
-  await expect.poll(() => tap('Break', 0.5, 0.5), { timeout: 60_000 }).toBe('Broken')
+  // The city's picture is made after the frame is. A house that is down answers no second time, so each try is at another place.
+  let tries = 0
+  await expect.poll(() => { const k = tries++ % 25; return tap('Break', 0.35 + 0.075 * (k % 5), 0.4 + 0.05 * Math.floor(k / 5)) }, { timeout: 60_000 }).toBe('Broken')
 })
 
 test('a tap on the things of a world does what their material allows', async ({ page }) => {

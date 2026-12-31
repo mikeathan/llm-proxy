@@ -1,29 +1,30 @@
 import { BackSide, BufferAttribute, Color, DoubleSide, Mesh, type PerspectiveCamera, PlaneGeometry, type Scene, ShaderMaterial, SphereGeometry, Vector3, Vector4, type WebGLRenderer, SRGBColorSpace } from 'three'
+import { airless } from './field/air'
 import { makeRig } from '../utils/canvas/sceneEffects'
-import { noise, noisePicture, texture } from './noise'
-import { beam } from './beam'
-import { floatsOn } from './float'
-import { frontSpray } from './frontSpray'
-import { churn } from './bore'
-import { wreckageOn } from './wreckage'
-import { CALMS, calmAt, MOST_WAVES, SHARP, WAVES_GLSL, waveAt, wavesOf } from './waves'
-import { burst } from './burst'
-import { BOMBS, strike } from './strike'
-import { liquid } from './liquid'
-import { particles } from './particles'
-import { MOST_RINGS, splashesOn } from './splash'
+import { noise, noisePicture, texture } from './looks/noise'
+import { beam } from './sky/beam'
+import { floatsOn } from './water/float'
+import { frontSpray } from './water/frontSpray'
+import { churn } from './water/bore'
+import { wreckageOn } from './water/wreckage'
+import { CALMS, calmAt, MOST_WAVES, SHARP, WAVES_GLSL, waveAt, wavesOf } from './water/waves'
+import { burst } from './burst/burst'
+import { BOMBS, strike } from './events/strike'
+import { liquid } from './liquid/liquid'
+import { particles } from './looks/particles'
+import { MOST_RINGS, splashesOn } from './water/splash'
 import { isSmall } from './small'
-import { between, carriedBy, feltIn, FOAM_KEPT, MOST_FOAM, seaRound, STEEP, runAshore } from './surf'
-import { changingSky } from './skyChange'
-import { lightBySky } from './skyLight'
-import { box, fit, surface } from './surfaces'
-import { shade } from './shade'
+import { between, carriedBy, feltIn, FOAM_KEPT, MOST_FOAM, seaRound, STEEP, offCliffs, runAshore } from './water/surf'
+import { changingSky } from './sky/skyChange'
+import { lightBySky } from './sky/skyLight'
+import { box, fit, surface } from './looks/surfaces'
+import { shade } from './stage/shade'
 import { vec } from './vec'
-import { seenBy } from './tones'
-import { ruinsOf } from './ruin'
-import { washOf } from './washaway'
-import { DRY, filmOf, shallowWater } from './water'
-import { weather } from './weather'
+import { seenBy } from './stage/tones'
+import { ruinsOf } from './events/ruin'
+import { washOf } from './water/washaway'
+import { DRY, filmOf, shallowWater } from './water/water'
+import { weather } from './sky/weather'
 import type { LabAir, LabSceneShares, LabSkyOptions, LabStage, LabWaterOptions, LabWaterSide } from '../types/lab'
 
 // The effects an experiment may use by name (fx.sky, fx.water, fx.particles, …), handed to the frame only when its code names one (services/lab/frameLibrary.ts).
@@ -141,6 +142,7 @@ void main() {
   facing = normalize(mat3(modelMatrix) * n); place = w.xyz; gl_Position = projectionMatrix * viewMatrix * w;
 }`
 const WATER_FRAGMENT = `
+uniform float boil;
 uniform sampler2D grain; uniform vec3 deep; uniform vec3 shallow; uniform vec3 silt; uniform vec3 top; uniform vec3 horizon; uniform vec3 sun; uniform vec3 sunColor; uniform float time; uniform float unit; uniform float fathom; uniform float film; uniform float ripples;
 varying vec3 place; varying vec3 facing; varying float vFoam; varying float vMud; varying vec2 vRuns; varying float vDeep; varying float vStain;
 uniform vec4 rings[${MOST_RINGS}]; uniform float metre;
@@ -215,9 +217,11 @@ void main() {
   // Its edge is as ragged as the water is.
   float dirt = clamp(vMud * 1.25 + (lace - 0.55) * 1.6 * (1.0 - vMud) * step(0.02, vMud), 0.0, 1.0);
   // Muddy water is no flat paint: it swirls in clouds of soil, and is darker where it is deep.
-  float swirl = mix(laceAt(pa * 0.17), laceAt(pb * 0.17), turn);
-  vec3 soil = silt * (light + 0.12) * (0.45 + 1.1 * swirl) * (0.8 + 0.4 * lace) * (1.12 - 0.5 * thick);
-  body = mix(body, soil, dirt * 0.92);
+  if (dirt > 0.0) {
+    float swirl = mix(laceAt(pa * 0.17), laceAt(pb * 0.17), turn);
+    vec3 soil = silt * (light + 0.12) * (0.45 + 1.1 * swirl) * (0.8 + 0.4 * lace) * (1.12 - 0.5 * thick);
+    body = mix(body, soil, dirt * 0.92);
+  }
   vec3 colour = mix(body, mirror, fresnel * (0.85 - 0.45 * dirt));
   colour += sunColor * pow(max(dot(r, sun), 0.0), 220.0) * 1.1 * (1.0 - dirt * 0.8);
   // Foam is torn, not a sheet: thin threads where there is little, and where there is most a churned white with darker hollows.
@@ -226,14 +230,26 @@ void main() {
   vec3 froth = mix(mix(vec3(0.95), sunColor, 0.35), silt * 1.5, dirt * 0.45) * (0.4 + 0.5 * max(dot(n, sun), 0.0)) * (0.55 + 0.6 * torn);
   colour = mix(colour, froth, white * 0.94);
   colour = mix(colour, horizon, smoothstep(unit * 2.0, unit * 9.0, far) * 0.92);
-  float clear = mix(0.45, 1.0, smoothstep(0.0, 0.9, thick));
-  gl_FragColor = vec4(colour, max(max(white, vMud * 0.93), clear) * smoothstep(0.0, film, vDeep));${FINISH}
+  // Shallow clean water shows its bed, and so does the thin sheet at the edge of a muddy one.
+  float clear = mix(mix(0.18, 0.45, clamp(vMud * 2.0, 0.0, 1.0)), 1.0, smoothstep(0.0, 0.9, thick));
+  float muddy = vMud * 0.93 * smoothstep(film * 0.25, film * 1.5, vDeep);
+  float there = max(max(white, muddy), clear) * smoothstep(0.0, film, vDeep);
+  // Under water too thin to see, the ground it wetted is seen as it is where there is none.
+  float wetted = min(0.8, vStain) * step(0.05, vStain) * (1.0 - smoothstep(film * 0.5, film * 3.0, vDeep)) * smoothstep(0.1, 0.55, lace + vStain * 0.3);
+  // With no air the water boils off: it churns white, and thins away.
+  colour = mix(colour, vec3(0.86, 0.9, 0.93) * (0.45 + 0.55 * max(dot(n, sun), 0.0)) * (0.7 + 0.6 * lace), min(1.0, boil * 1.6));
+  there = mix(there, smoothstep(0.0, film, vDeep) * smoothstep(0.0, 1.0, lace + 1.0 - boil * 2.0), min(1.0, boil * 1.6));
+  float both = there + wetted * (1.0 - there);
+  vec3 under = silt * (0.22 + 0.4 * max(sun.y, 0.0)) * (0.7 + 0.6 * lace);
+  gl_FragColor = vec4((colour * there + under * wetted * (1.0 - there)) / max(both, 0.001), both);${FINISH}
 }`
 
 const WATER_CELLS = 128
 const STAIN_LIFT = 0.12
 /** As many on a phone, which works out each of them more slowly. */
 const PHONE_CELLS = 96
+/** So long water takes to boil off where there is no air, in seconds, and how often it is seen to spit meanwhile. */
+const [BOILS, SPITS] = [4, 20]
 const MOST_CELLS = 200
 
 /** The sea, a lake or a flood: a square of moving water with a still sea round it to the horizon. */
@@ -253,17 +269,18 @@ function water(stage: LabStage, options: LabWaterOptions = {}) {
     polygonOffset: true, polygonOffsetFactor: -1, polygonOffsetUnits: -24,
     uniforms: {
       grain: { value: noisePicture() }, deep: { value: new Color(options.deep ?? '#06304a') }, shallow: { value: new Color(options.shallow ?? '#2fa39c') }, silt: { value: new Color(options.mud ?? '#6b5a3f') }, top: { value: air?.top ?? haze }, horizon: { value: haze },
-      sun: { value: air?.sun ?? new Vector3(0.5, 0.6, 0.4).normalize() }, sunColor: { value: air?.sunColor ?? new Color('#ffffff') }, time: { value: 0 }, unit: { value: size / 2 }, fathom: { value: fathom }, film: { value: flow?.film ?? DRY }, ripples: { value: ripples },
+      sun: { value: air?.sun ?? new Vector3(0.5, 0.6, 0.4).normalize() }, sunColor: { value: air?.sunColor ?? new Color('#ffffff') }, time: { value: 0 }, boil: { value: 0 }, unit: { value: size / 2 }, fathom: { value: fathom }, film: { value: flow?.film ?? DRY }, ripples: { value: ripples },
       waves: { value: Array.from({ length: MOST_WAVES }, (_w, i) => new Vector4(...(swell[i] ?? [0, 0, 0, 0]))) }, side: { value: swell.length ? size : 0 }, crest: { value: STEEP },
     },
   })
   const splashes = splashesOn(stage)
   Object.assign(material.uniforms, { rings: { value: splashes.rings }, metre: { value: stage.scene.userData.metre ?? 1 } })
   const tops = new Float32Array(n * n)
-  const carried = flow && carriedBy(flow, n, tops)
+  const hung = new Uint8Array(n * n)
+  const carried = flow && carriedBy(flow, n, tops, () => !!(stage.scene.userData as LabSceneShares).land)
   const shares = stage.scene.userData as LabSceneShares
   const wreckage = flow && wreckageOn(stage.scene)
-  const wash = flow && washOf(shares, wreckage!.spill)
+  const wash = flow && washOf(stage, wreckage!.spill)
   const breaks = flow && frontSpray(stage)
   if (flow) ruinsOf(stage)
   // What stands in the water asks here: the cars of fx.city, which is a part of its own.
@@ -280,7 +297,7 @@ function water(stage: LabStage, options: LabWaterOptions = {}) {
     const [a, b] = [c(x), c(z)]
     const inside = !flow && a >= 0 && b >= 0 && a < n - 1 && b < n - 1
     const top = swell.length ? level + waveAt(swell, x, z, now) * calmAt(size, x, z) : inside ? between(tops, n, a, b) : level
-    return { top, depth: fathom, land: top - fathom, runX: 0, runZ: 0, flood: false }
+    return { top, depth: boiled < 1 ? fathom : 0, land: top - fathom, runX: 0, runZ: 0, flood: false }
   }
   const geometry = new PlaneGeometry(size, size, n - 1, n - 1).rotateX(-Math.PI / 2)
   const at = geometry.attributes.position as BufferAttribute
@@ -323,7 +340,22 @@ function water(stage: LabStage, options: LabWaterOptions = {}) {
   const e = size / 2
   let now = 0
   let drawn = false
+  let boiled = 0
+  /** Whether there is none left. Where there is no air it spits as it boils, and then it is gone: nothing floats or wades in it. */
+  function boils(dt: number): boolean {
+    const was = boiled
+    boiled = airless(shares) ? Math.min(1, boiled + dt / BOILS) : 0
+    material.uniforms.boil!.value = boiled
+    if (boiled > 0 && boiled < 1 && Math.random() < SPITS * dt) splashes.splash({ x: (Math.random() - 0.5) * size, y: level, z: (Math.random() - 0.5) * size, speed: size / 8, radius: size / 80 })
+    mesh.visible = sea.visible = boiled < 1
+    if (boiled >= 1 && was < 1 && flow) {
+      flow.depth.fill(0)
+      tops.set(flow.land)
+    }
+    return boiled >= 1
+  }
   const update = (dt: number, time: number) => {
+    if (drawn && boils(dt)) return
     now = time
     material.uniforms.time!.value = time
     material.uniforms.metre!.value = shares.metre ?? 1
@@ -331,7 +363,7 @@ function water(stage: LabStage, options: LabWaterOptions = {}) {
     if (drawn && !flow && !height) return
     // The city may be made after its sea.
     if (flow) {
-      material.uniforms.film!.value = flow.film = filmOf(size, shares.metre)
+      material.uniforms.film!.value = flow.film = filmOf(size, shares.metre ?? shares.land?.metre)
       // Only a world sets it: without one a page's waves cross its square in the time they were written for, whatever its city's scale.
       if (shares.gravity) flow.gravity = shares.gravity
     }
@@ -352,7 +384,7 @@ function water(stage: LabStage, options: LabWaterOptions = {}) {
     if (carried) churn({ n, cell, film: flow!.film, depth: flow!.depth, rest: flow!.rest, runs: carried.runs, tops, foam: carried.foam }, time)
     wreckage?.step(dt)
     if (carried && dt > 0) breaks?.step(dt, { n, size, cell, film: flow!.film, gravity: flow!.gravity, foam: carried.foam, depth: flow!.depth, runs: carried.runs, tops })
-    if (flow) ashore(flow.depth)
+    if (flow) { offCliffs(n, cell, flow.film, flow.depth, tops, hung); ashore(flow.depth) }
     for (let i = 0; i < tops.length; i++) {
       const x = i % n
       // Beside dry land the water is level with itself, not with the hill.
@@ -361,8 +393,9 @@ function water(stage: LabStage, options: LabWaterOptions = {}) {
       const dx = (beside(x < n - 1, i + 1) - beside(x > 0, i - 1)) / (2 * cell)
       const dz = (beside(i < n * (n - 1), i + n) - beside(i >= n, i - n)) / (2 * cell)
       const long = 1 / Math.hypot(dx, 1, dz)
-      // What is left on the land lies a little over it, or the land's finer shape hides it.
-      at.setY(i, carried && flow!.depth[i]! <= DRY && carried.stain[i]! > 0 && top <= flow!.land[i]! ? top + cell * STAIN_LIFT : top)
+      // What is left on the land, or lies on it as a film, is a little over it, or the land's finer shape hides it in pieces.
+      const wet = !!carried && !hung[i] && carried.stain[i]! > 0 && (flow!.depth[i]! > DRY ? flow!.depth[i]! < flow!.film : top <= flow!.land[i]!)
+      at.setY(i, wet ? Math.max(top, flow!.land[i]!) + cell * STAIN_LIFT : top)
       normal.setXYZ(i, -dx * long, long, -dz * long)
       if (!carried) own.foam.setX(i, Math.min(MOST_FOAM, Math.max(own.foam.getX(i) * FOAM_KEPT ** dt, (Math.hypot(dx, dz) - STEEP) / STEEP)))
     }
@@ -379,13 +412,13 @@ function water(stage: LabStage, options: LabWaterOptions = {}) {
     heightAt,
     /** Makes an object ride the surface: it rises, tips and rolls with it, and leaves white water behind where it moves. */
     float: floatsOn(stage, heightAt, level),
-    depthAt: (x: number, z: number) => (flow ? flow.depth[flow.indexOf(x, z)]! : size),
+    depthAt: (x: number, z: number) => (flow ? flow.depth[flow.indexOf(x, z)]! : boiled < 1 ? size : 0),
     push: (x: number, z: number, radius: number, amount: number) => flow?.push(x, z, radius, amount),
     wave: (side: LabWaterSide, tall: number, width?: number) => flow?.wave(side, tall, width),
     block: (x: number, z: number, width: number, deep: number, turn?: number) => flow?.block(x, z, width, deep, turn),
     fill: (x: number, z: number, width: number, deep: number, to: number, turn?: number) => flow?.fill(x, z, width, deep, to, turn),
     /** Drawn at once, since a paused stage does not call for the next step. */
-    reset() { flow?.reset(); carried?.reset(); wash?.reset(); wreckage?.reset(); breaks?.reset(); splashes.clear(); own.foam.array.fill(0); update(0, now) },
+    reset() { flow?.reset(); carried?.reset(); wash?.reset(); wreckage?.reset(); breaks?.reset(); splashes.clear(); own.foam.array.fill(0); boiled = 0; material.uniforms.boil!.value = 0; mesh.visible = sea.visible = true; update(0, now) },
   }
 }
 

@@ -1,4 +1,4 @@
-import type { LabMaterial, LabPlace, LabStuff as Stuff } from '../../types/labPhysics'
+import type { LabMaterial, LabPlace, LabStuff as Stuff } from '../../types/lab/physics'
 
 // What things are made of and where they are, in real numbers (ADR-0193): a model names a material and a place, and writes none of these.
 

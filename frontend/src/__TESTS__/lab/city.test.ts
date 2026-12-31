@@ -5,7 +5,7 @@ import { invent } from '../../lab/city/invent'
 import { areasOf, farOf, flatOf, KIND, shapeOf, solidsOf } from '../../lab/city/shapes'
 import { worldOf } from '../../lab/physics/world'
 import type { LabStage, LabStep, LabWaterFelt } from '../../types/lab'
-import type { CityPart, CityPlan, CityStyle } from '../../types/labCity'
+import type { CityPart, CityPlan, CityStyle } from '../../types/lab/city'
 
 const options = { park: 0.07, river: false, seed: 7 }
 const box = (x: number, z: number, w: number, d = w) => [x, z, x + w, z, x + w, z + d, x, z + d]
@@ -141,6 +141,59 @@ describe('fx.city', () => {
     return { city, metre: stage.scene.userData.metre as number }
   }
 
+  it('stands on the land of a scene that would bury it, and builds no house where the land climbs away', () => {
+    const flat = metreOf({ size: 150, ground: false }).city
+    expect(flat.group.position.y).toBe(0)
+    // A valley: its floor 7 up, and a wall of it from 30 out to one side.
+    const land = { metre: 0.5, heightAt: (_x: number, z: number) => (z < -30 ? 20 : 7) }
+    const { city } = metreOf({ size: 150, ground: false }, { land })
+    expect(city.group.position.y).toBeCloseTo(7)
+    expect(city.buildings.length).toBeGreaterThan(0)
+    expect(city.buildings.length).toBeLessThan(flat.buildings.length)
+    for (const b of city.buildings) expect(land.heightAt(b.x, b.z)).toBe(7)
+    expect(city.heightAt(200, 200)).toBeCloseTo(7)
+    expect(metreOf({ size: 150, ground: false }, { land: { metre: 0.5, heightAt: () => -3 } }).city.group.position.y).toBe(0)
+  })
+
+  it('spares the houses a hill of its land hides from a blast, unless it went off high over them', () => {
+    const land = { metre: 0.5, heightAt: (x: number) => (x > 20 && x < 30 ? 30 : 0) }
+    const harmed = (up: number) => {
+      const { city } = metreOf({ size: 150, ground: false }, { land })
+      return city.hit(0, 0, 60, Object.assign((far: number) => (far > 60 ? 0 : 1), { up }))
+    }
+    const low = harmed(0)
+    expect(low.some((b: { x: number }) => b.x < -30)).toBe(true)
+    expect(low.some((b: { x: number }) => b.x > 35)).toBe(false)
+    expect(harmed(400).some((b: { x: number }) => b.x > 35)).toBe(true)
+  })
+
+  it('goes on sparing a house behind a hill as the front of the same blast runs far past it', () => {
+    const land = { metre: 0.5, heightAt: (x: number) => (x > 20 && x < 30 ? 30 : 0) }
+    const { city } = metreOf({ size: 150, ground: false }, { land })
+    // Hard enough to wreck out to 60, and only windows beyond: told of again and again as it goes out.
+    const front = () => Object.assign((far: number) => (far < 60 ? 1 : 0.1), { near: 60 })
+    const harmed = [60, 120, 400].flatMap((radius) => city.hit(0, 0, radius, front()) as { x: number; harm: number }[])
+    expect(harmed.some((b) => b.x < -30)).toBe(true)
+    expect(harmed.some((b) => b.x > 35 && b.x < 60 && b.harm > 0.5)).toBe(false)
+  })
+
+  it('spares nothing behind a hill that the growing front of a great blast is soon close enough to go over', () => {
+    const land = { metre: 0.5, heightAt: (x: number) => (x > 20 && x < 30 ? 30 : 0) }
+    const { city } = metreOf({ size: 150, ground: false }, { land })
+    const front = (near: number) => Object.assign((far: number) => (far <= near ? 1 : 0.1), { id: 1, near })
+    city.hit(0, 0, 40, front(20))
+    const harmed = city.hit(0, 0, 200, front(200)) as { x: number }[]
+    expect(harmed.some((b) => b.x > 35 && b.x < 60)).toBe(true)
+  })
+
+  it('writes nothing on the force a page gives it, which the page may use again elsewhere', () => {
+    const land = { metre: 0.5, heightAt: () => 0 }
+    const { city } = metreOf({ size: 150, ground: false }, { land })
+    const force = (far: number) => (far > 40 ? 0 : 1)
+    city.hit(0, 0, 40, force)
+    expect(Object.keys(force)).toEqual([])
+  })
+
   it('is a kilometre and a half wide of its own accord, and as wide as it is told', () => {
     expect(metreOf({ size: 150 }).metre).toBeCloseTo(0.1)
     expect(metreOf({ size: 150, width: 300 }).metre).toBeCloseTo(0.5)
@@ -153,7 +206,8 @@ describe('fx.city', () => {
     expect(metreOf({ size: 20 }, { land: { metre: 0.045 } }).metre).toBeCloseTo(20 / 1500)
     expect(metreOf({ size: 150 }, { metre: 1 }).metre).toBeCloseTo(150 / 200)
     expect(metreOf({ size: 150 }, { metre: 0.01 }).metre).toBeCloseTo(150 / 4000)
-  })
+    // Five cities are built here: close to the usual limit on a shared runner.
+  }, 20_000)
 
   it('that is small has its river and its houses inside it', () => {
     const plan = invent({ ...options, style: 'old', river: true, width: 300 })
@@ -197,7 +251,13 @@ describe('fx.city', () => {
     city.hit(0, 0, 500)
     burn.mockClear()
     city.hit(0, 0, 400)
-    expect(burn).toHaveBeenCalledWith(0, 0, 4000, 1)
+    expect(burn).toHaveBeenCalledWith(0, 0, 4000, 1, expect.any(Function))
+    // Another of the same size elsewhere scorches its own place, and is not taken for the first one's front.
+    const bomb = () => Object.assign((far: number) => (far > 400 ? 0 : 1), {})
+    city.hit(0, 0, 400, bomb())
+    burn.mockClear()
+    city.hit(30, 0, 400, bomb())
+    expect(burn).toHaveBeenCalledOnce()
     Object.assign(fx, { land: undefined })
   })
 

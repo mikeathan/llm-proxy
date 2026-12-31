@@ -1,6 +1,8 @@
-import { expect, test, type Page } from '@playwright/test'
+import { expect, test, type Locator, type Page } from '@playwright/test'
 import { AT, brief, CUBE, openLab, openStill } from './support/lab'
+import { LAB_BROWSER } from './support/labBrowser'
 
+test.use({ launchOptions: LAB_BROWSER })
 // The picture of an experiment leaves its closed frame only when the page asks (ADR-0206): for the list, as a file, and to the model with the change it was asked for.
 
 const FLAT = `<div id="v"></div><script>
@@ -20,6 +22,13 @@ const middle = (page: Page, base64: string, type: string) => page.evaluate(async
   ctx.drawImage(img, 0, 0)
   return { width: canvas.width, height: canvas.height, color: [...ctx.getImageData(canvas.width >> 1, canvas.height >> 1, 1, 1).data.slice(0, 3)] }
 }, { base64, type })
+
+/** A press in the moment the page scrolls to the frame goes past what was aimed at, which no hand is quick enough for (openCube does the same). */
+async function press(page: Page, button: Locator) {
+  await button.scrollIntoViewIfNeeded()
+  await page.waitForTimeout(300)
+  await button.click()
+}
 
 async function kept(page: Page): Promise<() => string | null> {
   let sent: string | null = null
@@ -55,7 +64,7 @@ test('the picture is saved as a file, and goes to the model only with the change
   })
   await openStill(page)
   const download = page.waitForEvent('download')
-  await page.getByRole('button', { name: 'Save picture' }).click()
+  await press(page, page.getByRole('button', { name: 'Save picture' }))
   expect((await download).suggestedFilename()).toBe('a-red-cube-v1.png')
   await page.locator('[data-test="lab-change-words"]').fill('Make it blue')
   await page.locator('[data-test="lab-change"]').click()
@@ -83,7 +92,7 @@ test('two versions stand beside each other, and the first does not start again',
   await page.route('**/admin/api/lab/experiments/e1/versions/2', (route) => route.fulfill({ json: { code: CUBE.replace('#ff0000', '#0000ff') } }))
   await openStill(page)
   const first = await page.locator('[data-test="widget-frame"] iframe').first().elementHandle()
-  await page.getByRole('button', { name: 'Compare with version 1' }).click()
+  await press(page, page.getByRole('button', { name: 'Compare with version 1' }))
   const frames = page.locator('[data-test="widget-frame"] iframe:not(.invisible)')
   await expect(frames).toHaveCount(2, { timeout: 25_000 })
   expect(await first!.evaluate((f) => f.isConnected)).toBe(true)

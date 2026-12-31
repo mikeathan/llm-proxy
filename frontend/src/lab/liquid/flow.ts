@@ -1,5 +1,5 @@
-import { noise } from '../noise'
-import type { LabLiquidSource, LabThickFlow, LabThickFlowOptions } from '../../types/labLiquid'
+import { noise } from '../looks/noise'
+import type { LabLiquidSource, LabThickFlow, LabThickFlowOptions } from '../../types/lab/liquid'
 
 // A thick liquid on a ground (ADR-0197): a layer on a square grid that creeps downhill by the cube of its depth, as thick liquids do, and not at all where the
 // slope is too little for its own stiffness. So it keeps together as a stream, has a steep front, fills hollows and goes round what stands high. What is hot stiffens as it cools

@@ -25,4 +25,4 @@ A solar system built in the Lab wrote some 20 textures, rings, an air, stars and
 - **True gravity**: it drifts, and a page could not say where a planet is at a time.
 
 ## Links
-- Plan: [`lab-improvements.md`](../PLANS/cross-cutting/lab-improvements.md); extends ADR-0188. Code: `frontend/src/lab/space.ts`, `frontend/src/lab/space/`.
+- Plan: [`lab-improvements.md`](../PLANS/cross-cutting/lab-improvements.md); extends ADR-0188. Code: `frontend/src/lab/space/space.ts`, `frontend/src/lab/space/`.

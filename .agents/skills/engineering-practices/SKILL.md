@@ -90,7 +90,7 @@ site instead, and keep a wrapper only when it derives arguments (e.g. choosing w
 - Implementation in `internal/core/` — business logic with minimal imports from `internal/platform/`.
 - No `init()` functions — explicit construction via `New*` or `Initialize*`. The one exception: a connector registers its factory in its package's `init()` (`tools/notifiers/`).
 - Split concerns across files within a package (e.g., `types.go`, `store.go`, `search.go`, `tags.go`, `fts.go` for a memory package).
-- **Package size cap (soft, ~15 `.go` files incl. tests).** When a cohesive tool/feature family would push a package past it, extract that family into a subpackage instead of growing one flat package.
+- **Package size cap (15 `.go` files incl. tests, checked).** When a cohesive tool/feature family would push a package past it, extract that family into a subpackage instead of growing one flat package. The harness check enforces it; packages already over are in `scripts/folder-size-debt.txt`, which may only shrink.
 - **Multi-implementation families split by precedent.** The parent package owns the contract + facade + factory seam; the subpackage owns the concrete implementations and the explicit registration table. Existing pairs: `tools/communication.go` + `tools/notifiers/`, `tools/search.go` + `tools/searchproviders/` (search deliberately has no `init()` — the table is explicit). The subpackage may import the parent for the contract; the parent must never import the subpackage (import cycle).
 - **Test files mirror their source 1:1** (`x.go` → `x_test.go`). Never add a `<feature>_test.go` with no matching source file — put shared test-only helpers in the test file that mirrors the source they support.
 

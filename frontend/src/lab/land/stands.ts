@@ -1,10 +1,12 @@
 import { type BufferGeometry, type Color, DynamicDrawUsage, Group, InstancedBufferAttribute, InstancedMesh, Matrix4, MeshStandardMaterial, type Object3D, type PerspectiveCamera, Vector3 } from 'three'
-import type { LabPlantShapes, LabStand } from '../../types/labLand'
-import { noisePicture } from '../noise'
+import type { LabPlantShapes, LabStand } from '../../types/lab/land'
+import { noisePicture } from '../looks/noise'
 
 // Many copies of a few shapes that stand about: trees, stones, houses. Each shape is one for near and one for far, and which a copy is drawn with follows the
 // camera; those behind it are not drawn at all.
 
+/** The most a quake bends what grows, as the wind does. */
+const QUAKED = 0.3
 /** So little of the way to what is looked at has the camera to move before they are sorted anew. */
 const MOVED = 0.04
 /** As the cosine of the angle from where the camera looks: beyond this nothing is seen, with room for a turn of it before the next sorting. */
@@ -22,6 +24,7 @@ const ROOT = 0.01
 const COLOUR = `
 #include <color_vertex>
 { float alive = mix(0.12, 1.0, smoothstep(0.012, 0.04, max(instanceColor.r, max(instanceColor.g, instanceColor.b))));
+  vBurnt = step(alive, 0.5);
   vColor.rgb = color * mix(vec3(alive), instanceColor.rgb, own); }`
 /** A plant bends with the wind, whichever way it is turned. One the camera would be inside draws in its height; every other stays, also before what is looked
  * at. */
@@ -52,6 +55,8 @@ const FRAGMENT = `#include <color_fragment>
       float tear = texture2D(grain, c * 0.6 + kind * vec2(0.37, 0.61)).g;
       if (length(c) + (tear - 0.5) * 2.6 > 0.82) discard;
     }
+    // Fire leaves a crown thin: most of its leaves are gone, and the sky is seen through.
+    if (vBurnt > 0.5 && l.g + k.g < 1.08) discard;
     diffuseColor.rgb *= 0.55 + 0.95 * mix(l.g, k.g, 0.5);
   }`
 
@@ -59,8 +64,8 @@ function matter(uniforms: object, double: boolean) {
   const material = new MeshStandardMaterial({ vertexColors: true, roughness: 0.9, side: double ? 2 : 0 })
   material.onBeforeCompile = (s) => {
     Object.assign(s.uniforms, uniforms)
-    s.vertexShader = s.vertexShader.replace('#include <common>', '#include <common>\nattribute float leaf; attribute float own; attribute vec2 card; uniform vec3 eye; uniform vec2 sway; uniform float time; varying vec3 vLeaf; varying float vLeafy; varying vec2 vCard;').replace('#include <color_vertex>', COLOUR).replace('#include <begin_vertex>', VERTEX)
-    s.fragmentShader = s.fragmentShader.replace('#include <common>', '#include <common>\nuniform sampler2D grain; varying vec3 vLeaf; varying float vLeafy; varying vec2 vCard;').replace('#include <color_fragment>', FRAGMENT)
+    s.vertexShader = s.vertexShader.replace('#include <common>', '#include <common>\nattribute float leaf; attribute float own; attribute vec2 card; uniform vec3 eye; uniform vec2 sway; uniform float time; varying vec3 vLeaf; varying float vLeafy; varying vec2 vCard; varying float vBurnt;').replace('#include <color_vertex>', COLOUR).replace('#include <begin_vertex>', VERTEX)
+    s.fragmentShader = s.fragmentShader.replace('#include <common>', '#include <common>\nuniform sampler2D grain; varying vec3 vLeaf; varying float vLeafy; varying vec2 vCard; varying float vBurnt;').replace('#include <color_fragment>', FRAGMENT)
   }
   material.customProgramCacheKey = () => 'lab-stands'
   return material
@@ -174,12 +179,14 @@ export function standsOf<K extends string>(size: number) {
     group, all, add, put, sort, anew,
     get count() { return all.reduce((sum, stand) => sum + stand.count, 0) },
     /** Lets time pass, with a wind in metres a second. */
-    blow(time: number, wind: { x: number; z: number } | undefined) {
+    blow(time: number, wind: { x: number; z: number } | undefined, quake = 0) {
       uniforms.time.value = time
       if (time <= settles) anew()
       const speed = wind ? Math.hypot(wind.x, wind.z) : 0
       const k = speed ? Math.min(0.32, speed * 0.011) / speed : 0
-      Object.assign(uniforms.sway.value, { x: (wind?.x ?? 0) * k, y: (wind?.z ?? 0) * k })
+      // In a quake what grows is thrown to and fro about where the wind holds it, by as much as the ground swings.
+      const swing = Math.min(QUAKED, quake * 0.08)
+      Object.assign(uniforms.sway.value, { x: (wind?.x ?? 0) * k + Math.sin(time * 9) * swing, y: (wind?.z ?? 0) * k + Math.cos(time * 7.3) * swing })
     },
     /** Sets what became of each by its place; it is never made whole again but by reset. */
     mark(to: (kind: K, x: number, z: number) => number) {

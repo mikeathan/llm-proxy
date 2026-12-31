@@ -29,4 +29,4 @@ Explanations are to be flat, and got a bare canvas. Both saved ones (1,021 and 1
 - **The 3D stage seen flat**: heavy, and no axes, labels or fields.
 
 ## Links
-- Plan: [`lab-improvements.md`](../PLANS/cross-cutting/lab-improvements.md); extends ADR-0188. Code: `frontend/src/lab/flat.ts`, `frontend/src/lab/flat/`.
+- Plan: [`lab-improvements.md`](../PLANS/cross-cutting/lab-improvements.md); extends ADR-0188. Code: `frontend/src/lab/flat/flat.ts`, `frontend/src/lab/flat/`.

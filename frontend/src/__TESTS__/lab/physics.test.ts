@@ -1,3 +1,4 @@
+import { fieldOf } from '../../lab/field/field'
 import RAPIER from '@dimforge/rapier3d-compat'
 import { BoxGeometry, BufferGeometry, Color, CylinderGeometry, Group, InstancedMesh, Matrix4, Mesh, MeshStandardMaterial, PlaneGeometry, Scene, SphereGeometry, TorusKnotGeometry, Vector3, Object3D } from 'three'
 import { beforeAll, describe, expect, it, vi } from 'vitest'
@@ -5,7 +6,7 @@ import { chanceOf } from '../../lab/physics/materials'
 import { piecesOf } from '../../lab/physics/pieces'
 import { worldOf } from '../../lab/physics/world'
 import type { LabSceneShares, LabStage, LabStep } from '../../types/lab'
-import type { LabMaterial, LabThing, LabWorldOptions } from '../../types/labPhysics'
+import type { LabMaterial, LabThing, LabWorldOptions } from '../../types/lab/physics'
 import { labStage } from '../helpers/labStage'
 
 let engine: Promise<typeof RAPIER>
@@ -26,6 +27,10 @@ const box = (side = 1, x = 0, y = 0, z = 0) => shape(new BoxGeometry(side, side,
 const still = (depth: number, top = 0) => (shares: LabSceneShares) => { shares.water = () => ({ top, depth, land: top - depth, runX: 0, runZ: 0, flood: false }) }
 
 describe('a world and what falls in it', () => {
+  it.each([['moon', true], ['space', true], ['earth', false], ['mars', false]] as const)('tells the rest of a scene whether %s has no air', async (place, without) => {
+    const { shares } = await scene({ place })
+    expect(!!shares.vacuum).toBe(without)
+  })
   it.each([['earth', 4.9], ['moon', 0.81], ['mars', 1.86], ['space', 0]] as const)('lets a stone fall for a second on %s by %f metres', async (place, by) => {
     const { world, run } = await scene({ place })
     const stone = world.add(box(0.2, 0, 10, 0), { material: 'stone' })
@@ -417,7 +422,10 @@ describe('hits, breaking, blasts and fire', () => {
   })
   it('sets the land alight from a house that burns, and not from a campfire', async () => {
     const ignite = vi.fn()
-    const { world, run } = await scene({}, (shares) => { shares.land = { ignite, heightAt: () => 0 } as unknown as LabSceneShares['land'] })
+    let held!: LabSceneShares
+    const { world, run } = await scene({}, (shares) => { held = shares; shares.land = { heightAt: () => 0 } as unknown as LabSceneShares['land'] })
+    // Stands for the land, which hears of it through the field (lab/land/land.ts).
+    fieldOf({ scene: { userData: held } } as unknown as LabStage).add({ ignite })
     const chance = vi.spyOn(Math, 'random').mockReturnValue(0)
     const fire = world.add(box(0.6, 0, 0.3, 0), { material: 'wood', fixed: true })
     fire.burn()

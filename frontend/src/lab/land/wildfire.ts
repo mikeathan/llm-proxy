@@ -1,6 +1,7 @@
+import { airless } from '../field/air'
 import { Vector3 } from 'three'
 import type { LabPuff, LabSceneShares, LabStage } from '../../types/lab'
-import type { LabWildfire, LabWildfireGround } from '../../types/labLand'
+import type { LabWildfire, LabWildfireGround } from '../../types/lab/land'
 import { isSmall } from '../small'
 
 // Fire that runs through the woods and grass of the land by itself (ADR-0213): from where it is lit it goes to what stands beside it, faster with the wind and up a
@@ -59,7 +60,7 @@ export function wildfireOf(stage: LabStage, ground: LabWildfireGround): LabWildf
     return wooded[i]! > 0 ? 'wood' : ground.bare ? null : 'grass'
   }
   function light(i: number) {
-    if (i < 0 || state[i] !== State.Green || !fuel(i) || (shares.rain ?? 0) > DOUSES) return false
+    if (i < 0 || airless(shares) || state[i] !== State.Green || !fuel(i) || (shares.rain ?? 0) > DOUSES) return false
     state[i] = State.Burning
     age[i] = 0
     burning.push(i)
@@ -117,13 +118,13 @@ export function wildfireOf(stage: LabStage, ground: LabWildfireGround): LabWildf
     }
     draw()
   }
-  function spent(x: number, z: number, radius: number) {
+  function spent(x: number, z: number, radius: number, open?: (x: number, z: number) => boolean) {
     if (!(radius > 0) || !Number.isFinite(x + z + radius)) return
     const first = (v: number) => Math.max(0, Math.floor((v - radius + ground.size / 2) / cell))
     const last = (v: number) => Math.min(n - 1, Math.floor((v + radius + ground.size / 2) / cell))
     for (let k = first(z); k <= last(z); k++) for (let i = first(x); i <= last(x); i++) {
       const c = k * n + i
-      if (state[c] === State.Green && Math.hypot(xOf(c) - x, zOf(c) - z) <= radius) state[c] = State.Spent
+      if (state[c] === State.Green && Math.hypot(xOf(c) - x, zOf(c) - z) <= radius && (open?.(xOf(c), zOf(c)) ?? true)) state[c] = State.Spent
     }
   }
   stage.onFrame((dt) => {
@@ -137,6 +138,20 @@ export function wildfireOf(stage: LabStage, ground: LabWildfireGround): LabWildf
       return Number.isFinite(x + z) && light(indexOf(x, z))
     },
     spent,
+    /** The nearest square that burns within so far of a place: only the squares that close are looked at. */
+    near(x: number, z: number, within: number) {
+      if (!burning.length) return null
+      const reach = Math.max(1, Math.ceil(within / cell))
+      const [ci, ck] = [Math.floor((x + ground.size / 2) / cell), Math.floor((z + ground.size / 2) / cell)]
+      let [found, least] = [-1, within + cell / 2]
+      for (let k = Math.max(0, ck - reach); k <= Math.min(n - 1, ck + reach); k++) for (let i = Math.max(0, ci - reach); i <= Math.min(n - 1, ci + reach); i++) {
+        const c = k * n + i
+        const far = state[c] === State.Burning ? Math.hypot(xOf(c) - x, zOf(c) - z) : Infinity
+        if (far < least) [found, least] = [c, far]
+      }
+      return found < 0 ? null : { x: xOf(found), z: zOf(found) }
+    },
+    scorched(x: number, z: number) { return state[indexOf(x, z)] === State.Burnt },
     get burning() { return burning.length },
     reset() {
       state.fill(State.Green)

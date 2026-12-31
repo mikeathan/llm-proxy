@@ -1,6 +1,6 @@
 import { type BufferGeometry, Matrix4, type Mesh, Vector3 } from 'three'
 import type RAPIER from '@dimforge/rapier3d-compat'
-import type { LabEngine as Engine, LabSoftBody as SoftBody, LabStuff as Stuff, LabThingOptions } from '../../types/labPhysics'
+import type { LabEngine as Engine, LabSoftBody as SoftBody, LabStuff as Stuff, LabThingOptions } from '../../types/lab/physics'
 
 // Soft things (ADR-0193): cloth is a net of the points of its mesh; jelly is filled with cells, and its mesh is a skin on them. Both are drawn with the page's
 // own mesh, whose points follow.

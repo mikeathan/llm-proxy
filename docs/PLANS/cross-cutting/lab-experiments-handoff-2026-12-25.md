@@ -52,7 +52,7 @@ evidence: Session of 2026-12-26 on the branch lab-categories; the checks named b
 - A dev server on port 5199 is reused by the browser tests, also one of another session, and it keeps the frame's library it built first: a change in `frontend/src/lab/` is then not what is tested. Run the tests on a port of your own.
 - A model cannot see what it draws: read its thinking and look at the picture before a rule is called good.
 - Nothing watches the thinking for a loop: `chat.Completer.Watch` sees the answer only. A model that thinks in circles ends at the time or token limit; only the first question of a build under Code ends sooner, at 60,000 characters (ADR-0188, 36).
-- A new way for a page to move by itself must follow `frontend/src/lab/clock.ts`, or the player will not hold it.
+- A new way for a page to move by itself must follow `frontend/src/lab/page/clock.ts`, or the player will not hold it.
 - A name in the builder's prompt must exist in `frontend/src/lab/`; `library.test.ts` holds some of them.
 - A new name of the library goes into `backend/internal/core/widgetsource/library.json`, or `frontend/e2e/lab-names.visual.spec.ts` fails.
 - One build at a time holds for the Lab, widgets and scripts together.

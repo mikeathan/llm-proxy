@@ -1,5 +1,5 @@
 import { Group, Mesh, Sphere, Vector3 } from 'three'
-import type { CityLooks, CitySolid } from '../../types/labCity'
+import type { CityLooks, CitySolid } from '../../types/lab/city'
 import { farOf, shapeOf } from './shapes'
 
 // The buildings of a city in squares of the ground, as game engines draw a large world (ADR-0210): a square outside the view is not drawn at all, one far off is

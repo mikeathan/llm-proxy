@@ -14,8 +14,8 @@ evidence: Owner, 2026-12-29 - text under the picture halves a phone's view; open
 
 ## Built
 SPEC-003 2.187, ADR-0211: land uses (`lab/land/use.ts`), the country round a real place out to 8 km
-(`utils/lab/cityLand.ts`), a phone that shows the picture and the play bar (`lab/phoneRoom.ts`), compact inputs that fold
-on an action (`LabInputs.vue`), and the incoming wave no longer taken out at the field's edge (`lab/water.ts`).
+(`utils/lab/cityLand.ts`), a phone that shows the picture and the play bar (`lab/page/phoneRoom.ts`), compact inputs that fold
+on an action (`LabInputs.vue`), and the incoming wave no longer taken out at the field's edge (`lab/water/water.ts`).
 
 ## Left, in order
 1. Merge and deploy (needs the owner's yes).

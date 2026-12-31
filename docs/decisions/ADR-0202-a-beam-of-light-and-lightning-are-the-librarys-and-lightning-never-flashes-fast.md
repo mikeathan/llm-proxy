@@ -27,4 +27,4 @@ The lighthouse of the owner wrote both by hand: a beam of nested cones with hard
 - **Rules for the builder only**: a page that draws its own flashes cannot be held to a safe pace.
 
 ## Links
-- Plan: [`lab-improvements.md`](../PLANS/cross-cutting/lab-improvements.md); extends ADR-0188. Extends ADR-0193. Code: `frontend/src/lab/beam.ts`, `frontend/src/lab/lightning.ts`.
+- Plan: [`lab-improvements.md`](../PLANS/cross-cutting/lab-improvements.md); extends ADR-0188. Extends ADR-0193. Code: `frontend/src/lab/sky/beam.ts`, `frontend/src/lab/sky/lightning.ts`.

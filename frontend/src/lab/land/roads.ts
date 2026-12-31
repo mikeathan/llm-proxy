@@ -1,5 +1,5 @@
 import { BufferAttribute, BufferGeometry, Color } from 'three'
-import type { LabRoadLine, LabRoadRules } from '../../types/labLand'
+import type { LabRoadLine, LabRoadRules } from '../../types/lab/land'
 
 // The roads between villages (ADR-0195): laid on the ground every few metres, so that they follow each hill and hollow, ended where houses begin, and carried
 // over a river on a bridge.

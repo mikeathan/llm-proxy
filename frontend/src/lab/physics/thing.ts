@@ -1,6 +1,6 @@
 import { type Object3D, Quaternion, Vector3 } from 'three'
 import type RAPIER from '@dimforge/rapier3d-compat'
-import type { LabKeeper as Keeper, LabLoose, LabMaterial, LabPart, LabPoint, LabSoftBody as SoftBody, LabSolid, LabStuff as Stuff, LabThing, LabThingOptions } from '../../types/labPhysics'
+import type { LabKeeper as Keeper, LabLoose, LabMaterial, LabPart, LabPoint, LabSoftBody as SoftBody, LabSolid, LabStuff as Stuff, LabThing, LabThingOptions } from '../../types/lab/physics'
 import { vec } from '../vec'
 import { boxOf } from './bodies'
 import { GROUND, STUFF } from './materials'

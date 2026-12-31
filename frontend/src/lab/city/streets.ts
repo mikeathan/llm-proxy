@@ -1,5 +1,5 @@
 import { BufferAttribute, BufferGeometry, type MeshStandardMaterial } from 'three'
-import type { CityRoad } from '../../types/labCity'
+import type { CityRoad } from '../../types/lab/city'
 import { gridOf } from './shapes'
 
 // What is painted on the ground of a city (ADR-0192): lanes, stop lines and crossings on its streets, slabs on its pavements, and grass with trodden places in

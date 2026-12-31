@@ -20,8 +20,8 @@ We will add `fx.liquid`, one simulated layer of a thick liquid over any ground: 
 2. **All its sizes are shares of the scene's**, so a cake and a mountain behave alike and a page names no viscosity. `rate: 1` is an ordinary stream.
 3. **It meets the rest through the scene** (ADR-0193): it burns `fx.land`, fills its craters, and is quenched and steams in water. Each kind has a weight: it carries the things of `fx.world`, floats the light and sinks the heavy, and what is hot lights what burns. Mud, which does not burn trees, fells them. It goes round the houses of `fx.city`, and the heavy kinds bring them down by their depth in metres. The page writes nothing for any of this.
 4. **A source may be poured from a height** (`from`): a strand that is only drawn falls, and feeds the layer once it has landed.
-5. **The stage has a tone mapping of its own** (`frontend/src/lab/tones.ts`): a bright colour keeps its hue, and turns to yellow and white only as it gets much brighter. What is not bright is unchanged, and so are the chat's scenes.
-6. **Heat is one colour scale** (`frontend/src/lab/heat.ts`), also for things of `fx.world` that are given `hot`.
+5. **The stage has a tone mapping of its own** (`frontend/src/lab/stage/tones.ts`): a bright colour keeps its hue, and turns to yellow and white only as it gets much brighter. What is not bright is unchanged, and so are the chat's scenes.
+6. **Heat is one colour scale** (`frontend/src/lab/looks/heat.ts`), also for things of `fx.world` that are given `hot`.
 
 ## Consequences
 - Saved scenes get the colours, and smoke in their first picture, without being built again. Very bright colours in them look a little different.
@@ -35,4 +35,4 @@ We will add `fx.liquid`, one simulated layer of a thick liquid over any ground: 
 - **Only better rules for the builder**: it writes the flow without seeing it, as it did here.
 
 ## Links
-- Extends ADR-0188, ADR-0193 and ADR-0195. Code: `frontend/src/lab/liquid.ts`, `frontend/src/lab/liquid/`.
+- Extends ADR-0188, ADR-0193 and ADR-0195. Code: `frontend/src/lab/liquid/liquid.ts`, `frontend/src/lab/liquid/`.

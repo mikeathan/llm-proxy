@@ -1,5 +1,5 @@
 import { BufferAttribute, BufferGeometry, DataTexture, Group, LinearFilter, Mesh, MeshStandardMaterial, RedFormat, Vector4 } from 'three'
-import { noise } from '../noise'
+import { noise } from '../looks/noise'
 import { HELP } from './look'
 
 // What happens to the ground of a city (ADR-0192): it is burnt and strewn where its houses were hit, and a crater is a real hole in it, with a rim and what was

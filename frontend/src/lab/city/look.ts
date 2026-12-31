@@ -1,5 +1,5 @@
 import { Color, DataTexture, DoubleSide, FloatType, MeshDepthMaterial, MeshStandardMaterial, RGBAFormat, Vector2 } from 'three'
-import type { CityLook, CityTable } from '../../types/labCity'
+import type { CityLook, CityTable } from '../../types/lab/city'
 
 // How a city looks (ADR-0192): windows, shop fronts, glass and roofs worked out for each point from the metres it stands at, so no picture is needed and a wall
 // is as sharp from near as from far. What was done to a building is in a small table that both the picture and the shadows read.
@@ -121,6 +121,8 @@ const PAINT = `
     if (isGlass) mirror *= mix(vec3(1.0), wall * 1.6, 0.6);
     glassy = whole * mix(0.10 + 0.9 * pow(1.0 - abs(dot(out1, sight)), 4.0), 1.0, isGlass ? 0.42 : 0.12);
     lamps = night * whole * step(0.55, fract(one * 29.0)) * mix(vec3(1.0, 0.72, 0.38), vec3(0.75, 0.88, 1.0), step(0.8, fract(one * 53.0))) * (0.5 + one) * 1.1 * lit;
+    // A house that was harmed has no power.
+    lamps *= 1.0 - smoothstep(0.1, 0.35, harm);
     if (low > 0.5) { diffuseColor.rgb = base * (1.0 - 0.45 * win); glassy = 0.0; }
   } else if (low > 0.5) {
     diffuseColor.rgb = base;

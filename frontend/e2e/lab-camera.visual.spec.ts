@@ -2,9 +2,10 @@ import { expect, test, type Page } from '@playwright/test'
 import { lookAt } from './support/adminApi'
 import { frameOf, openLab, openStill } from './support/lab'
 import { inFrame } from './support/widgetFrame'
+import { LAB_BROWSER } from './support/labBrowser'
 
 // The camera of the Lab's stage (ADR-0199): never under the ground or the water, whatever moves it, until the owner sets it free; and how the owner goes about.
-test.use({ launchOptions: { args: ['--disable-features=LocalNetworkAccessChecks,LocalNetworkAccessChecksWebRTC,BlockInsecurePrivateNetworkRequests,PrivateNetworkAccessSendPreflights'] } })
+test.use({ launchOptions: LAB_BROWSER })
 
 const page3d = (scene: string) => `<div id="box"></div><script>
 const stage = stage3d(document.getElementById('box'), { height: 360, background: '#88aacc' })

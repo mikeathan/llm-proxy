@@ -7,7 +7,7 @@ import { useResponsiveLayout } from "../../composables/ui/useResponsiveLayout"
 import { inputsMoved } from "../../domain/labMessages"
 import { LAB_CONTROLS, LAB_INPUTS, LAB_INPUTS_HIDE, LAB_PHONE_BELOW, LAB_INPUTS_RESET, LAB_INPUTS_SHOW } from "../../constants/lab"
 import { formatFigure } from "../../utils/format/units"
-import type { LabInput } from "../../types/labFrame"
+import type { LabInput } from "../../types/lab/frame"
 
 // The inputs an experiment says it has (ADR-0200), laid out by this page, so that they look the same in every experiment. Over the picture (a wide screen and the
 // full screen) and on a phone they are put away until the button in the player's row is pressed (`shown`), so that nothing of the page's covers what is seen; an
