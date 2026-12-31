@@ -1,4 +1,5 @@
-import { BoxGeometry, Color, InstancedMesh, Matrix4, MeshStandardMaterial, Quaternion, Vector3 } from 'three'
+import { BoxGeometry, Color, Euler, InstancedMesh, Matrix4, MeshStandardMaterial, Quaternion, Vector3 } from 'three'
+import type { CitySolid, SlabPlace } from '../../types/lab/city'
 import type { LabLoose, LabLooseHandle } from '../../types/lab/physics'
 
 // Pieces of houses that come down (ADR-0193): only in a scene with a world, which moves them. What is left of the house and its rubble are the city's own.
@@ -67,4 +68,22 @@ export function debrisOf(chance: () => () => number) {
       mesh.visible = false
     },
   }
+}
+
+/** The shape of a slab against its length, and how high its middle lies. */
+export const SLAB = { thick: 0.25, deep: 0.65, lies: 0.12 }
+/** In metres: the longest slab, and the least of one, which grows by so much with each metre of the house's height; and its share of the house's narrower side. */
+const [LONGEST, LEAST, TALLER, SHARE] = [14, 2.5, 0.06, 0.45]
+/** They lie spread evenly round the middle, by this turn from one to the next, out to so much of the house's width. */
+const [TURN, OUT] = [2.4, 0.8]
+
+/** Where the broken walls and floors of a house come to lie: `n` slabs, by a number of its own so that no two heaps are alike. Worked out once, as it begins to
+ * fall: whether each lies within the walls is too much to ask in every picture. */
+export function slabsOf(s: Pick<CitySolid, 'x' | 'z' | 'width' | 'depth' | 'height'>, own: number, n: number, inside: (x: number, z: number) => boolean): SlabPlace[] {
+  const long = Math.min(LONGEST, Math.max(LEAST + s.height * TALLER, Math.min(s.width, s.depth) * SHARE))
+  return Array.from({ length: n }, (_v, r) => {
+    const [a, off] = [r * TURN + own, Math.sqrt((r + 0.5) / n) * OUT]
+    const [x, z] = [s.x + Math.cos(a) * off * s.width, s.z + Math.sin(a) * off * s.depth]
+    return { x, z, within: inside(x, z), turn: new Quaternion().setFromEuler(new Euler(Math.sin(a) * 0.5, a * 2, Math.cos(a * 3) * 0.5)), size: long * (0.7 + 0.3 * Math.sin(r * 5 + own)) }
+  })
 }

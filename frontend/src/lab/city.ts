@@ -1,10 +1,10 @@
-import { type BufferGeometry, BoxGeometry, CircleGeometry, Color, Euler, Group, InstancedMesh, Matrix4, Mesh, MeshStandardMaterial, PlaneGeometry, Quaternion, Vector3 } from 'three'
+import { type BufferGeometry, BoxGeometry, CircleGeometry, Color, Group, InstancedMesh, Matrix4, Mesh, MeshStandardMaterial, PlaneGeometry, Quaternion, Vector3 } from 'three'
 import type { LabSceneShares, LabStage, LabWaterFelt } from '../types/lab'
 import type { LabCityForce, LabLoose, LabStanding } from '../types/lab/physics'
-import type { CityPlan, CityStyle, LabCityBuilding, LabCityOptions } from '../types/lab/city'
+import type { CityPlan, CityStyle, LabCityBuilding, LabCityOptions, SlabPlace } from '../types/lab/city'
 import { blocksOf, NEAR } from './city/blocks'
 import { streetEndsOf } from './city/ends'
-import { debrisOf, pieceColour } from './city/debris'
+import { debrisOf, pieceColour, SLAB, slabsOf } from './city/debris'
 import { collapseOf } from './city/collapse'
 import { cityDust } from './city/dust'
 import { cityFires } from './city/fires'
@@ -217,7 +217,7 @@ function city(stage: LabStage, options: LabCityOptions = {}) {
   const rubble = new InstancedMesh(new BoxGeometry(1, 1, 1), new MeshStandardMaterial({ roughness: 1 }), most)
   const stones = Math.max(3, Math.min(RUBBLE, Math.floor((most - PILES) / (houses.length || 1))))
   /** Where the slabs of each house that has come down lie in the picture's list, and how many are its own. */
-  const slots = new Map<LabCityBuilding, { first: number; n: number }>()
+  const slots = new Map<LabCityBuilding, { first: number; n: number; lies: SlabPlace[] }>()
   let [laid, piled] = [0, 0]
   for (const mesh of [...cars.meshes, debris.mesh, rubble]) {
     mesh.frustumCulled = false
@@ -225,7 +225,7 @@ function city(stage: LabStage, options: LabCityOptions = {}) {
     mesh.userData = { shadowed: true, backdrop: true }
     root.add(mesh)
   }
-  const [m, q, none, stone] = [new Matrix4(), new Quaternion(), new Matrix4().makeScale(0, 0, 0), new Color()]
+  const [m, slabAt, slabSize, none, stone] = [new Matrix4(), new Vector3(), new Vector3(), new Matrix4().makeScale(0, 0, 0), new Color()]
   const clean = () => { slots.clear(); laid = piled = 0; for (let i = 0; i < rubble.count; i++) rubble.setMatrixAt(i, none); rubble.visible = false }
   for (let i = 0; i < rubble.count; i++) rubble.setColorAt(i, pieceColour(stone, undefined, i))
   clean()
@@ -277,7 +277,7 @@ function city(stage: LabStage, options: LabCityOptions = {}) {
     if (!heap) {
       const n = piled + PILE <= PILES ? PILE : stones
       if (laid + n > rubble.count) return
-      heap = { first: laid, n }
+      heap = { first: laid, n, lies: slabsOf(s, k, n, (x, z) => s.parts.some((part) => inside(part, x, z))) }
       laid += n
       if (n === PILE) piled += n
       slots.set(b, heap)
@@ -285,21 +285,17 @@ function city(stage: LabStage, options: LabCityOptions = {}) {
       for (let r = 0; r < n; r++) rubble.setColorAt(heap.first + r, pieceColour(stone, paint, r + k))
       rubble.instanceColor!.needsUpdate = true
     }
-    const { first, n } = heap
-    for (let r = 0; r < n; r++) {
-      const [a, off] = [r * 2.4 + k, Math.sqrt((r + 0.5) / n) * 0.8]
-      const big = grown * Math.min(14, Math.max(2.5 + s.height * 0.06, Math.min(s.width, s.depth) * 0.45)) * (0.7 + 0.3 * Math.sin(r * 5 + k))
+    heap.lies.forEach(({ x, z, within, turn, size }, r) => {
+      const big = grown * size
       // Within its walls on what still stands of the house, or it lies hidden inside it; outside them on the ground.
-      const [x, z] = [s.x + Math.cos(a) * off * s.width, s.z + Math.sin(a) * off * s.depth]
-      const stump = s.parts.some((part) => inside(part, x, z)) ? b.stands / metre : 0
-      m.compose(new Vector3(x, stump + big * 0.12, z), q.setFromEuler(new Euler(Math.sin(a) * 0.5, a * 2, Math.cos(a * 3) * 0.5)), new Vector3(big, big * 0.25, big * 0.65))
-      rubble.setMatrixAt(first + r, m)
-    }
+      const stump = within ? b.stands / metre : 0
+      rubble.setMatrixAt(heap.first + r, m.compose(slabAt.set(x, stump + big * SLAB.lies, z), turn, slabSize.set(big, big * SLAB.thick, big * SLAB.deep)))
+    })
     // Until something has fallen, none of it is drawn at all.
     rubble.visible = rubble.instanceMatrix.needsUpdate = true
   }
   const dust = cityDust(stage, metre, root.position)
-  const collapse = collapseOf({ show: (b, leanX, leanZ, fallen) => { show(b, leanX, leanZ); pile(b, fallen) }, wear: table.wear, dust: dust.at, metre })
+  const collapse = collapseOf({ show: (b, leanX, leanZ, fallen) => { show(b, leanX, leanZ); pile(b, fallen) }, wear: table.wear, dust: dust.at, metre, crowd: dust.crowd })
 
   // The stage fits its shadow to the scene; the lift that keeps a surface from shading itself goes by the size of the shadow's own dots, or it eats every small one.
   let aimed = false

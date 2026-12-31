@@ -7,7 +7,7 @@ const house = (index: number, height = 10) => ({ index, x: 0, z: 0, width: 8, de
 function made() {
   const worn = new Map<number, [number, number]>()
   const dusty: number[] = []
-  const collapse = collapseOf({ show: () => {}, wear: (who, held, char) => worn.set(who, [held, char]), dust: (b) => dusty.push(b.index), metre: 1 })
+  const collapse = collapseOf({ show: () => {}, wear: (who, held, char) => worn.set(who, [held, char]), dust: (b) => dusty.push(b.index), metre: 1, crowd: 46 })
   const run = (seconds: number) => { for (let i = 0; i < seconds * 20; i++) collapse.step(0.05) }
   return { collapse, run, worn, dusty }
 }
@@ -94,5 +94,30 @@ describe('a house made whole again', () => {
     collapse.bring(b, { to: 1, leanX: 0, leanZ: 0 })
     run(0.1)
     expect([b.stands, worn.get(3)![0]]).toEqual([10, 1])
+  })
+})
+
+describe('the dust of a whole city that comes down', () => {
+  const down = (houses: number, crowd: number) => {
+    const puffs: { who: number; step: number; many: number }[] = []
+    let step = 0
+    const collapse = collapseOf({ show: () => {}, wear: () => {}, dust: (b, _t, many) => puffs.push({ who: b.index, step, many }), metre: 1, crowd })
+    for (let i = 0; i < houses; i++) collapse.bring(house(i), { to: 1, leanX: 0, leanZ: 0 })
+    for (; step < 200; step++) collapse.step(1 / 30)
+    return puffs
+  }
+  it('is no more than the picture has puffs for, and comes from all over it', () => {
+    const puffs = down(3000, 46)
+    const each = new Map<number, number>()
+    for (const p of puffs) each.set(p.step, (each.get(p.step) ?? 0) + 1)
+    expect(Math.max(...each.values())).toBeLessThan(40)
+    expect(puffs.length).toBeGreaterThan(300)
+    for (let part = 0; part < 6; part++) expect(puffs.filter((p) => Math.floor(p.who / 500) === part).length).toBeGreaterThan(30)
+    expect(Math.max(...puffs.map((p) => p.many))).toBeGreaterThan(10)
+  })
+  it('is what it was for a street of houses', () => {
+    const puffs = down(20, 46)
+    expect(puffs.length).toBeGreaterThan(20 * 6)
+    expect(puffs.every((p) => p.many === 1)).toBe(true)
   })
 })

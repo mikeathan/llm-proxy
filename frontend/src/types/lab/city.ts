@@ -2,7 +2,7 @@ import type { LabAlarm } from './field'
 import type { LabWaterFelt } from '.'
 import type { MapTile } from '../places'
 import type { LabLoose, LabLooseHandle } from './physics'
-import type { Color, DataTexture, Material, MeshStandardMaterial, Vector2 } from 'three'
+import type { Color, DataTexture, Material, MeshStandardMaterial, Quaternion, Vector2 } from 'three'
 
 // The Lab's cities (ADR-0192): what the page and the frame hand each other, and what the frame draws them from.
 
@@ -90,11 +90,16 @@ export interface CityTable {
   clear(): void
 }
 /** What a falling house tells the city that draws it (lab/city/collapse.ts). `metre` is in the units of its sizes. */
+/** Where a slab of a fallen house lies, in metres from the city's middle, how long it is, and whether that is within the walls. */
+export interface SlabPlace { x: number; z: number; within: boolean; turn: Quaternion; size: number }
 export interface LabCollapseShows {
   show(b: LabCityBuilding, leanX: number, leanZ: number, fallen: number): void
   wear(who: number, held: number, char: number): void
-  dust(b: LabCityBuilding, fallen: number): void
+  /** A puff at the foot of a house; where so many fall at once that not each can have its own, it stands for `many`. */
+  dust(b: LabCityBuilding, fallen: number, many: number): void
   metre: number
+  /** So many houses that fall at once there is dust for. */
+  crowd: number
 }
 export interface LabCollapse {
   bring(b: LabCityBuilding, to: { to: number; leanX: number; leanZ: number }): void

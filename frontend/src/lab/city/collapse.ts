@@ -10,7 +10,10 @@ const [TAKES, PER_METRE] = [1.4, 0.03]
 /** Seconds of heat that turn a house black. */
 const CHARS_S = 9
 /** Seconds between the clouds of dust at the foot of a house that falls. */
-const DUST_S = 0.18
+export const DUST_S = 0.18
+
+/** The dust of a house whose turn has not been set. */
+const NOT_YET = -1
 
 interface Fall { from: number; to: number; age: number; takes: number; leanX: number; leanZ: number; dust: number; t: number }
 
@@ -25,17 +28,21 @@ export function collapseOf(shows: LabCollapseShows): LabCollapse {
     // What of the house is still whole: none of it is, of one that is not falling.
     shows.wear(b.index, f && !broken.has(b) ? 1 - f.t : 0, heated.get(b)?.char ?? 0)
   }
+  /** Which house is to raise the next dust, by another chance than when it starts. */
+  const turn = (b: LabCityBuilding) => (b.index * 0.5698402909 + 0.17) % 1
   function fall(dt: number) {
+    // Past what there is dust for the houses take turns: all at once they would use up every puff in one picture and leave none for the next.
+    const many = Math.max(1, falling.size / shows.crowd)
     for (const [b, f] of falling) {
       f.age += dt
       if (f.age <= 0) continue
       f.t = Math.min(1, f.age / f.takes)
       const gone = f.t * f.t
       b.stands = f.from + (f.to - f.from) * gone
-      f.dust -= dt
+      f.dust = f.dust < 0 ? DUST_S * (many - 1) * turn(b) : f.dust - dt
       if (f.dust <= 0 && f.t < 1) {
-        f.dust = DUST_S
-        shows.dust(b, f.t)
+        f.dust = DUST_S * many
+        shows.dust(b, f.t, many)
       }
       if (f.t >= 1) {
         falling.delete(b)
@@ -65,7 +72,7 @@ export function collapseOf(shows: LabCollapseShows): LabCollapse {
       }
       const takes = TAKES + (b.height / shows.metre) * PER_METRE
       // One that already came down once does not wait, nor is it whole again: it only settles farther.
-      falling.set(b, { from: b.stands, to, age: broken.has(b) ? 0 : -(SOONEST + SPREAD * luck(b)), takes, leanX, leanZ, dust: 0, t: 0 })
+      falling.set(b, { from: b.stands, to, age: broken.has(b) ? 0 : -(SOONEST + SPREAD * luck(b)), takes, leanX, leanZ, dust: NOT_YET, t: 0 })
       wear(b)
     },
     heat(b, much) {
