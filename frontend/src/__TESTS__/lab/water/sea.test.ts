@@ -176,3 +176,21 @@ describe('the key light under a dark sky', () => {
     expect(seenBy(day).getHex()).toBe(day.getHex())
   })
 })
+
+describe('water where there is no air', () => {
+  it('freezes, and stands still until the scene is put back', () => {
+    const { stage, run } = labStage()
+    const sea = water(stage, { size: 40, cells: 20, level: 0, ground: () => -3 })
+    run(1)
+    expect(sea.uniforms.ice.value).toBe(0)
+    Object.assign(stage.scene.userData, { vacuum: true })
+    run(5)
+    expect(sea.uniforms.ice.value).toBe(1)
+    sea.wave('west', 2)
+    const top = sea.heightAt(-15, 0)
+    run(2)
+    expect(sea.heightAt(-15, 0)).toBe(top)
+    sea.reset()
+    expect(sea.uniforms.ice.value).toBe(0)
+  })
+})

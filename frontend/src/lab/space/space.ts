@@ -1,11 +1,12 @@
 import { BufferGeometry, Color, Group, HemisphereLight, LineBasicMaterial, LineLoop, PointLight, Vector3, Vector4 } from 'three'
 import type { LabFrameClock, LabSceneShares, LabStage } from '../../types/lab'
 import type { LabPoint } from '../../types/labPhysics'
-import type { LabBody, LabLamp as Lamp, LabPlanet, LabPlanetOptions, LabSpace, LabSpaceOptions, LabSunOptions, LabWorldKind, LabWorldLook, LabWorldName, LabWay as Way } from '../../types/labSpace'
+import type { LabBody, LabImpact, LabLamp as Lamp, LabPlanet, LabPlanetOptions, LabSpace, LabSpaceOptions, LabSunOptions, LabWorldKind, LabWorldLook, LabWorldName, LabWay as Way } from '../../types/labSpace'
 import { starField, sunBall, worldOf } from './bodies'
 import { FACTS } from './facts'
 import { LOOKS } from './looks'
 import { seedOf } from '../city/invent'
+import { impactsOn } from './impacts'
 import { pathOf, placeOn } from './orbit'
 import { vec } from '../vec'
 
@@ -44,6 +45,8 @@ export function space(stage: LabStage, given: LabSpaceOptions = {}, clock = (glo
   const lamp: Lamp = { value: new Vector4(1, 0.4, 0.5, 0) }
   let lit: LabBody | null = null
   const moving: Moving[] = []
+  const worlds: LabImpact[] = []
+  const impacts = impactsOn(scene, () => worlds)
   const boiling: { value: number }[] = []
 
   const light = () => {
@@ -98,7 +101,7 @@ export function space(stage: LabStage, given: LabSpaceOptions = {}, clock = (glo
     const look = lookOf(name, o)
     const facts = isKnown(name) ? FACTS[name] : null
     const radius = sure(o.radius, 1)
-    const { ball, leaning, veil } = worldOf(renderer, radius, look, lamp, seedOf(o.seed, moving.length))
+    const { ball, leaning, veil, struck } = worldOf(renderer, radius, look, lamp, seedOf(o.seed, moving.length))
     leaning.rotation.z = -sure(o.tilt, facts?.tilt ?? 0) * DEGREE
     const around = o.around
     const goes = around !== undefined || o.distance !== undefined
@@ -116,6 +119,8 @@ export function space(stage: LabStage, given: LabSpaceOptions = {}, clock = (glo
     const m: Moving = { body, way, round: () => (isBody(around) ? around.position : still!), start: sure(o.start, 0), gone: 0, turned: 0, veil, line }
     moving.push(m)
     place(m)
+    worlds.push({ ball, radius, struck })
+    shares.orbit = true
     return body
   }
 
@@ -126,6 +131,7 @@ export function space(stage: LabStage, given: LabSpaceOptions = {}, clock = (glo
         m.gone = m.turned = 0
         place(m)
       }
+      impacts.reset()
     },
   }
   stage.onFrame((dt) => {
@@ -138,6 +144,7 @@ export function space(stage: LabStage, given: LabSpaceOptions = {}, clock = (glo
       if (m.body.day) m.turned += by / m.body.day
       place(m)
     }
+    impacts.step(dt)
   })
   clock?.beforeRestart(self.reset)
   return self

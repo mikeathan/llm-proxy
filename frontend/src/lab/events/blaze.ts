@@ -1,3 +1,4 @@
+import { airless } from '../field/air'
 import { Vector3 } from 'three'
 import type { LabBlazing, LabPuff, LabSceneShares, LabStage } from '../../types/lab'
 import { isSmall } from '../small'
@@ -37,7 +38,7 @@ export function blazeOf(stage: LabStage, houses: {
   const far = (h: LabBlazing, x: number, z: number) => Math.hypot(h.centre.x - x, h.centre.z - z) - Math.max(h.size.x, h.size.z) / 2
 
   function light(h: LabBlazing) {
-    if (!shares.vacuum && h.root.visible && !alight.has(h) && !wet(h)) alight.set(h, 0)
+    if (!airless(shares) && h.root.visible && !alight.has(h) && !wet(h)) alight.set(h, 0)
   }
   function near(x: number, z: number, within: number): Spot | null {
     for (const h of alight.keys()) if (far(h, x, z) < within) return { x: h.centre.x, z: h.centre.z }

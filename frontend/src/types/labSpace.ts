@@ -73,6 +73,11 @@ export interface LabBody {
   position: Vector3
   radius: number
 }
+/** The craters of one world: where on its ball and how wide (angular radius in w), and how hot each still is. */
+export interface LabStruck { impacts: { value: Vector4[] }; impactHeat: { value: number[] } }
+/** A world that can be struck (lab/space/impacts.ts). */
+export interface LabImpact { ball: Mesh; radius: number; struck: LabStruck }
+
 export interface LabPlanet extends LabBody {
   /** Seconds for once round, and for once round itself; to be set as time goes on. */
   year: number

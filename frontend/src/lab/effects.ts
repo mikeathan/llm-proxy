@@ -1,4 +1,5 @@
 import { BackSide, BufferAttribute, Color, DoubleSide, Mesh, type PerspectiveCamera, PlaneGeometry, type Scene, ShaderMaterial, SphereGeometry, Vector3, Vector4, type WebGLRenderer, SRGBColorSpace } from 'three'
+import { airless } from './field/air'
 import { makeRig } from '../utils/canvas/sceneEffects'
 import { noise, noisePicture, texture } from './looks/noise'
 import { beam } from './sky/beam'
@@ -141,6 +142,7 @@ void main() {
   facing = normalize(mat3(modelMatrix) * n); place = w.xyz; gl_Position = projectionMatrix * viewMatrix * w;
 }`
 const WATER_FRAGMENT = `
+uniform float ice;
 uniform sampler2D grain; uniform vec3 deep; uniform vec3 shallow; uniform vec3 silt; uniform vec3 top; uniform vec3 horizon; uniform vec3 sun; uniform vec3 sunColor; uniform float time; uniform float unit; uniform float fathom; uniform float film; uniform float ripples;
 varying vec3 place; varying vec3 facing; varying float vFoam; varying float vMud; varying vec2 vRuns; varying float vDeep; varying float vStain;
 uniform vec4 rings[${MOST_RINGS}]; uniform float metre;
@@ -234,6 +236,9 @@ void main() {
   float there = max(max(white, muddy), clear) * smoothstep(0.0, film, vDeep);
   // Under water too thin to see, the ground it wetted is seen as it is where there is none.
   float wetted = min(0.8, vStain) * step(0.05, vStain) * (1.0 - smoothstep(film * 0.5, film * 3.0, vDeep)) * smoothstep(0.1, 0.55, lace + vStain * 0.3);
+  // With no air the water boils off and what is left freezes: white and still.
+  colour = mix(colour, vec3(0.78, 0.86, 0.92) * (0.45 + 0.55 * max(dot(n, sun), 0.0)) * (0.85 + 0.3 * lace), ice * 0.9);
+  there = mix(there, smoothstep(0.0, film, vDeep), ice);
   float both = there + wetted * (1.0 - there);
   vec3 under = silt * (0.22 + 0.4 * max(sun.y, 0.0)) * (0.7 + 0.6 * lace);
   gl_FragColor = vec4((colour * there + under * wetted * (1.0 - there)) / max(both, 0.001), both);${FINISH}
@@ -243,6 +248,8 @@ const WATER_CELLS = 128
 const STAIN_LIFT = 0.12
 /** As many on a phone, which works out each of them more slowly. */
 const PHONE_CELLS = 96
+/** So long water takes to boil off and freeze where there is no air, in seconds, and how often it is seen to spit meanwhile. */
+const [FREEZES, SPITS] = [4, 20]
 const MOST_CELLS = 200
 
 /** The sea, a lake or a flood: a square of moving water with a still sea round it to the horizon. */
@@ -262,7 +269,7 @@ function water(stage: LabStage, options: LabWaterOptions = {}) {
     polygonOffset: true, polygonOffsetFactor: -1, polygonOffsetUnits: -24,
     uniforms: {
       grain: { value: noisePicture() }, deep: { value: new Color(options.deep ?? '#06304a') }, shallow: { value: new Color(options.shallow ?? '#2fa39c') }, silt: { value: new Color(options.mud ?? '#6b5a3f') }, top: { value: air?.top ?? haze }, horizon: { value: haze },
-      sun: { value: air?.sun ?? new Vector3(0.5, 0.6, 0.4).normalize() }, sunColor: { value: air?.sunColor ?? new Color('#ffffff') }, time: { value: 0 }, unit: { value: size / 2 }, fathom: { value: fathom }, film: { value: flow?.film ?? DRY }, ripples: { value: ripples },
+      sun: { value: air?.sun ?? new Vector3(0.5, 0.6, 0.4).normalize() }, sunColor: { value: air?.sunColor ?? new Color('#ffffff') }, time: { value: 0 }, ice: { value: 0 }, unit: { value: size / 2 }, fathom: { value: fathom }, film: { value: flow?.film ?? DRY }, ripples: { value: ripples },
       waves: { value: Array.from({ length: MOST_WAVES }, (_w, i) => new Vector4(...(swell[i] ?? [0, 0, 0, 0]))) }, side: { value: swell.length ? size : 0 }, crest: { value: STEEP },
     },
   })
@@ -333,7 +340,16 @@ function water(stage: LabStage, options: LabWaterOptions = {}) {
   const e = size / 2
   let now = 0
   let drawn = false
+  let frozen = 0
+  /** Whether it is ice by now. Until then, where there is no air, it spits as it boils. */
+  function freezes(dt: number): boolean {
+    frozen = airless(shares) ? Math.min(1, frozen + dt / FREEZES) : 0
+    material.uniforms.ice!.value = frozen
+    if (frozen > 0 && frozen < 1 && Math.random() < SPITS * dt) splashes.splash({ x: (Math.random() - 0.5) * size, y: level, z: (Math.random() - 0.5) * size, speed: size / 8, radius: size / 80 })
+    return frozen >= 1
+  }
   const update = (dt: number, time: number) => {
+    if (drawn && freezes(dt)) return
     now = time
     material.uniforms.time!.value = time
     material.uniforms.metre!.value = shares.metre ?? 1
@@ -396,7 +412,7 @@ function water(stage: LabStage, options: LabWaterOptions = {}) {
     block: (x: number, z: number, width: number, deep: number, turn?: number) => flow?.block(x, z, width, deep, turn),
     fill: (x: number, z: number, width: number, deep: number, to: number, turn?: number) => flow?.fill(x, z, width, deep, to, turn),
     /** Drawn at once, since a paused stage does not call for the next step. */
-    reset() { flow?.reset(); carried?.reset(); wash?.reset(); wreckage?.reset(); breaks?.reset(); splashes.clear(); own.foam.array.fill(0); update(0, now) },
+    reset() { flow?.reset(); carried?.reset(); wash?.reset(); wreckage?.reset(); breaks?.reset(); splashes.clear(); own.foam.array.fill(0); frozen = 0; material.uniforms.ice!.value = 0; update(0, now) },
   }
 }
 

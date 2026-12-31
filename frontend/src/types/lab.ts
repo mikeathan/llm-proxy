@@ -272,8 +272,10 @@ export interface LabSceneShares {
   flash?: { value: number; from: Vector3; last?: number }
   /** What happens in the scene and what reads it (lab/field/field.ts). */
   field?: LabField
-  /** A place with no air (fx.world on the moon or in space): no wave goes out there. */
+  /** A place with no air (fx.world on the moon or in space): no wave goes out there. Ask `airless` (lab/field/air.ts). */
   vacuum?: boolean
+  /** There are worlds of fx.space: with nothing of a place among them, there is no air. */
+  orbit?: boolean
   /** The top of the ground or the water at a place, as the camera knows it (lab/camera/cameraFloor.ts). */
   topAt?: (x: number, z: number) => number | null
   /** The light the page chose for its stage, and whether it left the background as it was. */
@@ -309,7 +311,7 @@ export interface LabRuins {
   shake: (metres: number, seconds: number) => void
   /** One look at what stands, `seconds` after the last. */
   flood: (force: LabWaterForce, seconds: number) => void
-  /** `up`: how high over the ground it went off. */
+  /** `hidden`: what is behind something from where it went off. */
   blast: (x: number, z: number, radius: number, hidden?: LabHidden) => void
   /** Breaks one thing, whatever its size or make, its parts flying `way`; false where there is no room for a piece of it. */
   knock: (thing: Object3D, way: Vector3) => boolean

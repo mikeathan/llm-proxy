@@ -1,3 +1,4 @@
+import { airless } from '../field/air'
 import type { LabPuff, LabSceneShares, LabStage } from '../../types/lab'
 import type { LabCityBuilding } from '../../types/labCity'
 
@@ -25,7 +26,7 @@ export function cityFires(stage: LabStage, metre: number) {
     get burning() { return burning.length },
     /** Sets some of these houses alight for so many seconds. */
     light(houses: readonly LabCityBuilding[], seconds = USUAL_S) {
-      if ((stage.scene.userData as LabSceneShares).vacuum) return
+      if (airless(stage.scene.userData as LabSceneShares)) return
       const fresh = houses.filter((b) => b && !burning.some((f) => f.house === b))
       const some = Math.min(A_CALL, MOST - burning.length, Math.ceil(fresh.length / 6))
       for (let n = 0; n < some; n++) {

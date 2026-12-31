@@ -1,3 +1,4 @@
+import { airless } from '../field/air'
 import { Vector3 } from 'three'
 import type { LabPuff, LabSceneShares, LabStage } from '../../types/lab'
 import type { LabWildfire, LabWildfireGround } from '../../types/labLand'
@@ -59,7 +60,7 @@ export function wildfireOf(stage: LabStage, ground: LabWildfireGround): LabWildf
     return wooded[i]! > 0 ? 'wood' : ground.bare ? null : 'grass'
   }
   function light(i: number) {
-    if (i < 0 || shares.vacuum || state[i] !== State.Green || !fuel(i) || (shares.rain ?? 0) > DOUSES) return false
+    if (i < 0 || airless(shares) || state[i] !== State.Green || !fuel(i) || (shares.rain ?? 0) > DOUSES) return false
     state[i] = State.Burning
     age[i] = 0
     burning.push(i)

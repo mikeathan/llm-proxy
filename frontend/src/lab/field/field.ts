@@ -1,3 +1,4 @@
+import { airless } from './air'
 import { shelterOf } from './shelter'
 import type { LabCause, LabField, LabHidden, LabReactor } from '../../types/lab/field'
 import type { LabFrameClock, LabSceneShares, LabStage } from '../../types/lab'
@@ -69,7 +70,7 @@ export function fieldOf(stage: LabStage, clock = (globalThis as { labClock?: Lab
     add(reactor, early) { if (early) reactors.unshift(reactor); else reactors.push(reactor) },
     strike(given) {
       // With no air there is no wave: what strikes there still throws the ground about.
-      const reaches = given.wave && shares.vacuum ? { ...given, radius: Math.min(given.radius, given.crater ?? 0) } : given
+      const reaches = given.wave && airless(shares) ? { ...given, radius: Math.min(given.radius, given.crater ?? 0) } : given
       if (!(reaches.radius > 0) || !Number.isFinite(reaches.x + reaches.z)) return
       const near = wrecksTo(reaches)
       const cause = { ...reaches, hidden: hiddenFrom(reaches.x, reaches.z, near, reaches.up ?? 0) }
@@ -77,7 +78,7 @@ export function fieldOf(stage: LabStage, clock = (globalThis as { labClock?: Lab
       for (const r of heard()) r.react?.(cause)
     },
     dig(x, z, radius) { heard().some((r) => r.dig?.(x, z, radius)) },
-    ignite(x, z) { if (!shares.vacuum && Number.isFinite(x + z)) for (const r of heard()) r.ignite?.(x, z) },
+    ignite(x, z) { if (!airless(shares) && Number.isFinite(x + z)) for (const r of heard()) r.ignite?.(x, z) },
     fire(x, z, within) {
       for (const r of heard()) {
         const found = r.fire?.(x, z, within)
