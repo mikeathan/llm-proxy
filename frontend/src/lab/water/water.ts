@@ -1,4 +1,5 @@
-import type { LabFlowingWater, LabIncomingWave, LabWaterOptions, LabWaterSide } from '../../types/lab'
+import { give, settle } from './lakes'
+import type { Lake, LabFlowingWater, LabIncomingWave, LabWaterOptions, LabWaterSide } from '../../types/lab'
 
 // Water that flows, for the Lab's stage: the shallow water rules on a square grid, as columns with a flow between each two, after the pipes of Mei, Decaudin and Hu (2007). A wave goes at
 // sqrt(g·depth), so it slows and steepens as it nears a shore, runs up over land, goes round an island and drains back, with none of it scripted.
@@ -87,8 +88,14 @@ export function shallowWater(size: number, n: number, level: number, ground: Non
   const sea = Float32Array.from(rest)
   const start = Float32Array.from(depth)
   let film = filmOf(size)
+  /** The lakes the page filled, and those whose hollow is still to be found: a picture later, when the walls of the scene stand. */
+  let lakes: Lake[] = []
+  let unsought: Lake[] = []
+  let waited = false
   /** How many walls or houses stand on each cell: where any does, no water goes in. */
   const solid = new Uint16Array(n * n)
+  /** How high what stands on a cell reaches, where a world's thing is what stands there. */
+  const tops = new Float32Array(n * n).fill(-Infinity)
   let gravity = G
   /** For how long nothing has moved, in seconds: after REST of them it is not worked out until something is written to it. */
   let calm = 0
@@ -262,7 +269,12 @@ export function shallowWater(size: number, n: number, level: number, ground: Non
     }
   }
   function advance(dt: number) {
-    if (!(dt > 0) || calm >= REST) return
+    if (!(dt > 0)) return
+    if (unsought.length) {
+      if (waited) { for (const lake of unsought.splice(0)) settle(basin, lake); stir() }
+      waited = !waited
+    }
+    if (calm >= REST) return
     before.set(depth)
     let deepest = DRY
     for (const d of depth) if (d > deepest) deepest = d
@@ -287,6 +299,7 @@ export function shallowWater(size: number, n: number, level: number, ground: Non
     }
     return out
   }
+  const basin = { n, land, sea, start, depth, solid, tops }
   return {
     cell, land, depth, advance, xOf, zOf, indexOf,
     /** Nothing of it moves, and nothing will until something is written to it. */
@@ -341,7 +354,7 @@ export function shallowWater(size: number, n: number, level: number, ground: Non
       return (off) => here.reduce((sum, wave) => sum + liftOf(wave, speed * wave.time + off), 0)
     },
     /** Something solid that water goes round, never through: `width` along x and `deep` along z, turned round y as a mesh is. `remove` takes it away again. */
-    block(x: number, z: number, width: number, deep: number, turn = 0) {
+    block(x: number, z: number, width: number, deep: number, turn = 0, top = -Infinity) {
       const [c, s] = [Math.cos(turn), Math.sin(turn)]
       // Thinner than this a wall slips between the cells, and the water through it.
       const least = cell * (Math.abs(c) + Math.abs(s)) * 1.001
@@ -349,13 +362,14 @@ export function shallowWater(size: number, n: number, level: number, ground: Non
       stir()
       for (const i of cells) {
         solid[i]!++
+        tops[i] = Math.max(tops[i]!, top)
         depth[i] = rest[i] = alongX[i] = alongZ[i] = 0
         if (i % n > 0) alongX[i - 1] = 0
         if (i >= n) alongZ[i - n] = 0
       }
       return {
         remove() {
-          for (const i of cells) if (--solid[i]! === 0) rest[i] = sea[i]!
+          for (const i of cells) if (--solid[i]! === 0) { rest[i] = sea[i]!; tops[i] = -Infinity }
           stir()
           cells = []
         },
@@ -369,10 +383,18 @@ export function shallowWater(size: number, n: number, level: number, ground: Non
       // A level under all of the ground it is asked for would leave it dry: the page took the floor to be at 0, so it is a depth above the lowest of it.
       const lowest = Math.min(...cells.filter((i) => !solid[i]).map((i) => land[i]!))
       const level = to > 0 && lowest >= to && cells.every((i) => sea[i]! <= 0) ? lowest + to : to
+      // A lake filled here before gives back what it spread to: this one may be lower.
+      const named = new Set(cells)
+      for (const lake of lakes.filter((l) => l.cells.some((i) => named.has(i)))) give(basin, lake, sea)
+      lakes = lakes.filter((l) => !l.cells.some((i) => named.has(i)))
       for (const i of cells) {
         start[i] = Math.max(sea[i]!, level - land[i]!)
         if (!solid[i]) depth[i] = start[i]!
       }
+      const lake: Lake = { level, cells, added: [] }
+      lakes.push(lake)
+      unsought = [...unsought.filter((l) => lakes.includes(l)), lake]
+      waited = false
     },
     /** A long wave that comes in over one side and travels away from it. */
     wave(side: LabWaterSide, height: number, width = size / 12) {

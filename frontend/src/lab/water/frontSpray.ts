@@ -8,8 +8,8 @@ import type { LabStage } from '../../types/lab'
 /** How white, how many films deep and how fast (in cells a second) water has to be to throw anything. */
 const [WHITE, DEEP, FAST] = [0.3, 4, 0.6]
 /** Places looked at in a step, and the most puffs a second. */
-const [LOOKS, MOST] = [700, 650]
-const PUFFS = 1600
+const [LOOKS, MOST] = [1100, 1100]
+const PUFFS = 2600
 
 interface Flowing { n: number; film: number; foam: Float32Array; depth: Float32Array; runs: Float32Array; cell?: number }
 
@@ -41,7 +41,7 @@ export function frontSpray(stage: LabStage) {
         puffs.emit({
           position: [(i % n) * cell - size / 2 + (Math.random() - 0.5) * cell, tops[i]!, Math.floor(i / n) * cell - size / 2 + (Math.random() - 0.5) * cell],
           velocity: [runs[2 * i]! * 0.8, mist ? up * 0.35 : up, runs[2 * i + 1]! * 0.8],
-          scatter: up * 0.3, size: cell * (mist ? 0.9 : 0.35), grow: mist ? 2 : 1.2, life: mist ? 1.8 : 1, opacity: mist ? 0.3 : 0.75,
+          scatter: up * 0.3, size: cell * (mist ? 0.45 : 0.18), grow: mist ? 2 : 1.2, life: mist ? 1.6 : 1, opacity: mist ? 0.2 : 0.65,
         })
       }
     },

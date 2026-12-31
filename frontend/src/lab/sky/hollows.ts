@@ -2,7 +2,7 @@
 // priority flood).
 
 /** A heap of cells by the level they stand at, the lowest first. */
-function heapOf() {
+export function heapOf() {
   const items: [number, number][] = []
   const swap = (a: number, b: number) => { [items[a], items[b]] = [items[b]!, items[a]!] }
   return {

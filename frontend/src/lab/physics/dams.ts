@@ -9,6 +9,8 @@ import type { Thing } from './thing'
 
 /** A wall must stand so much above the land it is on, in metres, to hold anything back. */
 const RISES = 0.5
+/** A wall says how high a lake behind it may stand only where it is so thick, in metres: a rail or a lamp post on a dam is no part of its height. */
+const THICK = 1
 /** What is flatter than this share of its narrower side is a floor or a sheet of ground, not a wall. */
 const SHEET = 0.15
 /** A thing this wide both ways, as a share of the water's square, is the ground itself. */
@@ -83,7 +85,7 @@ export function damsOf(shares: LabSceneShares) {
       loosen(thing)
       const boxes = thing.solids.map((solid) => placed(thing, solid)).filter((box) => holds(box, bed, metre))
       const { p, q } = thing
-      held.set(thing, { pose: [p.x, p.y, p.z, q.y, q.w], walls: boxes.map((box) => barrier(box.x, box.z, box.width, box.deep, box.turn)) })
+      held.set(thing, { pose: [p.x, p.y, p.z, q.y, q.w], walls: boxes.map((box) => barrier(box.x, box.z, box.width, box.deep, box.turn, Math.min(box.width, box.deep) >= THICK * metre ? box.high : -Infinity)) })
     }
   }
 }

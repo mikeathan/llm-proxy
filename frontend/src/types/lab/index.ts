@@ -9,6 +9,8 @@ import type { LabCityShare, LabThing, LabWorldShare } from './physics'
 import type { WidgetFault } from '../widgets'
 
 export type LabState = 'building' | 'ready' | 'failed'
+/** What the Lab's tab says: a build is waited for, or one ended that the owner has not seen. */
+export type LabMark = LabState
 
 /** What an experiment is for, which decides how its page is written; '' leaves it to the model. */
 export type LabPurpose = '' | 'scene' | 'explain' | 'code'
@@ -257,7 +259,7 @@ export interface LabSceneShares {
   /** Puts so much water, in cubic units, round a place, or takes it away: what a thing pushes aside. */
   displace?: (x: number, z: number, radius: number, volume: number) => void
   /** Stands something solid in the flowing water (fx.world, for what is fixed and dams it). */
-  barrier?: (x: number, z: number, width: number, deep: number, turn: number) => LabWaterWall
+  barrier?: (x: number, z: number, width: number, deep: number, turn: number, top: number) => LabWaterWall
   /** The land under the flowing water: its heights on a square grid, row by row along z. */
   bed?: { size: number; cells: number; land: Float32Array }
   /** How fast things fall, in units a second squared, where the scene has a world (fx.world). */
@@ -347,7 +349,7 @@ export interface LabFlowingWater {
   push: (x: number, z: number, radius: number, amount: number) => void
   displace: (x: number, z: number, radius: number, volume: number) => void
   wave: (side: LabWaterSide, height: number, width?: number) => void
-  block: (x: number, z: number, width: number, deep: number, turn?: number) => LabWaterWall
+  block: (x: number, z: number, width: number, deep: number, turn?: number, top?: number) => LabWaterWall
   fill: (x: number, z: number, width: number, deep: number, to: number, turn?: number) => void
   reset: () => void
 }
@@ -400,3 +402,6 @@ export interface LabHull {
   over: BufferGeometry
   floor: BufferGeometry
 }
+
+/** A lake a page filled (lab/water/lakes.ts): how high it stands, the cells it was asked for, and those it spread to. */
+export interface Lake { level: number; cells: number[]; added: number[] }

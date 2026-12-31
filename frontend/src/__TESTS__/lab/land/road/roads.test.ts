@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { roadsOf } from '../../../lab/land/roads'
+import { roadsOf } from '../../../../lab/land/road/roads'
 
 const along = (more: Partial<Parameters<typeof roadsOf>[1]> = {}) => ({ metre: 1, level: null, closed: () => false, own: () => false, ...more })
 /** The corners of the road's surface: what is stone belongs to a bridge's walls and piers. */

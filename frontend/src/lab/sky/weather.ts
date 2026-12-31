@@ -77,8 +77,9 @@ const LAID_VERTEX = `#include <project_vertex>
 const [SPOTS, HOT] = [8, 6]
 /** The points of a side of the picture of a land's hollows and streams, and how deep, in metres, is as deep as it tells. */
 const [HOLLOWS, DEEPEST] = [256, 0.4]
-/** A stream shows where so many cells drain through one, and is at its fullest at so many times that. */
-const [STREAM, FULL] = [40, 40]
+/** A stream shows where so much land drains through a place, in square metres, and never where fewer cells than this do; it is at its fullest at so many times
+ * that. One is as wide as a cell of the picture: where that is many metres it would be a road drawn over the hills, and it shows the fainter. */
+const [CATCHMENT, STREAM, FULL, NARROW] = [6000, 60, 40, 2.5]
 /** What faces the sky and has nothing over it is covered with snow, or shines with water. */
 const LAID_COLOUR = `{ vec3 face = normalize(cross(dFdx(vWeather), dFdy(vWeather)));
   // A wall asks just outward of itself: right over it is the edge of its own roof, which the picture from above hits and misses by turns, in bands.
@@ -112,13 +113,13 @@ const LAID_COLOUR = `{ vec3 face = normalize(cross(dFdx(vWeather), dFdy(vWeather
     vec4 run = texture2D(weatherHollow, uvR);
     // Only over the land's own square: beyond it the picture's edge would be drawn out into straight lines.
     float inside = step(abs(uvR.x - 0.5), 0.49) * step(abs(uvR.y - 0.5), 0.49);
-    stream = inside * smoothstep(0.05, 0.6, run.g) * smoothstep(0.0, 0.3, weatherRain) * smoothstep(0.2, 0.7, weatherLaid.y) * open * (1.0 - weatherSnow) * smoothstep(0.35, 0.7, up);
+    stream = inside * smoothstep(0.1, 0.85, run.g) * smoothstep(0.0, 0.3, weatherRain) * smoothstep(0.2, 0.7, weatherLaid.y) * open * (1.0 - weatherSnow) * smoothstep(0.35, 0.7, up);
     vec2 way = run.ba * 2.0 - 1.0;
     // Two pictures of the water that go the same way, each begun anew while the other is the one seen, or the turns of the way would tear it.
     float one = fract(weatherTime * 0.8), two = fract(weatherTime * 0.8 + 0.5);
     vec2 on = vWeather.xz / (weatherMetre * 1.3);
     float ripple = mix(weatherNoise(on - way * one * 2.4), weatherNoise(on - way * two * 2.4 + 37.0), abs(2.0 * one - 1.0));
-    glint = smoothstep(0.55, 0.85, ripple) * stream * (1.0 - smoothstep(0.3, 0.9, fwidth(on.x)));
+    glint = smoothstep(0.6, 0.9, ripple) * stream * (1.0 - smoothstep(0.15, 0.5, fwidth(on.x)));
   }
   float ring = 0.0;
   if (weatherRain > 0.0 && level > 0.0) {
@@ -130,7 +131,7 @@ const LAID_COLOUR = `{ vec3 face = normalize(cross(dFdx(vWeather), dFdy(vWeather
     // Gone where a ring would be finer than a point of the picture, or the ground glitters.
     ring = (1.0 - smoothstep(0.0, 0.07, abs(far - age * 0.45))) * (1.0 - age) * weatherRain * level * (1.0 - smoothstep(0.08, 0.3, fwidth(drop.x)));
   }
-  vec3 wetColour = diffuseColor.rgb * (1.0 - 0.45 * weatherWet) * (1.0 - 0.45 * weatherPool) * (1.0 - 0.35 * stream) + ring * 0.16 + vec3(0.035, 0.05, 0.065) * stream + glint * 0.12;
+  vec3 wetColour = diffuseColor.rgb * (1.0 - 0.45 * weatherWet) * (1.0 - 0.45 * weatherPool) * (1.0 - 0.25 * stream) + ring * 0.16 + glint * 0.08;
   diffuseColor.rgb = mix(wetColour, vec3(0.9, 0.93, 0.98) * (0.86 + 0.14 * drift), weatherSnow); }`
 
 const LAID_HEAD = `varying vec3 vWeather; uniform vec2 weatherLaid; uniform sampler2D weatherAbove; uniform vec4 weatherSeen; uniform float weatherMiddle; uniform float weatherMetre; uniform float weatherTime; uniform float weatherRain; float weatherSnow = 0.0; float weatherWet = 0.0; float weatherPool = 0.0; uniform vec4 weatherHeat[${SPOTS}]; uniform sampler2D weatherHollow; uniform float weatherHollowSize;
@@ -307,8 +308,11 @@ export function weather(stage: LabStage, options: LabWeatherOptions = {}) {
     const data = texture.image.data as Uint8Array
     const at = (k: number) => (k / (HOLLOWS - 1) - 0.5) * land.size
     const { deep, flow, ways } = drainage(HOLLOWS, Float32Array.from({ length: HOLLOWS * HOLLOWS }, (_v, i) => land.heightAt(at(i % HOLLOWS), at(Math.floor(i / HOLLOWS)))))
+    const cell = land.size / (HOLLOWS - 1) / land.metre
+    const [from, fine] = [Math.max(STREAM, CATCHMENT / (cell * cell)), Math.min(1, NARROW / cell)]
     for (let i = 0; i < deep.length; i++) {
-      const stream = flow[i]! > STREAM ? Math.min(1, 0.3 + (0.7 * Math.log(flow[i]! / STREAM)) / Math.log(FULL)) : 0
+      const past = flow[i]! / from
+      const stream = past > 1 ? fine * Math.min(1, 0.3 + (0.7 * Math.log(past)) / Math.log(FULL)) : 0
       data.set([Math.min(255, (deep[i]! / (DEEPEST * land.metre)) * 255), stream * 255, 128 + ways[2 * i]! * 127, 128 + ways[2 * i + 1]! * 127], 4 * i)
     }
     texture.magFilter = texture.minFilter = LinearFilter

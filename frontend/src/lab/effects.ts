@@ -4,6 +4,7 @@ import { makeRig } from '../utils/canvas/sceneEffects'
 import { noise, noisePicture, texture } from './looks/noise'
 import { beam } from './sky/beam'
 import { floatsOn } from './water/float'
+import { FAR_OFF, isSea, LOOKS_GLSL, offShore, toned } from './water/looks'
 import { frontSpray } from './water/frontSpray'
 import { churn } from './water/bore'
 import { wreckageOn } from './water/wreckage'
@@ -126,11 +127,11 @@ function sky(stage: LabStage, options: LabSkyOptions = {}) {
 }
 
 const WATER_VERTEX = `
-attribute float foam; attribute float mud; attribute float stain; varying float vStain; attribute vec2 runs; attribute float deepness; varying vec3 place; varying vec3 facing; varying float vFoam; varying float vMud; varying vec2 vRuns; varying float vDeep;
+attribute float foam; attribute float mud; attribute float stain; varying float vStain; attribute vec2 runs; attribute float deepness; attribute float shore; varying float vShore; varying vec3 place; varying vec3 facing; varying float vFoam; varying float vMud; varying vec2 vRuns; varying float vDeep;
 uniform float time; uniform float crest;
 ${WAVES_GLSL}
 void main() {
-  vFoam = foam; vMud = mud; vRuns = runs; vDeep = deepness; vStain = stain;
+  vFoam = foam; vMud = mud; vRuns = runs; vDeep = deepness; vStain = stain; vShore = shore;
   vec4 w = modelMatrix * vec4(position, 1.0); vec3 n = normal;
   if (side > 0.0) {
     // The square's edge is calm, and the still sea round it lies beyond: both are level there.
@@ -176,6 +177,7 @@ vec2 swellBeyond(vec3 at, float far) {
 const float TURN = 1.4;
 vec2 slopeAt(vec2 p) { return (texture2D(grain, p * 1.7 + time * vec2(0.012, 0.008)).ba - 0.5) + (texture2D(grain, p * 5.3 - time * vec2(0.016, 0.021)).ba - 0.5) * 0.7; }
 float laceAt(vec2 p) { return texture2D(grain, p * 4.0).r * 0.3 + texture2D(grain, p * 9.0 + 0.37).g * 0.4 + texture2D(grain, p * 23.0 + 0.71).r * 0.45; }
+${LOOKS_GLSL}
 void main() {
   if (vDeep < ${DRY.toFixed(3)}) {
     // Where the water has been, the land is left brown and wet, in patches.
@@ -198,6 +200,10 @@ void main() {
   slope *= ripples * (0.55 + 0.5 * min(1.0, speed / 6.0) + 0.9 * vMud * min(1.0, speed / 4.0)) / (1.0 + far / unit * 0.7);
   slope += mix(slopeAt(pa * 0.23), slopeAt(pb * 0.23), turn) * ripples * (vMud * 0.6 + 0.5 * min(1.0, speed / 5.0));
   float lace = mix(laceAt(pa), laceAt(pb), turn);
+  // In metres: where this is, how deep, how fast it runs, and how much of the world one dot of the picture holds.
+  vec2 at = place.xz / metre; float depth = vDeep / metre, race = speed / metre;
+  float dot1 = max(length(fwidth(at)), 0.001);
+  slope += windAt(at - vRuns * time * 0.3 / metre, dot1) * ripples;
   if (side > 0.0) {
     // The foam of a swell is drawn out along its crests and torn across them.
     vec2 dir = normalize(waves[0].xy + vec2(1e-5, 0.0));
@@ -205,6 +211,11 @@ void main() {
     lace = mix(lace, laceAt(q) * 0.65 + laceAt(q * 2.7 + 0.19) * 0.45, 0.75);
   }
   float foam = max(vFoam, ringsAt(place.xz, slope) * 0.9);
+  // Surf rolls up the shore of a sea, and a flood that runs hard over land is white with it.
+  foam = max(foam, surf * surfAt(at, ${FAR_OFF.toFixed(1)} - vShore, depth) * 0.85);
+  float flooding = smoothstep(0.05, 0.3, vStain);
+  float streaks = smoothstep(0.52, 0.75, mix(laceAt(pa * 0.6), laceAt(pb * 0.6), turn));
+  foam = max(foam, flooding * smoothstep(1.0, 6.0, race) * (0.2 + 0.5 * streaks));
   vec2 beyond = side > 0.0 ? swellBeyond(place, far) : vec2(0.0);
   vec3 n = normalize(up - vec3(beyond.x, 0.0, beyond.y) + vec3(slope.x, 0.0, slope.y) + vec3(slope.x, 0.0, slope.y) * vFoam * 2.0);
   float fresnel = 0.02 + 0.98 * pow(1.0 - max(dot(n, view), 0.0), 5.0);
@@ -227,13 +238,21 @@ void main() {
   // Foam is torn, not a sheet: thin threads where there is little, and where there is most a churned white with darker hollows.
   float torn = clamp((lace - 0.55) * 2.6 + 0.5, 0.0, 1.0);
   float white = smoothstep(1.0 - foam, 1.5 - foam, torn + foam * 0.12) * smoothstep(0.02, 0.12, foam);
+  // Its threads show well before it closes over, while they are wider than a dot of the picture.
+  float threads = mix(laceThreads(pa), laceThreads(pb), turn) * (1.0 - smoothstep(0.004, 0.02, max(fwidth(p.x), fwidth(p.y))));
+  white = max(white, threads * smoothstep(0.06, 0.45, foam) * 0.85);
   vec3 froth = mix(mix(vec3(0.95), sunColor, 0.35), silt * 1.5, dirt * 0.45) * (0.4 + 0.5 * max(dot(n, sun), 0.0)) * (0.55 + 0.6 * torn);
   colour = mix(colour, froth, white * 0.94);
   colour = mix(colour, horizon, smoothstep(unit * 2.0, unit * 9.0, far) * 0.92);
   // Shallow clean water shows its bed, and so does the thin sheet at the edge of a muddy one.
   float clear = mix(mix(0.18, 0.45, clamp(vMud * 2.0, 0.0, 1.0)), 1.0, smoothstep(0.0, 0.9, thick));
+  // Water is seen through less the deeper it is in metres, whatever the sea beside it, and hardly at all where it pours over land.
+  clear = max(clear, 0.25 + 0.65 * (1.0 - exp(-depth / 0.9)));
+  clear = max(clear, flooding * (0.62 + 0.25 * smoothstep(0.5, 3.0, race)));
   float muddy = vMud * 0.93 * smoothstep(film * 0.25, film * 1.5, vDeep);
-  float there = max(max(white, muddy), clear) * smoothstep(0.0, film, vDeep);
+  // The very edge is ragged, not the straight sides of the cells.
+  float edge = max(0.0, vDeep + (mix(lace, laceAt(p * 2.3), 0.6) - 0.6) * film * 3.0 * step(vDeep, film * 4.0));
+  float there = max(max(white, muddy), clear) * smoothstep(0.0, film * 1.6, edge);
   // Under water too thin to see, the ground it wetted is seen as it is where there is none.
   float wetted = min(0.8, vStain) * step(0.05, vStain) * (1.0 - smoothstep(film * 0.5, film * 3.0, vDeep)) * smoothstep(0.1, 0.55, lace + vStain * 0.3);
   // With no air the water boils off: it churns white, and thins away.
@@ -268,9 +287,9 @@ function water(stage: LabStage, options: LabWaterOptions = {}) {
     // A floor drawn at the very level of the sea lies under it.
     polygonOffset: true, polygonOffsetFactor: -1, polygonOffsetUnits: -24,
     uniforms: {
-      grain: { value: noisePicture() }, deep: { value: new Color(options.deep ?? '#06304a') }, shallow: { value: new Color(options.shallow ?? '#2fa39c') }, silt: { value: new Color(options.mud ?? '#6b5a3f') }, top: { value: air?.top ?? haze }, horizon: { value: haze },
+      grain: { value: noisePicture() }, deep: { value: toned(options.deep ?? '#06304a') }, shallow: { value: toned(options.shallow ?? '#2fa39c') }, silt: { value: new Color(options.mud ?? '#6b5a3f') }, top: { value: air?.top ?? haze }, horizon: { value: haze },
       sun: { value: air?.sun ?? new Vector3(0.5, 0.6, 0.4).normalize() }, sunColor: { value: air?.sunColor ?? new Color('#ffffff') }, time: { value: 0 }, boil: { value: 0 }, unit: { value: size / 2 }, fathom: { value: fathom }, film: { value: flow?.film ?? DRY }, ripples: { value: ripples },
-      waves: { value: Array.from({ length: MOST_WAVES }, (_w, i) => new Vector4(...(swell[i] ?? [0, 0, 0, 0]))) }, side: { value: swell.length ? size : 0 }, crest: { value: STEEP },
+      waves: { value: Array.from({ length: MOST_WAVES }, (_w, i) => new Vector4(...(swell[i] ?? [0, 0, 0, 0]))) }, side: { value: swell.length ? size : 0 }, crest: { value: STEEP }, surf: { value: isSea(flow, n) ? 1 : 0 },
     },
   })
   const splashes = splashesOn(stage)
@@ -303,9 +322,12 @@ function water(stage: LabStage, options: LabWaterOptions = {}) {
   const at = geometry.attributes.position as BufferAttribute
   const normal = geometry.attributes.normal as BufferAttribute
   const deepness = new BufferAttribute(new Float32Array(n * n).fill(fathom), 1)
+  // How near dry land each cell of a sea is, for its surf: nothing, which a geometry without it also says, is the open sea.
+  const [shore, offLand] = [new BufferAttribute(new Float32Array(n * n), 1), new Float32Array(n * n)]
+  const surfing = material.uniforms.surf!.value > 0
   const own = {
     foam: new BufferAttribute(carried?.foam ?? new Float32Array(n * n), 1), mud: new BufferAttribute(carried?.mud ?? new Float32Array(n * n), 1),
-    runs: new BufferAttribute(carried?.runs ?? new Float32Array(n * n * 2), 2), stain: new BufferAttribute(carried?.stain ?? new Float32Array(n * n), 1), deepness,
+    runs: new BufferAttribute(carried?.runs ?? new Float32Array(n * n * 2), 2), stain: new BufferAttribute(carried?.stain ?? new Float32Array(n * n), 1), deepness, shore,
   }
   for (const [name, attribute] of Object.entries(own)) geometry.setAttribute(name, attribute)
   const mesh = new Mesh(geometry, material)
@@ -377,6 +399,10 @@ function water(stage: LabStage, options: LabWaterOptions = {}) {
         tops[i] = flow.land[i]! + flow.depth[i]!
         deepness.setX(i, flow.depth[i]!)
       } else tops[i] = level + (height ? height(at.getX(i), at.getZ(i), time) * calm[i]! : 0)
+    }
+    if (surfing) {
+      offShore(n, cell / (shares.metre ?? 1), flow!.film, flow!.depth, offLand)
+      for (let i = 0; i < offLand.length; i++) shore.setX(i, FAR_OFF - offLand[i]!)
     }
     carried?.update(dt)
     if (carried) drift()

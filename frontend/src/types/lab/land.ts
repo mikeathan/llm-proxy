@@ -180,7 +180,21 @@ export type LabLandMaker = (stage: LabStage, plan: LabLandPlan) => { mesh: Objec
 /** The edge of a town or a village (lab/land/outline.ts). */
 export interface LabOutline { /** Height and turn of each wave. */ waves: [number, number][]; /** Which way each arm goes, and how far beyond the rest. */ arms: [number, number][]; /** How far it reaches towards a place, in times the usual. */ reach(x: number, z: number): number }
 
-export type LabRoadLine = readonly [number, number, number, number]
+/** A road as the places it goes through: x and z of each in turn. */
+export type LabRoadLine = readonly number[]
+/** What the roads of a land are planned from (land/road/routes.ts). */
+export interface LabRouteSpec {
+  metre: number
+  level: number | null
+  heightAt(x: number, z: number): number
+  /** Where no road goes: what the page built. */
+  blocked(x: number, z: number): boolean
+  villages: readonly { x: number; z: number; r: number }[]
+  /** Where streets that are already there end, as a city's. */
+  ends: readonly (readonly [number, number])[]
+  /** Whether a village needs lanes of its own: it has no streets otherwise. */
+  lanes: boolean
+}
 export interface LabRoadRules {
   metre: number
   level: number | null
@@ -188,8 +202,6 @@ export interface LabRoadRules {
   closed(x: number, z: number): boolean
   /** What is the page's own, where neither is laid. */
   own(x: number, z: number): boolean
-  /** How far a road sways aside, a share `t` of the way along a line so long. */
-  sway?(t: number, long: number, line: LabRoadLine): number
 }
 
 /** One of the things that stand on the land, to be acted on by itself (land/plants.ts). */

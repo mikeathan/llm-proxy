@@ -1,7 +1,7 @@
 ---
 id: SPEC-003
 title: Admin UI (formerly Discovery Panel)
-version: "2.200"
+version: "2.201"
 status: stable
 last_updated: 2026-12-31
 constitution_references: []
@@ -13,6 +13,7 @@ supersedes:
 
 ## Changelog
 
+- **2.201 (2026-12-31)** — **The Lab: the owner's faults after the one engine, fixed in the engine (no scene by name).** (a) *Tab.* The Lab's board tab shows a spinner while a build is waited for, then a tick or a warning until the Lab is looked at; kept in this browser, one poller. (b) *Lakes.* A lake a page fills lies level in its whole hollow and stands under the highest wall beside it (only things 1 m thick or more are walls), so it neither pours over a dam at the start nor runs off round its ends. A page whose dam is low therefore has a shallow lake and a smaller flood. (c) *Roads* are planned over the land: the gentlest way between villages, the ends of a city's streets and the edge; round lakes, towns and what the page built; bridges only over narrow water; no house or tree on them. (d) *Collapse.* Each city house starts at its own moment, breaks up as it sinks and raises dust; it is grey with dust, and black only where heat reached it or it burnt. (e) *Water.* Wind waves, lacy foam, surf along a sea's shore, foam on a running flood front, spreading water that is not seen through, calmer colour (a page's colours are drawn toward water's), smaller spray. (f) Rain streams no longer show as lines on slopes.
 - **2.200 (2026-12-31)** — **The Lab's laws, the rest of them (ADR-0215; amends 2.199).** (a) *Shelter for all.* What is behind a hill, or behind a wall or rock of
   the page that stands across the sight line from where the blast went off, as high as three quarters of what it shields, is spared a blast whatever it is:
   city houses, cars, trees and ground, land trees and ground, what the page built, loose things, people and animals. Close in (35% of what the blast wrecks)

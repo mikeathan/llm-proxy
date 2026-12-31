@@ -6,9 +6,11 @@ import type { LabCarried, LabFlowingWater, LabWaterFelt } from '../../types/lab'
 
 /** Foam is made where the front of a wave is steeper than this, and where a thin sheet runs faster than its own waves; so much is left after a second. */
 export const STEEP = 0.28
-export const FOAM_KEPT = 0.55
+export const FOAM_KEPT = 0.75
 /** Even a breaking wave shows water through its foam. */
 export const MOST_FOAM = 0.85
+/** A flood whose speed is so much of that of its own waves is white at its front, and by so much more it is as white as that gets. */
+const [LEADS, LEADING, LEAD] = [0.35, 0.8, 0.7]
 /** Water that runs over dry land faster than this takes up soil, and lets it settle again slowly. */
 const SCOURS = 1
 const MUD_KEPT = 0.93
@@ -94,9 +96,10 @@ export function carriedBy(flow: LabFlowingWater, n: number, tops: Float32Array, 
         const fall = Math.hypot(flow.land[r]! - flow.land[l]!, flow.land[f]! - flow.land[b]!) / (2 * cell)
         const sheet = Math.max(0, Math.min(1, (fall - HILL[0]) / (HILL[1] - HILL[0]))) * Math.max(0, 1 - d / (SHEET * flow.film))
         const body = Math.min(1, d / (3 * flow.film)) * (1 - sheet)
-        foam[i] = Math.min(MOST_FOAM, Math.max(foam[i]! * foamKept * (1 - sheet), Math.min(MOST_FOAM, breaks + races) * body))
         const scour = Math.max(0, 1 - rest[i]! / shoal) * Math.min(1, Math.max(0, speed - SCOURS) / 3) * body
         const flooded = waters && rest[i] === 0 && flow.start[i]! <= DRY
+        const lead = flooded && inside ? share(speed / Math.sqrt(flow.gravity * d) - LEADS, LEADING) * LEAD : 0
+        foam[i] = Math.min(MOST_FOAM, Math.max(foam[i]! * foamKept * (1 - sheet), Math.min(MOST_FOAM, breaks + races + lead) * body))
         const soil = flooded ? Math.max(share((flow.land[i]! - flow.level) / flow.film - SAND, SOIL), share(d / flow.film - DEEP, DEEPER)) : 0
         const silted = soil * SILTED * Math.min(1, d / (SILTS * flow.film)) * (1 - sheet)
         mud[i] = Math.max(silted, Math.min(flooded ? soil : churns, mud[i]! * mudKept + scour * dt * 1.6))

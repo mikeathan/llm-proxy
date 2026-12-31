@@ -3,9 +3,10 @@ import { randomOf } from '../city/invent'
 import { noise } from '../looks/noise'
 import { MOST_REACH, outlineOf } from './outline'
 import { builtBlock } from './use'
-import type { LabLandPlan, LabLandUse, LabRoadLine, LabTown } from '../../types/lab/land'
+import type { LabLandPlan, LabLandUse, LabTown } from '../../types/lab/land'
 import { smooth } from './relief'
-import { roadsOf } from './roads'
+import { roadsOf } from './road/roads'
+import { routesOf } from './road/routes'
 
 // Where people live on the land (ADR-0195): a town that thins out into its suburbs, and villages, each round a church, with roads between them to the horizon.
 // All houses stand on one net of bent streets, worked out here for the houses and in the shader for the streets, so that neither need be told of the other.
@@ -21,6 +22,10 @@ const [COS, SIN] = [Math.cos(NET.turn), Math.sin(NET.turn)]
 const STEEP = 0.16
 /** Where houses stand this closely a road from outside ends. */
 const BUILT_UP = 0.25
+/** In metres: no house or tree stands within so far of the middle of a road, and the roads are looked up by squares so wide. */
+const [ROAD_ROOM, PAVED] = [8, 24]
+/** So far from a street's end, in metres, a road may lie on what the page built: it joins the street there. */
+const JOINS = 40
 
 /** How high above the sea, in sizes, the houses of an island begin; and how many places are tried for each of its villages, most of which are water or steep. */
 const [ISLE_DRY, ISLE_TRIES, ISLE_HIGH] = [0.009, 60, 0.075]
@@ -171,31 +176,52 @@ export function settleOf(plan: LabLandPlan, use?: LabLandUse) {
   }
   /** Whether a street or a house may be here, so that no tree stands in one. */
   function busy(x: number, z: number): boolean {
+    if (onRoad(x, z)) return true
     if (grown) return near(x, z, APART * metre * 0.6)
     if (builtAt(x, z) < 0.05) return false
     const [u, v] = onNet(x, z)
     const away = Math.abs(v - Math.round(v / NET.street) * NET.street)
     return away < NET.off + 9 || Math.abs(u - Math.round(u / NET.side) * NET.side) < 6
   }
-  /** The roads between the villages, and from the town to them and on, laid over the land. */
-  function roads(land: Land): BufferGeometry | null {
-    if (!villages.length) return null
-    const start = town ? town.half * SUBURBS.from : 0
-    const lines: LabRoadLine[] = []
-    villages.forEach((v, i) => {
-      const from = villages.slice(0, i).reduce<Village | null>((best, o) => (!best || Math.hypot(o.x - v.x, o.z - v.z) < Math.hypot(best.x - v.x, best.z - v.z) ? o : best), null)
-      const far = Math.hypot(v.x, v.z)
-      if (town && (!from || Math.hypot(from.x - v.x, from.z - v.z) > far - start)) lines.push([(v.x / far) * start, (v.z / far) * start, v.x, v.z])
-      else if (from) lines.push([from.x, from.z, v.x, v.z])
-      if (i % 2 && !grown) lines.push([v.x, v.z, v.x * 2.4, v.z * 2.4])
+  /** Where a road runs, by squares, so that no house and no tree stands on it. */
+  const paved = new Map<string, [number, number][]>()
+  const square = (v: number) => Math.floor(v / (PAVED * metre))
+  function onRoad(x: number, z: number, room = ROAD_ROOM * metre): boolean {
+    for (let i = square(x - room); i <= square(x + room); i++) for (let k = square(z - room); k <= square(z + room); k++) {
+      if (paved.get(`${i}/${k}`)?.some(([px, pz]) => Math.hypot(px - x, pz - z) < room)) return true
+    }
+    return false
+  }
+  function pave(line: readonly number[]) {
+    for (let i = 0; i + 3 < line.length; i += 2) {
+      const [ax, az, bx, bz] = line.slice(i, i + 4) as [number, number, number, number]
+      const steps = Math.max(1, Math.ceil(Math.hypot(bx - ax, bz - az) / (ROAD_ROOM * metre * 0.5)))
+      for (let s = 0; s <= steps; s++) {
+        const [x, z] = [ax + ((bx - ax) * s) / steps, az + ((bz - az) * s) / steps]
+        const key = `${square(x)}/${square(z)}`
+        if (!paved.has(key)) paved.set(key, [])
+        paved.get(key)!.push([x, z])
+      }
+    }
+  }
+  /** The roads between the villages, to the town and to where a city's streets end, planned over the land (road/routes.ts) and laid on it. */
+  function roads(land: Land, taken: (x: number, z: number, room: number) => boolean, ends: readonly (readonly [number, number])[]): BufferGeometry | null {
+    if (!villages.length && !ends.length) return null
+    const wet = (x: number, z: number) => !!use?.wetAt(x, z)
+    const lines = routesOf({
+      metre, level, heightAt: (x, z) => land.heightAt(x, z), villages, lanes: grown,
+      blocked: (x, z) => taken(x, z, 4 * metre) || wet(x, z),
+      ends: town ? [...ends, [0, 0]] : ends,
     })
+    paved.clear()
+    lines.forEach(pave)
     return roadsOf(lines, {
       metre, level,
-      // Among houses the village's own streets take over, and the middle is the page's own.
-      closed: (x, z) => (grown ? near(x, z, APART * metre * 0.6) : builtAt(x, z) > BUILT_UP),
-      own: (x, z) => (!town && !grown && Math.max(Math.abs(x), Math.abs(z)) <= size * 0.52) || !!use?.wetAt(x, z),
-      sway: (t, long, [ax, , , bz]) => Math.sin(t * Math.PI) * (noise((t * long) / (420 * metre), ax, bz, 2) * 0.16 * long),
+      // Among houses the village's own streets take over; a grown village has none, and the road goes through it.
+      closed: (x, z) => !grown && builtAt(x, z) > BUILT_UP,
+      // By a street's end the road runs up to the street, on the town's own ground.
+      own: (x, z) => (taken(x, z, 0) && !ends.some(([ex, ez]) => Math.hypot(x - ex, z - ez) < JOINS * metre)) || wet(x, z),
     }, land)
   }
-  return { any, villages, builtAt, busy, houses, roads, onNet, fromNet }
+  return { any, villages, builtAt, busy, houses, roads, onRoad, onNet, fromNet }
 }

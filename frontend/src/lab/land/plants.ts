@@ -75,7 +75,7 @@ export function plantsOf(plan: LabLandPlan, few: boolean, woods: (x: number, z: 
 
   function build(land: Land, taken: (x: number, z: number, wide: number) => boolean) {
     const random = randomOf(plan.seed + 47)
-    const houses = settled.houses(MOST.houses * share, land, (x, z) => plan.allows(x, z) && !taken(x, z, 7 * metre) && (!!plan.town || !!plan.isle || Math.max(Math.abs(x), Math.abs(z)) > size * 0.52))
+    const houses = settled.houses(MOST.houses * share, land, (x, z) => plan.allows(x, z) && !taken(x, z, 7 * metre) && !settled.onRoad(x, z) && (!!plan.town || !!plan.isle || Math.max(Math.abs(x), Math.abs(z)) > size * 0.52))
     const flat = climate.flatRoofs
     const kindOf = (h: (typeof houses)[number]): LabHouse => {
       if (flat) return 'adobe'

@@ -85,6 +85,23 @@ export interface CityTable {
   texture: DataTexture
   set(who: number, harm: number, stands: number, leanX: number, leanZ: number): void
   tint(who: number, color: Color | null): void
+  /** What share of a house is still whole, and how black it is, both 0 to 1. */
+  wear(who: number, held: number, char: number): void
+  clear(): void
+}
+/** What a falling house tells the city that draws it (lab/city/collapse.ts). `metre` is in the units of its sizes. */
+export interface LabCollapseShows {
+  show(b: LabCityBuilding, leanX: number, leanZ: number, fallen: number): void
+  wear(who: number, held: number, char: number): void
+  dust(b: LabCityBuilding, fallen: number): void
+  metre: number
+}
+export interface LabCollapse {
+  bring(b: LabCityBuilding, to: { to: number; leanX: number; leanZ: number }): void
+  heat(b: LabCityBuilding, much: number): void
+  has(b: LabCityBuilding): boolean
+  drop(b: LabCityBuilding): void
+  step(dt: number): void
   clear(): void
 }
 export interface CityLook { walls: MeshStandardMaterial; shadow: Material; night: { value: number }; low: { value: number }; sway: { value: Vector2 } }

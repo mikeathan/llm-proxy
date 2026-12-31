@@ -38,7 +38,7 @@ describe('where people live on the land', () => {
     const all = settled.houses(5000, level, () => true)
     expect(all.length).toBeGreaterThan(60)
     expect(all.filter((h) => h.church).length).toBeGreaterThan(2)
-    expect(settled.roads(level)!.attributes.position!.count).toBeGreaterThan(40)
+    expect(settled.roads(level, () => false, [])!.attributes.position!.count).toBeGreaterThan(40)
     expect(settled.busy(all[0]!.x, all[0]!.z)).toBe(true)
   })
   it('has nobody on a land that asks for no villages, and none in the sea', () => {

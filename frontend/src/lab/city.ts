@@ -3,7 +3,10 @@ import type { LabSceneShares, LabStage, LabWaterFelt } from '../types/lab'
 import type { LabCityForce, LabLoose, LabStanding } from '../types/lab/physics'
 import type { CityPlan, CityStyle, LabCityBuilding, LabCityOptions } from '../types/lab/city'
 import { blocksOf, NEAR } from './city/blocks'
+import { streetEndsOf } from './city/ends'
 import { debrisOf } from './city/debris'
+import { collapseOf } from './city/collapse'
+import { cityDust } from './city/dust'
 import { cityFires } from './city/fires'
 import { groundOf } from './city/ground'
 import { perched } from './city/perch'
@@ -104,8 +107,6 @@ function riseOf(half: number, high: number, seed: number, wet: (x: number, z: nu
     return LEVEL.ground + (t ? high * half * t * t * (3 - 2 * t) * (0.5 + 0.5 * noise((x / half) * 0.42 + seed, 3.1, (z / half) * 0.42, 4)) * 2 : 0)
   }
 }
-
-interface Fall { from: number; to: number; age: number; takes: number; leanX: number; leanZ: number }
 
 function city(stage: LabStage, options: LabCityOptions = {}) {
   const given = (globalThis as { labCity?: CityPlan }).labCity
@@ -251,16 +252,19 @@ function city(stage: LabStage, options: LabCityOptions = {}) {
     }
   }
   const fires = cityFires(stage, metre)
+  /** Sets houses alight: they blacken as they burn. */
+  const burnt = (some: readonly LabCityBuilding[], seconds?: number) => {
+    for (const b of fires.light(some, seconds)) collapse.heat(b, 1)
+  }
   const lending = () => (shares.world ? lend : undefined)
   const changed = new Set<number>()
   let [buried, buriedAt] = [0, '']
   const standing = buildings.map((b): LabStanding => ({ x: b.x, z: b.z, width: b.width, depth: b.depth, turn: b.turn, get height() { return b.stands } }))
   const own = new Map(houses.map((b, k) => [b, k]))
-  const falling = new Map<LabCityBuilding, Fall>()
   const show = (b: LabCityBuilding, leanX = 0, leanZ = 0) => {
     table.set(b.index, b.harm, b.stands / b.height, leanX, leanZ)
     // While it falls, what is thrown about meets it as it stood: a new solid for each house in every picture held up the whole scene.
-    if (!falling.has(b) && known.has(b.index)) changed.add(own.get(b)!)
+    if (!collapse.has(b) && known.has(b.index)) changed.add(own.get(b)!)
   }
   function pile(b: LabCityBuilding, grown: number) {
     const k = own.get(b)!
@@ -277,16 +281,8 @@ function city(stage: LabStage, options: LabCityOptions = {}) {
     // Until something has fallen, none of it is drawn at all.
     rubble.visible = rubble.instanceMatrix.needsUpdate = true
   }
-  function fall(dt: number) {
-    for (const [b, f] of falling) {
-      f.age += dt
-      const t = Math.min(1, f.age / f.takes)
-      b.stands = f.from + (f.to - f.from) * t * t
-      if (t >= 1) falling.delete(b)
-      show(b, f.leanX * t * t, f.leanZ * t * t)
-      pile(b, t)
-    }
-  }
+  const dust = cityDust(stage, metre)
+  const collapse = collapseOf({ show: (b, leanX, leanZ, fallen) => { show(b, leanX, leanZ); pile(b, fallen) }, wear: table.wear, dust: dust.at, metre })
 
   // The stage fits its shadow to the scene; the lift that keeps a surface from shading itself goes by the size of the shadow's own dots, or it eats every small one.
   let aimed = false
@@ -305,7 +301,7 @@ function city(stage: LabStage, options: LabCityOptions = {}) {
     cars.drive(dt, { waterAt, topAt, alarm, lend: lending() })
     trees.stands.blow(time, shares.wind)
     folk?.step(dt, root.worldToLocal(eye.setFromMatrixPosition(stage.camera.matrixWorld)), root.worldToLocal(aim.copy(stage.controls.target)), { waterAt, topAt, alarm, shaken: field.shaking })
-    fall(dt)
+    collapse.step(dt)
     soil.step(dt)
     fires.step(dt, (b) => awash(b.x / metre, b.z / metre))
   })
@@ -313,7 +309,7 @@ function city(stage: LabStage, options: LabCityOptions = {}) {
   /** Sets one building at once: how harmed it is, how much of its height stands, and a colour of the scene's own (null for its own again). */
   function change(b: LabCityBuilding, to: { harm?: number; height?: number; color?: string | number | null }) {
     if (!all.has(b?.index)) return
-    falling.delete(b)
+    collapse.drop(b)
     if (to.harm !== undefined) b.harm = share(to.harm, b.harm)
     if (to.height !== undefined) b.stands = Math.max(0, Math.min(b.height, Number(to.height) || 0))
     if (to.color !== undefined) table.tint(b.index, to.color === null ? null : new Color(to.color))
@@ -345,9 +341,9 @@ function city(stage: LabStage, options: LabCityOptions = {}) {
       const give = lending()
       // What water brings down it takes with it: hundreds of pieces rolling under a flood hold the picture up and hardly show.
       if (give && known.has(b.index) && left < b.stands && !swept) debris.throwFrom({ ...solids[b.index]!, height: b.stands / metre }, { x: x / metre, z: z / metre }, hard, give)
-      if (left < b.stands) falling.set(b, { from: b.stands, to: left, age: 0, takes: 0.8 + (b.height / metre) * 0.02, leanX: dx * lean, leanZ: dz * lean })
+      if (left < b.stands) collapse.bring(b, { to: left, leanX: dx * lean, leanZ: dz * lean })
     }
-    if (!falling.has(b)) show(b)
+    if (!collapse.has(b)) show(b)
     return true
   }
   const field = fieldOf(stage)
@@ -413,16 +409,22 @@ function city(stage: LabStage, options: LabCityOptions = {}) {
       const force = Object.assign((far: number) => cause.force(far), { id: cause.id, ground: cause.ground, up: cause.up, near: wrecksTo(cause), hidden: cause.hidden })
       const newly = struck(x, z, cause.radius, force, cause.radius)
       if (lit.id !== cause.id) lit = { id: cause.id, count: 0 }
-      if (!cause.heat || !newly.length || lit.count >= FIRES) return
+      if (!cause.heat || !newly.length) return
+      // Heat scorches what it reaches, the nearer the more, and only close in to black; flames stand on only some of those.
+      for (const b of newly) {
+        const far = Math.hypot(b.x - x, b.z - z) / cause.heat
+        if (far < 1) collapse.heat(b, (1 - far) ** 2)
+      }
+      if (lit.count >= FIRES) return
       const some = newly.filter((b, i) => i % 7 === 0 && Math.hypot(b.x - x, b.z - z) < cause.heat!).slice(0, FIRES - lit.count)
       lit.count += some.length
-      fires.light(some, 90)
+      burnt(some, 90)
     },
     dig: (x, z, radius) => crater(x - root.position.x, z - root.position.z, radius),
     // Brick and stone do not pass fire on: the house that is reached burns and is left standing.
     ignite(x, z) {
       const house = houseAt(x - root.position.x, z - root.position.z)
-      if (house) fires.light([house], TAP_BURNS_S)
+      if (house) burnt([house], TAP_BURNS_S)
     },
     burning: () => fires.burning > 0,
     fire(x, z, within) {
@@ -451,7 +453,7 @@ function city(stage: LabStage, options: LabCityOptions = {}) {
   function tap(x: number, z: number, burn: boolean) {
     const house = houseAt(x, z)
     if (!house) return false
-    if (burn) { fires.light([house], TAP_BURNS_S); return true }
+    if (burn) { burnt([house], TAP_BURNS_S); return true }
     const before = house.harm
     // Met at its own middle: a tap comes down on a roof or a wall, far from that in a large house.
     hit(house.x, house.z, TAP_NEAR * metre, 1)
@@ -487,7 +489,8 @@ function city(stage: LabStage, options: LabCityOptions = {}) {
   const highest = (x: number, z: number) => lift + (topAt(x / metre, z / metre) || soil.heightAt(x / metre, z / metre)) * metre
   shares.city = {
     ground, topAt: highest, standing, changed, hit, wash, crater, tap, reset: () => made.reset(),
-    burn: (some, seconds) => fires.light((some as LabCityBuilding[]).filter((b) => known.has(b.index)), seconds),
+    streetEnds: () => streetEndsOf(plan.roads).map(([x, z]) => [x * metre + root.position.x, z * metre + root.position.z]),
+    burn: (some, seconds) => burnt((some as LabCityBuilding[]).filter((b) => known.has(b.index)), seconds),
   }
 
   const long = (r: { line: number[] }) => {
@@ -498,7 +501,7 @@ function city(stage: LabStage, options: LabCityOptions = {}) {
   const made = {
     group: root, real, size, metre, buildings, roads, hit, change, crater,
     /** Sets some of these houses alight, with flames and a column of smoke each, for so many seconds. */
-    burn: (houses: readonly LabCityBuilding[] = [], seconds?: number) => fires.light(Array.isArray(houses) ? houses.filter((b) => known.has(b?.index)) : [], amount(seconds, 90)),
+    burn: (houses: readonly LabCityBuilding[] = [], seconds?: number) => burnt(Array.isArray(houses) ? houses.filter((b) => known.has(b?.index)) : [], amount(seconds, 90)),
     /** How dark it is, 0 to 1: the windows light up. The light of the scene is the scene's own. */
     get night() { return look.night.value },
     set night(v: number) { look.night.value = share(v, 0) },
@@ -523,7 +526,8 @@ function city(stage: LabStage, options: LabCityOptions = {}) {
       return { from: [a![0]! * metre, 0, a![1]! * metre], to: [b![0]! * metre, 0, b![1]! * metre] }
     },
     reset() {
-      falling.clear()
+      collapse.clear()
+      dust.reset()
       ;[buried, buriedAt] = [0, '']
       fronts = []
       table.clear()

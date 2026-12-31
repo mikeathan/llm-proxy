@@ -2,7 +2,7 @@ import { ruinsOf } from '../events/ruin'
 import { fieldOf } from '../field/field'
 import { floodedLand } from '../water/washaway'
 import { wildfireOf } from './wildfire'
-import { Box3, BoxGeometry, BufferGeometry, Color, Float32BufferAttribute, Group, type InstancedMesh, Matrix4, Mesh, MeshStandardMaterial, Object3D, type PerspectiveCamera, Vector3, DoubleSide } from 'three'
+import { BufferAttribute, Box3, BoxGeometry, BufferGeometry, Color, Float32BufferAttribute, Group, type InstancedMesh, Matrix4, Mesh, MeshStandardMaterial, Object3D, type PerspectiveCamera, Vector3, DoubleSide } from 'three'
 import type { LabSceneSetting, LabSceneShares, LabStage } from '../../types/lab'
 import type { LabLandForm, LabLandOptions, LabLandPatch, LabLandPlan } from '../../types/lab/land'
 import { isBackdrop } from '../camera/framing'
@@ -45,6 +45,8 @@ const AIR = { clear: 1.4, fades: 7 }
 const MARKS = 96
 /** The shore of an island is looked for this many ways round, in so many steps out from the middle; after so many of them in water it has ended. */
 const [SHORE_WAYS, SHORE_STEPS, SHORE_GAP] = [72, 50, 9]
+/** In metres: a road keeps so far from water the page filled. */
+const SHORE_CLEAR = 30
 const MARKED = 1.4
 const FLOOR = 0.7
 const COPIES = 3000
@@ -149,12 +151,24 @@ export function landOf(stage: LabStage, plan: LabLandPlan) {
   const plants = plantsOf(plan, few, woods, settled, use)
   const { stands } = plants
   plan.parent.add(soil.mesh, stands.group)
-  const roads = settled.roads(soil)
-  if (roads) {
-    const mesh = new Mesh(roads, new MeshStandardMaterial({ vertexColors: true, roughness: 0.95, side: DoubleSide, polygonOffset: true, polygonOffsetFactor: -2, polygonOffsetUnits: -8 }))
-    mesh.receiveShadow = true
-    mesh.userData = { shadowed: true, backdrop: true, low: () => {} }
-    plan.parent.add(mesh)
+  // The mesh is there from the start, for a mesh and material made in the middle of a picture upset the textures of others; only its shape comes later. It is
+  // not hidden meanwhile (a triangle of no size shows nothing): what warms the pictures up hides again what it found hidden (stage/warm.ts).
+  const none = new BufferGeometry()
+  for (const name of ['position', 'normal', 'color']) none.setAttribute(name, new BufferAttribute(new Float32Array(9), 3))
+  const road = new Mesh(none, new MeshStandardMaterial({ vertexColors: true, roughness: 0.95, side: DoubleSide, polygonOffset: true, polygonOffsetFactor: -2, polygonOffsetUnits: -8 }))
+  road.receiveShadow = true
+  road.userData = { shadowed: true, backdrop: true, low: () => {} }
+  plan.parent.add(road)
+  /** Laid with the first picture, as the planting is: only then is it known what the page built, and where a city's streets end. */
+  function pave(taken: (x: number, z: number, room: number) => boolean) {
+    // Nor through water the page filled: a lake behind a dam, a tank. Nor close by it: a lake spreads through its hollow a picture or two from now.
+    const under = (x: number, z: number) => soil.heightAt(x, z) > (plan.level ?? -Infinity) && (shares.water?.(x, z)?.depth ?? 0) > 0
+    const clear = SHORE_CLEAR * (shares.metre ?? plan.metre)
+    const flooded = (x: number, z: number) => [-clear, 0, clear].some((dx) => [-clear, 0, clear].some((dz) => under(x + dx, z + dz)))
+    const roads = settled.roads(soil, (x, z, room) => taken(x, z, room) || flooded(x, z), shares.city?.streetEnds() ?? [])
+    if (!roads) return
+    road.geometry.dispose()
+    road.geometry = roads
   }
   let planted = false
   /** Where the page's things stand as something asks first, such as a herd that begins among them: kept, so that it begins there again. */
@@ -173,7 +187,9 @@ export function landOf(stage: LabStage, plan: LabLandPlan) {
     if (!planted) {
       planted = true
       // Marked anew: a page may put its things in place with its first step.
-      plants.plant(soil, marksOf(scene, plan.parent, plan.size))
+      const marks = marksOf(scene, plan.parent, plan.size)
+      pave(marks)
+      plants.plant(soil, marks)
       for (const where of early) plants.burn(...where)
       early = []
     }
