@@ -38,6 +38,30 @@ describe('what strikes a world of fx.space', () => {
     inside.fly(9, 8, 8)
     expect(inside.craters()).toHaveLength(0)
   })
+  it('leaves one also where the page takes away what struck as it arrives', () => {
+    const s = setUp()
+    for (let x = 14; x > -20; x -= 8 / 60) {
+      // The page's step comes after the space's own: it moves the rock and, on contact, takes it away.
+      s.impacts.step(1 / 60)
+      s.rock.position.set(x, 0, 0)
+      if (x <= 10.5) { s.rock.removeFromParent(); break }
+    }
+    s.impacts.step(1 / 60)
+    expect(s.craters()).toHaveLength(1)
+  })
+  it('counts by how fast the two come together, not by how fast both go', () => {
+    const carried = setUp()
+    for (let i = 0; i < 60; i++) {
+      carried.world.ball.position.x = i / 4
+      carried.rock.position.set(i / 4 + 10.2, 0, 0)
+      carried.impacts.step(1 / 60)
+    }
+    expect(carried.craters()).toHaveLength(0)
+    const run = setUp()
+    run.rock.position.set(20, 0, 0)
+    for (let x = 0; x < 15; x += 0.1) { run.world.ball.position.x = x; run.impacts.step(1 / 60) }
+    expect(run.craters()).toHaveLength(1)
+  })
   it('keeps no more than it draws, and none after a restart', () => {
     const s = setUp()
     for (let i = 0; i < MOST_IMPACTS + 3; i++) s.fly(20, 5, 8)

@@ -160,14 +160,15 @@ void main() {
 
 /** Craters on a world (lab/space/impacts.ts): a dark floor, a bright rim, what was thrown out round it, and a glow while it is new. */
 export const IMPACT_VERTEX = 'varying vec3 vStruck;'
-export const IMPACT_PARS = `uniform vec4 impacts[8]; uniform float impactHeat[8]; varying vec3 vStruck;
+export const IMPACT_PARS = `uniform vec4 impacts[8]; uniform float impactHeat[8]; uniform int impactCount; varying vec3 vStruck;
 float struckAt(int i) { return impacts[i].w > 0.0 ? acos(clamp(dot(normalize(vStruck), impacts[i].xyz), -1.0, 1.0)) / impacts[i].w : 9.0; }`
 export const IMPACT_COLOUR = `for (int i = 0; i < 8; i++) {
+  if (i >= impactCount) break;
   float d = struckAt(i);
   if (d > 2.6) continue;
   vec3 ray = normalize(vStruck) - impacts[i].xyz;
   float torn = 0.6 + 0.4 * sin(atan(ray.y + ray.x * 0.3, ray.z - ray.x * 0.2) * 14.0 + impacts[i].x * 40.0);
   diffuseColor.rgb = mix(diffuseColor.rgb, vec3(0.05, 0.035, 0.025), 0.85 * (1.0 - smoothstep(0.55, 1.0, d)));
-  diffuseColor.rgb += vec3(0.3, 0.25, 0.2) * (exp(-pow((d - 1.05) * 7.0, 2.0)) + 0.5 * torn * smoothstep(1.0, 1.25, d) * (1.0 - smoothstep(1.3, 2.6, d)));
+  diffuseColor.rgb += vec3(0.3, 0.25, 0.2) * (exp(-49.0 * (d - 1.05) * (d - 1.05)) + 0.5 * torn * smoothstep(1.0, 1.25, d) * (1.0 - smoothstep(1.3, 2.6, d)));
 }`
-export const IMPACT_GLOW = 'for (int i = 0; i < 8; i++) totalEmissiveRadiance += vec3(3.0, 1.1, 0.25) * impactHeat[i] * (1.0 - smoothstep(0.2, 1.2, struckAt(i)));'
+export const IMPACT_GLOW = 'for (int i = 0; i < 8; i++) if (i < impactCount) totalEmissiveRadiance += vec3(3.0, 1.1, 0.25) * impactHeat[i] * (1.0 - smoothstep(0.2, 1.2, struckAt(i)));'

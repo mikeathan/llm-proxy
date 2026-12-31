@@ -143,7 +143,7 @@ export function worldOf(starting: Promise<Engine>, stage: LabStage, options: Lab
         const at = t.position
         const far = Math.hypot(at.x - x, at.z - z)
         const hard = far > radius ? 0 : Math.min(1, force(far))
-        if (!hard || hidden?.(at.x, at.z, at.y - t.half.y, t.half.y * 2)) continue
+        if (!hard || hidden?.(at.x, at.z, at.y - t.half.y, t.half.y * 2, new Set(t.mesh ? [t.mesh] : []))) continue
         met.things.add(t.id)
         shove(t, new Vector3(x, at.y, z), radius, hard * hard, !!heat && far < heat)
       }

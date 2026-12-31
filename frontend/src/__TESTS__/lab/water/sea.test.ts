@@ -178,19 +178,21 @@ describe('the key light under a dark sky', () => {
 })
 
 describe('water where there is no air', () => {
-  it('freezes, and stands still until the scene is put back', () => {
+  it('boils away, and is back when the scene is put back', () => {
     const { stage, run } = labStage()
     const sea = water(stage, { size: 40, cells: 20, level: 0, ground: () => -3 })
+    const shares = stage.scene.userData as LabSceneShares
     run(1)
-    expect(sea.uniforms.ice.value).toBe(0)
-    Object.assign(stage.scene.userData, { vacuum: true })
+    expect(sea.mesh.visible).toBe(true)
+    Object.assign(shares, { vacuum: true })
     run(5)
-    expect(sea.uniforms.ice.value).toBe(1)
-    sea.wave('west', 2)
-    const top = sea.heightAt(-15, 0)
-    run(2)
-    expect(sea.heightAt(-15, 0)).toBe(top)
+    expect(sea.mesh.visible).toBe(false)
+    expect(sea.depthAt(0, 0)).toBe(0)
+    expect(shares.water!(0, 0)?.depth ?? 0).toBe(0)
+    expect(shares.sea!(0, 0).depth).toBeLessThanOrEqual(3)
+    Object.assign(shares, { vacuum: false })
     sea.reset()
-    expect(sea.uniforms.ice.value).toBe(0)
+    expect(sea.mesh.visible).toBe(true)
+    expect(sea.depthAt(0, 0)).toBeCloseTo(3)
   })
 })

@@ -271,10 +271,11 @@ export function ruinsOf(stage: LabStage): LabRuins {
         run.set((dx / (far || 1)) * hard, 0, (dz / (far || 1)) * hard)
         return true
       }
-      shares.sturdy?.().filter(housed).forEach((t) => { if (reaches(t) && !hidden?.(t.x, t.z)) fells(t, share()) })
       const built = houses()
-      // Houses of a page do not hide one another.
-      const own = new Set([rubble, ...built.map((s) => s.root)])
+      const sturdy = shares.sturdy?.().filter(housed) ?? []
+      // Houses of a page do not hide one another, nor any of them itself.
+      const own = new Set<Object3D>([rubble, ...built.map((s) => s.root), ...sturdy.flatMap((t) => (t.root ? [t.root] : []))])
+      sturdy.forEach((t) => { if (reaches(t) && !hidden?.(t.x, t.z, undefined, t.height, own)) fells(t, share()) })
       for (const s of built) if (s.root.visible && reaches(s.centre) && !hidden?.(s.centre.x, s.centre.z, s.centre.y - s.size.y / 2, s.size.y, own)) wreck(s.root, run, share())
     },
     reset() {

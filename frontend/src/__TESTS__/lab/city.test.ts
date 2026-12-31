@@ -177,6 +177,23 @@ describe('fx.city', () => {
     expect(harmed.some((b) => b.x > 35 && b.x < 60 && b.harm > 0.5)).toBe(false)
   })
 
+  it('spares nothing behind a hill that the growing front of a great blast is soon close enough to go over', () => {
+    const land = { metre: 0.5, heightAt: (x: number) => (x > 20 && x < 30 ? 30 : 0) }
+    const { city } = metreOf({ size: 150, ground: false }, { land })
+    const front = (near: number) => Object.assign((far: number) => (far <= near ? 1 : 0.1), { id: 1, near })
+    city.hit(0, 0, 40, front(20))
+    const harmed = city.hit(0, 0, 200, front(200)) as { x: number }[]
+    expect(harmed.some((b) => b.x > 35 && b.x < 60)).toBe(true)
+  })
+
+  it('writes nothing on the force a page gives it, which the page may use again elsewhere', () => {
+    const land = { metre: 0.5, heightAt: () => 0 }
+    const { city } = metreOf({ size: 150, ground: false }, { land })
+    const force = (far: number) => (far > 40 ? 0 : 1)
+    city.hit(0, 0, 40, force)
+    expect(Object.keys(force)).toEqual([])
+  })
+
   it('is a kilometre and a half wide of its own accord, and as wide as it is told', () => {
     expect(metreOf({ size: 150 }).metre).toBeCloseTo(0.1)
     expect(metreOf({ size: 150, width: 300 }).metre).toBeCloseTo(0.5)

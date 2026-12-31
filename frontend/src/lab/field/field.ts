@@ -48,12 +48,14 @@ export function fieldOf(stage: LabStage, clock = (globalThis as { labClock?: Lab
   let moving = 0
   const heard = () => reactors.filter((r) => !quiet.has(r))
   const metre = () => shares.metre ?? shares.land?.metre ?? 1
-  /** What the last asked-about place of a blast is hidden by: a front is told of many times, and the walls are looked for once. */
-  let shade: { at: string; of: ReturnType<typeof shelterOf> } | null = null
-  function hiddenFrom(x: number, z: number, near: number, up: number): LabHidden {
-    const at = `${x} ${z} ${up}`
-    if (shade?.at !== at) shade = { at, of: shelterOf(stage.scene, metre(), x, z, up, shares.land?.heightAt) }
-    return shade.of(near)
+  /** What the newest cause is hidden by is kept while its front is told of again; another one, at the same place or not, finds what stands there anew. */
+  let shade: { of: string; shelter: ReturnType<typeof shelterOf> } | null = null
+  function hiddenFrom(x: number, z: number, near: number, up: number, id?: number): LabHidden {
+    const make = () => shelterOf(stage.scene, metre(), x, z, up, shares.land?.heightAt)
+    if (id === undefined) return make()(near)
+    const of = `${id} ${x} ${z} ${up}`
+    if (shade?.of !== of) shade = { of, shelter: make() }
+    return shade.shelter(near)
   }
   /** Whether one who stands there is taken by a harm: within what it brings down, while it arrives, and not behind something. */
   const takes = (h: (typeof harms)[number], x: number, z: number, far: number) => h.left > 0 && far < h.gone && !h.hidden(x, z)
@@ -73,7 +75,7 @@ export function fieldOf(stage: LabStage, clock = (globalThis as { labClock?: Lab
       const reaches = given.wave && airless(shares) ? { ...given, radius: Math.min(given.radius, given.crater ?? 0) } : given
       if (!(reaches.radius > 0) || !Number.isFinite(reaches.x + reaches.z)) return
       const near = wrecksTo(reaches)
-      const cause = { ...reaches, hidden: hiddenFrom(reaches.x, reaches.z, near, reaches.up ?? 0) }
+      const cause = { ...reaches, hidden: hiddenFrom(reaches.x, reaches.z, near, reaches.up ?? 0, reaches.id) }
       frighten(cause.x, cause.z, cause.radius, near, cause.hidden)
       for (const r of heard()) r.react?.(cause)
     },

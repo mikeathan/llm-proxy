@@ -116,6 +116,7 @@ async function behind(screen: Screen) {
   page.position.set(80, 0, 0)
   stage.scene.add(page)
   const folk = life(stage, { seed: 3, kind: 'person', count: 4, at: [80, 12], spread: 2, ground: heightAt })
+  const deer = life(stage, { seed: 5, kind: 'deer', count: 3, at: [80, -25], spread: 2, ground: heightAt })
   const world = worldOf(engine, stage, {}, undefined, { reportError: vi.fn() })
   await engine
   await null
@@ -124,7 +125,7 @@ async function behind(screen: Screen) {
   stage.scene.add(crate)
   world.add(crate, { material: 'wood' })
   run(1)
-  return { stage, run, town, page, folk, crate, field: fieldOf(stage) }
+  return { stage, run, town, page, folk, deer, crate, field: fieldOf(stage) }
 }
 
 /** How many of the city's cars that are beyond the screen are burnt out. */
@@ -161,6 +162,26 @@ describe('what is behind something from a blast', () => {
       'page house': !s.page.visible,
       'loose thing': !s.crate.visible || !s.crate.parent || s.crate.position.distanceTo(at) > 0.5,
       person: s.folk.members.every((m) => m.gone),
-    }).toEqual({ 'city house': reached, car: reached, 'page house': reached, 'loose thing': reached, person: reached })
+      animal: s.deer.members.every((m) => m.gone),
+    }).toEqual({ 'city house': reached, car: reached, 'page house': reached, 'loose thing': reached, person: reached, animal: reached })
   }, 60000)
+})
+
+describe('the ground of a land behind a hill of it', () => {
+  it('is scorched by the heat of a blast before the hill and not behind it', () => {
+    const { stage } = labStage()
+    Object.assign(stage.scene.userData, { metre: 1 })
+    land(stage, vi.fn(), { size: 400, trees: 0, rocks: 0, grass: 0, height: (x) => (x > 40 && x < 60 ? 40 : 1) })
+    fieldOf(stage).strike({ id: 1, x: 0, z: 0, radius: 160, heat: 160, force: (far) => (far > 160 ? 0 : 1) })
+    const soil: Mesh[] = []
+    stage.scene.traverse((o) => { if ((o as Mesh).geometry?.attributes.state) soil.push(o as Mesh) })
+    const { position, state } = soil[0]!.geometry.attributes
+    const burnt = (from: number, to: number) => {
+      let most = 0
+      for (let i = 0; i < position!.count; i++) if (position!.getX(i) > from && position!.getX(i) < to && Math.abs(position!.getZ(i)) < 10) most = Math.max(most, state!.getX(i))
+      return most
+    }
+    expect(burnt(10, 35)).toBeGreaterThan(0.3)
+    expect(burnt(80, 120)).toBe(0)
+  })
 })

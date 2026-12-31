@@ -354,17 +354,6 @@ function city(stage: LabStage, options: LabCityOptions = {}) {
   const flees = (x: number, z: number, radius: number) => field.frighten(x + root.position.x, z + root.position.z, radius)
   /** Water that runs over a place: what stands in it does not burn, and has the water to do with. */
   const awash = (px: number, pz: number) => { const felt = waterAt(px, pz); return !!felt?.flood && felt.depth > 0 }
-  /** Which houses are behind something from one blast, asked once for each, for its front is gone over many times. */
-  let shade = { at: '', of: new Map<number, boolean>() }
-  function hides(x: number, z: number, hidden: LabHidden) {
-    const at = `${x} ${z}`
-    if (shade.at !== at) shade = { at, of: new Map() }
-    return (b: LabCityBuilding) => {
-      let behind = shade.of.get(b.index)
-      if (behind === undefined) shade.of.set(b.index, (behind = hidden(b.x + root.position.x, b.z + root.position.z, root.position.y, b.height)))
-      return behind
-    }
-  }
   /** Whether a blast reaches a place of the city, in its metres: nothing behind a hill or a wall is met. */
   const reachesAt = (hidden?: LabHidden, tall?: number) => (px: number, pz: number) =>
     !hidden?.(px * metre + root.position.x, pz * metre + root.position.z, undefined, tall && tall * metre)
@@ -374,27 +363,30 @@ function city(stage: LabStage, options: LabCityOptions = {}) {
     const force = blast ? (px: number, pz: number) => { const d = Math.hypot(px - x, pz - z); return d > radius ? 0 : blast(d) } : forceOf(x, z, radius, power as number, reach)
     const now: LabCityBuilding[] = []
     let any = false
-    // A great blast given to `hit` itself is hidden from as one the field tells of.
-    if (blast) blast.hidden ??= field.shelter(x + root.position.x, z + root.position.z, blast.near ?? radius, blast.up)
-    const behind = blast ? hides(x, z, blast.hidden!) : null
+    // A great blast given to `hit` itself is hidden from as one the field tells of. The function is the page's: nothing is written on it.
+    const hidden = blast ? (blast.hidden ?? field.shelter(x + root.position.x, z + root.position.z, blast.near ?? radius, blast.up)) : undefined
     for (const b of houses) {
-      if (!harm(b, x, z, behind?.(b) ? 0 : force(b.x, b.z), false, !!blast)) continue
+      const met = force(b.x, b.z)
+      if (!harm(b, x, z, met > 0 && hidden?.(b.x + root.position.x, b.z + root.position.z, root.position.y, b.height) ? 0 : met, false, !!blast)) continue
       any = true
       if (known.has(b.index)) now.push(b)
     }
     // A blast's front comes by many times: ground, trees and cars are gone over again only when it is well beyond where it was, or each look holds up the picture.
     const reached = blast ? Math.min(radius, blast.ground ?? radius) : 0
     // Another blast elsewhere starts over, whatever its size.
-    const at = `${x} ${z}`
+    const at = `${blast?.id} ${x} ${z} ${blast?.up}`
     const again = !blast || at !== buriedAt || reached > buried * GROWS || reached < buried
     if (again) [buried, buriedAt] = [reached, at]
     // A blast wider than the city scorches the land beyond, also where no house is left to harm.
     if (again && (any || radius / metre > plan.half)) {
-      const bare = reachesAt(blast?.hidden)
+      const bare = reachesAt(hidden)
       cars.strike((px, pz) => !awash(px, pz) && force(px * metre, pz * metre) > 0.35 && bare(px, pz))
       // A blast buries rather than burns: only here and there, and in the crater's own reach, is the ground charred.
-      soil.burn(x / metre, z / metre, radius / metre, (px, pz) => (awash(px, pz) || !bare(px, pz) ? 0 : Math.min(blast ? BURIED : 1, force(px * metre, pz * metre))))
-      const tree = reachesAt(blast?.hidden, TREE_TALL)
+      soil.burn(x / metre, z / metre, radius / metre, (px, pz) => {
+        const met = awash(px, pz) ? 0 : Math.min(blast ? BURIED : 1, force(px * metre, pz * metre))
+        return met > 0 && !bare(px, pz) ? 0 : met
+      })
+      const tree = reachesAt(hidden, TREE_TALL)
       trees.strike((px, pz) => !awash(px, pz) && force(px * metre, pz * metre) > 0.4 && tree(px, pz))
       if (!awash(x / metre, z / metre)) around?.burn(x / metre, z / metre, (blast ? reached : radius) / metre, blast ? 0.7 : Math.min(1, power as number), bare)
     }
@@ -405,7 +397,7 @@ function city(stage: LabStage, options: LabCityOptions = {}) {
   const houseReactor: LabReactor = {
     react(cause: LabCause) {
       const [x, z] = [cause.x - root.position.x, cause.z - root.position.z]
-      const force = Object.assign((far: number) => cause.force(far), { ground: cause.ground, up: cause.up, near: wrecksTo(cause), hidden: cause.hidden })
+      const force = Object.assign((far: number) => cause.force(far), { id: cause.id, ground: cause.ground, up: cause.up, near: wrecksTo(cause), hidden: cause.hidden })
       const newly = struck(x, z, cause.radius, force, cause.radius)
       if (lit.id !== cause.id) lit = { id: cause.id, count: 0 }
       if (!cause.heat || !newly.length || lit.count >= FIRES) return
@@ -518,7 +510,6 @@ function city(stage: LabStage, options: LabCityOptions = {}) {
     reset() {
       falling.clear()
       ;[buried, buriedAt] = [0, '']
-      shade = { at: '', of: new Map() }
       table.clear()
       shake.reset()
       houses.forEach((b, k) => { if (b.stands !== b.height && k < buildings.length) changed.add(k); b.harm = 0; b.stands = b.height })

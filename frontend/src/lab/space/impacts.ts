@@ -11,19 +11,22 @@ const LANDS = 0.15
 const DUST = 0.004
 /** The angular radius of a crater: at least, at most, and how many times the size of what struck at the speed of 1 radius a second. */
 const [LEAST, MOST, DUG] = [0.04, 0.6, 1.6]
+/** So many times as far as it reached, a thing has to be to strike again. */
+const CLEAR = 1.2
 /** So long a new crater glows, in seconds. */
 const GLOWS = 6
 
-export const impactUniforms = (): LabStruck => ({ impacts: { value: Array.from({ length: MOST_IMPACTS }, () => new Vector4(0, 0, 0, 0)) }, impactHeat: { value: new Array<number>(MOST_IMPACTS).fill(0) } })
+export const impactUniforms = (): LabStruck => ({ impacts: { value: Array.from({ length: MOST_IMPACTS }, () => new Vector4(0, 0, 0, 0)) }, impactHeat: { value: new Array<number>(MOST_IMPACTS).fill(0) }, impactCount: { value: 0 } })
 
 /** The crater something of `size` radius makes at `speed`, both in the radii of the world: its angular radius. */
 export const craterOf = (size: number, speed: number) => Math.min(MOST, Math.max(LEAST, DUG * size * speed ** 0.44))
 
-/** Watches all that moves in the scene for what goes into one of the worlds. */
+/** Watches all that moves in the scene for what goes into one of the worlds. A page often takes away what has struck, in the very step it arrives, so it is
+ *  told from where it is about to be. */
 export function impactsOn(scene: Scene, worlds: () => readonly LabImpact[]) {
-  /** Where each thing was, how large it is, and which worlds it was inside of. */
-  let seen = new WeakMap<Object3D, { at: Vector3; size: number; inside: Set<LabImpact> }>()
-  const [at, centre, extent] = [new Vector3(), new Vector3(), new Vector3()]
+  /** How large each thing is and, for each world, where it was seen from the world's middle and whether it has struck or is inside. */
+  let seen = new WeakMap<Object3D, { size: number; by: Map<LabImpact, { from: Vector3; in: boolean }> }>()
+  const [at, centre, extent, from, ahead] = [new Vector3(), new Vector3(), new Vector3(), new Vector3(), new Vector3()]
   const next = new WeakMap<LabImpact, number>()
 
   function mark(world: LabImpact, where: Vector3, size: number, speed: number) {
@@ -33,25 +36,31 @@ export function impactsOn(scene: Scene, worlds: () => readonly LabImpact[]) {
     const way = world.ball.worldToLocal(where.clone()).normalize()
     world.struck.impacts.value[i]!.set(way.x, way.y, way.z, craterOf(size / world.radius, speed / world.radius))
     world.struck.impactHeat.value[i] = 1
+    world.struck.impactCount.value = Math.max(world.struck.impactCount.value, i + 1)
+  }
+
+  function meets(size: number, was: Map<LabImpact, { from: Vector3; in: boolean }>, world: LabImpact, dt: number) {
+    // As the world sees it: a world that goes round carries what has landed on it, and runs into what stands still.
+    from.copy(at).sub(world.ball.getWorldPosition(centre))
+    const reach = world.radius + size / 2
+    const last = was.get(world)
+    if (!last) return void was.set(world, { from: from.clone(), in: from.length() < reach })
+    const speed = dt > 0 ? last.from.distanceTo(from) / dt : 0
+    ahead.copy(from).multiplyScalar(2).sub(last.from)
+    const strikes = speed > world.radius * LANDS && (from.length() < reach || (ahead.length() < reach && from.length() < last.from.length()))
+    if (strikes && !last.in && size > world.radius * DUST && size < world.radius) mark(world, from.length() < reach ? at : ahead.add(centre), size, speed)
+    // Until it is well clear again, it is the same blow.
+    last.in = from.length() < reach || (last.in && from.length() < reach * CLEAR) || strikes
+    last.from.copy(from)
   }
 
   function look(thing: Object3D, dt: number) {
-    const mesh = thing as Mesh
-    if (mesh.isMesh) {
+    if (!thing.visible) return
+    if ((thing as Mesh).isMesh) {
       at.setFromMatrixPosition(thing.matrixWorld)
       let was = seen.get(thing)
-      const fresh = !was
-      if (!was) seen.set(thing, (was = { at: at.clone(), size: new Box3().setFromObject(thing, false).getSize(extent).length() / (2 * Math.sqrt(3)), inside: new Set() }))
-      for (const world of worlds()) {
-        if (world.ball === thing) continue
-        world.ball.getWorldPosition(centre)
-        const within = at.distanceTo(centre) < world.radius + was.size / 2
-        const speed = fresh || !(dt > 0) ? 0 : was.at.distanceTo(at) / dt
-        if (within && !fresh && !was.inside.has(world) && was.size > world.radius * DUST && was.size < world.radius && speed > world.radius * LANDS) mark(world, at, was.size, speed)
-        if (within) was.inside.add(world)
-        else was.inside.delete(world)
-      }
-      was.at.copy(at)
+      if (!was) seen.set(thing, (was = { size: new Box3().setFromObject(thing, false).getSize(extent).length() / Math.sqrt(3), by: new Map() }))
+      for (const world of worlds()) if (world.ball !== thing) meets(was.size, was.by, world, dt)
     }
     for (const child of thing.children) if (!child.userData.backdrop && child.name !== 'clouds') look(child, dt)
   }
@@ -68,6 +77,7 @@ export function impactsOn(scene: Scene, worlds: () => readonly LabImpact[]) {
         next.delete(w)
         for (const v of w.struck.impacts.value) v.set(0, 0, 0, 0)
         w.struck.impactHeat.value.fill(0)
+        w.struck.impactCount.value = 0
       }
     },
   }
