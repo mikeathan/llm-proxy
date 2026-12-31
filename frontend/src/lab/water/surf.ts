@@ -109,6 +109,24 @@ export function carriedBy(flow: LabFlowingWater, n: number, tops: Float32Array, 
 
 const BESIDE = [[-1, 0], [1, 0], [0, -1], [0, 1], [-1, -1], [1, -1], [-1, 1], [1, 1]] as const
 
+/** Shallow water that stands so many cell widths over water beside it, and is under so many wet films deep, is a skin left on a cliff. */
+const [WALL, SKIN] = [1, 4]
+
+/** A skin of water on a cliff is joined to the sea below it by one steep face, which stood up the rock as a wedge of sea. It is drawn at the level of the
+ * water below it, inside the rock. `hung` says which cells that was done to. */
+export function offCliffs(n: number, cell: number, film: number, depth: Float32Array, tops: Float32Array, hung: Uint8Array): void {
+  const found: [number, number][] = []
+  hung.fill(0)
+  for (let i = 0; i < tops.length; i++) {
+    if (!(depth[i]! > DRY) || depth[i]! >= SKIN * film) continue
+    const x = i % n
+    let low = Infinity
+    for (const j of [x > 0 ? i - 1 : -1, x < n - 1 ? i + 1 : -1, i - n, i + n]) if (j >= 0 && j < tops.length && depth[j]! > DRY) low = Math.min(low, tops[j]!)
+    if (tops[i]! - low > WALL * cell) found.push([i, low])
+  }
+  for (const [i, low] of found) { tops[i] = low; hung[i] = 1 }
+}
+
 /** A dry cell beside water carries that water's level on under the land, so the land itself cuts the edge of the water and not the grid. It is as muddy and as
  * white as that water, or a flood would have a clear rim. Beside is across a corner too: a dry cell left up on a hill shares a triangle with the water, and a
  * blue wedge of sea stood up the slope to it. `looks` gives the foam and the mud of a wet cell and `take` hands them to a dry one. */

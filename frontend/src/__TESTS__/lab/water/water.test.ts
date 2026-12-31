@@ -1,5 +1,5 @@
 import { describe, expect, it, vi } from 'vitest'
-import { carriedBy, feltIn, runAshore, seaRound } from '../../../lab/water/surf'
+import { carriedBy, feltIn, offCliffs, runAshore, seaRound } from '../../../lab/water/surf'
 import { shallowWater } from '../../../lab/water/water'
 
 // Whole minutes of water are worked out here. With coverage on a slow computer one test takes 4 of the usual 5 seconds, and now and then more.
@@ -340,6 +340,17 @@ describe('a lake that a page fills on a land', () => {
   })
   it('stays clear without a land: a tank that is let out', () => {
     expect(burst(false).flood).toBeLessThan(0.3)
+  })
+})
+
+describe('a skin of water on a cliff', () => {
+  it('is drawn down in the rock, and a sheet on a gentle slope or deep water is left', () => {
+    const depth = new Float32Array([5, 0.2, 0, 5, 0.2, 0, 5, 9, 0])
+    const tops = new Float32Array([0, 30, 0, 0, 0.5, 0, 0, 30, 0])
+    const hung = new Uint8Array(9)
+    offCliffs(3, 2, 0.5, depth, tops, hung)
+    expect([tops[1], tops[4], tops[7]]).toEqual([0, 0.5, 30])
+    expect(Array.from(hung)).toEqual([0, 1, 0, 0, 0, 0, 0, 0, 0])
   })
 })
 

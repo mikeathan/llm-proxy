@@ -13,7 +13,7 @@ import { liquid } from './liquid/liquid'
 import { particles } from './looks/particles'
 import { MOST_RINGS, splashesOn } from './water/splash'
 import { isSmall } from './small'
-import { between, carriedBy, feltIn, FOAM_KEPT, MOST_FOAM, seaRound, STEEP, runAshore } from './water/surf'
+import { between, carriedBy, feltIn, FOAM_KEPT, MOST_FOAM, seaRound, STEEP, offCliffs, runAshore } from './water/surf'
 import { changingSky } from './sky/skyChange'
 import { lightBySky } from './sky/skyLight'
 import { box, fit, surface } from './looks/surfaces'
@@ -269,6 +269,7 @@ function water(stage: LabStage, options: LabWaterOptions = {}) {
   const splashes = splashesOn(stage)
   Object.assign(material.uniforms, { rings: { value: splashes.rings }, metre: { value: stage.scene.userData.metre ?? 1 } })
   const tops = new Float32Array(n * n)
+  const hung = new Uint8Array(n * n)
   const carried = flow && carriedBy(flow, n, tops, () => !!(stage.scene.userData as LabSceneShares).land)
   const shares = stage.scene.userData as LabSceneShares
   const wreckage = flow && wreckageOn(stage.scene)
@@ -361,7 +362,7 @@ function water(stage: LabStage, options: LabWaterOptions = {}) {
     if (carried) churn({ n, cell, film: flow!.film, depth: flow!.depth, rest: flow!.rest, runs: carried.runs, tops, foam: carried.foam }, time)
     wreckage?.step(dt)
     if (carried && dt > 0) breaks?.step(dt, { n, size, cell, film: flow!.film, gravity: flow!.gravity, foam: carried.foam, depth: flow!.depth, runs: carried.runs, tops })
-    if (flow) ashore(flow.depth)
+    if (flow) { offCliffs(n, cell, flow.film, flow.depth, tops, hung); ashore(flow.depth) }
     for (let i = 0; i < tops.length; i++) {
       const x = i % n
       // Beside dry land the water is level with itself, not with the hill.
@@ -371,7 +372,7 @@ function water(stage: LabStage, options: LabWaterOptions = {}) {
       const dz = (beside(i < n * (n - 1), i + n) - beside(i >= n, i - n)) / (2 * cell)
       const long = 1 / Math.hypot(dx, 1, dz)
       // What is left on the land, or lies on it as a film, is a little over it, or the land's finer shape hides it in pieces.
-      const wet = !!carried && carried.stain[i]! > 0 && (flow!.depth[i]! > DRY ? flow!.depth[i]! < flow!.film : top <= flow!.land[i]!)
+      const wet = !!carried && !hung[i] && carried.stain[i]! > 0 && (flow!.depth[i]! > DRY ? flow!.depth[i]! < flow!.film : top <= flow!.land[i]!)
       at.setY(i, wet ? Math.max(top, flow!.land[i]!) + cell * STAIN_LIFT : top)
       normal.setXYZ(i, -dx * long, long, -dz * long)
       if (!carried) own.foam.setX(i, Math.min(MOST_FOAM, Math.max(own.foam.getX(i) * FOAM_KEPT ** dt, (Math.hypot(dx, dz) - STEEP) / STEEP)))
