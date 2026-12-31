@@ -1,3 +1,4 @@
+import { behindHill } from './hill'
 import type { LabCause, LabField, LabReactor } from '../../types/lab/field'
 import type { LabFrameClock, LabSceneShares, LabStage } from '../../types/lab'
 
@@ -18,6 +19,10 @@ const NEAR_WATER = 20
 const FELT = 0.2
 /** So long after the last of it, in seconds, the ground is still. */
 const STOPS = 0.5
+/** So long a blast is arriving: after that nobody is taken by it who was not there, and one who walks up to it flees. */
+const ARRIVES = 10
+/** Within so much of what a blast reaches without fail, no hill hides. */
+const CLOSE = 0.35
 /** So many harms are remembered; past that the smallest is forgotten. */
 const MOST = 24
 
@@ -37,20 +42,26 @@ export function fieldOf(stage: LabStage, clock = (globalThis as { labClock?: Lab
   const shares = stage.scene.userData as LabSceneShares
   if (shares.field) return shares.field
   const reactors: LabReactor[] = []
-  let harms: { x: number; z: number; radius: number; gone: number }[] = []
+  let harms: { x: number; z: number; radius: number; gone: number; up: number; left: number }[] = []
   const quiet = new Set<LabReactor>()
   let ids = 0
   /** Seconds for which the ground is still taken to move: a quake is told of at every step. */
   let moving = 0
   const heard = () => reactors.filter((r) => !quiet.has(r))
   const metre = () => shares.metre ?? shares.land?.metre ?? 1
+  /** Whether one who stands there is taken by a harm: within what it brings down, while it arrives, and not behind a hill. */
+  function takes(h: (typeof harms)[number], x: number, z: number, far: number) {
+    const ground = shares.land?.heightAt
+    if (!(h.left > 0 && far < h.gone)) return false
+    return !ground || far <= h.gone * CLOSE || !behindHill(ground, h, { x, z }, ground(x, z) + 2 * metre(), metre())
+  }
 
-  function frighten(x: number, z: number, radius: number, gone = radius * GONE) {
+  function frighten(x: number, z: number, radius: number, gone = radius * GONE, up = 0) {
     if (!(radius > 0) || !Number.isFinite(x + z)) return
     // A front that goes out is told of many times: it is one place.
     const same = harms.find((h) => Math.hypot(h.x - x, h.z - z) < metre())
-    if (same) Object.assign(same, { radius: Math.max(same.radius, radius), gone: Math.max(same.gone, gone) })
-    else harms = [...harms, { x, z, radius, gone }].sort((a, b) => b.radius - a.radius).slice(0, MOST)
+    if (same) Object.assign(same, { radius: Math.max(same.radius, radius), gone: Math.max(same.gone, gone), up: Math.max(same.up, up), left: ARRIVES })
+    else harms = [...harms, { x, z, radius, gone, up, left: ARRIVES }].sort((a, b) => b.radius - a.radius).slice(0, MOST)
   }
 
   const field: LabField = {
@@ -59,7 +70,7 @@ export function fieldOf(stage: LabStage, clock = (globalThis as { labClock?: Lab
       // With no air there is no wave: what strikes there still throws the ground about.
       const cause = given.wave && shares.vacuum ? { ...given, radius: Math.min(given.radius, given.crater ?? 0) } : given
       if (!(cause.radius > 0) || !Number.isFinite(cause.x + cause.z)) return
-      frighten(cause.x, cause.z, cause.radius, wrecksTo(cause))
+      frighten(cause.x, cause.z, cause.radius, wrecksTo(cause), cause.up)
       for (const r of heard()) r.react?.(cause)
     },
     dig(x, z, radius) { heard().some((r) => r.dig?.(x, z, radius)) },
@@ -93,7 +104,7 @@ export function fieldOf(stage: LabStage, clock = (globalThis as { labClock?: Lab
       let near: (typeof harms)[number] | null = null
       for (const h of harms) {
         const far = Math.hypot(h.x - x, h.z - z)
-        if (far < h.gone) return { x: h.x, z: h.z, gone: true }
+        if (takes(h, x, z, far)) return { x: h.x, z: h.z, gone: true }
         if (!near && far < h.radius * FLEES) near = h
       }
       if (near) return { x: near.x, z: near.z, gone: false }
@@ -108,7 +119,10 @@ export function fieldOf(stage: LabStage, clock = (globalThis as { labClock?: Lab
     next: () => ++ids,
     clear() { harms = []; moving = 0 },
   }
-  stage.onFrame?.((dt) => { moving = Math.max(0, moving - dt) })
+  stage.onFrame?.((dt) => {
+    moving = Math.max(0, moving - dt)
+    for (const h of harms) h.left -= dt
+  })
   stage.onRestart?.(field.clear)
   clock?.beforeRestart(field.clear)
   shares.field = field

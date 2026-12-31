@@ -1,4 +1,5 @@
 import { Box3, type InstancedMesh, type Mesh, type Object3D, Vector3 } from 'three'
+import { behindHill } from '../field/hill'
 
 // What stands behind something solid is shielded from a blast (ADR-0215): a wall or a rock of the page as high as it, or a hill over its roof. Close in,
 // nothing shields: a wave goes round and over.
@@ -7,8 +8,8 @@ import { Box3, type InstancedMesh, type Mesh, type Object3D, Vector3 } from 'thr
 const CLOSE = 0.35
 /** How high what shields is, in the heights of what it shields. */
 const HIGH_ENOUGH = 0.75
-/** How high at least, in metres, and how many places of the line are asked for a hill. */
-const [LEAST, STEPS] = [2, 12]
+/** How high at least, in metres. */
+const LEAST = 2
 
 type At = { x: number; y: number; z: number }
 
@@ -49,14 +50,7 @@ export function shelterOf(scene: Object3D, houses: Set<Object3D>, metre: number,
   return (at: At, height: number): boolean => {
     if (Math.hypot(at.x - x, at.z - z) <= radius * CLOSE) return false
     const foot = at.y - height / 2
-    // A hill shields what it rises between: above the line from the blast to the roof, so that nothing below a summit is hidden by its own slope.
-    if (ground) {
-      const from = ground(x, z) + LEAST * metre
-      for (let i = 1; i < STEPS; i++) {
-        const t = i / STEPS
-        if (ground(x + (at.x - x) * t, z + (at.z - z) * t) > from + (foot + height - from) * t) return true
-      }
-    }
+    if (ground && behindHill(ground, { x, z }, at, foot + height, metre)) return true
     found ??= walls(scene, houses, metre)
     return found.some((box) => box.max.y >= foot + height * HIGH_ENOUGH && !box.containsPoint(at as Vector3) && !box.containsPoint(new Vector3(x, box.min.y, z)) && crosses(box, { x, z }, at))
   }

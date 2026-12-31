@@ -163,7 +163,7 @@ export interface LabWorldShare {
 export interface LabStanding { x: number; z: number; width: number; depth: number; height: number; turn: number }
 /** How hard a place so far from a blast is met: over 1 nothing is left to stand, under 0.45 nothing comes down. `ground` is how far the land round a town is
  * buried so far. */
-export type LabCityForce = ((distance: number) => number) & { ground?: number }
+export type LabCityForce = ((distance: number) => number) & { ground?: number; up?: number }
 
 export interface LabCityShare {
   /** `dug` counts its craters; with one, its ground is no longer flat (`heightAt`). */

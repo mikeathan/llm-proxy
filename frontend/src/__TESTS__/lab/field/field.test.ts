@@ -314,3 +314,27 @@ describe('what stands behind something solid', () => {
     expect(gone.visible).toBe(true)
   })
 })
+
+describe('a hill between a blast and what lives', () => {
+  const ridge = () => {
+    const s = scene()
+    s.shares.land = { size: 200, level: null, metre: 1, dug: 0, heightAt: (x) => (x > 20 && x < 30 ? 30 : 0) }
+    return s
+  }
+  it('leaves them to flee where it hides them, and takes those in the open', () => {
+    const s = ridge()
+    s.field.strike(blast({ radius: 60 }))
+    expect([s.field.alarm(40, 0)?.gone, s.field.alarm(-40, 0)?.gone]).toEqual([false, true])
+  })
+  it('hides nothing from a blast high over it', () => {
+    const s = ridge()
+    s.field.strike(blast({ radius: 60, up: 200 }))
+    expect(s.field.alarm(40, 0)?.gone).toBe(true)
+  })
+  it('takes nobody who walks out from behind it once the blast is past', () => {
+    const s = ridge()
+    s.field.strike(blast({ radius: 60 }))
+    s.run(30)
+    expect(s.field.alarm(-40, 0)?.gone).toBe(false)
+  })
+})

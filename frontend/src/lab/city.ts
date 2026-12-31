@@ -13,6 +13,7 @@ import { lookOf, tableOf } from './city/look'
 import { carsOf, treesOf } from './city/moving'
 import { folkOf } from './city/folk'
 import { fieldOf } from './field/field'
+import { behindHill } from './field/hill'
 import { floodedCity } from './water/washaway'
 import { ruinsOf } from './events/ruin'
 import type { LabCause, LabReactor } from '../types/lab/field'
@@ -33,6 +34,8 @@ import type { LabHerdMaker } from '../types/labLife'
 
 /** So many houses at most are set alight by one cause. */
 const FIRES = 90
+/** Within so much of what a blast reaches, no hill hides a house. */
+const CLOSE = 0.35
 const STYLES: readonly CityStyle[] = ['modern', 'old', 'low']
 /** How many metres across an invented city may be. */
 const WIDTHS = { least: 200, usual: 1500, most: 4000 }
@@ -351,14 +354,28 @@ function city(stage: LabStage, options: LabCityOptions = {}) {
   const flees = (x: number, z: number, radius: number) => field.frighten(x + root.position.x, z + root.position.z, radius)
   /** Water that runs over a place: what stands in it does not burn, and has the water to do with. */
   const awash = (px: number, pz: number) => { const felt = waterAt(px, pz); return !!felt?.flood && felt.depth > 0 }
+  /** Which houses a hill of the land hides from one blast, asked once for each, for its front is gone over many times. */
+  let shade = { at: '', of: new Map<number, boolean>() }
+  function hidden(x: number, z: number, up = 0) {
+    const at = `${x} ${z} ${up}`
+    if (shade.at !== at) shade = { at, of: new Map() }
+    const [from, heightAt] = [{ x: x + root.position.x, z: z + root.position.z, up }, land!.heightAt]
+    return (b: LabCityBuilding, radius: number) => {
+      if (Math.hypot(b.x - x, b.z - z) <= radius * CLOSE) return false
+      let behind = shade.of.get(b.index)
+      if (behind === undefined) shade.of.set(b.index, (behind = behindHill(heightAt, from, { x: b.x + root.position.x, z: b.z + root.position.z }, root.position.y + b.height, land!.metre ?? metre)))
+      return behind
+    }
+  }
   /** Harms all that stands within a distance of a place, less the farther off; what is hit hard comes down as time goes on. Gives back what was newly harmed. */
   function struck(x: number, z: number, radius: number, power: number | LabCityForce, reach: number) {
     const blast = typeof power === 'function' ? power : null
     const force = blast ? (px: number, pz: number) => { const d = Math.hypot(px - x, pz - z); return d > radius ? 0 : blast(d) } : forceOf(x, z, radius, power as number, reach)
     const now: LabCityBuilding[] = []
     let any = false
+    const hides = blast && land ? hidden(x, z, blast.up) : null
     for (const b of houses) {
-      if (!harm(b, x, z, force(b.x, b.z), false, !!blast)) continue
+      if (!harm(b, x, z, hides?.(b, radius) ? 0 : force(b.x, b.z), false, !!blast)) continue
       any = true
       if (known.has(b.index)) now.push(b)
     }
@@ -381,7 +398,7 @@ function city(stage: LabStage, options: LabCityOptions = {}) {
   const houseReactor: LabReactor = {
     react(cause: LabCause) {
       const [x, z] = [cause.x - root.position.x, cause.z - root.position.z]
-      const force = Object.assign((far: number) => cause.force(far), { ground: cause.ground })
+      const force = Object.assign((far: number) => cause.force(far), { ground: cause.ground, up: cause.up })
       const newly = struck(x, z, cause.radius, force, cause.radius)
       if (lit.id !== cause.id) lit = { id: cause.id, count: 0 }
       if (!cause.heat || !newly.length || lit.count >= FIRES) return

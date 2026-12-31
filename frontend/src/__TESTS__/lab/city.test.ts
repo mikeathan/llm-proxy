@@ -155,6 +155,18 @@ describe('fx.city', () => {
     expect(metreOf({ size: 150, ground: false }, { land: { metre: 0.5, heightAt: () => -3 } }).city.group.position.y).toBe(0)
   })
 
+  it('spares the houses a hill of its land hides from a blast, unless it went off high over them', () => {
+    const land = { metre: 0.5, heightAt: (x: number) => (x > 20 && x < 30 ? 30 : 0) }
+    const harmed = (up: number) => {
+      const { city } = metreOf({ size: 150, ground: false }, { land })
+      return city.hit(0, 0, 60, Object.assign((far: number) => (far > 60 ? 0 : 1), { up }))
+    }
+    const low = harmed(0)
+    expect(low.some((b: { x: number }) => b.x < -30)).toBe(true)
+    expect(low.some((b: { x: number }) => b.x > 35)).toBe(false)
+    expect(harmed(400).some((b: { x: number }) => b.x > 35)).toBe(true)
+  })
+
   it('is a kilometre and a half wide of its own accord, and as wide as it is told', () => {
     expect(metreOf({ size: 150 }).metre).toBeCloseTo(0.1)
     expect(metreOf({ size: 150, width: 300 }).metre).toBeCloseTo(0.5)

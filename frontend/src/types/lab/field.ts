@@ -8,6 +8,8 @@ export interface LabCause {
   radius: number
   /** How hard a place so far off is met: above 1 at the middle of a great blast, 0 past the radius. */
   force: (far: number) => number
+  /** How high over the ground it went off; on it where nothing is said. */
+  up?: number
   /** Within this, what burns is set alight. */
   heat?: number
   /** The ground is gone over only so far: the front that is seen. */

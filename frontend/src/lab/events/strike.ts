@@ -26,6 +26,8 @@ export const BOMBS: Record<string, number> = {
   'Castle Bravo, 1954 (15 Mt)': 15_000,
   'Tsar Bomba, 1961 (50 Mt)': 50_000,
 }
+/** How high an air burst goes off, in what it flattens. */
+const HIGH = 0.3
 /** Seconds in which the front reaches the last wooden house and the last window, and the cloud its height. Real ones take a minute or more. */
 const [FLATTENS_S, BREAKS_S, CLIMBS_S] = [6, 11, 14]
 /** The front that is seen: it sets out fast and slows for ever, by so much of its time and to this power, so that it never halts where the harm ends. */
@@ -195,7 +197,7 @@ export function strike(stage: LabStage, given: LabStrikeOptions = {}, clock = (g
   function harm(radius: number) {
     // The land is buried as the front that is seen gets there, also where the houses have had all they get.
     const ground = Math.min(front(age), size.flattened * metre())
-    field.strike({ id: shot, x: at.x, z: at.z, radius, force, ground, heat: size.fire * metre(), wave: true, crater: size.crater * metre() })
+    field.strike({ id: shot, x: at.x, z: at.z, radius, force, ground, heat: size.fire * metre(), wave: true, crater: size.crater * metre(), up: size.airburst ? size.flattened * metre() * HIGH : 0 })
   }
   function dust(radius: number, was: number, dt: number) {
     const fade = 1 - radius / (shape.seen * OUT_OF_SIGHT)
