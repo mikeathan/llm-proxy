@@ -5,7 +5,7 @@ import { aimKeyLight, configureRenderer, environmentFor, KEY_TURN } from '../../
 import { floorOf } from '../camera/cameraFloor'
 import { ballOf, frameCamera, isBackdrop, nearOf, pointsOf, thingsOf } from '../camera/framing'
 import { flightOf } from '../camera/flight'
-import { holding, keepWhileRun } from '../camera/hold'
+import { holding, keepWhileRun, sceneCameraOf } from '../camera/hold'
 import { steadyLights } from './lights'
 import { lowPoly } from '../looks/lowPoly'
 import { ownerMoves, quietly, watchListeners } from '../camera/ownerMoves'
@@ -157,7 +157,7 @@ function makeStage(host: Element, options: LabStageOptions): LabStage {
       if (steps.length === 1) clock?.onStep(pass)
     },
     onRestart: (run) => clock?.onRestart(run),
-    fit: (subject, from = VIEW_FROM) => { if (!shares.held) lookFrom(from, subject) },
+    fit: (subject, from = VIEW_FROM) => { if (allowed()) lookFrom(from, subject) },
     fly: (to, target, seconds) => travel(() => flight.fly(to, target, seconds)),
     follow: (what, from, seconds) => travel(() => flight.follow(what, from, seconds)),
   }
@@ -167,6 +167,23 @@ function makeStage(host: Element, options: LabStageOptions): LabStage {
     stage.sun = lights.sun
   }
   const flight = flightOf(stage)
+  const view = sceneCameraOf(() => flight.stop())
+  /** Whether the opening view is in place: from then on the scene moves the camera only where the owner lets it (hold.ts). */
+  let placed = false
+  const stays = () => placed && view.stays
+  shares.stays = stays
+  /** Whether the scene may move the view just now; one it may not is told of, for the switch to be shown. */
+  const allowed = () => {
+    if (shares.held) return false
+    if (!stays()) return true
+    view.tried()
+    return false
+  }
+  /** Runs the page's own code off a view it may not move. A flight to the opening view is let through to its end. */
+  const keeping = (run: () => void) => {
+    const opening = flight.flies && !flight.follows
+    if (holding(camera, controls.target, !!shares.held || (stays() && !opening), run) && !shares.held) view.tried()
+  }
   /** The travels a page asks for as it is built are those of its start, and are made again at each. */
   const firstTravels: (() => void)[] = []
   let travels = false
@@ -176,7 +193,7 @@ function makeStage(host: Element, options: LabStageOptions): LabStage {
     // They begin once the camera has its first place, which is the whole scene where the page gave none.
     if (!fitted) return void firstTravels.push(go)
     settle()
-    if (!shares.held) go()
+    if (allowed()) go()
   }
   controls.addEventListener('start', () => flight.hold())
   /** A view that still glides from a drag would carry on from wherever it is put: without damping, one update uses up what is left of it. */
@@ -219,11 +236,11 @@ function makeStage(host: Element, options: LabStageOptions): LabStage {
     controls.update()
     moves.go(to.place, to.target)
   }
-  keepWhileRun((run) => holding(camera, controls.target, !!shares.held, run))
+  keepWhileRun((run, asked) => (asked ? view.asked(() => keeping(run)) : keeping(run)))
   // The page's own onRestart runs between these two, and may set the camera.
   let kept: (() => void) | null = null
   clock?.beforeRestart(() => {
-    if (!shares.held) return
+    if (!shares.held && !stays()) return
     const [place, turn, at] = [camera.position.clone(), camera.quaternion.clone(), controls.target.clone()]
     kept = () => { camera.position.copy(place); camera.quaternion.copy(turn); controls.target.copy(at) }
   })
@@ -341,16 +358,17 @@ function makeStage(host: Element, options: LabStageOptions): LabStage {
     time += dt
     stepped = true
     // One that fails is told of, and holds up none of the others: the water, the city and the rest go on.
-    holding(camera, controls.target, !!shares.held, () => {
+    keeping(() => {
       for (const step of steps) try { step(dt, time) } catch (e) { globalThis.reportError(e) }
       flight.step(dt)
     })
+    placed = true
   }
   // As when it was opened: the time from 0, and one step that puts things in their place.
   clock?.beforeRestart(() => {
     if (!travels) return
     moves.stop()
-    if (shares.held) return
+    if (shares.held || stays()) return
     reset()
     for (const go of firstTravels) go()
   })

@@ -244,6 +244,8 @@ export type LabSplash = (at: { x: number; y: number; z: number; speed: number; r
 
 /** What the parts of the frame's library, which are built apart, tell each other: it is kept on the scene (`userData`), and may come at any time. */
 export interface LabSceneShares {
+  /** Whether the camera stays where it is whatever the scene does with it (lab/camera/hold.ts). */
+  stays?: () => boolean
   /** Gives a stage that was asked for without light the light of a sky, 1 as bright as a day's. */
   daylight?: (bright: number) => void
   /** Set by fx.water: what it does where a thing comes into it (lab/water/splash.ts). */

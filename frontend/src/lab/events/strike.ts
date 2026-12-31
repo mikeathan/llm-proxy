@@ -350,7 +350,7 @@ export function strike(stage: LabStage, given: LabStrikeOptions = {}, clock = (g
     if (age >= 0) shares.sky?.reset()
     ruins.reset()
     // A view that is held is not taken back to where it stood before the strike either.
-    if (home && !shares.held) {
+    if (home && !shares.held && !shares.stays?.()) {
       stage.camera.position.copy(home.eye)
       stage.controls.target.copy(home.target)
       stage.controls.update()

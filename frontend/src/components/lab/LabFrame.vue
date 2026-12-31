@@ -44,15 +44,19 @@ const { clock, speed, furthest, span } = player
 const moves = ref(false)
 /** The inputs the experiment says it has (ADR-0200). */
 const inputs = ref<LabInput[]>([])
+/** Whether the experiment would move the camera, and whether the owner lets it. */
+const moving = ref(false)
+const follow = ref(false)
 /** What the experiment writes of itself, shown under the controls and as text. */
 const notes = ref<string[]>([])
 /** What a grown picture hid of the experiment's own words and figures (lab/page/phoneRoom.ts). */
 const figures = ref<string[]>([])
+const hasInputs = computed(() => !!inputs.value.length || moving.value)
 const beside = ref<InstanceType<typeof LabInputs> | null>(null)
 const playerBar = ref<InstanceType<typeof LabPlayer> | null>(null)
 /** Whether the inputs are shown where they can be put away: over the picture, or on a phone. */
 const unfolded = ref(false)
-const { most, grow, wide } = usePictureMost(() => [beside.value?.$el, playerBar.value?.$el], () => `${inputs.value.length} ${unfolded.value}`)
+const { most, grow, wide } = usePictureMost(() => [beside.value?.$el, playerBar.value?.$el], () => `${inputs.value.length} ${moving.value} ${unfolded.value}`)
 const { isMobile } = useResponsiveLayout()
 useSpaceToPlay(player.toggle, () => !!props.keys && moves.value)
 
@@ -63,6 +67,7 @@ function restart() {
 function heard(said: LabClock) {
   if (said.fresh) {
     moves.value = said.moves
+    if (follow.value) letFollow(true)
     if (!settled) settled = setTimeout(comeIntoView, LAB_SETTLE_MS)
     if (!props.pictured && !first) first = setTimeout(sendFirst, LAB_PICTURE_AFTER_MS)
   }
@@ -92,7 +97,12 @@ function said(message: LabFrameMessage) {
   if (message.type === "inputs") inputs.value = message.inputs
   else if (message.type === "notes") notes.value = message.notes
   else if (message.type === "figures") figures.value = message.lines
+  else if (message.type === "camera") moving.value = true
   else picture.heard(message.ask, message.url)
+}
+function letFollow(on: boolean) {
+  follow.value = on
+  frame.value?.tell({ type: "lab-camera", follow: on })
 }
 /** Shown moved at once: the experiment tells its values back a picture later. */
 function setInput(id: string, value: number | string | boolean) {
@@ -117,13 +127,13 @@ onMounted(async () => {
     <template v-else>
       <div ref="box" :style="keep ? { minHeight: `${keep}px` } : undefined">
         <WidgetFrame ref="frame" :code="code" :title="title" :library="runs" :fills="hasStage(code)" :city="city?.plan ?? null" :most="most" :grow="grow" :wide="wide" @lab="said" @fault="emit('fault', $event)" @clock="heard">
-          <template v-if="inputs.length" #beside="{ full }">
-            <LabInputs ref="beside" :inputs="inputs" :full="full" :shown="unfolded" :in-player="moves" @fold="unfolded = $event" @set="setInput" @press="frame?.tell({ type: 'lab-input', id: $event })" @reset="frame?.tell({ type: 'lab-inputs-reset' })" />
+          <template v-if="hasInputs" #beside="{ full }">
+            <LabInputs ref="beside" :inputs="inputs" :camera="moving ? follow : undefined" @camera="letFollow" :full="full" :shown="unfolded" :in-player="moves" @fold="unfolded = $event" @set="setInput" @press="frame?.tell({ type: 'lab-input', id: $event })" @reset="frame?.tell({ type: 'lab-inputs-reset' })" />
           </template>
           <template v-if="moves" #player="{ canFill, fill, full }">
             <LabPlayer
               ref="playerBar"
-              :time="clock?.time ?? 0" :furthest="furthest" :span="span" :playing="!!clock?.playing" :seeking="!clock || clock.seeking" :speed="speed" :can-fill="canFill" :full="full" :has-inputs="!!inputs.length" :inputs-over="full || !isMobile" :inputs-shown="unfolded" @inputs="unfolded = !unfolded"
+              :time="clock?.time ?? 0" :furthest="furthest" :span="span" :playing="!!clock?.playing" :seeking="!clock || clock.seeking" :speed="speed" :can-fill="canFill" :full="full" :has-inputs="hasInputs" :inputs-over="full || !isMobile" :inputs-shown="unfolded" @inputs="unfolded = !unfolded"
               @toggle="player.toggle" @again="player.again" @seek="player.goTo" @speed="player.setSpeed" @fill="fill"
             />
           </template>

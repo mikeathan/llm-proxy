@@ -103,6 +103,8 @@ export const LAB_INPUTS = 'Inputs'
 /** The name of the button that opens the inputs on a phone. */
 export const LAB_CONTROLS = 'Controls'
 export const LAB_INPUTS_RESET = 'Reset the inputs'
+/** Off at first: the camera stays where the owner puts it. Shown where a scene would move it. */
+export const LAB_CAMERA_FOLLOWS = 'Let the scene move the camera'
 export const LAB_INPUTS_SHOW = 'Show the inputs'
 export const LAB_INPUTS_HIDE = 'Hide the inputs'
 

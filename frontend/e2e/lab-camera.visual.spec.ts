@@ -159,5 +159,14 @@ test('a view that is held stays where it is while the scene plays, and the owner
   expect((await place(page)).at).not.toEqual(before.at)
   await press(page, 'View tools')
   await press(page, 'Hold the view')
+  // Let go of, it still stays: the scene moves the camera only once the owner lets it.
+  // What is looked at is compared: the drag before it may still be gliding round it.
+  await page.waitForTimeout(600)
+  expect((await place(page)).target).toEqual(before.target)
+  // A press on an action folds the inputs away on a phone only.
+  const follows = page.getByText('Let the scene move the camera')
+  if (!await follows.isVisible()) await page.locator('[data-test="lab-inputs-toggle"]').click()
+  await page.waitForTimeout(600)
+  await follows.click()
   await expect.poll(async () => (await place(page)).at[0]).toBeGreaterThan(9.5)
 })
