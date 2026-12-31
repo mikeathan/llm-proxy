@@ -115,11 +115,29 @@ describe('rebuilt while the flood still runs', () => {
   }, 60000)
 })
 
+/** As much of a renderer as the weather asks of one. */
+const rendered = () => ({ getDrawingBufferSize: (v: { set: (x: number, y: number) => unknown }) => v.set(800, 600), render: vi.fn(), shadowMap: { autoUpdate: true }, toneMapping: 0, getRenderTarget: () => null, setRenderTarget: vi.fn(), clear: vi.fn() })
+
 describe('a bolt of lightning', () => {
+  it('takes nothing the size of a stove or a ring of stones for a house', async () => {
+    const s = await scene(1, {})
+    const stove = new Group()
+    for (let i = 0; i < 5; i++) {
+      const stone = new Mesh(new BoxGeometry(0.4, 0.4, 0.4), new MeshStandardMaterial())
+      stone.position.set(Math.cos(i * 1.26), 0.2, Math.sin(i * 1.26))
+      stove.add(stone)
+    }
+    stove.position.set(3, 0, 110)
+    s.stage.scene.add(stove)
+    Object.assign(s.stage, { renderer: rendered() })
+    weather(s.stage).strike([0, 0, 110])
+    s.run(40)
+    expect(stove.visible).toBe(true)
+  }, 60000)
+
   it('sets alight a house the page built, in a scene with nothing but the weather', async () => {
     const s = await scene(1, {})
-    // The weather asks the renderer how big its picture is.
-    Object.assign(s.stage, { renderer: { getDrawingBufferSize: (v: { set: (x: number, y: number) => unknown }) => v.set(800, 600), render: vi.fn(), shadowMap: { autoUpdate: true }, toneMapping: 0, getRenderTarget: () => null, setRenderTarget: vi.fn(), clear: vi.fn() } })
+    Object.assign(s.stage, { renderer: rendered() })
     weather(s.stage).strike([0, 0, 110])
     s.run(40)
     expect(s.page.visible).toBe(false)

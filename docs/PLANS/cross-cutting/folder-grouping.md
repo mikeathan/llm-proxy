@@ -38,7 +38,8 @@ written when the move starts; the build of the frame scripts (`frontend/vite/fra
 
 ## Remaining Work
 
-Phases 3 and 4. Phase 2 is built (2026-12-30): `src/lab` is `stage`, `camera`, `touch`, `page`, `sky`, `water`, `events`, `looks` and
+Phases 3 and 4. Of phase 3, only the Lab's types are done (2026-12-31): `types/lab*.ts` moved into `types/lab/` (`types/lab.ts` is its `index.ts`, so
+imports of `types/lab` stand); the built app was byte for byte the same; `src/types` went from 68 to 57 files. Phase 2 is built (2026-12-30): `src/lab` is `stage`, `camera`, `touch`, `page`, `sky`, `water`, `events`, `looks` and
 `craft` beside the folders it had; the parts the frame is handed stay at the top. Moves only: each of the 11 built parts was byte for byte
 the same before and after. Phase 1 is built (2026-12-30): check 14 of `scripts/check-agent-harness.sh`, the debt list
 `scripts/folder-size-debt.txt` and the rules. The list also holds 11 folders under `stacks/`, which the count above left out.

@@ -16,7 +16,7 @@ evidence: Owner, 2026-12-26 - yes to one physics for every scene, with Rapier fo
 Things in a scene fall, hit, stack, roll, float, burn and break by one set of rules, whatever the scene is: a table with six dominoes, a town in a flood, moons round a planet. A model says what a thing is made of; it writes no physics.
 
 ## What a page writes
-The names a page may use are in the builder's prompt (`backend/internal/core/widgetsource/experiment.go`) and typed in `frontend/src/types/labPhysics.ts`.
+The names a page may use are in the builder's prompt (`backend/internal/core/widgetsource/experiment.go`) and typed in `frontend/src/types/lab/physics.ts`.
 
 **The place decides the physics** (owner, 2026-12-26: "apply physics depending on where the experiment is"). `fx.world(stage, { place: 'moon' })` sets gravity and air together: `earth` (the usual one), `moon`, `mars`, `space` (no gravity, no air) and `underwater` (things are lifted and slowed); `gravity` and `air` set any other place. The model takes it from
 the request. **It is for general use, and optional**: a request for only a scene, a picture or an explanation gets no `fx.world`, and loads nothing of it.
