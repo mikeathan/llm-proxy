@@ -3,6 +3,7 @@ import type { BufferGeometry, InstancedMesh, Material, Mesh, Object3D, Quaternio
 import type RAPIER from '@dimforge/rapier3d-compat'
 import type { Thing } from '../../lab/physics/thing'
 import type { LabWaterFelt } from '.'
+import type { LabRoots } from './land'
 import type { LabThickFelt } from './liquid'
 
 // The physics of the Lab's scenes (ADR-0193): what a page writes with fx.world, and what the parts of the library hand each other for it.
@@ -173,6 +174,8 @@ export interface LabCityShare {
   ground: { half: number; open: boolean; readonly dug: number; heightAt(x: number, z: number): number }
   /** Whether the trunk of one of its trees stands within so far of a place. */
   trunk?(x: number, z: number, room: number): boolean
+  /** Calls with its trees there, as something to run into. */
+  roots?: LabRoots
   /** The height of what stands there, or else of the ground. */
   topAt(x: number, z: number): number
   /** Where its main streets leave it, x and z in the scene: the land's roads lead there. */
@@ -220,7 +223,7 @@ export interface LabAround {
   water: ((x: number, z: number) => LabWaterFelt | null) | null
   thick: ((x: number, z: number) => LabThickFelt | null) | null
 }
-export interface LabPull { to: () => Vector3 | null; from: Thing | null; radius: () => number; strength: number; later: boolean }
+export interface LabPull { to: () => Vector3 | null; /** What of the page they are pulled to. */ of?: Object3D | null; from: Thing | null; radius: () => number; strength: number; later: boolean }
 export interface LabJoined { a: Thing; b: Thing | null; options: LabJoinOptions; joint: RAPIER.ImpulseJoint | null; later: boolean }
 export interface LabPiece { geometry: BufferGeometry; points: Float32Array; at: Vector3; volume: number }
 export interface LabSoftBody {

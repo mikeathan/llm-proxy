@@ -248,6 +248,7 @@ export function landOf(stage: LabStage, plan: LabLandPlan) {
     wash: (...at: Parameters<typeof plants.wash>) => plants.wash(...at),
     stands: (x: number, z: number, room: number) => plants.standsAt(x, z, room),
     lake: (x: number, z: number) => use.wetAt(x, z),
+    roots: plants.roots,
     planted(run: () => void) { if (!planted) waiting.push(run) },
     eachTree: (to: (x: number, z: number) => void) => plants.eachTree(to),
     /** Burns the ground at a place without harm to what stands there, which the fire sees to. */
@@ -310,7 +311,7 @@ export function land(stage: LabStage, sky: Sky, given: LabLandOptions = {}) {
   const flooded = floodedLand(shares, { wash: made.wash, get metre() { return treeHeight / TREE } })
   /** As it was made: what grows stands again, as open to a flood that still runs as before. */
   const reset = () => { fire.reset(); made.reset(); flooded.dry!() }
-  shares.land = { reset, grade: made.grade, stands: made.stands, lake: made.lake, planted: made.planted, ignite: (x, z) => fire.ignite(x, z), current: form === 'river' ? riverCurrent(size, seed, treeHeight / TREE) : undefined, size, level, get metre() { return treeHeight / TREE }, scaled, taken: made.taken, get dug() { return made.dug }, heightAt: made.heightAt, burn, crater: (x, z, radius) => { dig(x, z, radius, radius * 0.32) }, fell: made.fell, wash: made.wash, one: made.one }
+  shares.land = { reset, grade: made.grade, stands: made.stands, roots: made.roots, lake: made.lake, planted: made.planted, ignite: (x, z) => fire.ignite(x, z), current: form === 'river' ? riverCurrent(size, seed, treeHeight / TREE) : undefined, size, level, get metre() { return treeHeight / TREE }, scaled, taken: made.taken, get dug() { return made.dug }, heightAt: made.heightAt, burn, crater: (x, z, radius) => { dig(x, z, radius, radius * 0.32) }, fell: made.fell, wash: made.wash, one: made.one }
   // The page's own houses on this ground are part of the world too: what burns beside them takes them.
   ruinsOf(stage)
   fieldOf(stage).add(flooded)

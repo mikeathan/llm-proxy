@@ -2,6 +2,7 @@ import { Box3, BoxGeometry, BufferAttribute, type BufferGeometry, Color, Group, 
 import type { LabFrameClock, LabRuins, LabSceneShares, LabStage, LabSturdy, LabWaterForce } from '../../types/lab'
 import { blazeOf } from './blaze'
 import { tumbleOf } from './tumble'
+import { footingOf } from '../field/footing'
 import { isSmall } from '../small'
 import { fieldOf, wrecksTo } from '../field/field'
 import type { LabReactor } from '../../types/lab/field'
@@ -34,7 +35,7 @@ export function ruinsOf(stage: LabStage): LabRuins {
   const rubble = new Group()
   rubble.userData = { backdrop: true, rubble: true }
   const metre = () => shares.metre ?? shares.land?.metre ?? 1
-  const pieces = tumbleOf(shares, metre)
+  const pieces = tumbleOf(stage.scene, metre)
   let standing: Standing[] | null = null
   /** How many things the scene held when its buildings were last looked for. */
   let held = 0
@@ -49,7 +50,7 @@ export function ruinsOf(stage: LabStage): LabRuins {
   /** How many fixed things of the world have come apart into pieces: they keep their share of the room. */
   let taken = 0
   const [box, size, centre] = [new Box3(), new Vector3(), new Vector3()]
-  const ground = (x: number, z: number) => shares.land?.heightAt?.(x, z) ?? shares.water?.(x, z)?.land ?? 0
+  const ground = footingOf(stage.scene)
 
   /** The plain groups of the scene that look like buildings, however deep the page put them. Looked for once, when it first matters. */
   function found(): Standing[] {
@@ -312,7 +313,7 @@ export function ruinsOf(stage: LabStage): LabRuins {
     dry: () => ruins.reset(),
     shake: (metres, seconds) => ruins.shake(metres, seconds),
   }
-  stage.onFrame((dt) => { if (dt > 0) pieces.step(dt); blaze.step(dt) })
+  stage.onFrame((dt, time) => { if (dt > 0) pieces.step(dt, time); blaze.step(dt) })
   field.add(reactor)
   shares.ruins = ruins
   return ruins

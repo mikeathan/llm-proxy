@@ -1,6 +1,8 @@
 import { type BufferGeometry, type Color, DynamicDrawUsage, Group, InstancedBufferAttribute, InstancedMesh, Matrix4, MeshStandardMaterial, type Object3D, type PerspectiveCamera, Vector3 } from 'three'
-import type { LabPlantShapes, LabStand } from '../../types/lab/land'
+import type { LabPlantShapes, LabRoot, LabStand } from '../../types/lab/land'
 import { noisePicture } from '../looks/noise'
+import { rootsOf } from './stand/roots'
+import { FALLEN, FELLED, GONE, STUMP, WHOLE } from './stand/states'
 
 // Many copies of a few shapes that stand about: trees, stones, houses. Each shape is one for near and one for far, and which a copy is drawn with follows the
 // camera; those behind it are not drawn at all.
@@ -11,12 +13,9 @@ const QUAKED = 0.3
 const MOVED = 0.04
 /** As the cosine of the angle from where the camera looks: beyond this nothing is seen, with room for a turn of it before the next sorting. */
 const BESIDE = 0.35
-export const WHOLE = 0, CHARRED = 1, GONE = 2, FALLEN = 3, FELLED = 4
 /** A felled tree lies down in so many seconds, not quite flat. */
 const LIES_IN = 1.3
 const LIES = 1.42
-/** What is left of the height of a house that was hit hard. */
-const STUMP = 0.28
 /** Two places nearer than this are the same root. */
 const ROOT = 0.01
 
@@ -220,6 +219,12 @@ export function standsOf<K extends string>(size: number) {
       }
       return null
     },
+    /** Calls with each that stands within so far of a place of the scene, for what may run into it (physics/around.ts). `whatOf` says what a kind is, null for
+     * what is walked through, and `trunk` how thick its foot is against its width. */
+    roots: (whatOf: (kind: K) => LabRoot['what'] | null, trunk: number) => rootsOf(all, group, whatOf, trunk, anew, (stand, i, goesX, goesZ) => {
+      felled.set(stand, (felled.get(stand) ?? new Map()).set(i, { axis: new Vector3(goesZ, 0, -goesX), since: uniforms.time.value }))
+      settles = uniforms.time.value + LIES_IN + 0.1
+    }),
     dispose() {
       for (const { near, far } of all) for (const mesh of [near, far]) { mesh.geometry.dispose(); mesh.dispose(); (mesh.material as MeshStandardMaterial).dispose() }
     },

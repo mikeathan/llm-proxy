@@ -8,8 +8,11 @@ import { colliderOf, slipOf, thickened } from './bodies'
 import { damsOf } from './dams'
 import { firesOf } from './fire'
 import { fieldOf } from '../field/field'
+import { footingOf } from '../field/footing'
+import { solidsOf } from '../field/solids'
 import { ruinsOf } from '../events/ruin'
 import type { LabReactor } from '../../types/lab/field'
+import { aroundOf } from './around'
 import { act, actSoft, miredIn } from './forces'
 import { glowingOf } from './glowing'
 import { joinedBy } from './joins'
@@ -29,15 +32,14 @@ const LIGHTS = 0.3
 const MOST_LOOSE = 1000
 /** Points of soft things count for so many loose ones each. */
 const POINTS_A_THING = 6
-/** With more loose things than this, only fast small ones are kept from flying through others. */
+/** With more loose things than this, only small ones, and those that go farther in a step than this share of half their thickness, are kept from flying through
+ * others. */
 const FEW = 150
+const FAR = 0.8
 /** Things at rest are looked at once in so many steps, each at its turn. */
 const TURNS = 8
 /** Squares along each side of the ground of a city once there is a crater in it, and how far that ground reaches, in halves of the city. */
 const DUG_CELLS = 160
-/** The solid ground of a land: so many squares along each side, over so many of its sizes. */
-const LAND_CELLS = 288
-const LAND_REACH = 3
 const DUG_REACH = 1.4
 /** A hit slower than this, in metres a second, is a touch; and two that lie on each other are not told of again for so long, in steps. */
 const TOUCH = 0.35
@@ -102,10 +104,14 @@ export function worldOf(starting: Promise<Engine>, stage: LabStage, options: Lab
   let touched = new Map<string, number>()
   let standing: (RAPIER.Collider | null)[] = []
   let bedded = false
+  /** What stands about that nobody gave to the world. */
+  let about: ReturnType<typeof aroundOf> | null = null
   /** What the city stands on, the floors of the page, and how many craters were in it when it was laid. */
   let soil: RAPIER.Collider[] = []
   let laid: { y: number; floor: RAPIER.Collider }[] = []
   let dug = 0
+  /** How many holes its land had when the page laid its floors on it. */
+  let holes: number | null = null
   let opened = false
   let ids = 0
   let firstIds = 0
@@ -231,7 +237,8 @@ export function worldOf(starting: Promise<Engine>, stage: LabStage, options: Lab
     thing.slip = slipOf(thing.solids)
     weigh(thing)
     // What is thinner than its way in a step would fly through what it hits.
-    if (!fixed && (things.length < FEW || thing.radius < 0.1 * metre)) rigid.enableCcd(true)
+    thing.swift = !fixed && (things.length < FEW || thing.radius < 0.1 * metre)
+    if (thing.swift) rigid.enableCcd(true)
   }
   function weigh(thing: Thing) {
     const rigid = thing.rigid!
@@ -297,7 +304,7 @@ export function worldOf(starting: Promise<Engine>, stage: LabStage, options: Lab
   function meetCity() {
     const { city } = shares
     if (!city) return
-    // On a land of the page's own the land is the ground (meetLand): the city lays none, and its houses stand on what it stands on.
+    // On a land of the page's own the land is the ground (around.ts): the city lays none, and its houses stand on what it stands on.
     const onLand = !city.ground.open && !!shares.land
     if (!onLand && (!soil.length || city.ground.dug !== dug)) layGround(city)
     const floorOf = (s: LabStanding) => (onLand ? city.ground.heightAt(s.x, s.z) : 0)
@@ -314,26 +321,21 @@ export function worldOf(starting: Promise<Engine>, stage: LabStage, options: Lab
     city.changed.clear()
   }
 
-  /** The land round the scene (fx.land), where neither a city nor the bed of its water is the ground: with its hills, and anew when it is dug. */
-  function meetLand() {
-    const { land, city, bed } = shares
-    if (!land || city?.ground.open || bed || (soil.length && land.dug === dug)) return
-    for (const part of soil) world!.removeCollider(part, true)
-    dug = land.dug
-    if (dug) {
-      for (const { floor } of laid) world!.removeCollider(floor, true)
-      laid = []
-    }
-    const [n, side] = [LAND_CELLS + 1, land.size * LAND_REACH]
-    const heights = new Float32Array(n * n)
-    for (let i = 0; i < n; i++) for (let k = 0; k < n; k++) heights[i * n + k] = land.heightAt((i / LAND_CELLS - 0.5) * side, (k / LAND_CELLS - 0.5) * side)
-    soil = [world!.createCollider(R!.ColliderDesc.heightfield(LAND_CELLS, LAND_CELLS, heights, { x: side, y: 1, z: side }).setFriction(GROUND.grip))]
+  /** A flat floor of the page on a land would close the holes that are dug in it. */
+  function meetHoles() {
+    const { land, city } = shares
+    if (!land || city?.ground.open || !laid.length) return
+    holes ??= land.dug
+    if (land.dug === holes) return
+    for (const { floor } of laid) world!.removeCollider(floor, true)
+    laid = []
   }
 
   /** The land under the water of the scene, which a page often draws and seldom adds. */
   function meetBed() {
     const { bed } = shares
-    if (!bed || bedded) return
+    // A land that is drawn is the ground, under its water too (around.ts).
+    if (!bed || bedded || shares.land) return
     bedded = true
     const { size, cells, land } = bed
     const heights = new Float32Array(cells * cells)
@@ -353,6 +355,8 @@ export function worldOf(starting: Promise<Engine>, stage: LabStage, options: Lab
     dug = 0
     laid = floors.map(({ y }) => ({ y, floor: layFloor(y) }))
     bedded = false
+    holes = null
+    about = aroundOf(R!, world, stage, metre, (o) => pulls.some((p) => p.of === o))
     steps = 0
   }
   /** Makes what was asked for since the last step. Soft things last: they may hang on others. */
@@ -362,7 +366,7 @@ export function worldOf(starting: Promise<Engine>, stage: LabStage, options: Lab
     if (!opened) things = things.filter((t) => !t.gone)
     meetCity()
     meetBed()
-    meetLand()
+    meetHoles()
     if (!opened) fires.prepare()
     for (const soft of [false, true]) for (const t of things) if (t.soft === soft) build(t)
     for (const j of joins) j.joint ??= joinedBy(R!, world!, j)
@@ -415,9 +419,11 @@ export function worldOf(starting: Promise<Engine>, stage: LabStage, options: Lab
     if (around.water && shares.water && shares.sea) { const { water, sea } = shares; around.water = (x, z) => water(x, z) ?? sea(x, z) }
     around.thick = shares.liquids?.length ? thickAt : null
     dams(things, metre)
+    about?.step(things, left, STEP)
     things.forEach((t, i) => {
       if ((steps + i) % TURNS === 0) scorch(t)
       if (!t.moves) return
+      if (!t.swift && t.rigid && !t.asleep && t.lin.length() * STEP > FAR * Math.min(t.half.x, t.half.y, t.half.z)) { t.swift = true; t.rigid.enableCcd(true) }
       const was = t.wet
       if (t.gel) actSoft(t, around, pulls, STEP, steps + i)
       else act(t, around, pulls, STEP, (steps + i) % TURNS === 0)
@@ -444,7 +450,7 @@ export function worldOf(starting: Promise<Engine>, stage: LabStage, options: Lab
   function scorch(t: Thing) {
     if (t.burning || t.gone || t.broken || !t.stuff.burns || !t.radius) return
     // A fire that runs over the ground lights what stands by it.
-    if (field.burning() && t.p.y - t.half.y < (shares.land?.heightAt(t.p.x, t.p.z) ?? 0) + 2 * metre) {
+    if (field.burning() && t.p.y - t.half.y < footingOf(stage.scene)(t.p.x, t.p.z) + 2 * metre) {
       let near = false
       field.without(loose3, () => { near = !!field.fire(t.p.x, t.p.z, t.radius) })
       if (near) return void fires.light(t, around)
@@ -493,6 +499,8 @@ export function worldOf(starting: Promise<Engine>, stage: LabStage, options: Lab
       world!.contactPair(x, y, (m) => { if (m.numSolverContacts()) spot.copy(m.solverContactPoint(0)!) })
       const speed = Math.abs(wentAt(a, one).sub(wentAt(b, two)).dot(push)) / metre
       if (!(speed > TOUCH)) return
+      const hitter = a ?? b!
+      if ((!a || !b) && hitter.moves) about?.struck(a ? cb : ca, hitter, one.copy(hitter.lin).normalize(), speed)
       const pair = `${Math.min(ca, cb)}/${Math.max(ca, cb)}`
       const last = touched.get(pair)
       touched.set(pair, steps)
@@ -541,6 +549,7 @@ export function worldOf(starting: Promise<Engine>, stage: LabStage, options: Lab
       mesh.quaternion.copy(thing.q)
       mesh.position.copy(cut.at).applyQuaternion(thing.q).add(thing.p)
       mesh.castShadow = mesh.receiveShadow = true
+      mesh.userData.inWorld = true
       stage.scene.add(mesh)
       const speed = lin.clone().add(new Vector3().crossVectors(ang, away)).addScaledVector(away.normalize(), BURSTS * fast * metre * (0.5 + chance()))
       const given: LabThingOptions = { speed, spin: ang, grip: thing.options.grip, bounce: thing.options.bounce, breaks: thing.options.breaks === undefined ? undefined : thing.breaks }
@@ -596,7 +605,7 @@ export function worldOf(starting: Promise<Engine>, stage: LabStage, options: Lab
     }
     // The rest of the scene is told of it; the things of this world have had it.
     field.without(loose3, () => {
-      field.strike({ id: field.next(), x: from.x, z: from.z, radius: reach, up: Math.max(0, from.y - (shares.land?.heightAt(from.x, from.z) ?? 0)), heat: fire && !around.submerged && around.air > 0 ? reach * 0.55 : 0, force: (far) => (far > reach ? 0 : power * (1 - (0.75 * far) / reach)) })
+      field.strike({ id: field.next(), x: from.x, z: from.z, radius: reach, up: Math.max(0, from.y - footingOf(stage.scene)(from.x, from.z)), heat: fire && !around.submerged && around.air > 0 ? reach * 0.55 : 0, force: (far) => (far > reach ? 0 : power * (1 - (0.75 * far) / reach)) })
     })
     return struck.filter((t) => !t.gone)
   }
@@ -715,6 +724,7 @@ export function worldOf(starting: Promise<Engine>, stage: LabStage, options: Lab
     for (const j of joins) j.joint = null
     world?.free()
     world = null
+    about = null
     wind.copy(firstWind)
     waiting = [...firsts]
     ids = firstIds
@@ -753,13 +763,17 @@ export function worldOf(starting: Promise<Engine>, stage: LabStage, options: Lab
       t.pushedAside = volume > 1e-3 * t.volume || t.wet ? (was && near ? { ...was, volume } : { x: t.p.x, z: t.p.z, radius, volume }) : null
     }
   }
-  function frame(dt: number) {
+  function frame(dt: number, time: number) {
     if (!R) { owed += dt; return }
     for (const t of things) if (!t.gone && t.part.gone()) drop(t, false)
     ready()
     owed += dt
     const due = Math.floor(owed / STEP + 1e-6)
-    if (due) for (const t of things) if (!t.gone && !t.broken) follow(t)
+    if (due) {
+      for (const t of things) if (!t.gone && !t.broken) follow(t)
+      solidsOf(stage.scene).fresh(time)
+      about?.follow(things, due * STEP)
+    }
     for (let k = due; k > 0 && world; k--) step(k)
     // Put back by the page from within a step: it begins anew with the next picture.
     if (!world) return
@@ -840,7 +854,7 @@ export function worldOf(starting: Promise<Engine>, stage: LabStage, options: Lab
       const place = new Vector3()
       const object = !from && !Array.isArray(to) && 'isObject3D' in to ? (to as Object3D) : null
       if (!from && !object) vec(to as LabPoint, place)
-      pulls.push({ strength, from, later: opened, radius: () => (from ? Math.min(from.half.x, from.half.y, from.half.z) : 0), to: () => (from ? (from.gone || from.broken ? null : from.p) : object ? object.getWorldPosition(place) : place) })
+      pulls.push({ strength, from, of: object, later: opened, radius: () => (from ? Math.min(from.half.x, from.half.y, from.half.z) : 0), to: () => (from ? (from.gone || from.broken ? null : from.p) : object ? object.getWorldPosition(place) : place) })
       for (const t of things) t.rigid?.wakeUp()
     },
     join(a, b = null, given: LabJoinOptions = {}) {

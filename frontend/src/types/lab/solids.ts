@@ -6,7 +6,8 @@ export interface LabFooting { (x: number, z: number): number; own(): Mesh | null
 /** Something solid as a box that stands upright (lab/field/solids.ts): its middle, half its sides, how it is turned and from where to where it goes up, in the
  *  scene's units. */
 export interface LabSolid { x: number; z: number; halfX: number; halfZ: number; cos: number; sin: number; low: number; high: number; of?: Object3D
-  /** Whether one can stand on it: it is as flat above as its box. */ flat?: boolean }
+  /** Whether one can stand on it: it is as flat above as its box. */ flat?: boolean
+  /** Which copy of an instanced thing it is. */ copy?: number }
 
 /** Some who go about: who they are is told by `at`, null for one who is not there; `room` is half of how wide each is. */
 export interface LabMovers { count: number; room: number; at(i: number): { x: number; z: number; /** How fast along the ground, a second. */ speed?: number } | null }
@@ -29,6 +30,12 @@ export interface LabSolids {
   /** Calls with each thing of the page that stands still; `at` tells when they were last found to be others. */
   each(to: (solid: LabSolid) => void): void
   readonly changed: number
+  /** Calls with each thing of the page that stands still within so far of a place; one may come more than once. */
+  boxes(x: number, z: number, far: number, to: (solid: LabSolid) => void): void
+  /** What is too large and uneven to be a box, a landscape or a village in one piece, and the ground the page drew. */
+  wide(): readonly Mesh[]
+  /** Calls with each thing that moves. */
+  movers(to: (mesh: Mesh, solid: LabSolid) => void): void
   /** What moves and is over that place, the fastest of it, with its speed over the ground; null where nothing is. */
   comes(x: number, z: number, room: number, foot: number, tall: number): LabComing | null
   /** Those who go about have been put elsewhere: the next `fresh` looks at them again, whatever the time. */

@@ -1,7 +1,8 @@
 import { Color, Matrix4, Quaternion, Vector3 } from 'three'
 import type { CityPlan, CityRoad } from '../../types/lab/city'
 import { shapesOf } from '../land/shapes'
-import { CHARRED, GONE, standsOf, WHOLE } from '../land/stands'
+import { CHARRED, GONE, WHOLE } from '../land/stand/states'
+import { standsOf } from '../land/stands'
 import { gridOf, insideRing } from './shapes'
 
 // The trees of a city (ADR-0192), in its parks and along the wide streets.
@@ -99,6 +100,7 @@ export function treesOf(plan: CityPlan, taken: (x: number, z: number) => boolean
     stands,
     /** Whether a trunk stands within so far of a place, `room` no more than a few metres. */
     trunk: (x: number, z: number, room: number) => trunks.at(x, z).some((t) => Math.hypot(t.x - x, t.z - z) < t.r + Math.min(room, WALKER)),
+    roots: stands.roots(() => 'tree', TRUNK),
     /** Burns the crowns, and with `whole` takes the trunks as well. */
     strike(struck: (x: number, z: number) => boolean, whole = false) { stands.mark((_kind, x, z) => (struck(x, z) ? (whole ? GONE : CHARRED) : WHOLE)) },
     reset: stands.reset,

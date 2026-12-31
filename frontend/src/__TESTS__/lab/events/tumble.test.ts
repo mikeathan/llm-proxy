@@ -1,12 +1,15 @@
-import { BoxGeometry, Mesh, Quaternion, Vector3 } from 'three'
+import { BoxGeometry, Mesh, Quaternion, Scene, Vector3 } from 'three'
 import { describe, expect, it, vi } from 'vitest'
 import { tumbleOf } from '../../../lab/events/tumble'
 import type { LabSceneShares } from '../../../types/lab'
 import type { LabLoose } from '../../../types/lab/physics'
 
 /** Pieces let go over a ground, in metres. */
-function made(shares: Partial<LabSceneShares> = {}, metre = 1) {
-  const all = tumbleOf(shares as LabSceneShares, () => metre)
+function made(shares: Partial<LabSceneShares> = {}, metre = 1, stands: Mesh[] = []) {
+  const scene = new Scene()
+  scene.userData = shares
+  if (stands.length) scene.add(...stands)
+  const all = tumbleOf(scene, () => metre)
   const drop = (size: [number, number, number], at: [number, number, number], more: { turn?: [number, number, number]; speed?: [number, number, number]; floats?: boolean } = {}) => {
     const mesh = new Mesh(new BoxGeometry(...size))
     mesh.position.set(...at)
@@ -14,7 +17,8 @@ function made(shares: Partial<LabSceneShares> = {}, metre = 1) {
     all.add(mesh, new Vector3(...size).multiplyScalar(0.5), new Vector3(...(more.speed ?? [0, 0, 0])), new Vector3(), more.floats ?? false, 0)
     return mesh
   }
-  const run = (seconds: number, each = () => {}) => { for (let t = 0; t < seconds; t += 1 / 60) { all.step(1 / 60); each() } }
+  let time = 0
+  const run = (seconds: number, each = () => {}) => { for (let t = 0; t < seconds; t += 1 / 60) { time += 1 / 60; all.step(1 / 60, time); each() } }
   return { all, drop, run }
 }
 const land = (heightAt: (x: number, z: number) => number) => ({ land: { size: 200, level: null, metre: 1, dug: 0, heightAt } }) as unknown as Partial<LabSceneShares>
@@ -102,6 +106,18 @@ describe('the pieces of a whole house', () => {
       expect(m.position.y).toBeGreaterThan(2)
       expect(m.position.x).toBeGreaterThan(5)
     }
+  })
+})
+
+describe('beside what the page has standing', () => {
+  const slab = (size: [number, number, number], x: number, y: number, z: number) => { const m = new Mesh(new BoxGeometry(...size)); m.position.set(x, y, z); return m }
+  it('lies on a roof it falls on, and against a wall it is thrown at', () => {
+    const { drop, run } = made({}, 1, [slab([6, 0.4, 6], 0, 3, 0), slab([0.5, 6, 6], 20, 3, 0)])
+    const [above, thrown] = [drop([1, 0.4, 1], [0, 8, 0]), drop([1, 0.4, 1], [14, 2, 0], { speed: [12, 1, 0] })]
+    run(5)
+    expect(lowest(above)).toBeCloseTo(3.2, 1)
+    expect(thrown.position.x).toBeLessThan(19.8)
+    expect(lowest(thrown)).toBeLessThan(0.3)
   })
 })
 

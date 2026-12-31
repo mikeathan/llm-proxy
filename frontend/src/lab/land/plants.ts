@@ -7,7 +7,8 @@ import { ADOBE_WALLS, HOUSE_WALLS, houseOf } from './houses'
 import type { settleOf } from './settle'
 import { shapesOf } from './shapes'
 import { FALL, sitesOf } from './sites'
-import { CHARRED, FALLEN, GONE, standsOf, WHOLE } from './stands'
+import { CHARRED, FALLEN, GONE, WHOLE } from './stand/states'
+import { standsOf } from './stands'
 
 // What stands on the land: trees, stones, grass, and the houses of its villages and suburbs. Fewer are drawn on a phone and where the pictures come too slowly.
 // Nothing stands where the page's own things do, in water or on a steep place.
@@ -269,5 +270,6 @@ export function plantsOf(plan: LabLandPlan, few: boolean, woods: (x: number, z: 
       },
     }
   }
-  return { stands, plant, burn, fell, wash, eachTree, char, one, standsAt }
+  const roots = stands.roots((kind) => (HOUSES.includes(kind) ? 'house' : kind === 'rock' ? kind : kind === 'tuft' ? null : 'tree'), TRUNK)
+  return { stands, plant, burn, fell, wash, eachTree, char, one, standsAt, roots }
 }

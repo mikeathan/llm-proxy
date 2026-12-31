@@ -135,7 +135,9 @@ export function solidsOf(scene: Scene): LabSolids {
     if (!mesh.isInstancedMesh) return [boxOf(mesh, mesh.matrixWorld, metre)].filter((s): s is LabSolid => !!s)
     return Array.from({ length: Math.min(COPIES, mesh.count) }, (_v, i) => {
       mesh.getMatrixAt(i, place)
-      return boxOf(mesh, place.premultiply(mesh.matrixWorld), metre)
+      const solid = boxOf(mesh, place.premultiply(mesh.matrixWorld), metre)
+      if (solid) solid.copy = i
+      return solid
     }).filter((s): s is LabSolid => !!s)
   }
   /** Where one that moves has got to since the last time. */
@@ -184,6 +186,12 @@ export function solidsOf(scene: Scene): LabSolids {
     changes++
     things = squaresOf(SQUARE * metre)
     for (const { solids } of known.values()) for (const s of solids) if (!thin(s, metre)) things.add(s, s.x, s.z, Math.hypot(s.halfX, s.halfZ))
+  }
+  /** Whether it is no box for its size, and not for having none. */
+  function landscapeOf(mesh: Mesh): boolean {
+    if ((mesh as InstancedMesh).isInstancedMesh) return false
+    box.copy(mesh.geometry.boundingBox!).applyMatrix4(mesh.matrixWorld).getSize(size)
+    return Number.isFinite(size.x + size.y + size.z) && landscape(mesh, size.x, size.z, metreOf())
   }
   /** Whether a house of the city stands there: its real walls, which are no box. */
   function inCity(x: number, z: number, room: number, foot: number): boolean {
@@ -257,6 +265,17 @@ export function solidsOf(scene: Scene): LabSolids {
       for (const { solids } of known.values()) for (const s of solids) if (!thin(s, metreOf())) to(s)
     },
     get changed() { return changes },
+    boxes(x, z, far, to) {
+      if (!things) look()
+      things!.near(x, z, far, (s) => { if (offBox(s, x, z) < far) to(s) })
+    },
+    wide() {
+      if (!things) look()
+      const own = footing.own()
+      const uneven = [...known].filter(([o, { solids, count }]) => count > 0 && !solids.length && landscapeOf(o as Mesh)).map(([o]) => o as Mesh)
+      return own ? [own, ...uneven] : uneven
+    },
+    movers(to) { for (const [mesh, { solid }] of moving) to(mesh, solid) },
     comes(x, z, room, foot, tall) {
       let [fastest, found] = [CREEPS * metreOf(), null as LabComing | null]
       for (const { solid, runX, runZ } of moving.values()) {

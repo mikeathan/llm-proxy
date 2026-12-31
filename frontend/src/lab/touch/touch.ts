@@ -1,5 +1,6 @@
-import { Box3, BoxGeometry, Group, type InstancedMesh, Matrix4, Mesh, MeshStandardMaterial, type Object3D, Raycaster, ShaderMaterial, Vector2, Vector3 } from 'three'
+import { BoxGeometry, Group, type InstancedMesh, Matrix4, Mesh, MeshStandardMaterial, type Object3D, Raycaster, ShaderMaterial, Vector2, Vector3 } from 'three'
 import { ruinsOf } from '../events/ruin'
+import { wholeOf } from '../field/whole'
 import { singlesOf } from './single'
 import { isThere } from '../camera/zoom'
 import type { LabStanding } from '../../types/lab/land'
@@ -8,8 +9,6 @@ import type { LabFrameClock, LabSceneShares, LabStage, LabTouch, LabTouched, Lab
 // A tap on the picture of a stage (stageView.ts): the one who looks pushes, breaks or burns what is under the finger, and sees what the scene makes of it.
 // Nothing is put into the scene: it is what is there already that answers, each by the part of the library it belongs to.
 
-/** A thing larger than this, in metres, is ground or a whole town, and is not broken as one. */
-const [HIGH, WIDE] = [16, 22]
 /** How fast a push sends a thing, in metres a second, and how much of that goes up. */
 const [PUSH, UP] = [7, 0.6]
 /** How wide what a tap fells, sets alight or brings down is, and how hard water is struck, in metres. */
@@ -113,19 +112,8 @@ export function touchOf(stage: LabStage, clock = (globalThis as { labClock?: Lab
     return all.sort((a, b) => a.away - b.away)[0] ?? null
   }
 
-  /** The whole thing a mesh is a part of: the widest group round it that is still of a building's size. */
-  function whole(part: Object3D): Object3D | null {
-    const size = new Box3()
-    const fits = (o: Object3D) => {
-      if (o.userData.backdrop || size.setFromObject(o).isEmpty()) return false
-      const m = metre()
-      return size.max.y - size.min.y <= HIGH * m && Math.max(size.max.x - size.min.x, size.max.z - size.min.z) <= WIDE * m
-    }
-    if (!fits(part)) return null
-    let thing = part
-    while (thing.parent && thing.parent !== scene && fits(thing.parent)) thing = thing.parent
-    return thing
-  }
+  /** The whole thing a mesh is a part of. */
+  const whole = (part: Object3D) => wholeOf(scene, part, metre())
 
   function onThing(kind: LabTouchKind, hit: LabTouch): LabTouched {
     const thing = hit.thing!

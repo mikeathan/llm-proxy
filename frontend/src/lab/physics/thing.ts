@@ -38,6 +38,8 @@ export class Thing implements LabThing {
   carried: boolean
   /** Where the page has put a thing that stays, or one that goes its own way. */
   goal: { at: Vector3; turn: Quaternion } | null = null
+  /** Whether the engine looks for what it meets on its way, and not only where it ends up each step. */
+  swift = false
   asleep = false
   drawn = false
   wet = 0

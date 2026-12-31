@@ -1,10 +1,12 @@
-import { type Mesh, Quaternion, Vector3 } from 'three'
+import { type Mesh, Quaternion, type Scene, Vector3 } from 'three'
+import { footingOf } from '../field/footing'
+import { solidsOf } from '../field/solids'
 import type { LabSceneShares } from '../../types/lab'
 import type { LabLooseHandle } from '../../types/lab/physics'
 
 // How the pieces of a broken house move (ruin.ts). Where the scene has a world they are things of it, and meet all that is in it. Without one they are moved here:
 // each is a box that falls, strikes with its lowest corner, turns over until it lies on a face, slides down what is steep, and comes to rest on the ground or on
-// those that lie there already, so that a house leaves a heap and not a carpet. One does not push another away: a heap is known by its height alone.
+// those that lie there already, so that a house leaves a heap and not a carpet; a wall, a trunk or a roof beside it stops it (field/solids.ts). One does not push another away: a heap is known by its height alone.
 
 const FALLS = 9.8
 /** What is left of a fall that strikes the ground, and how hard the ground holds what slides on it. A slower fall, in metres a second, leaves nothing. */
@@ -28,6 +30,8 @@ const STEEPEST = 1.4
 const PEAK = 0.6
 /** One that is deeper in a heap than this share of its height is not on it. */
 const AMONG = 0.6
+/** So high over the ground, in metres, a trunk or a rock of the land still stops one. */
+const TRUNK = 3
 /** How far below the ground what the world moves has to be before it is taken back: a world need not know the ground a page has drawn. */
 const LOST = 1
 
@@ -36,18 +40,26 @@ interface Piece {
   lies: string[]; foot: number; lent: LabLooseHandle | null
   /** Whether it is moved here for good: the world was asked, or had no room or no ground for it. */
   own: boolean
+  /** To which side it goes round what stands in its way, 1 or -1. */
+  side: number
 }
 
-export function tumbleOf(shares: LabSceneShares, metre: () => number) {
+export function tumbleOf(scene: Scene, metre: () => number) {
+  const shares = scene.userData as LabSceneShares
+  const solids = solidsOf(scene)
   let pieces: Piece[] = []
   /** How high the rubble lies on each square, and the pieces that make it so. */
   const heap = new Map<string, { top: number; by: Set<Piece> }>()
   const [normal, corner, twist, axis, flat] = [new Vector3(), new Vector3(), new Vector3(), new Vector3(), new Quaternion()]
   const [ax, ay, az] = [new Vector3(), new Vector3(), new Vector3()]
   const axes = [ax, ay, az]
-  const ground = (x: number, z: number) => shares.land?.heightAt?.(x, z) ?? shares.city?.ground.heightAt(x, z) ?? shares.water?.(x, z)?.land ?? 0
+  const ground = footingOf(scene)
+  /** Whether a place is in something that stands: a wall, a house, a trunk. */
+  const inside = (x: number, y: number, z: number) => solids.within(x, y, z) || (y < ground(x, z) + TRUNK * metre() && !!shares.land?.stands?.(x, z, 0))
   const square = (v: number) => Math.floor(v / (SQUARE * metre()))
-  const surface = (x: number, z: number) => Math.max(ground(x, z), heap.get(`${square(x)}/${square(z)}`)?.top ?? -Infinity)
+  /** What one that comes from a height lands on. */
+  let from = Infinity
+  const surface = (x: number, z: number) => Math.max(solids.topAt(x, z, from), heap.get(`${square(x)}/${square(z)}`)?.top ?? -Infinity)
 
   function look(p: Piece) {
     ax.set(1, 0, 0).applyQuaternion(p.mesh.quaternion)
@@ -196,7 +208,17 @@ export function tumbleOf(shares: LabSceneShares, metre: () => number) {
     const g = shares.gravity ?? FALLS * metre()
     if (floats) float(p, felt, dt)
     else p.speed.y -= g * dt
+    const [wasX, wasY, wasZ] = [at.x, at.y, at.z]
     at.addScaledVector(p.speed, dt)
+    if (inside(at.x, at.y, at.z) && !inside(wasX, wasY, wasZ) && inside(at.x, wasY, at.z)) {
+      // It has come in from the side. What floats is carried along it, to one side until that is closed.
+      const [x, z] = [wasX - p.speed.z * p.side * dt, wasZ + p.speed.x * p.side * dt]
+      if (!floats) p.speed.set(-p.speed.x * BOUNCES, p.speed.y, -p.speed.z * BOUNCES)
+      const slips = floats && !inside(x, wasY, z)
+      if (floats && !slips) p.side = -p.side
+      at.set(slips ? x : wasX, at.y, slips ? z : wasZ)
+    }
+    from = at.y + Math.max(0, -p.speed.y * dt)
     turn(p, twist.copy(p.spin).multiplyScalar(dt))
     look(p)
     const floor = surface(at.x, at.z)
@@ -221,9 +243,10 @@ export function tumbleOf(shares: LabSceneShares, metre: () => number) {
     get count() { return pieces.length },
     /** Lets a piece go where it is, after so many seconds. `half` is half its size each way, in its own frame. */
     add(mesh: Mesh, half: Vector3, speed: Vector3, spin: Vector3, floats: boolean, wait: number) {
-      pieces.push({ mesh, half, speed, spin, floats, wait, still: false, ground: 0, lies: [], foot: -1, lent: null, own: false })
+      pieces.push({ mesh, half, speed, spin, floats, wait, still: false, ground: 0, lies: [], foot: -1, lent: null, own: false, side: mesh.position.z + 0.37 * mesh.position.x > 0 ? 1 : -1 })
     },
-    step(dt: number) {
+    step(dt: number, time: number) {
+      if (pieces.length) solids.fresh(time)
       for (const p of pieces) {
         p.wait -= dt
         if (p.wait > 0) continue
