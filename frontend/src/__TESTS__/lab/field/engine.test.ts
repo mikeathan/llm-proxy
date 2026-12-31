@@ -182,7 +182,8 @@ describe('what is behind something from a blast', () => {
     const cars = burntCars(s.town) > 0
     const [trees, ground] = [burntTrees(s.stage, s.town) > 0, harmedGround(s.town)]
     s.run(2)
-    const houses = s.town.buildings.filter((b: { x: number; z: number; harm: number }) => b.x > 55 && Math.hypot(b.x, b.z) < 110)
+    // A tower looks over a hill of 40 m, and is met over it.
+    const houses = s.town.buildings.filter((b: { x: number; z: number; height: number }) => b.x > 55 && Math.hypot(b.x, b.z) < 110 && b.height < 40)
     expect(houses.length).toBeGreaterThan(0)
     expect({
       'city house': houses.some((b: { harm: number }) => b.harm > 0),

@@ -220,6 +220,9 @@ export function standsOf<K extends string>(size: number) {
       }
       return null
     },
+    dispose() {
+      for (const { near, far } of all) for (const mesh of [near, far]) { mesh.geometry.dispose(); mesh.dispose(); (mesh.material as MeshStandardMaterial).dispose() }
+    },
     reset() { for (const stand of all) stand.state.fill(WHOLE); felled.clear(); settles = -Infinity; anew() },
   }
 }

@@ -1,11 +1,12 @@
 import { Color, Matrix4, Quaternion, Vector3 } from 'three'
 import { randomOf } from '../city/invent'
-import type { LabStanding, LabHouse, LabLandPatch, LabLandPlan, LabLandUse, LabPlant, LabStand } from '../../types/lab/land'
+import type { LabStanding, LabHouse, LabLandPatch, LabLandPlan, LabLandUse, LabPlant, LabPlantShapes, LabStand } from '../../types/lab/land'
 import { CLIMATES } from './climates'
 import { patchRadius } from './patches'
 import { ADOBE_WALLS, HOUSE_WALLS, houseOf } from './houses'
 import type { settleOf } from './settle'
 import { shapesOf } from './shapes'
+import { FALL, sitesOf } from './sites'
 import { CHARRED, FALLEN, GONE, standsOf, WHOLE } from './stands'
 
 // What stands on the land: trees, stones, grass, and the houses of its villages and suburbs. Fewer are drawn on a phone and where the pictures come too slowly.
@@ -30,6 +31,11 @@ const [JUNGLE_STEEP, JUNGLE_TRIES, TRIES] = [0.55, 30, 7]
 const DENSE = 0.8
 /** A forest that was asked for has a tree each so many tree heights, and all of them together no more than these; rocks likewise. */
 const PATCH = { trees: 2400, rocks: 600, apart: 0.55, rocksApart: 0.6 }
+/** In metres: half of what a house takes up and how deep it is, by which it is told whether a slope is one to build on; and how far its walls stay from the
+ * middle of a road. */
+const [LOT, LOT_DEEP, ROAD_CLEAR] = [6, 8, 5]
+/** The front of a narrow house, against its usual one; and how far a trunk or a stone stays from a wall, in tree heights. */
+const [NARROW, BY_A_WALL] = [0.85, 0.2]
 const UP = new Vector3(0, 1, 0)
 
 type Kind = LabPlant | LabHouse
@@ -73,9 +79,19 @@ export function plantsOf(plan: LabLandPlan, few: boolean, woods: (x: number, z: 
   /** Each is a little off its colour, in tone, strength and light. */
   const varied = (color: string, random: () => number, by: number) => tint.set(color).offsetHSL((random() - 0.5) * by * 0.5, (random() - 0.5) * by * 2, (random() - 0.5) * by)
 
+  /** Where the houses are, once they stand. */
+  let sites: ReturnType<typeof sitesOf> | null = null
+  /** What stands where one kind does not fit: the smallest last. */
+  const SMALLER: Partial<Record<LabHouse, LabHouse>> = { church: 'house', flats: 'house', house: 'cottage' }
+  /** Whether the ground about a place is level enough for any house at all. */
+  const buildable = (land: Land, x: number, z: number) => {
+    const [a, b, c, d] = [[LOT, 0], [-LOT, 0], [0, LOT], [0, -LOT]].map(([dx, dz]) => land.heightAt(x + dx! * metre, z + dz! * metre)) as [number, number, number, number]
+    return Math.hypot(a - b, c - d) * (LOT_DEEP / (2 * LOT)) < FALL * metre
+  }
   function build(land: Land, taken: (x: number, z: number, wide: number) => boolean) {
     const random = randomOf(plan.seed + 47)
-    const houses = settled.houses(MOST.houses * share, land, (x, z) => plan.allows(x, z) && !taken(x, z, 7 * metre) && !settled.onRoad(x, z) && (!!plan.town || !!plan.isle || Math.max(Math.abs(x), Math.abs(z)) > size * 0.52))
+    const allowed = (x: number, z: number) => plan.allows(x, z) && !taken(x, z, 7 * metre) && !settled.onRoad(x, z) && (!!plan.town || !!plan.isle || Math.max(Math.abs(x), Math.abs(z)) > size * 0.52) && buildable(land, x, z)
+    const houses = settled.houses(MOST.houses * share, land, allowed)
     const flat = climate.flatRoofs
     const kindOf = (h: (typeof houses)[number]): LabHouse => {
       if (flat) return 'adobe'
@@ -83,15 +99,35 @@ export function plantsOf(plan: LabLandPlan, few: boolean, woods: (x: number, z: 
       if (plan.suburbs?.flats && h.built > DENSE && h.chance < 0.75) return 'flats'
       return h.chance < 0.5 ? 'cottage' : 'house'
     }
-    const kinds = houses.map(kindOf)
-    for (const kind of new Set(kinds)) {
-      const stand = stands.add(kind, houseOf(kind), kinds.filter((k) => k === kind).length, NEAR.houses * share)!
-      houses.forEach((h, i) => {
-        if (kinds[i] !== kind) return
-        const s = metre * (0.92 + 0.2 * random())
-        m.compose(at.set(h.x, land.heightAt(h.x, h.z), h.z), q.setFromAxisAngle(UP, h.turn), scale.set(s * (0.9 + 0.3 * random()), s, s))
+    const shapes = new Map<LabHouse, LabPlantShapes>()
+    const shapeOf = (kind: LabHouse) => {
+      if (!shapes.has(kind)) shapes.set(kind, houseOf(kind))
+      const shape = shapes.get(kind)!
+      if (!shape.far.boundingBox) shape.far.computeBoundingBox()
+      return shape
+    }
+    sites = sitesOf({ metre, heightAt: land.heightAt, onWay: (x, z) => settled.onStreet(x, z) || settled.onRoad(x, z, ROAD_CLEAR * metre) })
+    // The churches choose first: there is one to a village.
+    const stood = [...houses].sort((a, b) => Number(!!b.church) - Number(!!a.church)).flatMap((h) => {
+      const scale = metre * (0.92 + 0.2 * random())
+      const ask = { x: h.x, z: h.z, turn: plan.isle ? sites!.turned(h.x, h.z, h.turn) : h.turn, wide: scale * (0.9 + 0.3 * random()), scale }
+      const first = kindOf(h)
+      for (let kind: LabHouse | undefined = first; kind; kind = SMALLER[kind]) {
+        const site = sites!.take(ask, shapeOf(kind).far.boundingBox!)
+        if (site) return [{ kind, ...ask, ...site }]
+      }
+      // On a corner there is room for a narrow one.
+      const [kind, narrow] = [flat ? first : ('cottage' as const), { ...ask, wide: scale * NARROW }]
+      const site = sites!.take(narrow, shapeOf(kind).far.boundingBox!)
+      return site ? [{ kind, ...narrow, ...site }] : []
+    })
+    for (const kind of new Set(stood.map((h) => h.kind))) {
+      const own = stood.filter((h) => h.kind === kind)
+      const stand = stands.add(kind, shapeOf(kind), own.length, NEAR.houses * share)!
+      for (const h of own) {
+        m.compose(at.set(h.x, h.y, h.z), q.setFromAxisAngle(UP, h.turn), scale.set(h.wide, h.scale, h.scale))
         stands.put(stand, m, varied((flat ? ADOBE_WALLS : HOUSE_WALLS)[Math.floor(random() * (flat ? ADOBE_WALLS : HOUSE_WALLS).length)]!, random, 0.05))
-      })
+      }
     }
   }
   /** Stands all of it on the land; `taken` says where something of the page is. */
@@ -101,7 +137,7 @@ export function plantsOf(plan: LabLandPlan, few: boolean, woods: (x: number, z: 
     const widths: Partial<Record<Kind, number>> = { tuft: 0.02, rock: 0.1 }
     const suits = (kind: Kind, x: number, z: number, y: number) => {
       if (level !== null && y <= level + (plan.wild ? 0.012 : 0.022) * size) return false
-      if (!plan.allows(x, z) || taken(x, z, (widths[kind] ?? 0.34) * treeHeight) || settled.busy(x, z) || use?.wetAt(x, z, 5)) return false
+      if (!plan.allows(x, z) || taken(x, z, (widths[kind] ?? 0.34) * treeHeight) || settled.busy(x, z) || sites?.covers(x, z, BY_A_WALL * treeHeight) || use?.wetAt(x, z, 5)) return false
       const steep = plan.wild ? STEEP * 1.6 : STEEP
       return kind === 'rock' || (land.slopeAt(x, z) < (lush && kind !== 'tuft' ? Math.max(steep, JUNGLE_STEEP * lush) : steep) && y / size < (plan.snowline ?? climate.snowline) + (plan.climate === 'snow' ? 1 : 0.02))
     }
@@ -130,7 +166,7 @@ export function plantsOf(plan: LabLandPlan, few: boolean, woods: (x: number, z: 
           const far = out * patchRadius(patch, turn, plan.seed)
           const [x, z] = [patch.x + Math.cos(turn) * far, patch.z + Math.sin(turn) * far]
           const y = land.heightAt(x, z)
-          if ((level !== null && y <= level + 0.004 * size) || use?.wetAt(x, z) || !plan.allows(x, z) || taken(x, z, (widths[kind] ?? 0.34) * treeHeight) || (isTree && land.slopeAt(x, z) >= STEEP * 1.6)) continue
+          if ((level !== null && y <= level + 0.004 * size) || use?.wetAt(x, z) || settled.busy(x, z) || sites?.covers(x, z, BY_A_WALL * treeHeight) || !plan.allows(x, z) || taken(x, z, (widths[kind] ?? 0.34) * treeHeight) || (isTree && land.slopeAt(x, z) >= STEEP * 1.6)) continue
           stood(x, z, y, treeHeight * (kind === 'rock' ? 0.12 + 0.8 * random() ** 3 : highOf(kind)))
         }
       }

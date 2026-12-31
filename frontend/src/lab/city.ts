@@ -9,7 +9,7 @@ import { collapseOf } from './city/collapse'
 import { cityDust } from './city/dust'
 import { cityFires } from './city/fires'
 import { groundOf } from './city/ground'
-import { perched } from './city/perch'
+import { cutTo, fitted, liftOf } from './city/perch'
 import { invent, randomOf, seedOf } from './city/invent'
 import { outlineOf } from './land/outline'
 import { lookOf, tableOf } from './city/look'
@@ -71,6 +71,9 @@ const DEEP = 0.32
 /** The people on its pavements, all of them near the camera. */
 const FOLK = { many: 170, few: 70 }
 const SHADOW_MAP = 4096
+/** On a land of the scene's own the ground is levelled under a city: over so much of its size it goes over into what it was, and what is this much higher or
+ * lower stays a hillside. */
+const [BLENDS, GRADED] = [0.25, 0.08]
 /** What lies flat is a little one above the other, in metres. */
 const LEVEL = { ground: -0.1, green: 0.02, path: 0.07, pavement: 0.12, water: 0.2, street: 0.32 }
 /** From far off those levels are too near each other to tell apart, and a ground of the page's own just under them shows through in stripes: each is drawn this much nearer. */
@@ -91,15 +94,7 @@ const amount = (v: unknown, usual: number) => (typeof v === 'number' && Number.i
 function squareOf(plan: CityPlan): CityPlan {
   const within = (x: number, z: number) => Math.abs(x) <= plan.half && Math.abs(z) <= plan.half
   const all = (ring: readonly number[]) => ring.every((_v, i) => i % 2 === 1 || within(ring[i]!, ring[i + 1]!))
-  const roads = plan.roads.flatMap(({ width, line }) => {
-    const runs: number[][] = [[]]
-    for (let i = 0; i < line.length; i += 2) {
-      if (within(line[i]!, line[i + 1]!)) runs[runs.length - 1]!.push(line[i]!, line[i + 1]!)
-      else runs.push([])
-    }
-    return runs.filter((run) => run.length > 2).map((run) => ({ width, line: run }))
-  })
-  return { ...plan, roads, parts: plan.parts.filter((p) => all(p.rings[0]!)), green: plan.green.filter((a) => all(a[0]!)), water: plan.water.filter((a) => all(a[0]!)) }
+  return { ...plan, roads: cutTo(plan.roads, within), parts: plan.parts.filter((p) => all(p.rings[0]!)), green: plan.green.filter((a) => all(a[0]!)), water: plan.water.filter((a) => all(a[0]!)) }
 }
 
 /** Level under the city and its water, and low hills beyond its last house. */
@@ -124,8 +119,8 @@ function city(stage: LabStage, options: LabCityOptions = {}) {
   const declared = shares.metre ?? shares.land?.scaled
   const width = Math.max(WIDTHS.least, Math.min(WIDTHS.most, amount(options.width, declared ? size / declared : WIDTHS.usual)))
   const whole = real ? given : invent({ style, tallest: options.tallest ? amount(options.tallest, 190) : undefined, park: share(options.park, 0.07), river: !!options.river, seed, width })
-  const plan = open ? whole : squareOf(whole)
-  const metre = size / (2 * plan.half)
+  const square = open ? whole : squareOf(whole)
+  const metre = size / (2 * square.half)
   const root = new Group()
   root.scale.setScalar(metre)
   root.userData.yields = true
@@ -144,8 +139,11 @@ function city(stage: LabStage, options: LabCityOptions = {}) {
 
   // Only where the page laid its own ground: a city with a ground of its own is the ground.
   const land = open ? undefined : shares.land
-  const built = solidsOf(plan.parts)
-  const { lift, solids } = land ? perched(built, metre, land.heightAt) : { lift: 0, solids: built }
+  const lift = land ? liftOf(solidsOf(square.parts), metre, land.heightAt, land.level) : 0
+  // Water that lies on the land already knows its ground as it was.
+  if (land && !shares.bed) land.grade?.({ half: size / 2, y: lift, blend: size * BLENDS, most: size * GRADED })
+  const plan = land ? fitted(square, (x, z) => { const y = land.heightAt(x * metre, z * metre); return y < (land.level ?? -Infinity) ? -Infinity : (y - lift) / metre }) : square
+  const solids = solidsOf(plan.parts)
   root.position.y = lift
   const table = tableOf(solids.length)
   const air = (stage.scene.userData.air as { top: Color; horizon: Color } | undefined) ?? { top: new Color('#2a68b8'), horizon: new Color('#bcd6e8') }
@@ -181,7 +179,8 @@ function city(stage: LabStage, options: LabCityOptions = {}) {
   }) : null
   if (!around) lay((open ? new CircleGeometry(plan.half * 40, 64) : new PlaneGeometry(plan.half * 2, plan.half * 2)).rotateX(-Math.PI / 2).translate(0, LEVEL.ground, 0), GROUND, NEARER.ground)
   lay(flatOf(plan.green, LEVEL.green), '#55693a', NEARER.green, 'park')
-  if (!real && style !== 'low') lay(ribbonsOf(pathsOf(plan.green), 0, LEVEL.path), '#a3937a', NEARER.path, 'path')
+  const paths = !real && style !== 'low' ? pathsOf(plan.green) : []
+  if (paths.length) lay(ribbonsOf(paths, 0, LEVEL.path), '#a3937a', NEARER.path, 'path')
   lay(ribbonsOf(plan.roads.filter((r) => r.width >= 8), 6, LEVEL.pavement), '#8f8c85', NEARER.pavement, 'pavement')
   lay(flatOf(plan.water, LEVEL.water), '#2b4c5c', NEARER.water, undefined, 0.12, 'water')
   if (plan.streams?.length) lay(ribbonsOf(plan.streams, 0, LEVEL.water), '#2b4c5c', NEARER.water, undefined, 0.12, 'water')
@@ -210,7 +209,7 @@ function city(stage: LabStage, options: LabCityOptions = {}) {
     return top
   }
   const cars = carsOf(plan, share(options.traffic, 0.5), random)
-  const trees = treesOf(plan, (x, z) => topAt(x, z) > 0, random)
+  const trees = treesOf(plan, (x, z) => topAt(x, z) > 0, random, paths)
   const debris = debrisOf(() => randomOf(seed + 2000))
   // Broken walls and floors, as slabs. A house has its share of them from when it first falls, so that they lie where houses came down.
   const most = Math.min(isSmall() ? MOST_RUBBLE.few : MOST_RUBBLE.full, houses.length * RUBBLE) + PILES

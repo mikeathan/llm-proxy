@@ -14,6 +14,8 @@ import { routesOf } from './road/routes'
 /** The net, in metres: from street to street, from side street to side street, how wide a lot is and how far a house stands from the middle of its street. */
 export const NET = { street: 64, side: 160, lot: 20, off: 16, bend: 26, over: 190, turn: 0.31, half: 3.4 }
 const LOTS = NET.side / NET.lot
+/** No house stands nearer to the edge of a street than this, in metres. */
+const VERGE = 1
 /** Suburbs begin here and end about there, in halves of the town; the town of a map goes on further, as it is a piece of one. */
 const SUBURBS = { from: 1.75, to: 4.2, mapped: 5.6 }
 const VILLAGES = 9
@@ -183,6 +185,12 @@ export function settleOf(plan: LabLandPlan, use?: LabLandUse) {
     const away = Math.abs(v - Math.round(v / NET.street) * NET.street)
     return away < NET.off + 9 || Math.abs(u - Math.round(u / NET.side) * NET.side) < 6
   }
+  /** Whether a place is on one of the net's streets. Only where people live are they drawn; a grown village has none. */
+  function onStreet(x: number, z: number): boolean {
+    if (grown || !any) return false
+    const [u, v] = onNet(x, z)
+    return Math.abs(v - Math.round(v / NET.street) * NET.street) < NET.half + VERGE || Math.abs(u - Math.round(u / NET.side) * NET.side) < NET.half + VERGE
+  }
   /** Where a road runs, by squares, so that no house and no tree stands on it. */
   const paved = new Map<string, [number, number][]>()
   const square = (v: number) => Math.floor(v / (PAVED * metre))
@@ -223,5 +231,5 @@ export function settleOf(plan: LabLandPlan, use?: LabLandUse) {
       own: (x, z) => (taken(x, z, 0) && !ends.some(([ex, ez]) => Math.hypot(x - ex, z - ez) < JOINS * metre)) || wet(x, z),
     }, land)
   }
-  return { any, villages, builtAt, busy, houses, roads, onRoad, onNet, fromNet }
+  return { any, villages, builtAt, busy, houses, roads, onRoad, onStreet, onNet, fromNet }
 }

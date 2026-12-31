@@ -1,7 +1,7 @@
 import { BufferAttribute, BufferGeometry, Color, Mesh, MeshStandardMaterial, Vector3, Vector4 } from 'three'
 import { craterAt } from '../city/ground'
 import { noise, noisePicture } from '../looks/noise'
-import type { LabLandPlan, LabLandUse } from '../../types/lab/land'
+import type { LabGrading, LabLandPlan, LabLandUse } from '../../types/lab/land'
 import { CLIMATES } from './climates'
 import { smooth } from './relief'
 import { NET as STREETS, type settleOf } from './settle'
@@ -72,7 +72,8 @@ vec3 livedAt(vec2 net, float px, float built, float near, vec3 open) {
   vec2 q = abs(vec2(along - (d2 - 0.5) * 4.0, abs(off) - ${(STREETS.off + 1.5).toFixed(1)})) - vec2(4.0 + 2.5 * d3, 3.4 + d2);
   vec2 block = floor(vec2(net.x / ${STREETS.side.toFixed(1)}, net.y / ${STREETS.street.toFixed(1)} + 0.5));
   float here = max(builtBlock(block, built), near);
-  float stands = here * step(d1, 0.88);
+  // Seen from near the houses themselves are there: a roof with no house under it lay on the grass like a slab.
+  float stands = here * step(d1, 0.88) * smoothstep(0.35, 1.1, px);
   float roof = stands * (1.0 - smoothstep(-px * 0.5, px * 0.5 + 0.1, max(q.x, q.y)));
   vec3 slate = d2 < 0.35 ? vec3(0.30, 0.11, 0.065) : d2 < 0.62 ? vec3(0.085, 0.09, 0.105) : d2 < 0.84 ? vec3(0.36, 0.34, 0.31) : vec3(0.17, 0.10, 0.07);
   float shade = stands * (1.0 - smoothstep(0.0, 1.5, max(q.x - 1.8, q.y - 1.8)));
@@ -155,7 +156,8 @@ const PAINT = `
   ground = mix(ground, canopy(mat2(0.6, 0.8, -0.8, 0.6) * metres / 6.0 + (vec2(broad.g, patch1.b) - 0.5) * 24.0, pxm / 6.0, ground), crowns * away * (1.0 - stony));
   ground *= 1.0 + crowns * away * 0.7 * (patch1.g * 0.6 + broad.b * 0.4 - 0.5);
   // Bare rock lies in beds, which lean and break: a cliff is no one grey.
-  float beds = sin(vLand.y / metre * 0.55 + patch1.g * 7.0 + broad.r * 9.0) * 0.5 + sin(vLand.y / metre * 0.13 + broad.b * 11.0) * 0.5;
+  // The thin ones cannot be told apart from far off, where they would be stripes.
+  float beds = sin(vLand.y / metre * 0.55 + patch1.g * 7.0 + broad.r * 9.0) * 0.5 * (1.0 - smoothstep(1.0, 3.0, pxm)) + sin(vLand.y / metre * 0.13 + broad.b * 11.0) * 0.5;
   ground = mix(ground, cRock * (0.72 + 0.6 * fine1.r) * (1.0 + 0.2 * beds * steep1), stony);
   float white = smoothstep(snowline - 0.05, snowline + 0.07, high + (broad.g - 0.5) * 0.12) * (1.0 - smoothstep(0.24, 0.42, slope1 + rough1 * 0.2));
   ground = mix(ground, cSnow, white);
@@ -217,11 +219,18 @@ export function soilOf(plan: LabLandPlan, few: boolean, wooded: (x: number, z: n
   for (let k = 0; k < n; k++) for (let i = 0; i < n; i++) {
     const [v, x, z] = [k * n + i, lines[i]!, lines[k]!]
     position.setXYZ(v, x, height(x, z), z)
-    state.setY(v, wooded(x, z))
-    if (settled.any && plan.allows(x, z)) state.setZ(v, settled.builtAt(x, z))
     const paint = Math.abs(x) <= size / 2 && Math.abs(z) <= size / 2 ? plan.paint?.(x, z) : null
     if (paint !== null && paint !== undefined) laid.setXYZW(v, own.set(paint).r, own.g, own.b, 1)
   }
+  /** Where woods and houses are, for the colour of the ground. */
+  function lived(woodedAt: typeof wooded, by: typeof settled) {
+    for (let k = 0; k < n; k++) for (let i = 0; i < n; i++) {
+      state.setY(k * n + i, woodedAt(lines[i]!, lines[k]!))
+      state.setZ(k * n + i, by.any && plan.allows(lines[i]!, lines[k]!) ? by.builtAt(lines[i]!, lines[k]!) : 0)
+    }
+    state.needsUpdate = true
+  }
+  lived(wooded, settled)
   const first = (position.array as Float32Array).slice()
   const index: number[] = []
   for (let k = 0; k < n - 1; k++) for (let i = 0; i < n - 1; i++) {
@@ -291,9 +300,33 @@ export function soilOf(plan: LabLandPlan, few: boolean, wooded: (x: number, z: n
     near(x, z, radius, (v, far) => { if (open?.(position.getX(v), position.getZ(v)) ?? true) state.setX(v, Math.max(state.getX(v), Math.min(1, power * (1 - (far / radius) ** 2) * 1.3))) })
     state.needsUpdate = true
   }
+  let graded = 0
+  /** Levels the ground in a square round the middle, as people do before they build; under the sea it stays as it is, and so do cliffs and mountains. */
+  function grade({ half, y, blend, most }: LabGrading) {
+    // The nearest line past the square is level too, or the ground would begin to rise inside it.
+    const edge = lines.find((v) => v >= half) ?? half
+    for (let k = 0; k < n; k++) for (let i = 0; i < n; i++) {
+      const v = k * n + i
+      const [out, now] = [Math.hypot(Math.max(0, Math.abs(lines[i]!) - edge), Math.max(0, Math.abs(lines[k]!) - edge)), position.getY(v)]
+      if (out >= blend || (level !== null && now < level)) continue
+      position.setY(v, now + (y - now) * (1 - smooth(0, blend, out)) * (1 - smooth(most, 2 * most, Math.abs(now - y))))
+    }
+    // It was so before anything happened to it.
+    first.set(position.array as Float32Array)
+    graded++
+    position.needsUpdate = true
+    geometry.computeVertexNormals()
+  }
   return {
-    mesh, heightAt, burn,
-    get dug() { return dug },
+    mesh, heightAt, burn, grade,
+    /** Paints it as another scale has it. */
+    settle(woodedAt: typeof wooded, by: typeof settled, used: LabLandUse, metre: number) {
+      lived(woodedAt, by)
+      uniforms.metre.value = metre
+      for (const [name, { value }] of Object.entries(used.uniforms)) (uniforms as Record<string, { value: unknown }>)[name]!.value = value
+    },
+    /** Counts what has changed its height, for those who keep a picture of it. */
+    get dug() { return dug + graded },
     slopeAt(x: number, z: number, wideOf = size / 100) {
       const [dx, dz] = [heightAt(x + wideOf, z) - heightAt(x - wideOf, z), heightAt(x, z + wideOf) - heightAt(x, z - wideOf)]
       return 1 - new Vector3(-dx, 2 * wideOf, -dz).normalize().y

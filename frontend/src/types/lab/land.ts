@@ -84,6 +84,8 @@ export interface LabLandOptions extends LabLandShaping {
 export interface LabTown { half: number; mapped: boolean; flats: boolean; /** What its edge is shaped by (outline.ts). */ seed?: number }
 /** What the land is made from, in units of its own: fx.land gives the scene's, a city its metres. */
 export interface LabLandPlan {
+  /** Its scale is a guess, and is told here when the page's other things say another. */
+  guessed?: ((metre: number) => void) | undefined
   /** How far out the ground is drawn beyond the square, in sizes of it. */
   reach?: number
   /** The land in the square is a form's own and not under the page's things: it is wooded. */
@@ -147,6 +149,17 @@ export interface LabLandUse {
 }
 
 /** One kind of plant or stone: where each stands, and its two shapes. */
+/** Where a house is to stand (lab/land/sites.ts): its middle, which way it is turned, and how large it is along its front and all over, in units a metre. */
+export interface LabSiteAsk { x: number; z: number; turn: number; wide: number; scale: number }
+/** Where its floor lies. */
+export interface LabSite { y: number }
+export interface LabSiteRules {
+  metre: number
+  heightAt(x: number, z: number): number
+  /** Whether a place is on a road or a street. */
+  onWay(x: number, z: number): boolean
+}
+
 export interface LabPlantShapes { near: BufferGeometry; far: BufferGeometry }
 
 /** What another part may ask of the land: the world lays its solid ground by it. */
@@ -174,7 +187,10 @@ export interface LabWildfire {
   readonly burning: number
   reset: () => void
 }
-export interface LabLandShare { /** As the land was before anything happened to it. */ reset?(): void; /** Lights a fire there, which spreads by itself; false where nothing there would burn. */ ignite?(x: number, z: number): boolean | void; /** Which way and how fast, in units a second, a river runs at a place; 0 off its course. */ current?(x: number, z: number): { x: number; z: number }; size: number; level: number | null; /** One metre, in the scene's units, by its trees. */ metre: number; /** The same, where the page said how high its trees are: it then means a size. */ scaled?: number | undefined; /** Whether something of the page stands within so far of a place, as it was when this was first asked. */ taken?(x: number, z: number, room: number): boolean; readonly dug: number; heightAt(x: number, z: number): number; burn?(x: number, z: number, radius: number, power?: number): void; /** Knocks trees over, the way something goes, and says how many. */ fell?(x: number, z: number, radius: number, goesX: number, goesZ: number): number | void; /** The one thing that stands at a root. */ one?(x: number, z: number): LabStanding | null; /** Digs a hole, and burns what is round it. */ crater?(x: number, z: number, radius: number): void; /** The same of water, which when `hard` takes the houses too. */ wash?(x: number, z: number, radius: number, goesX: number, goesZ: number, hard: boolean): number | void }
+/** A square round the middle that is levelled to a height, in the scene's units: how far beyond it the ground goes over into what it was, and up to how much
+ *  higher or lower ground is levelled at all. */
+export interface LabGrading { half: number; y: number; blend: number; most: number }
+export interface LabLandShare { /** Levels the ground for what is built there. */ grade?(to: LabGrading): void; /** As the land was before anything happened to it. */ reset?(): void; /** Lights a fire there, which spreads by itself; false where nothing there would burn. */ ignite?(x: number, z: number): boolean | void; /** Which way and how fast, in units a second, a river runs at a place; 0 off its course. */ current?(x: number, z: number): { x: number; z: number }; size: number; level: number | null; /** One metre, in the scene's units, by its trees. */ metre: number; /** The same, where the page said how high its trees are: it then means a size. */ scaled?: number | undefined; /** Whether something of the page stands within so far of a place, as it was when this was first asked. */ taken?(x: number, z: number, room: number): boolean; readonly dug: number; heightAt(x: number, z: number): number; burn?(x: number, z: number, radius: number, power?: number): void; /** Knocks trees over, the way something goes, and says how many. */ fell?(x: number, z: number, radius: number, goesX: number, goesZ: number): number | void; /** The one thing that stands at a root. */ one?(x: number, z: number): LabStanding | null; /** Digs a hole, and burns what is round it. */ crater?(x: number, z: number, radius: number): void; /** The same of water, which when `hard` takes the houses too. */ wash?(x: number, z: number, radius: number, goesX: number, goesZ: number, hard: boolean): number | void }
 /** The land as a city stands on it: made from a plan, in the units of its parent. */
 export type LabLandMaker = (stage: LabStage, plan: LabLandPlan) => { mesh: Object3D; heightAt(x: number, z: number): number; burn(x: number, z: number, radius: number, power?: number, open?: (x: number, z: number) => boolean): void; reset(): void }
 /** The edge of a town or a village (lab/land/outline.ts). */

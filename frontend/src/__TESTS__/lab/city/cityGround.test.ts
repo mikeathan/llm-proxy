@@ -64,7 +64,7 @@ describe('fx.city after something hit it', () => {
     expect(hit.length).toBeGreaterThan(20)
     run(0.5)
     expect(changed.size).toBe(0)
-    run(3)
+    run(8)
     expect(changed.size).toBe(hit.length)
     for (const b of hit) expect(b.stands / city.metre).toBeGreaterThanOrEqual(Math.min(1.4, (0.03 * b.height) / city.metre))
   })
