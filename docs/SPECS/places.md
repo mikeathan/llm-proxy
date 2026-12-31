@@ -109,6 +109,10 @@ Nothing in this section is true of the service yet (ADR-0216). The rest of this 
 
 **Kept.** Finished stays, and positions on the way unless the phone keeps places only; each with its own time and accuracy. No place name is sent. The stay that goes on now is not sent. Private places are left out on the phone. The same record twice is kept once.
 
+**How long.** Positions on the way are removed after 30 days, the same as the app keeps after sending; stays are kept until deleted.
+
+**Backups** hold the history, sealed. A backup carries no key, so it opens only with the master key; restoring an older one brings deleted records back.
+
 **Deleting.** By record, place, day, range or all, on the page; and by the phone for what it sent. What was deleted does not come back from a later batch. More than one record asks for the passphrase again. A factory reset erases the history and every pairing.
 
 **The sections of *Around me*** (only with the module on; without it the board is as it is):

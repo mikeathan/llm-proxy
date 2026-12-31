@@ -16,11 +16,11 @@ Related: ADR-0216, SPEC-017 2.7, SPEC-014 I.5. The app's side is agreed in the `
 
 ## Remaining Work
 1. **Owner:** accept or change ADR-0216, the I.5 addition and SPEC-017 2.7.
-2. **Owner:** do backups hold the history? Recommended: yes. Losing the disk would otherwise lose the trends. The price: a deleted record stays in older backup files, and restoring one brings it back. A backup carries no key, so its history opens only with a separately kept copy of the master key: say yes only with that copy.
-3. **Owner:** how long are raw positions kept (stays are kept until deleted)? Proposed: 30 days, the same as the app keeps after sending; a choice, not a measurement.
-4. **Owner:** agree the limits in I.5 (256 KiB, 60 requests an hour). They are estimates, not measurements.
-5. **Owner, before building:** a Cloudflare service token and an Access application for the one path.
-6. Build, with tests first: the route and its test class, the token and pairing, the store, deletion, reset, the data page. Then the sections.
+2. Decided by the owner (2026-12-31): backups hold the history, and positions are kept 30 days, stays until deleted. **Owner:** keep a copy of
+   the master key apart from the backups, or their history cannot be opened on another computer.
+3. **Owner:** agree the limits in I.5 (256 KiB, 60 requests an hour). They are estimates, not measurements.
+4. **Owner, before building:** a Cloudflare service token and an Access application for the one path.
+5. Build, with tests first: the route and its test class, the token and pairing, the store, deletion, reset, the data page. Then the sections.
 
 ## Traps
 - `api.AuthenticateWith` passes every path outside `/v1` and `/admin/api/` straight through, and `route_classes_test.go` fails on a new one: add both together.

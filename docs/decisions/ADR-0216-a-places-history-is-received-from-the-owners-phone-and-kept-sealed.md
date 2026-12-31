@@ -40,6 +40,8 @@ The behaviour is in SPEC-017 2.7.
 - The service holds where the owner has been. Whoever has the running service, or its disk and master key, can read it.
 - One more path answers without a sign-in session; the route test gets a class for it.
 - Moving to another computer needs the kept copy of the master key (ADR-0166), or the sealed history cannot be opened.
+- Positions are kept 30 days and stays until deleted. Backups hold the history, so a lost disk does not lose it, and a deleted record stays in
+  older backup files. The owner chose both on 2026-12-31.
 - The history costs disk space that grows with time; the data page shows it.
 
 ## Alternatives considered
