@@ -52,9 +52,10 @@ home. 3D water is dropped (owner, 2026-12-30). The file to open first: `frontend
 
 ## Branch and checks
 
-Branch `worktree-bridge-cse_01LKRSuNav1D6BAUszK2NDTb`, pushed, PR #586 (draft, not merged; `main` had nothing newer). Run on the last code on 2026-12-31:
-`npm test` (6568 passed), `npm run build`, `npm run test:visual` (1185 passed, 125 skipped), `go build ./...`, the harness check. `go test ./...` and
-complexity passed before the last frontend-only changes. No CI workflow runs Playwright.
+Branch `worktree-bridge-cse_01LKRSuNav1D6BAUszK2NDTb`, pushed, PR #586 (draft, not merged; `main` had nothing newer). A review of the whole branch on
+2026-12-31 fixed shelter from walls, a page's growing `city.hit`, lightning and toy-world fires missing a page's houses, and a rebuilt city or land not
+being flooded again, and moved the Lab's types into `types/lab/`. Run on the last code on 2026-12-31: `npm test` (6610 passed), `npm run build`,
+`npm run test:visual` (two full runs, each 1184 passed, 125 skipped and one timing failure, a different test each time that passed alone), `go build ./...`, `go test ./...`, complexity, the harness check. No CI workflow runs Playwright.
 
 **Traps:** Lab browser specs reuse whatever serves port 5199, so run one at a time, and do not edit source while they run (the dev server reloads). The
 frame fakes `performance.now`: take the real one before the library loads when timing a scene. Without a graphics chip the Lab specs are about five times

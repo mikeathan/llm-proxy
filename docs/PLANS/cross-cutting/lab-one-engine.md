@@ -183,8 +183,8 @@ the dam adds the 16 rocks its page makes itself.
 
 | Scene | Size | Median | 95th percentile |
 |---|---|---|---|
-| Saved blast scene | desktop | 7.7 to 7.8, as before | 11.7, was 10.1 |
-| Saved blast scene | phone | 21, was 20.5 | 31.9, was 29.6 (36.6 before the shelter answers were kept by number) |
+| Saved blast scene | desktop | 7.7 to 7.8, as before | 10.5, was 10.1 |
+| Saved blast scene | phone | 21, was 20.5 | 31.8, was 30.5 (36.6 before the shelter answers were kept by number) |
 | Rain on a mountain land | both | 0.6, as before | as before |
 
 The map that rain runs along is worked out once: about 40 ms in Node on the desktop, so a phone may hitch once, for some 0.2 s, as the scene opens.

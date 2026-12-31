@@ -417,6 +417,11 @@ eval, audit or merged phase teaches something (newest last within each section).
 - **2026-12-31, Lab** — a state taken once at creation misses what a page does next: the water decided "is there water here" before a page filled its lake (`lab/water/surf.ts`), so a dam flood was never silted. Judge a picture against the claim before sending it: the dam flood was blue in the picture that was to show it brown.
 - **2026-12-31, Lab, scene checks** — a check that a saved scene did its event must be shown false before the event: the tsunami one was true at rest. A probe written into a page's script shares its names (`flooded` clashed and broke the page).
 - **2026-12-31, Lab, rain running off slopes (tried, not kept)** — drainage counts from the hollows' priority flood in a second texture channel, drawn in the weather shader. Darkening wet ground showed nothing; a direction from the per-triangle face normal drew shards; a pattern scrolled by height drew random dashes. 128 cells a side loses the drainage lines. A next try needs a finer map with a stored direction, or water that is really moved (`lab/liquid/`).
+- **2026-12-31, Lab, "any scene"** — a part that lets a cause reach a page's own things must be registered by every part that can be that cause, not
+  only by the usual ones: lightning and `fx.world` fire burnt nothing the page built unless a land or city happened to be there. Test each cause in a
+  scene with nothing else (`__TESTS__/lab/field/anywhere.test.ts`).
+- **2026-12-31, Lab, walls** — "a blast high up clears all walls" as a threshold on height was wrong both ways. Ask whether the wall crosses the line
+  from where the blast went off to what it would shield (`lab/field/shelter.ts`).
 - **2026-12-31, Lab, shelter** — an answer that depends on how far a front has run must not be cached with what does not: "close in, nothing shields" was kept from
   the front's first step, and houses near the blast stayed hidden for good. Cache the hill and wall result, ask the distance every time (`lab/field/shelter.ts`).
 - **2026-12-31, Lab, rain running off slopes (built)** — what worked after the 128-cell try below: 256 cells, the steepest way down over the filled hollows (not
