@@ -54,7 +54,13 @@ export interface LabReactor {
 }
 
 /** What a living thing knows of a place: where the harm came from, and whether it is so great there that nobody is left. */
-export interface LabAlarm { x: number; z: number; gone: boolean }
+export interface LabAlarm {
+  x: number
+  z: number
+  gone: boolean
+  /** A blast's wave is here: it throws one down, and where its flash burns they do not get up. */
+  felled?: 'down' | 'hurt'
+}
 
 export interface LabField {
   /** `early` digs before what was registered without it: a city before the land round it. */

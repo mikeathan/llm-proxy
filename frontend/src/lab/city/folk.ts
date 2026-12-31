@@ -1,3 +1,4 @@
+import { knocked, upright } from '../life/knock'
 import type { Vector3 } from 'three'
 import type { CityPlan, CityRoad, CityWaters } from '../../types/lab/city'
 import type { LabHerd, LabMember } from '../../types/lab/life'
@@ -52,6 +53,7 @@ export function folkOf(herd: LabHerd, plan: CityPlan, draw: () => () => number) 
       place(m, w)
       // Nobody comes out strolling where harm was done.
       if (around.alarm?.(m.x, m.z) || around.topAt(m.x, m.z) > 0 || (around.waterAt(m.x, m.z)?.depth ?? 0) > 0.1) continue
+      upright(m)
       m.gone = false
       return true
     }
@@ -99,7 +101,7 @@ export function folkOf(herd: LabHerd, plan: CityPlan, draw: () => () => number) 
         // At the start all of them, and later a few at a time.
         if (m.gone) { if (!seen || tries-- > 0) settle(m, w, x, z, around); return }
         const harm = around.alarm?.(m.x, m.z) ?? null
-        walk(m, w, dt, harm, !!around.shaken?.())
+        if (!knocked(m, harm, dt)) walk(m, w, dt, harm, !!around.shaken?.())
         if ((around.waterAt(m.x, m.z)?.depth ?? 0) > SWEPT || harm?.gone) m.gone = true
       })
       seen = now

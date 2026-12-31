@@ -318,7 +318,7 @@ function city(stage: LabStage, options: LabCityOptions = {}) {
   /** The harm the scene has known at a place, in the city's metres from its middle. */
   function alarm(px: number, pz: number) {
     const a = field.alarm(px * metre + root.position.x, pz * metre + root.position.z)
-    return a && { x: (a.x - root.position.x) / metre, z: (a.z - root.position.z) / metre, gone: a.gone }
+    return a && { ...a, x: (a.x - root.position.x) / metre, z: (a.z - root.position.z) / metre }
   }
   /** How hard a place is met by what harms all within a distance of another: less the farther off. */
   const forceOf = (x: number, z: number, radius: number, power: number, reach: number) => (px: number, pz: number) => {

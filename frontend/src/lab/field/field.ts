@@ -41,7 +41,8 @@ export function fieldOf(stage: LabStage, clock = (globalThis as { labClock?: Lab
   const shares = stage.scene.userData as LabSceneShares
   if (shares.field) return shares.field
   const reactors: LabReactor[] = []
-  let harms: { x: number; z: number; radius: number; gone: number; left: number; hidden: LabHidden }[] = []
+  /** `felt` is as far as a wave of air has come, `burns` as far as its flash does. */
+  let harms: { x: number; z: number; radius: number; gone: number; left: number; hidden: LabHidden; felt: number; burns: number }[] = []
   const quiet = new Set<LabReactor>()
   let ids = 0
   /** Seconds for which the ground is still taken to move: a quake is told of at every step. */
@@ -64,12 +65,12 @@ export function fieldOf(stage: LabStage, clock = (globalThis as { labClock?: Lab
   /** Whether one who stands there is taken by a harm: within what it brings down, while it arrives, and not behind something. */
   const takes = (h: (typeof harms)[number], x: number, z: number, far: number) => h.left > 0 && far < h.gone && !h.hidden(x, z)
 
-  function frighten(x: number, z: number, radius: number, gone = radius * GONE, hidden = hiddenFrom(x, z, gone, 0)) {
+  function frighten(x: number, z: number, radius: number, gone = radius * GONE, hidden = hiddenFrom(x, z, gone, 0), felt = 0, burns = 0) {
     if (!(radius > 0) || !Number.isFinite(x + z)) return
     // A front that goes out is told of many times: it is one place.
     const same = harms.find((h) => Math.hypot(h.x - x, h.z - z) < metre())
-    if (same) Object.assign(same, { radius: Math.max(same.radius, radius), gone: Math.max(same.gone, gone), left: ARRIVES, hidden })
-    else harms = [...harms, { x, z, radius, gone, left: ARRIVES, hidden }].sort((a, b) => b.radius - a.radius).slice(0, MOST)
+    if (same) Object.assign(same, { radius: Math.max(same.radius, radius), gone: Math.max(same.gone, gone), felt: Math.max(same.felt, felt), burns: Math.max(same.burns, burns), left: ARRIVES, hidden })
+    else harms = [...harms, { x, z, radius, gone, left: ARRIVES, hidden, felt, burns }].sort((a, b) => b.radius - a.radius).slice(0, MOST)
   }
 
   const field: LabField = {
@@ -80,7 +81,7 @@ export function fieldOf(stage: LabStage, clock = (globalThis as { labClock?: Lab
       if (!(reaches.radius > 0) || !Number.isFinite(reaches.x + reaches.z)) return
       const near = wrecksTo(reaches)
       const cause = { ...reaches, hidden: hiddenFrom(reaches.x, reaches.z, near, reaches.up ?? 0, reaches.id) }
-      frighten(cause.x, cause.z, cause.radius, near, cause.hidden)
+      frighten(cause.x, cause.z, cause.radius, near, cause.hidden, cause.wave ? cause.radius : 0, cause.heat ?? 0)
       for (const r of heard()) r.react?.(cause)
     },
     dig(x, z, radius) { heard().some((r) => r.dig?.(x, z, radius)) },
@@ -112,12 +113,14 @@ export function fieldOf(stage: LabStage, clock = (globalThis as { labClock?: Lab
     frighten,
     alarm(x, z) {
       let near: (typeof harms)[number] | null = null
+      let felled: 'down' | 'hurt' | undefined
       for (const h of harms) {
         const far = Math.hypot(h.x - x, h.z - z)
         if (takes(h, x, z, far)) return { x: h.x, z: h.z, gone: true }
+        if (h.left > 0 && far < h.felt && felled !== 'hurt' && !h.hidden(x, z)) felled = far < h.burns ? 'hurt' : 'down'
         if (!near && far < h.radius * FLEES) near = h
       }
-      if (near) return { x: near.x, z: near.z, gone: false }
+      if (near) return { x: near.x, z: near.z, gone: false, ...(felled ? { felled } : {}) }
       const comes = field.fire(x, z, NEAR_FIRE * metre()) ?? field.surge(x, z, NEAR_WATER * metre())
       return comes && { x: comes.x, z: comes.z, gone: false }
     },

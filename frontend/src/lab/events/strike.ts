@@ -26,6 +26,8 @@ export const BOMBS: Record<string, number> = {
   'Castle Bravo, 1954 (15 Mt)': 15_000,
   'Tsar Bomba, 1961 (50 Mt)': 50_000,
 }
+/** Of those, the ones that went off high in the air. */
+const IN_THE_AIR = new Set(['Hiroshima, 1945 (15 kt)', 'Nagasaki, 1945 (21 kt)', 'Tsar Bomba, 1961 (50 Mt)'])
 /** How high an air burst goes off, in what it flattens. */
 const HIGH = 0.3
 /** Seconds in which the front reaches the last wooden house and the last window, and the cloud its height. Real ones take a minute or more. */
@@ -84,7 +86,7 @@ export function wordsOf(s: LabBlastSize): string {
 
 const sizeOf = (o: LabStrikeOptions): LabBlastSize => {
   const kt = o.kilotons ?? (o.bomb !== undefined ? BOMBS[o.bomb] : undefined)
-  return o.meteor || kt === undefined ? meteorSize(o.meteor) : bombSize(kt)
+  return o.meteor || kt === undefined ? meteorSize(o.meteor) : bombSize(kt, o.kilotons === undefined && IN_THE_AIR.has(o.bomb!))
 }
 
 export function strike(stage: LabStage, given: LabStrikeOptions = {}, clock = (globalThis as { labClock?: LabFrameClock }).labClock): LabStrike {

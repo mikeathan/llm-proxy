@@ -39,3 +39,13 @@ describe('how large a blast is', () => {
     expect(bombSize(1e12).kilotons).toBeLessThanOrEqual(1e8)
   })
 })
+
+describe('a bomb that goes off in the air', () => {
+  it('destroys as far as Hiroshima was destroyed, and digs no crater', () => {
+    const b = bombSize(15, true)
+    expect(b.flattened).toBeCloseTo(1800, -2)
+    expect(b.windows).toBeCloseTo(4800, -2)
+    expect([b.crater, b.airburst]).toEqual([0, true])
+    expect(b.flattened).toBeGreaterThan(bombSize(15).flattened)
+  })
+})

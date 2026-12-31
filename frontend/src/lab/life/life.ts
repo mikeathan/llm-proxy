@@ -1,3 +1,4 @@
+import { knocked, upright } from './knock'
 import type { LabSceneShares, LabStage } from '../../types/lab'
 import type { LabLifeOptions, LabMember } from '../../types/lab/life'
 import { randomOf, seedOf } from '../city/invent'
@@ -67,6 +68,7 @@ export function life(stage: LabStage, given: LabLifeOptions = {}) {
     herd.members.forEach((m, i) => {
       const mind = minds[i]!
       Object.assign(mind, { rests: random() * 5, fear: 0, way: 1, aside: (random() - 0.5) * 1.6 * metre })
+      upright(m)
       Object.assign(m, { gone: false, speed: 0, bows: 0, turn: random() * Math.PI * 2 })
       let spot: readonly [number, number] = somewhere()
       if (path.length > 1) {
@@ -132,6 +134,7 @@ export function life(stage: LabStage, given: LabLifeOptions = {}) {
       // A bird leaves altogether; on foot one makes off.
       if (harm?.gone || (harm && flies)) { m.gone = true; return }
       if (flies) return fly(m, i, time, dt)
+      if (knocked(m, harm ?? null, dt)) { if (harm) Object.assign(minds[i]!, { fear: FEARS_S, fromX: harm.x, fromZ: harm.z }); return }
       if (harm) Object.assign(minds[i]!, { fear: FEARS_S, fromX: harm.x, fromZ: harm.z })
       // The ground moves under all of them: each makes off its own way.
       else if (shares.field?.shaking() && minds[i]!.fear <= 0) Object.assign(minds[i]!, { fear: FEARS_S, fromX: m.x - Math.cos(i * 2.4), fromZ: m.z - Math.sin(i * 2.4) })

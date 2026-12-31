@@ -12,6 +12,7 @@ import { shallowWater } from '../../../lab/water/water'
 import type { CityPlan } from '../../../types/lab/city'
 import type { LabSceneShares, LabStage, LabStep } from '../../../types/lab'
 import type { LabCause } from '../../../types/lab/field'
+import type { LabMember } from '../../../types/lab/life'
 
 // The laws of the one engine (docs/PLANS/cross-cutting/lab-one-engine.md) on small made-up set-ups: a cause is written into the field and no kind of thing is
 // called. A law that is known not to hold is marked `it.fails`, so that it says so here and has to be unmarked once it does.
@@ -357,5 +358,36 @@ describe('a hill between a blast and what lives', () => {
     s.field.strike(blast({ radius: 60 }))
     s.run(30)
     expect(s.field.alarm(-40, 0)?.gone).toBe(false)
+  })
+})
+
+describe('the wave of a blast on what lives', () => {
+  const struck = () => {
+    const s = scene()
+    s.field.strike(blast({ radius: 300, force: (far) => (far < 100 ? 1 : 0.3), wave: true, heat: 200 }))
+    return s
+  }
+  it('takes whom it brings down, burns as far as its flash, and throws down the rest', () => {
+    const { field } = struck()
+    expect(field.alarm(50, 0)).toMatchObject({ gone: true })
+    expect(field.alarm(150, 0)).toMatchObject({ gone: false, felled: 'hurt' })
+    expect(field.alarm(250, 0)).toMatchObject({ gone: false, felled: 'down' })
+    expect(field.alarm(500, 0)?.felled).toBeUndefined()
+  })
+  it('lays one down who then gets up, and leaves a burnt one lying, until the start again', () => {
+    const { stage, field, run, restart } = struck()
+    const people = life(stage, { count: 2, at: [500, 0], spread: 1 })
+    run(0.05)
+    const [burnt, felled] = people.members as [LabMember, LabMember]
+    Object.assign(burnt, { x: 150, z: 0 })
+    Object.assign(felled, { x: 250, z: 0 })
+    run(1)
+    expect([burnt.down, felled.down]).toEqual([1, 1])
+    run(8)
+    expect([burnt.down, felled.down]).toEqual([1, 0])
+    expect(field.alarm(150, 0)?.gone).toBe(false)
+    restart()
+    run(0.05)
+    expect(burnt.down).toBe(0)
   })
 })

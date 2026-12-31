@@ -13,6 +13,9 @@ const ROCK = 2500
 const GRAVITY = 9.81
 /** Where the distances from a blast of 1 kiloton stand (table 4): wood houses fall, taller ones fall, glass breaks. */
 const [HOUSES, BLOCKS, GLASS] = [502, 389, 1160]
+/** The same for one that goes off high in the air, where the wave comes down on all at once: at Hiroshima (15 kt) nearly every building within 1.8 km was
+ * destroyed, and they were heavily damaged to 4.8 km. */
+const AIR = { flattened: 730, blocks: 566, windows: 1950 }
 /** Grass takes fire at so many joules a square metre from a blast of a megaton (table 1), and more from a larger one. */
 const KINDLES = 0.38e6
 /** The share of the energy that is light: of a meteor (equation 34), and of a bomb. */
@@ -54,8 +57,12 @@ export function meteorSize(given: LabMeteor = {}): LabBlastSize {
   return { ...reachOf(Math.min(MOST_KILOTONS, energy / KILOTON), LIGHT.meteor, 2), crater: airburst ? 0 : wide / 2, airburst }
 }
 
-/** A bomb that goes off on the ground. Its crater is small beside what it flattens: about 150 m across the radius for a megaton. */
-export function bombSize(kilotons: number): LabBlastSize {
+/** A bomb. One that goes off on the ground digs a crater that is small beside what it flattens, about 150 m across the radius for a megaton; one that goes off
+ * high in the air (`inAir`) digs none, and reaches farther over the ground. */
+export function bombSize(kilotons: number, inAir = false): LabBlastSize {
   const kt = within(kilotons, HIROSHIMA, 0.001, MOST_KILOTONS)
-  return { ...reachOf(kt, LIGHT.bomb, 4), crater: 19 * kt ** 0.3, airburst: false }
+  const reach = reachOf(kt, LIGHT.bomb, 4)
+  if (!inAir) return { ...reach, crater: 19 * kt ** 0.3, airburst: false }
+  const scaled = Math.cbrt(kt)
+  return { ...reach, flattened: AIR.flattened * scaled, blocks: AIR.blocks * scaled, windows: AIR.windows * scaled, crater: 0, airburst: true }
 }
