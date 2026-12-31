@@ -10,30 +10,58 @@ test.use({ launchOptions: { args: ['--disable-features=LocalNetworkAccessChecks,
 
 const SCENES = ['dam', 'tsunami', 'quake', 'forest-fire', 'nuclear', 'river', 'volcano']
 const RUNS_MS = 12_000
-/** What a scene's own report was about, asked of the scene itself. */
-const HOLDS: Record<string, string> = {
-  // Its lake was filled under the ground, and there was no water at all. Its village was made under the valley floor, with only its roofs to be seen.
-  dam: 'sea.depthAt((LAKE_START + lakeEnd) / 2, lakeZCenter) > 1 && city.group.position.y >= land.heightAt(0, 0) - 0.1',
+/**
+ * What each scene is for, asked of the scene itself: `go` starts its event where it waits for one, and `holds` is true once the event has done its work.
+ * Both are written in front of the page's own `onRestart`, where all it made can be named. `calm` is what must be so from the start.
+ */
+const HOLDS: Record<string, { calm?: string; go?: string; holds: string }> = {
+  dam: {
+    // Its lake was filled under the ground, and there was no water at all. Its village was made under the valley floor, with only its roofs to be seen.
+    calm: 'sea.depthAt((LAKE_START + lakeEnd) / 2, lakeZCenter) > 1 && city.group.position.y >= land.heightAt(0, 0) - 0.1',
+    go: 'breakDam()',
+    holds: 'houses().some((b) => sea.depthAt(b.x + city.group.position.x, b.z + city.group.position.z) > 0.1)',
+  },
+  tsunami: { go: 'sendWave()', holds: 'grid((x, z) => land.heightAt(x, z) > 1 && sea.depthAt(x, z) > 0.2)' },
+  quake: { go: 'startQuake()', holds: 'houses().some((b, i) => b.height < stood[i])' },
+  'forest-fire': { holds: 'land.burning > 0' },
+  nuclear: { go: 'strike.go()', holds: 'houses().filter((b, i) => b.height < stood[i]).length > 10' },
+  river: { holds: 'grid((x, z) => sea.depthAt(x, z) > 0.3)' },
+  volcano: { holds: 'grid((x, z) => lava.depthAt(x, z) > 0.05 && lava.heatAt(x, z) > 0.3)' },
+}
+/** The script that asks: `grid` looks over the middle of the scene, `stood` is how high the city's houses were before anything happened. */
+function probeOf({ calm = 'true', go = '', holds }: (typeof HOLDS)[string]) {
+  return `const grid = (f) => { for (let x = -200; x <= 200; x += 4) for (let z = -200; z <= 200; z += 4) if (f(x, z)) return true; return false }
+  let stood = []
+  const houses = () => stage.scene.userData.city?.standing ?? []
+  globalThis.calm = () => ${calm}
+  globalThis.go = () => { stood = houses().map((b) => b.height); ${go} }
+  globalThis.holds = () => ${holds}
+  `
 }
 
 // One after another: they are whole worlds, and seven at once starve every other spec.
 test.describe.configure({ mode: 'default' })
 
 for (const name of SCENES) {
-  test(`the saved ${name} scene runs without an error`, async ({ page }, info) => {
+  test(`the saved ${name} scene runs without an error and does what it is for`, async ({ page }, info) => {
     test.skip(info.project.name !== 'desktop', 'the library is the same on a phone, and these are heavy')
-    test.setTimeout(180_000)
+    test.setTimeout(240_000)
     const errors: string[] = []
     page.on('pageerror', (e) => errors.push(e.message))
     page.on('console', (m) => { if (m.type() === 'error') errors.push(m.text().slice(0, 300)) })
     const code = readFileSync(fileURLToPath(new URL(`./fixtures/lab-scenes/${name}.html`, import.meta.url)), 'utf8')
-    const probe = HOLDS[name] ? `globalThis.holds = () => ${HOLDS[name]}\n</script>` : '</script>'
-    await openLab(page, code.replace('</script>', () => probe))
+    const asked = HOLDS[name]!
+    expect(code).toContain('onRestart(')
+    await openLab(page, code.replace('onRestart(', () => `${probeOf(asked)}onRestart(`))
     await openCube(page)
+    const frame = frameOf(page)
+    await expect.poll(() => frame.evaluate('calm()'), { timeout: 30_000 }).toBe(true)
+    await frame.evaluate('go()')
     await page.waitForTimeout(RUNS_MS)
     await lookAt(page, info, `lab-scene-${name}`)
     await expect(page.locator('[data-test="widget-problem"]')).toHaveCount(0)
     expect(errors).toEqual([])
-    if (HOLDS[name]) expect(await frameOf(page).evaluate('holds()')).toBe(true)
+    // The frame's clock runs slowly in a browser without a graphics chip.
+    await expect.poll(() => frame.evaluate('holds()'), { timeout: 120_000, intervals: [2000] }).toBe(true)
   })
 }
