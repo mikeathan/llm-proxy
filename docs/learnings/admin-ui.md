@@ -468,3 +468,5 @@ eval, audit or merged phase teaches something (newest last within each section).
 - **2026-12-31, Lab, water's edge** — the owner's saved dam and tsunami showed shards of water up the slopes that no scene of our own did, with no error and 60 pictures a second. The drawn sheet
   between two cells stands off the ground wherever one of them is high: a wet skin, a stained dry cell, or an edge cell that took the mean of a pool and a skin far above it. All go by the lowest water beside
   them now (`offCliffs`, `runAshore` in `lab/water/surf.ts`). To look: run the saved scenes with their own button pressed (it is in the page, not the frame) and take many pictures over 45 s; shards come and go.
+- **2026-12-31, Lab, city heights** — two city tests timed out on CI only (5 s; 1.5 s here). It was no slow runner: cars that look at what stands ahead asked `city.topAt` so often that it took 4 ms a picture. The walls lie
+  in 10 m squares with a box each now (`lab/city.ts`). When a test times out on CI, compare its time with the last green run before raising its limit.

@@ -81,6 +81,8 @@ const [BLENDS, GRADED] = [0.25, 0.08]
 const LEVEL = { ground: -0.1, green: 0.02, path: 0.07, pavement: 0.12, water: 0.2, street: 0.32 }
 /** From far off those levels are too near each other to tell apart, and a ground of the page's own just under them shows through in stripes: each is drawn this much nearer. */
 const NEARER = { ground: 2, green: 4, path: 5, pavement: 6, water: 8, street: 10 }
+/** The squares in which the walls of its houses are looked up, in metres. */
+const WALLS = 10
 /** The air of a city, in its sizes: clear to behind its last house, which stands 0.875 from the middle, and gone some way beyond it. Thick haze begins nearer and ends sooner. */
 const AIR = { clear: 1, fades: 3, thicker: 1.5 }
 /** How wide what rises over the middle is taken to be for the camera, as a share of the city. */
@@ -194,7 +196,6 @@ function city(stage: LabStage, options: LabCityOptions = {}) {
     settleHaze(stage.scene)
   }
 
-  const grid = gridOf<number>(50)
   const buildings: LabCityBuilding[] = []
   /** Those of the setting round it: a page is not told of them, but what reaches them harms them too, or the ruin would end in a straight line. */
   const beyond: LabCityBuilding[] = []
@@ -204,13 +205,21 @@ function city(stage: LabStage, options: LabCityOptions = {}) {
   const known = new Map(buildings.map((b) => [b.index, b]))
   const houses = [...buildings, ...beyond]
   const all = new Map(houses.map((b) => [b.index, b]))
-  solids.forEach((s, i) => { for (const part of s.parts) grid.add(i, part.rings[0]!) })
   const inside = (part: { rings: number[][] }, x: number, z: number) => insideRing(part.rings[0]!, x, z) && !part.rings.slice(1).some((hole) => insideRing(hole, x, z))
+  // The parts of the houses in small squares, each with the box round it: whoever goes about asks for the height ahead of it many times a picture.
+  const walls = gridOf<{ house: LabCityBuilding; high: number; whole: number; rings: number[][]; x0: number; x1: number; z0: number; z1: number }>(WALLS)
+  solids.forEach((s, i) => {
+    for (const { height: high, rings } of s.parts) {
+      const [xs, zs] = [0, 1].map((k) => rings[0]!.filter((_v, j) => j % 2 === k)) as [number[], number[]]
+      walls.add({ house: all.get(i)!, high, whole: s.height, rings, x0: Math.min(...xs), x1: Math.max(...xs), z0: Math.min(...zs), z1: Math.max(...zs) }, rings[0]!)
+    }
+  })
   const topAt = (x: number, z: number) => {
     let top = 0
-    for (const i of grid.at(x, z)) {
-      const gone = solids[i]!.height - all.get(i)!.stands / metre
-      for (const part of solids[i]!.parts) if (part.height - gone > top && inside(part, x, z)) top = part.height - gone
+    for (const w of walls.at(x, z)) {
+      if (x < w.x0 || x > w.x1 || z < w.z0 || z > w.z1) continue
+      const high = w.high - (w.whole - w.house.stands / metre)
+      if (high > top && insideRing(w.rings[0]!, x, z) && !w.rings.some((hole, k) => k > 0 && insideRing(hole, x, z))) top = high
     }
     return top
   }
