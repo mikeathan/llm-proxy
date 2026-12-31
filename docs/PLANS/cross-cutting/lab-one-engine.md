@@ -177,11 +177,22 @@ the dam adds the 16 rocks its page makes itself.
   lays no ground on a page's land (`physics/world.ts`, fixed).
 - The Lab's browser specs draw with the graphics chip where there is one (`e2e/support/labBrowser.ts`): 687 s to 147 s on a 16-core desktop.
 
+## Cost of the finishing work (2026-12-31, against d76adf5f, desktop graphics chip, script per frame in ms)
+
+15 s from the event, runs alternating, three or four each. "Phone" is a 390 px screen with the processor slowed four times.
+
+| Scene | Size | Median | 95th percentile |
+|---|---|---|---|
+| Saved blast scene | desktop | 7.7 to 7.8, as before | 11.7, was 10.1 |
+| Saved blast scene | phone | 21, was 20.5 | 31.9, was 29.6 (36.6 before the shelter answers were kept by number) |
+| Rain on a mountain land | both | 0.6, as before | as before |
+
+The map that rain runs along is worked out once: about 40 ms in Node on the desktop, so a phone may hitch once, for some 0.2 s, as the scene opens.
+
 ## Remaining Work
 
 1. A look on a real phone and in Safari, and a build by a real model with the new prompt. Only the owner can.
-2. Frame time of the blast scene was not measured again after shielding was added to everything.
-3. Seen in pictures and left: the forest fire page's smoke is one dark ball (the page sets it); a small patch of sea colour on a steep bank of the
+2. Seen in pictures and left: the forest fire page's smoke is one dark ball (the page sets it); a small patch of sea colour on a steep bank of the
    tsunami scene after its wave.
-4. Older reports, not built: a camera can enter a building, flames look small from far off, a meteor ruin is dim, snow has no depth on roofs.
-5. `stage.onPress` and grabbing and throwing: ask first.
+3. Older reports, not built: a camera can enter a building, flames look small from far off, a meteor ruin is dim, snow has no depth on roofs.
+4. `stage.onPress` and grabbing and throwing: ask first.

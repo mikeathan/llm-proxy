@@ -430,3 +430,5 @@ eval, audit or merged phase teaches something (newest last within each section).
   again. Press Play first (`openCube`), then press in the scene.
 - **2026-12-31, Lab, browser specs** — a probe with `setInterval` inside the frame counts as the page's own loop and keeps the stage drawing: record times in a
   wrapper of the draw call instead. A paused scene may be woken once more after it opened: poll until it settles.
+- **2026-12-31, Lab, shelter cost** — a store of answers smaller than one pass over what asks (20 000 for 65 000 ground points) is worse than none: it empties and
+  fills at every pass, and a text key per point costs on its own. It added 6 ms to a phone's worst frames; a number as the key took most of it back.
