@@ -1,8 +1,9 @@
 import { expect, type Page, test } from '@playwright/test'
 import { openLab, openStill } from './support/lab'
+import { LAB_BROWSER } from './support/labBrowser'
 
 // The shade where things meet, on a picture that stands still (ADR-0207). It is drawn only by a real graphics card on a wide screen.
-test.use({ launchOptions: { args: ['--disable-features=LocalNetworkAccessChecks,LocalNetworkAccessChecksWebRTC,BlockInsecurePrivateNetworkRequests,PrivateNetworkAccessSendPreflights', '--use-gl=angle', '--use-angle=gl-egl', '--enable-gpu', '--ignore-gpu-blocklist'] } })
+test.use({ launchOptions: LAB_BROWSER })
 
 const scene = (before: string, after: string) => `<div id="v"></div><script>${before}
 const stage = stage3d(document.getElementById('v'), { height: 400 }); stage.scene.background = new THREE.Color('#8899aa')

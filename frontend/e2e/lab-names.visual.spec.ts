@@ -2,10 +2,11 @@ import { readFileSync } from 'node:fs'
 import { fileURLToPath } from 'node:url'
 import { expect, test } from '@playwright/test'
 import { frameOf, openLab, openStill } from './support/lab'
+import { LAB_BROWSER } from './support/labBrowser'
 
 // The check of a build knows what each thing of the library has (backend/internal/core/widgetsource/library.json). Here the list is held to the things themselves,
 // both ways: a name that is missing there would send good pages back, and one too many would let a mistake through.
-test.use({ launchOptions: { args: ['--disable-features=LocalNetworkAccessChecks,LocalNetworkAccessChecksWebRTC,BlockInsecurePrivateNetworkRequests,PrivateNetworkAccessSendPreflights'] } })
+test.use({ launchOptions: LAB_BROWSER })
 test.skip(({ isMobile }) => isMobile, 'the names are the same on a phone')
 
 const LIST = JSON.parse(readFileSync(fileURLToPath(new URL('../../backend/internal/core/widgetsource/library.json', import.meta.url)), 'utf8')) as Record<string, string[]>

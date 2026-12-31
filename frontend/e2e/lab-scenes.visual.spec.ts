@@ -3,10 +3,11 @@ import { fileURLToPath } from 'node:url'
 import { expect, test } from '@playwright/test'
 import { lookAt } from './support/adminApi'
 import { frameOf, openCube, openLab } from './support/lab'
+import { LAB_BROWSER } from './support/labBrowser'
 
 // Scenes a model wrote for the owner (2026-12-30), kept as alarms: each runs with the library as it is, so that a change which breaks a saved
 // experiment is seen here and not by the owner. None of them says anything about where or who it is.
-test.use({ launchOptions: { args: ['--disable-features=LocalNetworkAccessChecks,LocalNetworkAccessChecksWebRTC,BlockInsecurePrivateNetworkRequests,PrivateNetworkAccessSendPreflights'] } })
+test.use({ launchOptions: LAB_BROWSER })
 
 const SCENES = ['dam', 'tsunami', 'quake', 'forest-fire', 'nuclear', 'river', 'volcano']
 const RUNS_MS = 12_000

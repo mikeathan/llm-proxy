@@ -5,10 +5,11 @@ import { expectNoSidewaysScroll, expectTapArea, lookAt } from './support/adminAp
 import { AT, CUBE, openLab, openStill, openCube, frameOf } from './support/lab'
 import { inFrame } from './support/widgetFrame'
 import { tileOf } from '../src/__TESTS__/support/mapTile'
+import { LAB_BROWSER } from './support/labBrowser'
 
 // The Lab (ADR-0188): an experiment runs in the widgets' closed frame, with the library this page hands it. The frame and its headers are the server's own, and
 // the library is the one that is built from src/lab/library.ts, so the 3D drawn here and what is tried against the frame are what ships.
-test.use({ launchOptions: { args: ['--disable-features=LocalNetworkAccessChecks,LocalNetworkAccessChecksWebRTC,BlockInsecurePrivateNetworkRequests,PrivateNetworkAccessSendPreflights'] } })
+test.use({ launchOptions: LAB_BROWSER })
 
 test('a change is written in a log that is not there until it is opened, under one line above the picture', async ({ page }, info) => {
   await openLab(page, CUBE)
@@ -441,13 +442,13 @@ test('ready surfaces draw, and the tools look from above, cut, measure, show the
   await press('Top')
   await press('Inspect')
   await press('Wireframe')
-  await page.waitForTimeout(400)
   type Held = { stage: { camera: { position: { x: number; y: number; z: number }; }; controls: { target: { x: number; z: number } }; renderer: { clippingPlanes: unknown[] } }; wall: { material: { opacity: number; wireframe: boolean } } }
   const read = () => frame.evaluate(() => {
     const { stage: { camera, controls, renderer }, wall } = globalThis as unknown as Held
     return { above: Math.hypot(camera.position.x - controls.target.x, camera.position.z - controls.target.z) < 0.1 && camera.position.y > 3, wires: wall.material.wireframe, cuts: renderer.clippingPlanes.length, solid: wall.material.opacity }
   })
-  expect(await read()).toEqual({ above: true, wires: true, cuts: 0, solid: 1 })
+  // The camera flies there: how long that takes is the browser's.
+  await expect.poll(read).toEqual({ above: true, wires: true, cuts: 0, solid: 1 })
   await lookAt(page.locator('[data-test="widget-frame"]'), info, 'lab-wires')
   for (const name of ['Views', '3D', 'Inspect', 'Wireframe', 'Section', 'X-ray']) await press(name)
   expect(await read()).toMatchObject({ above: false, wires: false, cuts: 1 })
@@ -673,8 +674,11 @@ test('a city whose map cannot be read is an invented one, and the page says why'
 const ball = (poly: string) => `<div id="box"></div><script>
 const stage = globalThis.stage = stage3d(document.getElementById('box'), { height: 360${poly} })
 stage.scene.add(new THREE.Mesh(new THREE.SphereGeometry(2, 64, 48), fx.surface('brick')))
+// What was drawn of the scene. The renderer's own count holds the last pass only, which with a graphics chip is one of the effects.
+const gl = stage.renderer, render = gl.render.bind(gl)
+gl.render = (scene, camera) => { render(scene, camera); if (scene === stage.scene) globalThis.drawn = gl.info.render.triangles }
 </script>`
-const drawnIn = (page: Page) => frameOf(page).evaluate(() => (globalThis as unknown as { stage: { renderer: { info: { render: { triangles: number } } } } }).stage.renderer.info.render.triangles)
+const drawnIn = (page: Page) => frameOf(page).evaluate(() => (globalThis as unknown as { drawn?: number }).drawn ?? 0)
 
 test('the cars of a city float in a flood, and no car drives under water', async ({ page }, info) => {
   test.setTimeout(75_000)
@@ -727,6 +731,8 @@ test('a scene is switched to low poly and back', async ({ page }, info) => {
   await press('Views')
   const area = (await inFrame(page).getByRole('button', { name: 'Low poly', exact: true }).boundingBox())!
   expect(Math.min(area.width, area.height)).toBeGreaterThanOrEqual(44)
+  // Not before the ball has been drawn.
+  await expect.poll(drawn).toBeGreaterThan(3)
   const full = await drawn()
   await press('Low poly')
   await expect.poll(drawn).toBeLessThan(full / 3)

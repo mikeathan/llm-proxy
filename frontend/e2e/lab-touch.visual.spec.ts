@@ -1,7 +1,9 @@
 import { expect, type Page, test } from '@playwright/test'
 import { frameOf, openLab, openStill } from './support/lab'
 import { inFrame } from './support/widgetFrame'
+import { LAB_BROWSER } from './support/labBrowser'
 
+test.use({ launchOptions: LAB_BROWSER })
 // A tap on a scene of the Lab: what is there already answers (lab/touch/touch.ts).
 
 // A house of parts in the middle of the picture, and a sky over a stage that asked for no light of its own.
