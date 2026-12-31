@@ -2,6 +2,7 @@ import { drainage } from './hollows'
 import { LinearFilter, DataTexture, BufferAttribute, BufferGeometry, Color, DepthTexture, LineSegments, type Material, Mesh, MeshStandardMaterial, type Object3D, OrthographicCamera, Points, ShaderMaterial, UnsignedIntType, Vector2, Vector3, Vector4, WebGLRenderTarget } from 'three'
 import { fieldOf } from '../field/field'
 import { lightning } from './lightning'
+import { ruinsOf } from '../events/ruin'
 import { isSmall } from '../small'
 import { vec } from '../vec'
 import type { LabSceneShares, LabStage, LabWeatherOptions } from '../../types/lab'
@@ -258,8 +259,10 @@ export function weather(stage: LabStage, options: LabWeatherOptions = {}) {
   }
 
   /** Made when it is first asked for: its light costs every surface of the scene a little. */
-  let bolts = first.lightning ? lightning(stage) : null
-  const struck = () => (bolts ??= lightning(stage))
+  // What a bolt sets alight may be a house the page built.
+  const thunder = () => { ruinsOf(stage); return lightning(stage) }
+  let bolts = first.lightning ? thunder() : null
+  const struck = () => (bolts ??= thunder())
 
   /** (x, z, -, radius) of each place heat has cleared; radius 0 is none. */
   const spots = uniforms.weatherHeat.value

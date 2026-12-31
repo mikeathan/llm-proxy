@@ -117,6 +117,8 @@ export function worldOf(starting: Promise<Engine>, stage: LabStage, options: Lab
   const cost = (t: Thing) => (t.gone || t.broken ? 0 : t.gel ? Math.ceil(t.gel.body.numParticles() / POINTS_A_THING) : t.fixed ? 0 : 1)
   const loose = () => things.reduce((sum, t) => sum + cost(t), 0)
   const field = fieldOf(stage, clock)
+  // What a page built beside its world meets what the world sends out, and what is sent out at all: a fire that runs on from here, a blast, a quake.
+  ruinsOf(stage)
   const fires = firesOf(stage, burntOut, (x, z) => field.without(loose3, () => field.ignite(x, z)))
   if (around.air <= 0) shares.vacuum = true
   const shove3 = new Vector3()
@@ -583,8 +585,6 @@ export function worldOf(starting: Promise<Engine>, stage: LabStage, options: Lab
     const from = vec(at).clone()
     if (!world) { later(() => { blast(from, { reach, power, fire }) }); return [] }
     fires.ball(from, reach, fire && !around.submerged && around.air > 0)
-    // Plain things a page built beside its world are met by it too: their reader is there from the first blast.
-    ruinsOf(stage)
     const struck: Thing[] = []
     for (const t of [...things]) {
       if (t.gone || t.broken || (t.fixed && t.breaks === Infinity)) continue

@@ -30,7 +30,6 @@ export function ruinsOf(stage: LabStage): LabRuins {
   const most = isSmall() ? MOST.few : MOST.full
   const rubble = new Group()
   rubble.userData = { backdrop: true, rubble: true }
-  stage.scene.add(rubble)
   const pieces: Piece[] = []
   let standing: Standing[] | null = null
   /** How many things the scene held when its buildings were last looked for. */
@@ -94,6 +93,8 @@ export function ruinsOf(stage: LabStage): LabRuins {
     mesh.geometry.computeBoundingSphere()
     const radius = (mesh.geometry.boundingSphere?.radius ?? 0.5) * Math.max(mesh.scale.x, mesh.scale.y, mesh.scale.z)
     mesh.castShadow = mesh.receiveShadow = true
+    // In the scene from the first piece: a scene where nothing has come down holds only what its page put there.
+    if (!rubble.parent) stage.scene.add(rubble)
     rubble.add(mesh)
     const jitter = () => (Math.random() - 0.5) * 2 * m
     pieces.push({
