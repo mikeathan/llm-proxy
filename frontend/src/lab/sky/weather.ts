@@ -1,5 +1,5 @@
-import { depressions } from './hollows'
-import { RedFormat, LinearFilter, DataTexture, BufferAttribute, BufferGeometry, Color, DepthTexture, LineSegments, type Material, Mesh, MeshStandardMaterial, type Object3D, OrthographicCamera, Points, ShaderMaterial, UnsignedIntType, Vector2, Vector3, Vector4, WebGLRenderTarget } from 'three'
+import { drainage } from './hollows'
+import { LinearFilter, DataTexture, BufferAttribute, BufferGeometry, Color, DepthTexture, LineSegments, type Material, Mesh, MeshStandardMaterial, type Object3D, OrthographicCamera, Points, ShaderMaterial, UnsignedIntType, Vector2, Vector3, Vector4, WebGLRenderTarget } from 'three'
 import { fieldOf } from '../field/field'
 import { lightning } from './lightning'
 import { isSmall } from '../small'
@@ -74,8 +74,10 @@ const LAID_VERTEX = `#include <project_vertex>
   vWeather = (modelMatrix * weatherAt).xyz; }`
 /** So many places that heat has cleared of snow are kept, and each is so wide where nothing says, in metres. */
 const [SPOTS, HOT] = [8, 6]
-/** The points of a side of the picture of a land's hollows, and how deep, in metres, is as deep as it tells. */
-const [HOLLOWS, DEEPEST] = [128, 0.4]
+/** The points of a side of the picture of a land's hollows and streams, and how deep, in metres, is as deep as it tells. */
+const [HOLLOWS, DEEPEST] = [256, 0.4]
+/** A stream shows where so many cells drain through one, and is at its fullest at so many times that. */
+const [STREAM, FULL] = [40, 40]
 /** What faces the sky and has nothing over it is covered with snow, or shines with water. */
 const LAID_COLOUR = `{ vec3 face = normalize(cross(dFdx(vWeather), dFdy(vWeather)));
   // A wall asks just outward of itself: right over it is the edge of its own roof, which the picture from above hits and misses by turns, in bands.
@@ -102,6 +104,21 @@ const LAID_COLOUR = `{ vec3 face = normalize(cross(dFdx(vWeather), dFdy(vWeather
   weatherPool = smoothstep(0.6, 0.74, weatherNoise(vWeather.xz / (weatherMetre * 2.2) + 17.0)) * smoothstep(0.3, 1.0, weatherLaid.y) * level * (1.0 - smoothstep(0.1, 0.4, fwidth(vWeather.x / weatherMetre)));
   // Where the land has a hollow the rain has run into it, on a slope too that the noise would leave dry.
   if (weatherHollowSize > 0.0) weatherPool = max(weatherPool, smoothstep(0.15, 0.7, texture2D(weatherHollow, vWeather.xz / weatherHollowSize + 0.5).r) * smoothstep(0.4, 1.0, weatherLaid.y) * open * (1.0 - weatherSnow) * smoothstep(0.7, 0.9, up));
+  // Off what slopes it runs, gathered into streams down the land's folds: bright threads that move the way it goes.
+  float stream = 0.0, glint = 0.0;
+  if (weatherHollowSize > 0.0 && weatherRain > 0.0) {
+    vec2 uvR = vWeather.xz / weatherHollowSize + 0.5;
+    vec4 run = texture2D(weatherHollow, uvR);
+    // Only over the land's own square: beyond it the picture's edge would be drawn out into straight lines.
+    float inside = step(abs(uvR.x - 0.5), 0.49) * step(abs(uvR.y - 0.5), 0.49);
+    stream = inside * smoothstep(0.05, 0.6, run.g) * smoothstep(0.0, 0.3, weatherRain) * smoothstep(0.2, 0.7, weatherLaid.y) * open * (1.0 - weatherSnow) * smoothstep(0.35, 0.7, up);
+    vec2 way = run.ba * 2.0 - 1.0;
+    // Two pictures of the water that go the same way, each begun anew while the other is the one seen, or the turns of the way would tear it.
+    float one = fract(weatherTime * 0.8), two = fract(weatherTime * 0.8 + 0.5);
+    vec2 on = vWeather.xz / (weatherMetre * 1.3);
+    float ripple = mix(weatherNoise(on - way * one * 2.4), weatherNoise(on - way * two * 2.4 + 37.0), abs(2.0 * one - 1.0));
+    glint = smoothstep(0.55, 0.85, ripple) * stream * (1.0 - smoothstep(0.3, 0.9, fwidth(on.x)));
+  }
   float ring = 0.0;
   if (weatherRain > 0.0 && level > 0.0) {
     vec2 drop = vWeather.xz / (weatherMetre * 0.7);
@@ -112,7 +129,7 @@ const LAID_COLOUR = `{ vec3 face = normalize(cross(dFdx(vWeather), dFdy(vWeather
     // Gone where a ring would be finer than a point of the picture, or the ground glitters.
     ring = (1.0 - smoothstep(0.0, 0.07, abs(far - age * 0.45))) * (1.0 - age) * weatherRain * level * (1.0 - smoothstep(0.08, 0.3, fwidth(drop.x)));
   }
-  vec3 wetColour = diffuseColor.rgb * (1.0 - 0.45 * weatherWet) * (1.0 - 0.45 * weatherPool) + ring * 0.16;
+  vec3 wetColour = diffuseColor.rgb * (1.0 - 0.45 * weatherWet) * (1.0 - 0.45 * weatherPool) * (1.0 - 0.35 * stream) + ring * 0.16 + vec3(0.035, 0.05, 0.065) * stream + glint * 0.12;
   diffuseColor.rgb = mix(wetColour, vec3(0.9, 0.93, 0.98) * (0.86 + 0.14 * drift), weatherSnow); }`
 
 const LAID_HEAD = `varying vec3 vWeather; uniform vec2 weatherLaid; uniform sampler2D weatherAbove; uniform vec4 weatherSeen; uniform float weatherMiddle; uniform float weatherMetre; uniform float weatherTime; uniform float weatherRain; float weatherSnow = 0.0; float weatherWet = 0.0; float weatherPool = 0.0; uniform vec4 weatherHeat[${SPOTS}]; uniform sampler2D weatherHollow; uniform float weatherHollowSize;
@@ -174,7 +191,7 @@ export function weather(stage: LabStage, options: LabWeatherOptions = {}) {
   // Every solid surface of the scene can be snowed on. A material that the scene gets later is taken in when it is next looked at.
   const taken = new WeakSet<Material>()
   const [metre, falling] = [{ value: 1 }, { value: 0 }]
-  const uniforms = { weatherLaid: { value: laid }, weatherAbove: above, weatherSeen: { value: seen }, weatherMiddle: seenMiddle, weatherMetre: metre, weatherTime: shared.time, weatherRain: falling, weatherHeat: { value: Array.from({ length: SPOTS }, () => new Vector4()) }, weatherHollow: { value: new DataTexture(new Uint8Array(HOLLOWS * HOLLOWS), HOLLOWS, HOLLOWS, RedFormat) }, weatherHollowSize: { value: 0 } }
+  const uniforms = { weatherLaid: { value: laid }, weatherAbove: above, weatherSeen: { value: seen }, weatherMiddle: seenMiddle, weatherMetre: metre, weatherTime: shared.time, weatherRain: falling, weatherHeat: { value: Array.from({ length: SPOTS }, () => new Vector4()) }, weatherHollow: { value: new DataTexture(new Uint8Array(HOLLOWS * HOLLOWS * 4), HOLLOWS, HOLLOWS) }, weatherHollowSize: { value: 0 } }
   function lay(material: Material) {
     if (taken.has(material) || !(material instanceof MeshStandardMaterial) || material.transparent) return
     taken.add(material)
@@ -277,7 +294,7 @@ export function weather(stage: LabStage, options: LabWeatherOptions = {}) {
       if (found) melt(found.x, found.z, HOT * metre.value)
     }
   }
-  /** The land's hollows, worked out when it first rains and again when a crater has been dug. */
+  /** The land's hollows and streams, worked out when it first rains and again when a crater has been dug. */
   let dug = -1
   function hollows() {
     const { land } = shares
@@ -286,8 +303,11 @@ export function weather(stage: LabStage, options: LabWeatherOptions = {}) {
     const texture = uniforms.weatherHollow.value
     const data = texture.image.data as Uint8Array
     const at = (k: number) => (k / (HOLLOWS - 1) - 0.5) * land.size
-    const deep = depressions(HOLLOWS, Float32Array.from({ length: HOLLOWS * HOLLOWS }, (_v, i) => land.heightAt(at(i % HOLLOWS), at(Math.floor(i / HOLLOWS)))))
-    for (let i = 0; i < deep.length; i++) data[i] = Math.min(255, (deep[i]! / (DEEPEST * land.metre)) * 255)
+    const { deep, flow, ways } = drainage(HOLLOWS, Float32Array.from({ length: HOLLOWS * HOLLOWS }, (_v, i) => land.heightAt(at(i % HOLLOWS), at(Math.floor(i / HOLLOWS)))))
+    for (let i = 0; i < deep.length; i++) {
+      const stream = flow[i]! > STREAM ? Math.min(1, 0.3 + (0.7 * Math.log(flow[i]! / STREAM)) / Math.log(FULL)) : 0
+      data.set([Math.min(255, (deep[i]! / (DEEPEST * land.metre)) * 255), stream * 255, 128 + ways[2 * i]! * 127, 128 + ways[2 * i + 1]! * 127], 4 * i)
+    }
     texture.magFilter = texture.minFilter = LinearFilter
     texture.needsUpdate = true
     uniforms.weatherHollowSize.value = land.size
