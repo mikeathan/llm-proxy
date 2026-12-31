@@ -1,7 +1,6 @@
 import { Box3, BoxGeometry, type BufferGeometry, Group, type InstancedMesh, type Light, Matrix4, Mesh, type Object3D, Quaternion, Vector3 } from 'three'
 import type { LabFrameClock, LabRuins, LabSceneShares, LabStage, LabSturdy, LabWaterForce } from '../../types/lab'
 import { blazeOf } from './blaze'
-import { shelterOf } from './shelter'
 import { isSmall } from '../small'
 import { fieldOf, wrecksTo } from '../field/field'
 import type { LabReactor } from '../../types/lab/field'
@@ -262,7 +261,7 @@ export function ruinsOf(stage: LabStage): LabRuins {
       })
       for (const s of houses()) if (s.root.visible && gives(s.shaken, s.centre, s.size.y)) wreck(s.root, run, share())
     },
-    blast(x, z, radius, up) {
+    blast(x, z, radius, hidden) {
       /** Whether the blast reaches a place; if it does, `run` is how it throws what stands there. */
       const reaches = (at: { x: number; z: number }) => {
         const [dx, dz] = [at.x - x, at.z - z]
@@ -272,10 +271,11 @@ export function ruinsOf(stage: LabStage): LabRuins {
         run.set((dx / (far || 1)) * hard, 0, (dz / (far || 1)) * hard)
         return true
       }
-      shares.sturdy?.().filter(housed).forEach((t) => { if (reaches(t)) fells(t, share()) })
+      shares.sturdy?.().filter(housed).forEach((t) => { if (reaches(t) && !hidden?.(t.x, t.z)) fells(t, share()) })
       const built = houses()
-      const shielded = shelterOf(stage.scene, new Set([rubble, ...built.map((s) => s.root)]), metre(), x, z, radius, shares.land?.heightAt, up)
-      for (const s of built) if (s.root.visible && reaches(s.centre) && !shielded(s.centre, s.size.y)) wreck(s.root, run, share())
+      // Houses of a page do not hide one another.
+      const own = new Set([rubble, ...built.map((s) => s.root)])
+      for (const s of built) if (s.root.visible && reaches(s.centre) && !hidden?.(s.centre.x, s.centre.z, s.centre.y - s.size.y / 2, s.size.y, own)) wreck(s.root, run, share())
     },
     reset() {
       for (const { root, lights } of gone) {
@@ -300,7 +300,7 @@ export function ruinsOf(stage: LabStage): LabRuins {
     ignite: blaze.ignite,
     fire: blaze.near,
     burning: blaze.burning,
-    react: (cause) => ruins.blast(cause.x, cause.z, wrecksTo(cause), cause.up),
+    react: (cause) => ruins.blast(cause.x, cause.z, wrecksTo(cause), cause.hidden),
     flood: (force, seconds) => ruins.flood(force, seconds),
     dry: () => ruins.reset(),
     shake: (metres, seconds) => ruins.shake(metres, seconds),

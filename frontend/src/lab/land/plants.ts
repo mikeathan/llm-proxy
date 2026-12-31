@@ -155,10 +155,10 @@ export function plantsOf(plan: LabLandPlan, few: boolean, woods: (x: number, z: 
   /** As near as a tree has to be to be the one that is felled. */
   const ROOT_REACH = 0.01
   /** Burns what stands within a distance of a place: near the middle nothing is left of a tree, and little of a house. */
-  function burn(x: number, z: number, radius: number, power = 1) {
+  function burn(x: number, z: number, radius: number, power = 1, open?: (x: number, z: number) => boolean) {
     stands.mark((kind, px, pz) => {
       const hard = power * (1 - Math.hypot(px - x, pz - z) / radius)
-      if (hard <= 0) return WHOLE
+      if (hard <= 0 || open?.(px, pz) === false) return WHOLE
       if (HOUSES.includes(kind)) return hard > 0.5 ? FALLEN : CHARRED
       // What digs (a power over 1) throws the stones out too: left, they hung in the air over the hole.
       return (kind !== 'rock' || power > 1) && (hard > 0.55 || kind === 'tuft') ? GONE : CHARRED

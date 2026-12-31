@@ -1,3 +1,8 @@
+import type { Object3D } from 'three'
+/** Whether what stands at a place is behind something solid, seen from where a blast went off (lab/field/shelter.ts). `foot` is what it stands on and `height`
+ *  its own; `own` are things that do not shield one another. */
+export type LabHidden = (x: number, z: number, foot?: number, height?: number, own?: Set<Object3D>) => boolean
+
 /** Something that goes out from a place and harms by how far off a thing is (lab/field/field.ts). In the units of the scene. */
 export interface LabCause {
   /** The same for a cause that is told of again as its front goes out. */
@@ -17,6 +22,8 @@ export interface LabCause {
   /** Carried by the air, which a place without air has none of; `crater` is what it still does there. */
   wave?: boolean
   crater?: number
+  /** What is behind something from this cause; the field says it, not who strikes. */
+  hidden?: LabHidden
 }
 
 /** How hard water that runs meets what stands at a place: its depth in metres times its speed, and which way it goes. */
@@ -53,6 +60,8 @@ export interface LabField {
   /** `early` digs before what was registered without it: a city before the land round it. */
   add(reactor: LabReactor, early?: boolean): void
   strike(cause: LabCause): void
+  /** What is behind something from a blast that goes off there, `near` being how far it brings down what stands. */
+  shelter(x: number, z: number, near: number, up?: number): LabHidden
   dig(x: number, z: number, radius: number): void
   ignite(x: number, z: number): void
   fire(x: number, z: number, within: number): { x: number; z: number } | null

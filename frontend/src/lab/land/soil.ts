@@ -287,8 +287,8 @@ export function soilOf(plan: LabLandPlan, few: boolean, wooded: (x: number, z: n
       if (far <= radius) act(k * n + i, far)
     }
   }
-  function burn(x: number, z: number, radius: number, power = 1) {
-    near(x, z, radius, (v, far) => { state.setX(v, Math.max(state.getX(v), Math.min(1, power * (1 - (far / radius) ** 2) * 1.3))) })
+  function burn(x: number, z: number, radius: number, power = 1, open?: (x: number, z: number) => boolean) {
+    near(x, z, radius, (v, far) => { if (open?.(position.getX(v), position.getZ(v)) ?? true) state.setX(v, Math.max(state.getX(v), Math.min(1, power * (1 - (far / radius) ** 2) * 1.3))) })
     state.needsUpdate = true
   }
   return {

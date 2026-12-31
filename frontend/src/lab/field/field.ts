@@ -1,5 +1,5 @@
-import { behindHill } from './hill'
-import type { LabCause, LabField, LabReactor } from '../../types/lab/field'
+import { shelterOf } from './shelter'
+import type { LabCause, LabField, LabHidden, LabReactor } from '../../types/lab/field'
 import type { LabFrameClock, LabSceneShares, LabStage } from '../../types/lab'
 
 // What happens in a scene (the one engine, ADR-0215): a cause writes here, at a place, and what is there reads it. Kept on the scene and not in this file,
@@ -21,8 +21,6 @@ const FELT = 0.2
 const STOPS = 0.5
 /** So long a blast is arriving: after that nobody is taken by it who was not there, and one who walks up to it flees. */
 const ARRIVES = 10
-/** Within so much of what a blast reaches without fail, no hill hides. */
-const CLOSE = 0.35
 /** So many harms are remembered; past that the smallest is forgotten. */
 const MOST = 24
 
@@ -42,35 +40,40 @@ export function fieldOf(stage: LabStage, clock = (globalThis as { labClock?: Lab
   const shares = stage.scene.userData as LabSceneShares
   if (shares.field) return shares.field
   const reactors: LabReactor[] = []
-  let harms: { x: number; z: number; radius: number; gone: number; up: number; left: number }[] = []
+  let harms: { x: number; z: number; radius: number; gone: number; left: number; hidden: LabHidden }[] = []
   const quiet = new Set<LabReactor>()
   let ids = 0
   /** Seconds for which the ground is still taken to move: a quake is told of at every step. */
   let moving = 0
   const heard = () => reactors.filter((r) => !quiet.has(r))
   const metre = () => shares.metre ?? shares.land?.metre ?? 1
-  /** Whether one who stands there is taken by a harm: within what it brings down, while it arrives, and not behind a hill. */
-  function takes(h: (typeof harms)[number], x: number, z: number, far: number) {
-    const ground = shares.land?.heightAt
-    if (!(h.left > 0 && far < h.gone)) return false
-    return !ground || far <= h.gone * CLOSE || !behindHill(ground, h, { x, z }, ground(x, z) + 2 * metre(), metre())
+  /** What the last asked-about place of a blast is hidden by: a front is told of many times, and the walls are looked for once. */
+  let shade: { at: string; of: ReturnType<typeof shelterOf> } | null = null
+  function hiddenFrom(x: number, z: number, near: number, up: number): LabHidden {
+    const at = `${x} ${z} ${up}`
+    if (shade?.at !== at) shade = { at, of: shelterOf(stage.scene, metre(), x, z, up, shares.land?.heightAt) }
+    return shade.of(near)
   }
+  /** Whether one who stands there is taken by a harm: within what it brings down, while it arrives, and not behind something. */
+  const takes = (h: (typeof harms)[number], x: number, z: number, far: number) => h.left > 0 && far < h.gone && !h.hidden(x, z)
 
-  function frighten(x: number, z: number, radius: number, gone = radius * GONE, up = 0) {
+  function frighten(x: number, z: number, radius: number, gone = radius * GONE, hidden = hiddenFrom(x, z, gone, 0)) {
     if (!(radius > 0) || !Number.isFinite(x + z)) return
     // A front that goes out is told of many times: it is one place.
     const same = harms.find((h) => Math.hypot(h.x - x, h.z - z) < metre())
-    if (same) Object.assign(same, { radius: Math.max(same.radius, radius), gone: Math.max(same.gone, gone), up: Math.max(same.up, up), left: ARRIVES })
-    else harms = [...harms, { x, z, radius, gone, up, left: ARRIVES }].sort((a, b) => b.radius - a.radius).slice(0, MOST)
+    if (same) Object.assign(same, { radius: Math.max(same.radius, radius), gone: Math.max(same.gone, gone), left: ARRIVES, hidden })
+    else harms = [...harms, { x, z, radius, gone, left: ARRIVES, hidden }].sort((a, b) => b.radius - a.radius).slice(0, MOST)
   }
 
   const field: LabField = {
     add(reactor, early) { if (early) reactors.unshift(reactor); else reactors.push(reactor) },
     strike(given) {
       // With no air there is no wave: what strikes there still throws the ground about.
-      const cause = given.wave && shares.vacuum ? { ...given, radius: Math.min(given.radius, given.crater ?? 0) } : given
-      if (!(cause.radius > 0) || !Number.isFinite(cause.x + cause.z)) return
-      frighten(cause.x, cause.z, cause.radius, wrecksTo(cause), cause.up)
+      const reaches = given.wave && shares.vacuum ? { ...given, radius: Math.min(given.radius, given.crater ?? 0) } : given
+      if (!(reaches.radius > 0) || !Number.isFinite(reaches.x + reaches.z)) return
+      const near = wrecksTo(reaches)
+      const cause = { ...reaches, hidden: hiddenFrom(reaches.x, reaches.z, near, reaches.up ?? 0) }
+      frighten(cause.x, cause.z, cause.radius, near, cause.hidden)
       for (const r of heard()) r.react?.(cause)
     },
     dig(x, z, radius) { heard().some((r) => r.dig?.(x, z, radius)) },
@@ -116,8 +119,9 @@ export function fieldOf(stage: LabStage, clock = (globalThis as { labClock?: Lab
       quiet.add(reactor)
       try { run() } finally { if (!was) quiet.delete(reactor) }
     },
+    shelter: (x, z, near, up = 0) => hiddenFrom(x, z, near, up),
     next: () => ++ids,
-    clear() { harms = []; moving = 0 },
+    clear() { harms = []; shade = null; moving = 0 },
   }
   stage.onFrame?.((dt) => {
     moving = Math.max(0, moving - dt)

@@ -1,5 +1,5 @@
 import RAPIER from '@dimforge/rapier3d-compat'
-import { BoxGeometry, Group, Mesh, MeshStandardMaterial } from 'three'
+import { BoxGeometry, Color, Group, InstancedMesh, Matrix4, Mesh, MeshStandardMaterial, Vector3 } from 'three'
 import { beforeAll, describe, expect, it, vi } from 'vitest'
 import { fieldOf } from '../../../lab/field/field'
 import { land } from '../../../lab/land/land'
@@ -88,5 +88,79 @@ describe('one scene with every kind of thing', () => {
     s.run(0.2)
     expect(s.crate.position.distanceTo(at)).toBeGreaterThan(0.05)
     expect(Math.max(...spread(s.folk))).toBeGreaterThan(3.5)
+  }, 60000)
+})
+
+// What is behind something is shielded, whatever kind of thing it is (ADR-0215): the same things, 80 m from a blast that brings down all within 120 m, with
+// nothing before them, a ridge, or a wall of the page; and the same again with the blast high in the air.
+
+const BURNT_CAR = new Color('#171513')
+type Screen = 'nothing' | 'a hill' | 'a wall'
+
+async function behind(screen: Screen) {
+  const { stage, run } = labStage()
+  const heightAt = (x: number) => (screen === 'a hill' && x > 40 && x < 50 ? 40 : 0)
+  Object.assign(stage.scene.userData, { metre: 1, land: { metre: 1, heightAt } })
+  if (screen === 'a wall') {
+    const wall = new Mesh(new BoxGeometry(2, 300, 600), new MeshStandardMaterial())
+    wall.position.set(45, 150, 0)
+    stage.scene.add(wall)
+  }
+  const town = city(stage, { seed: 7, size: 300, width: 300, ground: false })
+  const page = new Group()
+  for (const [w, h, d, y] of [[6, 3, 4, 1.5], [6, 0.2, 2.5, 3.2], [6, 0.2, 2.5, 3.4], [0.5, 2, 0.5, 4]] as const) {
+    const part = new Mesh(new BoxGeometry(w, h, d), new MeshStandardMaterial())
+    part.position.set(0, y, 0)
+    page.add(part)
+  }
+  page.position.set(80, 0, 0)
+  stage.scene.add(page)
+  const folk = life(stage, { seed: 3, kind: 'person', count: 4, at: [80, 12], spread: 2, ground: heightAt })
+  const world = worldOf(engine, stage, {}, undefined, { reportError: vi.fn() })
+  await engine
+  await null
+  const crate = new Mesh(new BoxGeometry(1, 1, 1), new MeshStandardMaterial())
+  crate.position.set(80, 0.5, -12)
+  stage.scene.add(crate)
+  world.add(crate, { material: 'wood' })
+  run(1)
+  return { stage, run, town, page, folk, crate, field: fieldOf(stage) }
+}
+
+/** How many of the city's cars that are beyond the screen are burnt out. */
+function burntCars(town: Record<string, any>): number {
+  let burnt = 0
+  const [m, at, paint] = [new Matrix4(), new Vector3(), new Color()]
+  town.group.traverse((o: InstancedMesh) => {
+    if (!o.isInstancedMesh || !o.instanceColor) return
+    for (let i = 0; i < o.count; i++) {
+      o.getMatrixAt(i, m)
+      o.getColorAt(i, paint)
+      at.setFromMatrixPosition(m)
+      if (at.x > 55 && Math.hypot(at.x, at.z) < 120 && Math.abs(paint.r - BURNT_CAR.r) + Math.abs(paint.g - BURNT_CAR.g) < 1e-4) burnt++
+    }
+  })
+  return burnt
+}
+
+describe('what is behind something from a blast', () => {
+  it.each([
+    ['nothing', 0, true], ['a hill', 0, false], ['a wall', 0, false], ['a wall', 300, true], ['a hill', 300, true],
+  ] as [Screen, number, boolean][])('with %s before it, and the blast %i m up, is reached: %s', async (screen, up, reached) => {
+    const s = await behind(screen)
+    const at = s.crate.position.clone()
+    s.field.strike({ id: s.field.next(), x: 0, z: 0, up, radius: 120, force: (far) => (far > 120 ? 0 : 1) })
+    // Asked at once: a car that is set free is thrown, and no longer where it was met.
+    const cars = burntCars(s.town) > 0
+    s.run(2)
+    const houses = s.town.buildings.filter((b: { x: number; z: number; harm: number }) => b.x > 55 && Math.hypot(b.x, b.z) < 110)
+    expect(houses.length).toBeGreaterThan(0)
+    expect({
+      'city house': houses.some((b: { harm: number }) => b.harm > 0),
+      car: cars,
+      'page house': !s.page.visible,
+      'loose thing': !s.crate.visible || !s.crate.parent || s.crate.position.distanceTo(at) > 0.5,
+      person: s.folk.members.every((m) => m.gone),
+    }).toEqual({ 'city house': reached, car: reached, 'page house': reached, 'loose thing': reached, person: reached })
   }, 60000)
 })

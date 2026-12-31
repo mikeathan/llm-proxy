@@ -1,3 +1,4 @@
+import type { LabHidden } from './lab/field'
 import type { LabField } from './lab/field'
 import type { BufferGeometry, Color, ColorRepresentation, DirectionalLight, MeshStandardMaterialParameters, Object3D, PerspectiveCamera, Scene, Vector3, WebGLRenderer } from 'three'
 import type { OrbitControls } from 'three/examples/jsm/controls/OrbitControls.js'
@@ -309,7 +310,7 @@ export interface LabRuins {
   /** One look at what stands, `seconds` after the last. */
   flood: (force: LabWaterForce, seconds: number) => void
   /** `up`: how high over the ground it went off. */
-  blast: (x: number, z: number, radius: number, up?: number) => void
+  blast: (x: number, z: number, radius: number, hidden?: LabHidden) => void
   /** Breaks one thing, whatever its size or make, its parts flying `way`; false where there is no room for a piece of it. */
   knock: (thing: Object3D, way: Vector3) => boolean
   reset: () => void

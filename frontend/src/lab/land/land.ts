@@ -188,10 +188,10 @@ export function landOf(stage: LabStage, plan: LabLandPlan) {
     taken: (x: number, z: number, room: number) => marked()(x, z, room),
     get dug() { return soil.dug },
     get plants() { return stands.count },
-    burn(x: number, z: number, radius: number, power = 1) {
+    burn(x: number, z: number, radius: number, power = 1, open?: (x: number, z: number) => boolean) {
       if (!(radius > 0) || !Number.isFinite(x + z + radius + power)) return
-      soil.burn(x, z, radius, power)
-      scorch(x, z, radius, power)
+      soil.burn(x, z, radius, power, open)
+      scorch(x, z, radius, power, open)
     },
     shake(metres: number) { quake = metres },
     fell: plants.fell,
@@ -228,6 +228,7 @@ export function land(stage: LabStage, sky: Sky, given: LabLandOptions = {}) {
   const level = said ?? ((shape && !shape.dry) || around === 'sea' ? 0 : null)
   const [woods, outcrops] = [patchesOf(options.woods), patchesOf(options.outcrops)]
   const root = new Group()
+  root.userData.yields = true
   scene.add(root)
   const metre = shares.metre
   const usual = shape && around === 'sea' && size >= WIDE_ISLE ? (CLIMATES[climate].lush ? JUNGLE_TREE : ISLE_TREE) : Math.min(TREE, TREE_SHARE * size)
@@ -244,9 +245,9 @@ export function land(stage: LabStage, sky: Sky, given: LabLandOptions = {}) {
   const scaled = amount(options.treeHeight, 0) / TREE || undefined
   const fire = wildfireOf(stage, { size, level, treeHeight, bare: ['desert', 'snow', 'volcanic', 'moon', 'mars'].includes(climate), heightAt: made.heightAt, eachTree: made.eachTree, scorch: made.scorch, char: made.char })
   // What a blast or a crater has blackened has nothing left for a fire: it would else run back over it. Its rim is only scorched.
-  const burn = (x: number, z: number, radius: number, power = 1) => {
-    made.burn(x, z, radius, power)
-    if (power >= 0.5) fire.spent(x, z, radius * 0.75)
+  const burn = (x: number, z: number, radius: number, power = 1, open?: (x: number, z: number) => boolean) => {
+    made.burn(x, z, radius, power, open)
+    if (power >= 0.5) fire.spent(x, z, radius * 0.75, open)
   }
   const dig = (x: number, z: number, radius: number, depth: number) => {
     made.dig(x, z, radius, depth)
@@ -258,7 +259,7 @@ export function land(stage: LabStage, sky: Sky, given: LabLandOptions = {}) {
   fieldOf(stage).add(floodedLand(shares, { wash: made.wash, metre: treeHeight / TREE }))
   fieldOf(stage).add({
     // Without heat nothing of the land catches: what a city does to the land round it, it does itself.
-    react: ({ x, z, radius, heat }) => { if (heat) burn(x, z, Math.min(radius, heat)) },
+    react: ({ x, z, radius, heat, hidden }) => { if (heat) burn(x, z, Math.min(radius, heat), 1, hidden && ((px, pz) => !hidden(px, pz))) },
     dig: (x, z, radius) => { dig(x, z, radius, radius * 0.32); return true },
     ignite: (x, z) => { fire.ignite(x, z) },
     fire: fire.near,

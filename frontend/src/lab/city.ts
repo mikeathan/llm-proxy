@@ -13,10 +13,9 @@ import { lookOf, tableOf } from './city/look'
 import { carsOf, treesOf } from './city/moving'
 import { folkOf } from './city/folk'
 import { fieldOf, wrecksTo } from './field/field'
-import { behindHill } from './field/hill'
 import { floodedCity } from './water/washaway'
 import { ruinsOf } from './events/ruin'
-import type { LabCause, LabReactor } from '../types/lab/field'
+import type { LabCause, LabHidden, LabReactor } from '../types/lab/field'
 import { pathsOf, pave, streetsOf } from './city/streets'
 import { isSmall } from './small'
 import { realHeight } from './land/use'
@@ -34,8 +33,8 @@ import type { LabHerdMaker } from '../types/labLife'
 
 /** So many houses at most are set alight by one cause. */
 const FIRES = 90
-/** Within so much of what a blast reaches, no hill hides a house. */
-const CLOSE = 0.35
+/** How tall a tree is, in metres: what hides it has to be about as tall. */
+const TREE_TALL = 6
 const STYLES: readonly CityStyle[] = ['modern', 'old', 'low']
 /** How many metres across an invented city may be. */
 const WIDTHS = { least: 200, usual: 1500, most: 4000 }
@@ -124,6 +123,7 @@ function city(stage: LabStage, options: LabCityOptions = {}) {
   const metre = size / (2 * plan.half)
   const root = new Group()
   root.scale.setScalar(metre)
+  root.userData.yields = true
   stage.scene.add(root)
   shares.metre = metre
   /** The water of the scene (fx.water), or what is thick (fx.liquid), which may be made after the city, in metres from its middle and from its street. */
@@ -251,7 +251,7 @@ function city(stage: LabStage, options: LabCityOptions = {}) {
   const fires = cityFires(stage, metre)
   const lending = () => (shares.world ? lend : undefined)
   const changed = new Set<number>()
-  let buried = 0
+  let [buried, buriedAt] = [0, '']
   const standing = buildings.map((b): LabStanding => ({ x: b.x, z: b.z, width: b.width, depth: b.depth, turn: b.turn, get height() { return b.stands } }))
   const own = new Map(houses.map((b, k) => [b, k]))
   const falling = new Map<LabCityBuilding, Fall>()
@@ -354,42 +354,49 @@ function city(stage: LabStage, options: LabCityOptions = {}) {
   const flees = (x: number, z: number, radius: number) => field.frighten(x + root.position.x, z + root.position.z, radius)
   /** Water that runs over a place: what stands in it does not burn, and has the water to do with. */
   const awash = (px: number, pz: number) => { const felt = waterAt(px, pz); return !!felt?.flood && felt.depth > 0 }
-  /** Which houses a hill of the land hides from one blast, asked once for each, for its front is gone over many times. */
+  /** Which houses are behind something from one blast, asked once for each, for its front is gone over many times. */
   let shade = { at: '', of: new Map<number, boolean>() }
-  function hidden(x: number, z: number, up = 0) {
-    const at = `${x} ${z} ${up}`
+  function hides(x: number, z: number, hidden: LabHidden) {
+    const at = `${x} ${z}`
     if (shade.at !== at) shade = { at, of: new Map() }
-    const [from, heightAt] = [{ x: x + root.position.x, z: z + root.position.z, up }, land!.heightAt]
-    return (b: LabCityBuilding, radius: number) => {
-      if (Math.hypot(b.x - x, b.z - z) <= radius * CLOSE) return false
+    return (b: LabCityBuilding) => {
       let behind = shade.of.get(b.index)
-      if (behind === undefined) shade.of.set(b.index, (behind = behindHill(heightAt, from, { x: b.x + root.position.x, z: b.z + root.position.z }, root.position.y + b.height, land!.metre ?? metre)))
+      if (behind === undefined) shade.of.set(b.index, (behind = hidden(b.x + root.position.x, b.z + root.position.z, root.position.y, b.height)))
       return behind
     }
   }
+  /** Whether a blast reaches a place of the city, in its metres: nothing behind a hill or a wall is met. */
+  const reachesAt = (hidden?: LabHidden, tall?: number) => (px: number, pz: number) =>
+    !hidden?.(px * metre + root.position.x, pz * metre + root.position.z, undefined, tall && tall * metre)
   /** Harms all that stands within a distance of a place, less the farther off; what is hit hard comes down as time goes on. Gives back what was newly harmed. */
   function struck(x: number, z: number, radius: number, power: number | LabCityForce, reach: number) {
     const blast = typeof power === 'function' ? power : null
     const force = blast ? (px: number, pz: number) => { const d = Math.hypot(px - x, pz - z); return d > radius ? 0 : blast(d) } : forceOf(x, z, radius, power as number, reach)
     const now: LabCityBuilding[] = []
     let any = false
-    const hides = blast && land ? hidden(x, z, blast.up) : null
+    // A great blast given to `hit` itself is hidden from as one the field tells of.
+    if (blast) blast.hidden ??= field.shelter(x + root.position.x, z + root.position.z, blast.near ?? radius, blast.up)
+    const behind = blast ? hides(x, z, blast.hidden!) : null
     for (const b of houses) {
-      if (!harm(b, x, z, hides?.(b, blast!.near ?? radius) ? 0 : force(b.x, b.z), false, !!blast)) continue
+      if (!harm(b, x, z, behind?.(b) ? 0 : force(b.x, b.z), false, !!blast)) continue
       any = true
       if (known.has(b.index)) now.push(b)
     }
     // A blast's front comes by many times: ground, trees and cars are gone over again only when it is well beyond where it was, or each look holds up the picture.
     const reached = blast ? Math.min(radius, blast.ground ?? radius) : 0
-    const again = !blast || reached > buried * GROWS || reached < buried
-    if (again) buried = reached
+    // Another blast elsewhere starts over, whatever its size.
+    const at = `${x} ${z}`
+    const again = !blast || at !== buriedAt || reached > buried * GROWS || reached < buried
+    if (again) [buried, buriedAt] = [reached, at]
     // A blast wider than the city scorches the land beyond, also where no house is left to harm.
     if (again && (any || radius / metre > plan.half)) {
-      cars.strike((px, pz) => !awash(px, pz) && force(px * metre, pz * metre) > 0.35)
+      const bare = reachesAt(blast?.hidden)
+      cars.strike((px, pz) => !awash(px, pz) && force(px * metre, pz * metre) > 0.35 && bare(px, pz))
       // A blast buries rather than burns: only here and there, and in the crater's own reach, is the ground charred.
-      soil.burn(x / metre, z / metre, radius / metre, (px, pz) => (awash(px, pz) ? 0 : Math.min(blast ? BURIED : 1, force(px * metre, pz * metre))))
-      trees.strike((px, pz) => !awash(px, pz) && force(px * metre, pz * metre) > 0.4)
-      if (!awash(x / metre, z / metre)) around?.burn(x / metre, z / metre, (blast ? reached : radius) / metre, blast ? 0.7 : Math.min(1, power as number))
+      soil.burn(x / metre, z / metre, radius / metre, (px, pz) => (awash(px, pz) || !bare(px, pz) ? 0 : Math.min(blast ? BURIED : 1, force(px * metre, pz * metre))))
+      const tree = reachesAt(blast?.hidden, TREE_TALL)
+      trees.strike((px, pz) => !awash(px, pz) && force(px * metre, pz * metre) > 0.4 && tree(px, pz))
+      if (!awash(x / metre, z / metre)) around?.burn(x / metre, z / metre, (blast ? reached : radius) / metre, blast ? 0.7 : Math.min(1, power as number), bare)
     }
     return now
   }
@@ -398,7 +405,7 @@ function city(stage: LabStage, options: LabCityOptions = {}) {
   const houseReactor: LabReactor = {
     react(cause: LabCause) {
       const [x, z] = [cause.x - root.position.x, cause.z - root.position.z]
-      const force = Object.assign((far: number) => cause.force(far), { ground: cause.ground, up: cause.up, near: wrecksTo(cause) })
+      const force = Object.assign((far: number) => cause.force(far), { ground: cause.ground, up: cause.up, near: wrecksTo(cause), hidden: cause.hidden })
       const newly = struck(x, z, cause.radius, force, cause.radius)
       if (lit.id !== cause.id) lit = { id: cause.id, count: 0 }
       if (!cause.heat || !newly.length || lit.count >= FIRES) return
@@ -510,7 +517,8 @@ function city(stage: LabStage, options: LabCityOptions = {}) {
     },
     reset() {
       falling.clear()
-      buried = 0
+      ;[buried, buriedAt] = [0, '']
+      shade = { at: '', of: new Map() }
       table.clear()
       shake.reset()
       houses.forEach((b, k) => { if (b.stands !== b.height && k < buildings.length) changed.add(k); b.harm = 0; b.stands = b.height })

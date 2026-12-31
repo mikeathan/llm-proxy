@@ -117,13 +117,13 @@ export function wildfireOf(stage: LabStage, ground: LabWildfireGround): LabWildf
     }
     draw()
   }
-  function spent(x: number, z: number, radius: number) {
+  function spent(x: number, z: number, radius: number, open?: (x: number, z: number) => boolean) {
     if (!(radius > 0) || !Number.isFinite(x + z + radius)) return
     const first = (v: number) => Math.max(0, Math.floor((v - radius + ground.size / 2) / cell))
     const last = (v: number) => Math.min(n - 1, Math.floor((v + radius + ground.size / 2) / cell))
     for (let k = first(z); k <= last(z); k++) for (let i = first(x); i <= last(x); i++) {
       const c = k * n + i
-      if (state[c] === State.Green && Math.hypot(xOf(c) - x, zOf(c) - z) <= radius) state[c] = State.Spent
+      if (state[c] === State.Green && Math.hypot(xOf(c) - x, zOf(c) - z) <= radius && (open?.(xOf(c), zOf(c)) ?? true)) state[c] = State.Spent
     }
   }
   stage.onFrame((dt) => {

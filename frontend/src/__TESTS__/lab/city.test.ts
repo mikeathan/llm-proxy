@@ -234,7 +234,13 @@ describe('fx.city', () => {
     city.hit(0, 0, 500)
     burn.mockClear()
     city.hit(0, 0, 400)
-    expect(burn).toHaveBeenCalledWith(0, 0, 4000, 1)
+    expect(burn).toHaveBeenCalledWith(0, 0, 4000, 1, expect.any(Function))
+    // Another of the same size elsewhere scorches its own place, and is not taken for the first one's front.
+    const bomb = () => Object.assign((far: number) => (far > 400 ? 0 : 1), {})
+    city.hit(0, 0, 400, bomb())
+    burn.mockClear()
+    city.hit(30, 0, 400, bomb())
+    expect(burn).toHaveBeenCalledOnce()
     Object.assign(fx, { land: undefined })
   })
 

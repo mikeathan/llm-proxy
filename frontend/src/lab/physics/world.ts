@@ -135,7 +135,7 @@ export function worldOf(starting: Promise<Engine>, stage: LabStage, options: Lab
       const turn = steps * STEP * 9
       for (const t of things) if (!t.gone && !t.broken && !t.fixed && t.moves) t.kick(shove3.set(Math.sin(turn + t.id) * push, 0, Math.cos(turn * 1.3 + t.id) * push))
     },
-    react({ id, x, z, radius, force, heat }) {
+    react({ id, x, z, radius, force, heat, hidden }) {
       if (!world) return
       if (met.id !== id) met = { id, things: new Set() }
       for (const t of [...things]) {
@@ -143,7 +143,7 @@ export function worldOf(starting: Promise<Engine>, stage: LabStage, options: Lab
         const at = t.position
         const far = Math.hypot(at.x - x, at.z - z)
         const hard = far > radius ? 0 : Math.min(1, force(far))
-        if (!hard) continue
+        if (!hard || hidden?.(at.x, at.z, at.y - t.half.y, t.half.y * 2)) continue
         met.things.add(t.id)
         shove(t, new Vector3(x, at.y, z), radius, hard * hard, !!heat && far < heat)
       }
@@ -593,7 +593,6 @@ export function worldOf(starting: Promise<Engine>, stage: LabStage, options: Lab
     }
     // The rest of the scene is told of it; the things of this world have had it.
     field.without(loose3, () => {
-      if (shares.city) return void shares.city.hit(from.x, from.z, reach, power)
       field.strike({ id: field.next(), x: from.x, z: from.z, radius: reach, up: Math.max(0, from.y - (shares.land?.heightAt(from.x, from.z) ?? 0)), heat: fire && !around.submerged && around.air > 0 ? reach * 0.55 : 0, force: (far) => (far > reach ? 0 : power * (1 - (0.75 * far) / reach)) })
     })
     return struck.filter((t) => !t.gone)
