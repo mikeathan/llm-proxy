@@ -1,9 +1,9 @@
 ---
 id: SPEC-014
 title: Network Security Terms (Constitution I.5 to I.17)
-version: "1.0"
+version: "1.1"
 status: stable
-last_updated: 2026-12-17
+last_updated: 2026-12-31
 constitution_references: [I.1, I.2, I.3, I.4, I.5, I.6, I.7, I.8, I.9, I.10, I.11, I.12, I.13, I.14, I.15, I.16, I.17]
 related_specs: [SPEC-003, SPEC-006, SPEC-013]
 supersedes:
@@ -28,6 +28,27 @@ Full terms of the network-facing exceptions and the control-plane rule. `CONSTIT
     *   **Destructive actions ask again.** Wiping data, factory reset, downloading a backup of the data and restoring one (proposed 2026-12-09, plan `service-review-backlog`; in force when the owner merges it: a backup carries every conversation, memory and setting but never the keys or the sign-in), the sandbox and terminal switches, stored secrets, MCP servers (saving, testing or removing one), dashboard panels (saving or previewing one: a piece calls a tool with arguments fixed at save) and pressing a panel button, which runs one tool once, undoing a change on the Agents page, new tokens, a longer session, a deep check of a device (an intrusive run), and a settings save that changes what the model server runs need the passphrase confirmed shortly before (step-up): within 15 minutes of it. A script token can never do these. **HTTP sources are ordinary signed-in writes (proposed 2026-12-17 at the owner's request, ADR-0150; in force when the owner merges it).** Saving, testing or removing a source, removing a panel, listing a source's reads (from its API description or, for an address on the home network with no description, from the fixed table of paths devices usually answer on: at most 32 plain GETs that read and change nothing, ADR-0148), and value watches and Keep, need a signed-in session but not the passphrase again: a stored key is sent only to the host and the sign-in it was given for, and a change of either needs the key typed again, so a session cannot redirect it. Until this is merged they were step-up and the window was 5 minutes.
     *   **Browser protection** applies to `/admin/` whether or not a passphrase exists: an accepted `Host`, no cross-site request (Fetch-Metadata, then Origin), framing and sniffing headers, and no wildcard CORS.
     *   **Sign-in is compulsory** (amended 2026-10-30; it was open until a passphrase was set, with a banner). The first passphrase is set from the one-time code the server's command line makes, and until then the interface shows only the setup page. A new install listens on this machine only. `/v1` keeps its own rule (an inference key, once one exists) and is a separate decision.
+    *   **The phone's history path (proposed 2026-12-31, ADR-0216; in force only when the owner merges the change that carries this text, which is the owner's approval of the security review below).** `POST /api/v1/places/history` is one more surface outside the sign-in session, on these terms:
+        *   **Off until the owner switches the history module on** (step-up). While it is off, the path refuses without reading the body.
+        *   **Its own credential.** One token for each paired phone, made by the owner (step-up), shown once inside the pairing code, stored as a hash, listed with its last use, and revoked by a signed-in request. It is accepted on this path only, and no session or script token is accepted there. `api.Authenticate` decides it, not the handler.
+        *   **It may add records, and delete records the same phone sent.** It reads nothing back but how much was taken, and it starts no run, tool or message.
+        *   **The body is encrypted and authenticated** with a key that is in the pairing code and in no request. The pairing code is never shown through a public name. The service keeps it as a stored secret (III.6). A body that does not open changes nothing.
+        *   **Bounded, before the work is done:** a body of at most 256 KiB (a day of positions at one each 2 minutes is about 70 KB), at most 60 requests an hour for each token (the most often a phone is set to send is hourly, and a backlog goes in several), and refusals without a valid token are rate-limited and logged in bounded number. Times in the future and values outside their ranges are refused.
+        *   **Nothing of a body is logged**: no position, time of a stay, token or key, also in errors.
+
+**Security review of the phone's history path (2026-12-31, by the author of the proposal; not independently reviewed).**
+
+| Risk | What limits it | What remains |
+|---|---|---|
+| The token is taken on the way (Cloudflare ends TLS) | Without the key no body can be made or read | It learns when and how much is sent, and can use up the rate limit |
+| The pairing code is shown through the Cloudflare name, or the history page is opened there | The code is made only from the home address or this computer | Cloudflare can read the history pages it carries |
+| The phone, or the pairing code, is taken | Revoke the token; it cannot read the history | Until then it can add false records and delete what that phone sent |
+| A captured request is sent again | A record already held or deleted is not added; positions older than the retention time are refused; "delete all" cuts off at the time inside the authenticated body, not at arrival; deleted ids are kept as long as the pairing's key is valid | Restoring an older backup brings deleted records back |
+| Flooding by a stranger | Refused on the token before the body is read; size and rate bounds | Bandwidth and a few log lines |
+| The disk or a backup is copied | Coordinates are sealed; a backup carries no key | Times are readable. By default `master.key` lies in the same data folder (ADR-0166), so a copied disk opens everything unless the key was moved |
+| Access over the home network, without Cloudflare | The same token, key and bounds: the path does not rely on Cloudflare | Nothing extra |
+| A public name opened for this path reaches more | The name must reach this path and nothing else, as for webhooks; the admin name is never used for it | Depends on the tunnel being set up so: check it on the real setup |
+| Logs give places away | Nothing of a body is logged | A proxy in front logs address and time |
 
 ## I.6 Decoy Listeners
 
