@@ -1,9 +1,9 @@
 ---
 id: SPEC-017
 title: Places
-version: "1.8"
+version: "1.9"
 status: stable
-last_updated: 2026-12-26
+last_updated: 2026-12-31
 constitution_references: [I.1, II.15, IV.6]
 related_specs: [SPEC-003, SPEC-016]
 supersedes:
@@ -13,6 +13,7 @@ supersedes:
 
 ## Changelog
 
+- **1.9 (2026-12-31)** — Proposed, not built (ADR-0216): a places history sent by the owner's phone (2.7).
 - **1.8 (2026-12-26)** — ADR-0192: the Lab reads the name search and the streets tiles for an experiment that names a city (2.6).
 - **1.7 (2026-12-24)** — On a phone the map has the whole screen under the top strip: the bottom tabs become a *Menu* button, the field and the categories float over the map, the tools and what was found are one line, and a place or a route opens low (2.4).
 - **1.6 (2026-12-24)** — On a phone the map takes the space: what was found is one line that opens the list, and a press on the empty map clears an open place or list (2.4).
@@ -97,6 +98,36 @@ and not around the owner, and is told what is not known: prices and ratings alwa
 | The model's provider | names of places and distances, which say roughly where the owner is |
 
 None of them needs a key or costs money, and none is a web search. All hosts but Nominatim's are fixed in code; that one is the owner's to change (https only). An address the map's index gives is used only when it is on that same host.
+
+### 2.7 History from a phone (proposed, not built)
+
+Nothing in this section is true of the service yet (ADR-0216). The rest of this SPEC is.
+
+**Switch.** A module of its own, off until the owner switches it on. Switching it off refuses the phone and keeps what is held.
+
+**Pairing.** The owner makes a pairing code (step-up) and pastes it into the app. It holds the address, the phone's token and the key. No camera is needed. **The code is made from the home address or on this computer, never through a public name:** whatever ends TLS there would see both token and key. A history page opened through a public name can likewise be read by whatever ends TLS. Behind Cloudflare Access the app also needs Cloudflare's own service token, a second secret that is cancelled separately. Terms of the path: SPEC-014 I.5.
+
+**Kept.** Finished stays, and positions on the way unless the phone keeps places only; each with its own time and accuracy. No place name is sent. The stay that goes on now is not sent. Private places are left out on the phone. The same record twice is kept once.
+
+**Deleting.** By record, place, day, range or all, on the page; and by the phone for what it sent. What was deleted does not come back from a later batch. More than one record asks for the passphrase again. A factory reset erases the history and every pairing.
+
+**The sections of *Around me*** (only with the module on; without it the board is as it is):
+
+| Section | Shows |
+|---|---|
+| **Day** | A timeline of stays and trips beside the map, with a date picker; name, correct or delete a stay |
+| **Places** | Places visited, by visits and by time, with the first and last visit |
+| **Trends** | Time at each place and on the way, by week and month, and the usual days and hours |
+| **Phone** | Pairing, the last upload, what was refused, cancel the phone's access |
+| **Privacy** | What is kept and for how long, delete |
+
+Positions are rough, so a route is drawn as separate points or a dashed line, never as exact roads.
+
+**Words of the module** (the Places map keeps its own, which stay true for browser positions):
+- Watches: "Takes in the stays and rough positions your paired phone sends."
+- Never: "It does not ask your phone or browser where you are, and nothing of your history is sent to a model, though the map service sees which areas you look at."
+
+Until this is built the map module's "It never follows you" stands as written. When it is, that sentence is to read "The map never follows you" and the rest as now.
 
 ## 3. Interface
 
