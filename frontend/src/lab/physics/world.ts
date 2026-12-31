@@ -272,7 +272,7 @@ export function worldOf(starting: Promise<Engine>, stage: LabStage, options: Lab
     return world!.createCollider(c)
   }
   const layFloor = (y: number, wide = 2000 * metre) => stand({ half: new Vector3(wide, 50 * metre, wide), at: new Vector3(0, y - 50 * metre, 0), turn: new Quaternion() })
-  const planOf = (s: LabStanding): Plan => ({ half: new Vector3(s.width / 2, s.height / 2, s.depth / 2), at: new Vector3(s.x, s.height / 2, s.z), turn: new Quaternion().setFromAxisAngle(new Vector3(0, 1, 0), s.turn) })
+  const planOf = (s: LabStanding, floor = 0): Plan => ({ half: new Vector3(s.width / 2, s.height / 2, s.depth / 2), at: new Vector3(s.x, floor + s.height / 2, s.z), turn: new Quaternion().setFromAxisAngle(new Vector3(0, 1, 0), s.turn) })
   /** The ground of a city: flat, or with its craters in it. A floor the page laid at the same height would close them. */
   function layGround({ ground }: NonNullable<LabSceneShares['city']>) {
     for (const part of soil) world!.removeCollider(part, true)
@@ -295,16 +295,19 @@ export function worldOf(starting: Promise<Engine>, stage: LabStage, options: Lab
   function meetCity() {
     const { city } = shares
     if (!city) return
-    if (!soil.length || city.ground.dug !== dug) layGround(city)
+    // On a land of the page's own the land is the ground (meetLand): the city lays none, and its houses stand on what it stands on.
+    const onLand = !city.ground.open && !!shares.land
+    if (!onLand && (!soil.length || city.ground.dug !== dug)) layGround(city)
+    const floorOf = (s: LabStanding) => (onLand ? city.ground.heightAt(s.x, s.z) : 0)
     if (!standing.length) {
-      standing = city.standing.map((s) => (s.height > 0.02 * s.width ? stand(planOf(s)) : null))
+      standing = city.standing.map((s) => (s.height > 0.02 * s.width ? stand(planOf(s, floorOf(s))) : null))
       city.changed.clear()
       return
     }
     for (const i of city.changed) {
       if (standing[i]) world!.removeCollider(standing[i]!, true)
       const s = city.standing[i]!
-      standing[i] = s.height > 0.02 * s.width ? stand(planOf(s)) : null
+      standing[i] = s.height > 0.02 * s.width ? stand(planOf(s, floorOf(s))) : null
     }
     city.changed.clear()
   }
@@ -312,7 +315,7 @@ export function worldOf(starting: Promise<Engine>, stage: LabStage, options: Lab
   /** The land round the scene (fx.land), where neither a city nor the bed of its water is the ground: with its hills, and anew when it is dug. */
   function meetLand() {
     const { land, city, bed } = shares
-    if (!land || city || bed || (soil.length && land.dug === dug)) return
+    if (!land || city?.ground.open || bed || (soil.length && land.dug === dug)) return
     for (const part of soil) world!.removeCollider(part, true)
     dug = land.dug
     if (dug) {
