@@ -67,6 +67,7 @@ export function impactsOn(scene: Scene, worlds: () => readonly LabImpact[]) {
 
   return {
     step(dt: number) {
+      if (!worlds().length) return
       for (const w of worlds()) for (let i = 0; i < MOST_IMPACTS; i++) w.struck.impactHeat.value[i] = Math.max(0, w.struck.impactHeat.value[i]! - dt / GLOWS)
       scene.updateMatrixWorld()
       for (const child of scene.children) if (!child.userData.backdrop) look(child, dt)

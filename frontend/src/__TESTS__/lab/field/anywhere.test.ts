@@ -103,6 +103,18 @@ describe('one cause after another', () => {
   }, 60000)
 })
 
+describe('rebuilt while the flood still runs', () => {
+  it('a city is flooded again', async () => {
+    const s = await scene(1, { town: true })
+    flood(s)
+    const was = harmed(s)
+    expect(was).toBeGreaterThan(0)
+    s.town!.reset()
+    flood(s)
+    expect(harmed(s)).toBe(was)
+  }, 60000)
+})
+
 describe('a bolt of lightning', () => {
   it('sets alight a house the page built, in a scene with nothing but the weather', async () => {
     const s = await scene(1, {})

@@ -431,7 +431,8 @@ function city(stage: LabStage, options: LabCityOptions = {}) {
     },
   }
   field.add(houseReactor, true)
-  field.add(floodedCity({ get standing() { return standing }, wash }, () => shares.metre ?? metre))
+  const flooded = floodedCity({ get standing() { return standing }, wash }, () => shares.metre ?? metre)
+  field.add(flooded)
   /** Harms all that stands within a distance of a place, less the farther off, and tells the rest of the scene of it. Gives back what was newly harmed. */
   function hit(x: number, z: number, radius: number, power: number | LabCityForce = 1, reach = Math.max(radius, size / 2)) {
     if ([x, z, radius, typeof power === 'function' ? 0 : power, reach].some((v) => Number.isNaN(Number(v)))) return []
@@ -536,6 +537,8 @@ function city(stage: LabStage, options: LabCityOptions = {}) {
       around?.reset()
       folk?.reset()
       field.clear()
+      // Built anew, the houses are as open to a flood that still runs as the first ones were.
+      flooded.dry!()
       clean()
     },
   }

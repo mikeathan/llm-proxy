@@ -1,5 +1,5 @@
 import { BoxGeometry, Mesh, MeshStandardMaterial, Scene, SphereGeometry } from 'three'
-import { describe, expect, it } from 'vitest'
+import { describe, expect, it, vi } from 'vitest'
 import { craterOf, impactsOn, impactUniforms, MOST_IMPACTS } from '../../../lab/space/impacts'
 
 function setUp() {
@@ -61,6 +61,12 @@ describe('what strikes a world of fx.space', () => {
     run.rock.position.set(20, 0, 0)
     for (let x = 0; x < 15; x += 0.1) { run.world.ball.position.x = x; run.impacts.step(1 / 60) }
     expect(run.craters()).toHaveLength(1)
+  })
+  it('looks at nothing in a scene with no world', () => {
+    const scene = new Scene()
+    const moved = vi.spyOn(scene, 'updateMatrixWorld')
+    impactsOn(scene, () => []).step(1 / 60)
+    expect(moved).not.toHaveBeenCalled()
   })
   it('keeps no more than it draws, and none after a restart', () => {
     const s = setUp()

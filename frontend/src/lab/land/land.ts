@@ -253,10 +253,13 @@ export function land(stage: LabStage, sky: Sky, given: LabLandOptions = {}) {
     made.dig(x, z, radius, depth)
     fire.spent(x, z, radius * 1.8)
   }
-  shares.land = { reset() { fire.reset(); made.reset() }, ignite: fire.ignite, current: form === 'river' ? riverCurrent(size, seed, treeHeight / TREE) : undefined, size, level, metre: treeHeight / TREE, scaled, taken: made.taken, get dug() { return made.dug }, heightAt: made.heightAt, burn, crater: (x, z, radius) => { dig(x, z, radius, radius * 0.32) }, fell: made.fell, wash: made.wash, one: made.one }
+  const flooded = floodedLand(shares, { wash: made.wash, metre: treeHeight / TREE })
+  /** As it was made: what grows stands again, as open to a flood that still runs as before. */
+  const reset = () => { fire.reset(); made.reset(); flooded.dry!() }
+  shares.land = { reset, ignite: fire.ignite, current: form === 'river' ? riverCurrent(size, seed, treeHeight / TREE) : undefined, size, level, metre: treeHeight / TREE, scaled, taken: made.taken, get dug() { return made.dug }, heightAt: made.heightAt, burn, crater: (x, z, radius) => { dig(x, z, radius, radius * 0.32) }, fell: made.fell, wash: made.wash, one: made.one }
   // The page's own houses on this ground are part of the world too: what burns beside them takes them.
   ruinsOf(stage)
-  fieldOf(stage).add(floodedLand(shares, { wash: made.wash, metre: treeHeight / TREE }))
+  fieldOf(stage).add(flooded)
   fieldOf(stage).add({
     // Without heat nothing of the land catches: what a city does to the land round it, it does itself.
     react: ({ x, z, radius, heat, hidden }) => { if (heat) burn(x, z, Math.min(radius, heat), 1, hidden && ((px, pz) => !hidden(px, pz))) },
@@ -308,6 +311,6 @@ export function land(stage: LabStage, sky: Sky, given: LabLandOptions = {}) {
     ignite: fire.ignite,
     /** How many squares of it burn now; 0 when it is out. */
     get burning() { return fire.burning },
-    reset() { fire.reset(); made.reset() },
+    reset,
   }
 }
