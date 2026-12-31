@@ -134,6 +134,43 @@ function burntCars(town: Record<string, any>): number {
   return burnt
 }
 
+/** How many of the city's trees that are beyond the screen are burnt: they are drawn almost black. Trees are drawn only once a picture has been asked for. */
+function burntTrees(stage: ReturnType<typeof labStage>['stage'], town: Record<string, any>): number {
+  stage.camera.position.set(0, 600, 1)
+  stage.camera.lookAt(0, 0, 0)
+  stage.camera.updateMatrixWorld()
+  stage.scene.onBeforeRender(null as never, stage.scene, stage.camera, null as never, null as never, null as never)
+  let burnt = 0
+  const [m, at, paint] = [new Matrix4(), new Vector3(), new Color()]
+  town.group.traverse((o: InstancedMesh) => {
+    if (!o.userData.grows) return
+    for (let i = 0; i < o.count; i++) {
+      o.getMatrixAt(i, m)
+      o.getColorAt(i, paint)
+      at.setFromMatrixPosition(m)
+      if (at.x > 55 && Math.hypot(at.x, at.z) < 110 && paint.r + paint.g + paint.b < 0.1) burnt++
+    }
+  })
+  return burnt
+}
+
+/** Whether the city's ground beyond the screen is harmed anywhere, by the picture its shaders are given. */
+function harmedGround(town: Record<string, any>): boolean {
+  let data: Uint8Array | undefined
+  town.group.traverse((o: Mesh) => {
+    const uniforms: { harmed?: { value: { image: { data: Uint8Array } } } } = {}
+    // Only what is painted by the ground alone builds from empty shaders; streets ask for more, after they have been given the picture too.
+    try { if (o.isMesh) (o.material as MeshStandardMaterial).onBeforeCompile?.({ uniforms, vertexShader: '', fragmentShader: '' } as never, null as never) } catch { /* a street */ }
+    data ??= uniforms.harmed?.value.image.data
+  })
+  // A square of 256 points over twice the city, from its middle out (city/ground.ts).
+  const [side, span] = [Math.sqrt(data!.length), 600]
+  return data!.some((hurt, i) => {
+    const [x, z] = [i % side, Math.floor(i / side)].map((k) => ((k + 0.5) / side) * span - span / 2) as [number, number]
+    return hurt > 0 && x > 55 && Math.hypot(x, z) < 110
+  })
+}
+
 describe('what is behind something from a blast', () => {
   it.each([
     ['nothing', 0, true], ['a hill', 0, false], ['a wall', 0, false], ['a wall', 300, true], ['a hill', 300, true],
@@ -143,17 +180,20 @@ describe('what is behind something from a blast', () => {
     s.field.strike({ id: s.field.next(), x: 0, z: 0, up, radius: 120, force: (far) => (far > 120 ? 0 : 1) })
     // Asked at once: a car that is set free is thrown, and no longer where it was met.
     const cars = burntCars(s.town) > 0
+    const [trees, ground] = [burntTrees(s.stage, s.town) > 0, harmedGround(s.town)]
     s.run(2)
     const houses = s.town.buildings.filter((b: { x: number; z: number; harm: number }) => b.x > 55 && Math.hypot(b.x, b.z) < 110)
     expect(houses.length).toBeGreaterThan(0)
     expect({
       'city house': houses.some((b: { harm: number }) => b.harm > 0),
       car: cars,
+      tree: trees,
+      ground,
       'page house': !s.page.visible,
       'loose thing': !s.crate.visible || !s.crate.parent || s.crate.position.distanceTo(at) > 0.05,
       person: s.folk.members.every((m) => m.gone),
       animal: s.deer.members.every((m) => m.gone),
-    }).toEqual({ 'city house': reached, car: reached, 'page house': reached, 'loose thing': reached, person: reached, animal: reached })
+    }).toEqual({ 'city house': reached, car: reached, tree: reached, ground: reached, 'page house': reached, 'loose thing': reached, person: reached, animal: reached })
   }, 60000)
 })
 

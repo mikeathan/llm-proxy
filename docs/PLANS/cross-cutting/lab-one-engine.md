@@ -13,7 +13,15 @@ evidence: Owner, 2026-12-30 - scenes break each time something is fixed; one eng
 **Status:** partial. The owner approved the laws on 2026-12-30 (with space added) and the recommendation on 3D water. Phases 2 to 7 are built as listed
 under Built; phase 1 is built in part (not every law has a test) and phase 8 (3D water) is dropped.
 
-The reports behind it, and why fixes break each other, are in the [handoff](lab-one-engine-handoff-2026-12-30.md).
+The reports behind it are in the [handoff](lab-one-engine-handoff-2026-12-30.md).
+
+## Why one fix broke another (2026-12-30)
+
+1. Events called systems by hand, so every new event or kind of thing was another row of pairs, and a missed pair was a bug.
+2. Living things had no lasting state of alarm: after a blast people strolled again.
+3. One physics covered only `fx.world`'s things; city, land, water, plants, people and animals each kept their own state.
+4. Pages guessed what the library did not say (a floor's height), and helpers invited a constant.
+5. Nothing tested what a model's page does, so faults showed when the owner looked.
 
 ## The split
 
@@ -173,8 +181,7 @@ the dam adds the 16 rocks its page makes itself.
 
 1. A look on a real phone and in Safari, and a build by a real model with the new prompt. Only the owner can.
 2. Frame time of the blast scene was not measured again after shielding was added to everything.
-3. A city's trees and ground behind a hill have no test of their own (cars, houses, loose things, land ground and animals do).
-4. Seen in pictures and left: the forest fire page's smoke is one dark ball (the page sets it); a small patch of sea colour on a steep bank of the
+3. Seen in pictures and left: the forest fire page's smoke is one dark ball (the page sets it); a small patch of sea colour on a steep bank of the
    tsunami scene after its wave.
-5. Older reports, not built: a camera can enter a building, flames look small from far off, a meteor ruin is dim, snow has no depth on roofs.
-6. `stage.onPress` and grabbing and throwing: ask first.
+4. Older reports, not built: a camera can enter a building, flames look small from far off, a meteor ruin is dim, snow has no depth on roofs.
+5. `stage.onPress` and grabbing and throwing: ask first.

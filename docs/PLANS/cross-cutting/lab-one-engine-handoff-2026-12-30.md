@@ -39,8 +39,7 @@ Not tried anywhere: a model-written page using `land.ignite`, a real place (map)
 
 1. Owner: look at it on a real phone and in Safari, and build one scene with a real model (the builder's prompt changed).
 2. Owner: merge #586, then deploy. ADR-0215 is still "proposed": accept it or say what to change.
-3. The plan's Remaining Work items 2 and 3 (frame time of a blast scene; tests for city trees and ground behind a hill).
-4. [Folder grouping](folder-grouping.md) phases 3 and 4, each a pull request of its own.
+3. [Folder grouping](folder-grouping.md) phases 3 and 4, each a pull request of its own.
 
 Large waves (#6) was a question only. Recommended if asked: let a new build offer a slider far past real values, with the library capping only what
 breaks the picture or the solver (`lab/page/inputs.ts` holds a value to the page's own minimum and maximum today).
