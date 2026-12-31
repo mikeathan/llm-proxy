@@ -162,10 +162,12 @@ export function landOf(stage: LabStage, plan: LabLandPlan) {
   /** Laid with the first picture, as the planting is: only then is it known what the page built, and where a city's streets end. */
   function pave(taken: (x: number, z: number, room: number) => boolean) {
     // Nor through water the page filled: a lake behind a dam, a tank. Nor close by it: a lake spreads through its hollow a picture or two from now.
-    const under = (x: number, z: number) => soil.heightAt(x, z) > (plan.level ?? -Infinity) && (shares.water?.(x, z)?.depth ?? 0) > 0
+    const { water } = shares
+    // The water is asked first: a place's height costs far more, and most lands have no water that flows at all.
+    const under = (x: number, z: number) => (water!(x, z)?.depth ?? 0) > 0 && soil.heightAt(x, z) > (plan.level ?? -Infinity)
     const clear = SHORE_CLEAR * (shares.metre ?? plan.metre)
     const flooded = (x: number, z: number) => [-clear, 0, clear].some((dx) => [-clear, 0, clear].some((dz) => under(x + dx, z + dz)))
-    const roads = settled.roads(soil, (x, z, room) => taken(x, z, room) || flooded(x, z), shares.city?.streetEnds() ?? [])
+    const roads = settled.roads(soil, water ? (x, z, room) => taken(x, z, room) || flooded(x, z) : taken, shares.city?.streetEnds() ?? [])
     if (!roads) return
     road.geometry.dispose()
     road.geometry = roads

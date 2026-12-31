@@ -1,28 +1,35 @@
 // Where rain stands on a land, and where it runs: every cell of its heights is filled to the lowest rim it would have to run over to leave the square (a
 // priority flood).
 
-/** A heap of cells by the level they stand at, the lowest first. */
+/** A heap of cells by the level they stand at, the lowest first. Its lists are kept for the next use: a map asks of tens of thousands of cells. */
 export function heapOf() {
-  const items: [number, number][] = []
-  const swap = (a: number, b: number) => { [items[a], items[b]] = [items[b]!, items[a]!] }
+  const levels: number[] = []
+  const cells: number[] = []
+  let size = 0
+  const put = (i: number, level: number, cell: number) => { levels[i] = level; cells[i] = cell }
   return {
-    get size() { return items.length },
+    get size() { return size },
+    /** The level of the lowest cell. */
+    get least() { return levels[0]! },
+    clear() { size = 0 },
     push(level: number, cell: number) {
-      let i = items.push([level, cell]) - 1
-      for (let up = (i - 1) >> 1; i > 0 && items[up]![0] > level; i = up, up = (i - 1) >> 1) swap(i, up)
+      let i = size++
+      for (let up = (i - 1) >> 1; i > 0 && levels[up]! > level; i = up, up = (i - 1) >> 1) put(i, levels[up]!, cells[up]!)
+      put(i, level, cell)
     },
-    pop(): [number, number] {
-      const top = items[0]!
-      const last = items.pop()!
-      if (!items.length) return top
-      items[0] = last
-      for (let i = 0; ;) {
-        let least = i
-        for (const c of [2 * i + 1, 2 * i + 2]) if (c < items.length && items[c]![0] < items[least]![0]) least = c
-        if (least === i) return top
-        swap(i, least)
-        i = least
+    /** Takes the lowest cell out. */
+    pop(): number {
+      const top = cells[0]!
+      const [level, cell] = [levels[--size]!, cells[size]!]
+      let i = 0
+      for (let c = 1; c < size; c = 2 * i + 1) {
+        if (c + 1 < size && levels[c + 1]! < levels[c]!) c++
+        if (levels[c]! >= level) break
+        put(i, levels[c]!, cells[c]!)
+        i = c
       }
+      put(i, level, cell)
+      return top
     },
   }
 }
@@ -46,7 +53,8 @@ function fill(n: number, height: Float32Array) {
   }
   for (let k = 0; k < n; k++) for (const cell of [k, n * (n - 1) + k, k * n, k * n + n - 1]) reach(cell, -Infinity, -1)
   while (open.size) {
-    const [over, cell] = open.pop()
+    const over = open.least
+    const cell = open.pop()
     order.push(cell)
     const x = cell % n
     for (const next of [x > 0 ? cell - 1 : -1, x < n - 1 ? cell + 1 : -1, cell - n, cell + n]) if (next >= 0 && next < n * n) reach(next, over, cell)

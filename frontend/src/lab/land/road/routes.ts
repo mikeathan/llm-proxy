@@ -1,132 +1,21 @@
 // Where the roads of a land go (ADR-0195): planned, and not ruled from one village to the next. Each takes the way that climbs least, goes round a hill, round
 // water too wide to bridge and round what the page built, and along a road that is there already where that serves, so that together they are a network.
 
-import { heapOf } from '../../sky/hollows'
 import type { LabRouteSpec } from '../../../types/lab/land'
+import { SHORE, waysOf } from './ways'
+import type { Place, Ways } from './ways'
 
-/** Squares along each side of the picture of the land that the ways are sought on. */
-const GRID = 192
-/** A road that climbs so steeply costs twice as much as a level one, and one that climbs steeper than the second is taken only where there is no other way. */
-const [EASY, STEEPEST, NO_OTHER] = [0.07, 0.32, 40]
-/** The widest water a road is taken over, in metres, and what going over it costs against land. */
-const [BRIDGED, WET_COST] = [100, 12]
-/** What a road that is there already costs against open land, and the ground right beside one: a way joins a road or keeps clear of it, or the two would run
- * side by side and cross each other. */
-const [ROAD_COST, BESIDE_COST] = [0.4, 2.2]
-/** Water less deep than this under the land is taken for water, in metres. */
-const SHORE = 0.3
 /** A settlement has streets of its own out to every part of it: one end for each so many metres square, so many at the least and the most, so far out against
  * its size. And how far beyond the outermost place the picture reaches, against that place. */
 const [BLOCK, FEWEST, MOST_LANES, LANE_FAR, MARGIN] = [130, 3, 28, 0.85, 1.15]
 const GOLDEN = 2.39996
 const EVENED = 4
 /** A town's roads leave the picture both ways: so many times as far out as its streets end, the lowest ground of so many ways round, and so far apart. */
-const [EXIT_FAR, EXIT_WAYS, APART_WAYS] = [3, 24, 7]
+const [EXITS, EXIT_FAR, EXIT_WAYS, APART_WAYS] = [2, 3, 24, 7]
 /** A street's end is taken out from the middle by so much at a time, in times its own distance, and by no more than so many times. */
 const [OUT_STEP, OUT_MOST] = [0.05, 2.5]
-const AROUND = [[1, 0], [-1, 0], [0, 1], [0, -1], [1, 1], [1, -1], [-1, 1], [-1, -1]] as const
-
-interface Grid { n: number; cell: number; half: number; height: Float32Array; wet: Uint8Array; passable: Uint8Array; road: Uint8Array; beside: Uint8Array }
-type Place = readonly [number, number]
-
-function gridOf(spec: LabRouteSpec, half: number): Grid {
-  const { metre, level, heightAt, blocked } = spec
-  const n = GRID
-  const cell = (2 * half) / (n - 1)
-  const height = new Float32Array(n * n)
-  const wet = new Uint8Array(n * n)
-  const passable = new Uint8Array(n * n)
-  for (let i = 0; i < n * n; i++) {
-    const [x, z] = [(i % n) * cell - half, Math.floor(i / n) * cell - half]
-    height[i] = heightAt(x, z)
-    wet[i] = level !== null && height[i]! < level + SHORE * metre ? 1 : 0
-    // Between the places too, or a wall thinner than a square is stepped over.
-    passable[i] = [[0, 0], [0.5, 0], [0, 0.5], [0.5, 0.5]].some(([dx, dz]) => blocked(x + dx! * cell, z + dz! * cell)) ? 0 : 1
-  }
-  narrow(n, wet, passable, Math.floor((BRIDGED * metre) / 2 / cell))
-  return { n, cell, half, height, wet, passable, road: new Uint8Array(n * n), beside: new Uint8Array(n * n) }
-}
-
-/** Water is passable only so many squares from land: wider than twice that, no bridge spans it. */
-function narrow(n: number, wet: Uint8Array, passable: Uint8Array, reach: number) {
-  const near = Uint8Array.from(wet, (w) => (w ? 0 : 1))
-  let edge = Array.from({ length: n * n }, (_v, i) => i).filter((i) => !wet[i])
-  for (let step = 0; step < reach && edge.length; step++) {
-    const next: number[] = []
-    for (const i of edge) for (const j of [i % n > 0 ? i - 1 : -1, i % n < n - 1 ? i + 1 : -1, i - n, i + n]) {
-      if (j < 0 || j >= near.length || near[j]) continue
-      near[j] = 1
-      next.push(j)
-    }
-    edge = next
-  }
-  for (let i = 0; i < near.length; i++) if (!near[i]) passable[i] = 0
-}
-
-const squareAt = ({ n, cell, half }: Grid, [x, z]: Place) => {
-  const at = (v: number) => Math.max(0, Math.min(n - 1, Math.round((v + half) / cell)))
-  return at(z) * n + at(x)
-}
-/** What one step of a way costs. */
-function cost(grid: Grid, from: number, to: number, far: number): number {
-  const long = far * grid.cell
-  const grade = Math.abs(grid.height[to]! - grid.height[from]!) / long
-  // A bridge goes from bank to bank, whatever the bed under it does.
-  const wet = grid.wet[from] || grid.wet[to]
-  const climb = wet ? WET_COST : (1 + (grade / EASY) ** 2) * (grade > STEEPEST ? NO_OTHER : 1)
-  return long * climb * (grid.road[to] ? ROAD_COST : grid.beside[to] ? BESIDE_COST : 1)
-}
-
-/** The cheapest way from one square to another (A*), or null where there is none. */
-function way(grid: Grid, from: number, to: number): number[] | null {
-  const { n } = grid
-  const best = new Float64Array(n * n).fill(Infinity)
-  const before = new Int32Array(n * n).fill(-1)
-  const open = heapOf()
-  const left = (i: number) => Math.hypot((i % n) - (to % n), Math.floor(i / n) - Math.floor(to / n)) * grid.cell * ROAD_COST
-  best[from] = 0
-  open.push(left(from), from)
-  while (open.size) {
-    const [, at] = open.pop()
-    if (at === to) break
-    const [x, z] = [at % n, Math.floor(at / n)]
-    for (const [dx, dz] of AROUND) {
-      const [a, b] = [x + dx, z + dz]
-      const next = b * n + a
-      if (a < 0 || b < 0 || a >= n || b >= n || (!grid.passable[next] && next !== to)) continue
-      const step = cost(grid, at, next, dx && dz ? Math.SQRT2 : 1)
-      if (best[at]! + step >= best[next]!) continue
-      best[next] = best[at]! + step
-      before[next] = at
-      open.push(best[next]! + left(next), next)
-    }
-  }
-  if (best[to] === Infinity) return null
-  const out = [to]
-  for (let i = to; i !== from; i = before[i]!) out.push(before[i]!)
-  return out.reverse()
-}
-
-/** The stretches of a way that no road takes yet, each from the road it leaves to the road it meets. */
-function fresh(grid: Grid, path: readonly number[]): number[][] {
-  const { n, road, beside } = grid
-  const out: number[][] = []
-  for (let i = 0; i < path.length; i++) {
-    if (road[path[i]!]) continue
-    let end = i
-    while (end < path.length && !road[path[end]!]) end++
-    out.push(path.slice(Math.max(0, i - 1), end + 1))
-    i = end
-  }
-  for (const at of path) {
-    road[at] = 1
-    for (const [dx, dz] of AROUND) {
-      const next = at + dx + dz * n
-      if (next >= 0 && next < n * n) beside[next] = 1
-    }
-  }
-  return out.filter((run) => run.length > 1)
-}
+/** Two places closer than this share of a square are one, and need no road between them. */
+const SAME = 0.01
 
 /** The corners of a way cut twice (Chaikin), its ends kept. */
 function smoothed(places: Place[]): Place[] {
@@ -181,36 +70,106 @@ function outOf(blocked: LabRouteSpec['blocked'], [x, z]: Place): Place {
   return [x * far, z * far]
 }
 
-/** Where a town's roads go out of the picture: the two lowest ways out, as a valley runs, that are not one and the same. */
-function exitsOf({ ends, heightAt, blocked }: LabRouteSpec): Place[] {
-  if (!ends.length) return []
+/** Where a town's roads may go out of the picture: the ways out by how low their ground is, as a valley runs. None is built on, and none lies under water. */
+function exitsOf({ ends, metre, level, heightAt, blocked }: LabRouteSpec): { i: number; at: Place }[] {
   const far = EXIT_FAR * Math.max(...ends.map(([x, z]) => Math.hypot(x, z)))
-  const ways = Array.from({ length: EXIT_WAYS }, (_v, i) => {
+  return Array.from({ length: EXIT_WAYS }, (_v, i) => {
     const turn = (i / EXIT_WAYS) * Math.PI * 2
-    const [x, z] = [Math.cos(turn) * far, Math.sin(turn) * far]
-    return { i, at: [x, z] as const, high: blocked(x, z) ? Infinity : heightAt(x, z) }
-  }).sort((a, b) => a.high - b.high)
-  const first = ways[0]!
-  const second = ways.find((w) => Math.min(Math.abs(w.i - first.i), EXIT_WAYS - Math.abs(w.i - first.i)) >= APART_WAYS)
-  return [first, second].flatMap((w) => (w && w.high < Infinity ? [w.at] : []))
+    const at = [Math.cos(turn) * far, Math.sin(turn) * far] as const
+    return { i, at, high: heightAt(...at) }
+  }).filter(({ at, high }) => !(level !== null && high < level + SHORE * metre) && !blocked(...at)).sort((a, b) => a.high - b.high)
+}
+
+const near = ([ax, az]: Place, [bx, bz]: Place) => (ax - bx) ** 2 + (az - bz) ** 2
+
+/** Lays roads on the picture of the land, one after another, each from where it leaves those before it. */
+function networkOf(ways: Ways) {
+  const { cell, road, squareAt, placeOf } = ways
+  const lines: number[][] = []
+  /** Where the road over a square runs through it: another leaves it there, not from the middle of the square. */
+  const laid = new Map<number, Place>()
+  const joined = new Set<string>()
+  /** A place that is a road's end: the road runs up to it, or to the road that is in its square already. */
+  function arrive(place: Place) {
+    const key = place.join()
+    if (joined.has(key)) return
+    joined.add(key)
+    const [square, runs] = [squareAt(place), laid.get(squareAt(place))]
+    if (!runs) laid.set(square, place)
+    else if (near(place, runs) > (SAME * cell) ** 2) lines.push([...place, ...runs])
+  }
+  /** One stretch of new road, both its ends on what is there already. */
+  function lay(run: readonly number[]) {
+    const line = smoothed(run.map((i) => laid.get(i) ?? placeOf(i)))
+    lines.push(line.flat())
+    let k = 0
+    for (const square of run) {
+      if (laid.has(square)) continue
+      const middle = placeOf(square)
+      // The line goes the way its squares do: the nearest place on it is never far behind that of the square before.
+      let [best, at] = [Infinity, k]
+      for (let j = k; j < line.length; j++) {
+        const far = near(line[j]!, middle)
+        if (far < best) [best, at] = [far, j]
+        else if (far > best + (2 * cell) ** 2) break
+      }
+      k = at
+      laid.set(square, line[at]!)
+    }
+  }
+  /** Joins two places; false where no way leads from one to the other. */
+  function join(a: Place, b: Place): boolean {
+    const path = ways.way(squareAt(a), squareAt(b))
+    if (!path) return false
+    arrive(a)
+    arrive(b)
+    // The stretches that no road takes yet, each from the road it leaves to the road it meets.
+    const taken = path.map((square, i) => i === 0 || i === path.length - 1 || !!road[square])
+    let from = 0
+    for (let i = 1; i < path.length; i++) {
+      if (!taken[i]) continue
+      if (i > from + 1 || !road[path[i]!] || !road[path[from]!]) lay(path.slice(from, i + 1))
+      from = i
+    }
+    for (const square of path) ways.pave(square)
+    return true
+  }
+  /** Joins all of these that can be joined: where one lies cut off, those that can be reached from one another are joined without it. */
+  function joinAll(places: readonly Place[]) {
+    for (const [a, b] of treeOf(places)) {
+      if (join(a, b)) continue
+      const [here, beyond]: [Place[], Place[]] = [[], []]
+      for (const p of places) (p === a || (p !== b && ways.reached(squareAt(p))) ? here : beyond).push(p)
+      joinAll(here)
+      joinAll(beyond)
+      return
+    }
+  }
+  return { lines, join, joinAll }
+}
+
+/** Takes a town's roads out of the picture both ways, by the lowest ground that can be reached. */
+function leave(exits: ReturnType<typeof exitsOf>, starts: readonly Place[], join: (a: Place, b: Place) => boolean) {
+  const gone: number[] = []
+  for (const { i, at } of exits) {
+    if (gone.some((other) => Math.min(Math.abs(i - other), EXIT_WAYS - Math.abs(i - other)) < APART_WAYS)) continue
+    const nearest = starts.reduce((a, b) => (near(b, at) < near(a, at) ? b : a))
+    if (join(nearest, at) && gone.push(i) === EXITS) return
+  }
 }
 
 export function routesOf(spec: LabRouteSpec): number[][] {
   const starts = spec.ends.map((end) => outOf(spec.blocked, end))
-  const places: Place[] = [...spec.villages.map((v): Place => [v.x, v.z]), ...starts, ...exitsOf(spec)]
-  const pairs = [...treeOf(places), ...(spec.lanes ? lanesOf(spec) : [])]
-  if (!pairs.length) return []
-  const half = MARGIN * Math.max(...pairs.flat().map(([x, z]) => Math.max(Math.abs(x), Math.abs(z))), 1)
-  const grid = gridOf(spec, half)
+  const exits = starts.length ? exitsOf(spec) : []
+  const places: Place[] = [...spec.villages.map((v): Place => [v.x, v.z]), ...starts]
+  const lanes = spec.lanes ? lanesOf(spec) : []
+  if (places.length + exits.length < 2 && !lanes.length) return []
+  const half = MARGIN * Math.max(...[...places, ...lanes.flat(), ...exits.map((e) => e.at)].map(([x, z]) => Math.max(Math.abs(x), Math.abs(z))), 1)
+  const { lines, join, joinAll } = networkOf(waysOf(spec, half))
   // From each street's end out to where its road begins.
-  const lines: number[][] = spec.ends.map(([x, z], i) => [x, z, ...starts[i]!])
-  for (const [a, b] of pairs) {
-    const path = way(grid, squareAt(grid, a), squareAt(grid, b))
-    if (!path) continue
-    for (const run of fresh(grid, path)) {
-      const at = run.map((i): Place => [(i % grid.n) * grid.cell - grid.half, Math.floor(i / grid.n) * grid.cell - grid.half])
-      lines.push(smoothed(at).flat())
-    }
-  }
+  spec.ends.forEach(([x, z], i) => { if (near([x, z], starts[i]!) > 0) lines.push([x, z, ...starts[i]!]) })
+  joinAll(places)
+  if (exits.length) leave(exits, starts, join)
+  for (const [a, b] of lanes) join(a, b)
   return lines
 }

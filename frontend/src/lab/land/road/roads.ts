@@ -76,14 +76,14 @@ function bridge(points: Point[], { metre, level }: LabRoadRules) {
   }
 }
 
-/** The unbroken pieces of a road that are long enough to be one. */
+/** The unbroken pieces of a road that are long enough to be one. A short road that nothing breaks was planned so: it joins two others. */
 function piecesOf(points: Point[], metre: number): Point[][] {
   const out: Point[][] = [[]]
   for (const p of points) {
     if (p.on === 'land' || p.on === 'bridge') out[out.length - 1]!.push(p)
     else if (out[out.length - 1]!.length) out.push([])
   }
-  return out.filter((piece) => piece.length > 1 && apart(piece[0]!, piece[piece.length - 1]!) >= SHORTEST * metre)
+  return out.filter((piece) => piece.length > 1 && (piece.length === points.length || apart(piece[0]!, piece[piece.length - 1]!) >= SHORTEST * metre))
 }
 
 function builder() {

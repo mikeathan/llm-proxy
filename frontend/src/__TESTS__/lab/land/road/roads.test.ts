@@ -24,6 +24,11 @@ describe('the roads between villages', () => {
     }
   })
 
+  it('are laid whole however short, where they join two others, and a bit left over between houses is not', () => {
+    expect(roadsOf([[0, 0, 12, 0]], along(), { heightAt: () => 0 })).not.toBeNull()
+    expect(roadsOf([[0, 0, 12, 0, 100, 0]], along({ closed: (x: number) => x > 12 }), { heightAt: () => 0 })).toBeNull()
+  })
+
   it('end where the houses begin, so that none runs through one', () => {
     const closed = (x: number) => x > 200
     const g = roadsOf([[0, 0, 500, 0]], along({ closed }), { heightAt: () => 0 })!
