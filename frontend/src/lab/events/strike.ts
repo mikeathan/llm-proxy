@@ -44,8 +44,9 @@ const [DRIFTS_S, DRIFTS] = [75, 10]
 const [COLUMNS, SMOKES] = [8, 16]
 /** How often the front is told of as it goes on. */
 const EVERY = 0.12
-/** The camera draws back to see so much from the middle, in metres, at least and at most. */
-const SEEN = { least: 700, plain: 4000, more: 0.25, most: 13_000 }
+/** The camera draws back to see so much from the middle, in metres, at least and at most. A blast that flattens less than a few streets is seen whole in so many
+ * times what it flattens: a ton of explosive is no small atom bomb with a cloud over the whole valley. */
+const SEEN = { least: 700, small: 3, smallest: 20, plain: 4000, more: 0.25, most: 13_000 }
 /** How many times as far as usual the air is clear after a great blast: any farther, and the straight edge of the drawn land shows against the sky. */
 const CLEAREST = 7
 /** How far it draws back, in what is to be seen, and how high it looks from. */
@@ -103,9 +104,12 @@ export function strike(stage: LabStage, given: LabStrikeOptions = {}, clock = (g
     // All of what it flattens while that is a few kilometres; beyond, ever more slowly, or the city would be a dot. Never less than the crater needs.
     const reach = size.flattened * 1.1
     const drawn = reach < SEEN.plain ? reach : SEEN.plain * (reach / SEEN.plain) ** SEEN.more
-    const seen = Math.min(SEEN.most, Math.max(SEEN.least, drawn, size.crater * 2.5))
+    const least = Math.max(SEEN.smallest, Math.min(SEEN.least, size.flattened * SEEN.small))
+    const seen = Math.min(SEEN.most, Math.max(least, drawn, size.crater * 2.5))
+    // What is smaller is over sooner: its front is as fast as any other, and its cloud climbs by the root of its height, as all that is lighter than the air does.
+    const quick = Math.min(1, seen / SEEN.least)
     const height = Math.min(CLOUD * size.kilotons ** 0.25, seen * TALLEST) * metre()
-    return { seen: seen * metre(), height, wide: height * 0.42 }
+    return { seen: seen * metre(), height, wide: height * 0.42, quick, climbs: CLIMBS_S * Math.sqrt(quick), breaks: BREAKS_S * quick, flattens: FLATTENS_S * quick }
   }
   let shape = measures()
   const at = new Vector3()
@@ -114,12 +118,12 @@ export function strike(stage: LabStage, given: LabStrikeOptions = {}, clock = (g
 
   /** The air of the cloud: up the middle and out over the top, down outside and in below, round a ring that climbs and widens. */
   const climb = () => {
-    const t = Math.min(1, age / CLIMBS_S)
-    return { high: shape.height * eased(t), wide: shape.wide * (0.25 + 0.75 * eased(t)) + shape.wide * 0.005 * Math.max(0, age - CLIMBS_S), rises: (2 * shape.height * (1 - t)) / CLIMBS_S }
+    const t = Math.min(1, age / shape.climbs)
+    return { high: shape.height * eased(t), wide: shape.wide * (0.25 + 0.75 * eased(t)) + shape.wide * 0.005 * Math.max(0, age - shape.climbs), rises: (2 * shape.height * (1 - t)) / shape.climbs }
   }
   /** How much the ring still rolls, how fast the wind takes the head, and how far it has taken it. */
   const blown = () => {
-    const since = Math.max(0, age - CLIMBS_S)
+    const since = Math.max(0, age - shape.climbs)
     const rolling = Math.exp(-since / ROLLS_S)
     const wind = shares.wind
     const speed = wind?.lengthSq() ? Math.hypot(wind.x, wind.z) * metre() : shape.seen * DRIFTS_OFF
@@ -186,7 +190,7 @@ export function strike(stage: LabStage, given: LabStrikeOptions = {}, clock = (g
   /** Where the front is, in the scene's units: it crosses what is seen in a few seconds, however far the harm itself goes. */
   const front = (when: number) => {
     const across = Math.min(size.flattened * metre(), shape.seen * 1.1)
-    return across * ((1 + Math.max(0, when) / SLOWS_S) ** SLOWS - 1) / ((1 + FLATTENS_S / SLOWS_S) ** SLOWS - 1)
+    return across * ((1 + Math.max(0, when) / (SLOWS_S * shape.quick)) ** SLOWS - 1) / ((1 + FLATTENS_S / SLOWS_S) ** SLOWS - 1)
   }
   /** How hard a house so far off is met: less with every step, from flat in the middle to broken windows at the edge. */
   const force: LabCityForce = (distance: number) => {
@@ -217,7 +221,7 @@ export function strike(stage: LabStage, given: LabStrikeOptions = {}, clock = (g
   function cloud(was: number, dt: number) {
     const now = was + dt
     const { high, wide } = climb()
-    const due = (all: number, from: number, to: number) => Math.floor(all * share * Math.min(1, Math.max(0, to / CLIMBS_S))) - Math.floor(all * share * Math.min(1, Math.max(0, from / CLIMBS_S)))
+    const due = (all: number, from: number, to: number) => Math.floor(all * share * Math.min(1, Math.max(0, to / shape.climbs))) - Math.floor(all * share * Math.min(1, Math.max(0, from / shape.climbs)))
     // The head is a ring that rolls, with a dome on it, of many small puffs: few large ones are balls.
     const middle = at.y + Math.max(wide * 0.3, high)
     for (let n = now === dt ? Math.round(220 * share) : due(PUFFS.cap - 220, was, now); n > 0; n--) {
@@ -229,12 +233,12 @@ export function strike(stage: LabStage, given: LabStrikeOptions = {}, clock = (g
       cap.emit({ position: [at.x + Math.cos(a) * r, middle + y, at.z + Math.sin(a) * r], size: shape.wide * (0.055 + 0.075 * Math.random()), grow: 1.6, life: 45 + 45 * Math.random(), color: y > 0 && Math.random() < 0.7 ? PALE : GREY, opacity: 0.85, spread: wide * 0.04 })
     }
     // The fire that goes up with it and dies down inside the smoke.
-    if (now < CLIMBS_S * 0.6) for (let n = Math.round(dt * 130 * share); n > 0; n--) {
+    if (now < shape.climbs * 0.6) for (let n = Math.round(dt * 130 * share); n > 0; n--) {
       const p = around(wide * 0.5)
-      cap.emit({ position: [p.x, middle - wide * 0.1 * Math.random(), p.z], size: shape.wide * (0.06 + 0.08 * Math.random()), grow: 0.6, life: 3, color: Math.random() < 0.4 ? HOT : WARM, opacity: 0.85, heat: 2.4 * Math.max(0, 1 - now / (CLIMBS_S * 0.6)) })
+      cap.emit({ position: [p.x, middle - wide * 0.1 * Math.random(), p.z], size: shape.wide * (0.06 + 0.08 * Math.random()), grow: 0.6, life: 3, color: Math.random() < 0.4 ? HOT : WARM, opacity: 0.85, heat: 2.4 * Math.max(0, 1 - now / (shape.climbs * 0.6)) })
     }
     // The stem: dust drawn up from the ground, wide at its foot and drawn in under the head. The fires under it go on feeding it.
-    const fed = now > CLIMBS_S && now < FED_S ? Math.floor(FEEDS * share * now) - Math.floor(FEEDS * share * was) : 0
+    const fed = now > shape.climbs && now < FED_S ? Math.floor(FEEDS * share * now) - Math.floor(FEEDS * share * was) : 0
     for (let n = due(PUFFS.stem, was, now) + fed; n > 0; n--) {
       const up = Math.random()
       const p = around(wide * (0.1 + 0.34 * (1 - up) ** 3))
@@ -250,7 +254,7 @@ export function strike(stage: LabStage, given: LabStrikeOptions = {}, clock = (g
   }
   /** Dust that hangs low over what was flattened and is drawn in toward the stem, so that the ground does not lie bare and still. */
   function drift(was: number, now: number) {
-    if (now < FLATTENS_S / 2 || now > DRIFTS_S) return
+    if (now < shape.flattens / 2 || now > DRIFTS_S) return
     for (let n = Math.floor(SMOKES * share * now) - Math.floor(SMOKES * share * was), k = Math.floor(SMOKES * share * now); n > 0; n--, k--) {
       // The same places each time, spread by the golden angle from near the middle outward.
       const column = k % COLUMNS
@@ -341,11 +345,11 @@ export function strike(stage: LabStage, given: LabStrikeOptions = {}, clock = (g
     const glass = size.windows * metre()
     since += dt
     // Past what is seen, the rest of what it breaks is broken at once.
-    if (was < BREAKS_S && age >= BREAKS_S) harm(glass)
-    else if (since >= EVERY && was < BREAKS_S) {
+    if (was < shape.breaks && age >= shape.breaks) harm(glass)
+    else if (since >= EVERY * shape.quick && was < shape.breaks) {
       since = 0
       harm(Math.min(front(age), glass))
-    } else if (since >= EVERY * 4 && was >= BREAKS_S && front(was - since) < size.flattened * metre()) {
+    } else if (since >= EVERY * 4 && was >= shape.breaks && front(was - since) < size.flattened * metre()) {
       since = 0
       harm(glass)
     }
@@ -391,6 +395,6 @@ export function strike(stage: LabStage, given: LabStrikeOptions = {}, clock = (g
     reset,
     get size() { return size },
     get words() { return wordsOf(size) },
-    get going() { return falling >= 0 || (age >= 0 && age <= BREAKS_S) },
+    get going() { return falling >= 0 || (age >= 0 && age <= shape.breaks) },
   }
 }

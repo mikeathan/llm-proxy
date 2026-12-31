@@ -14,27 +14,43 @@ const KINDS: Record<LabParticleKind, Kind> = {
 }
 const DEFAULT_MAX = 2000
 const MOST = 8000
+/** No puff is drawn wider than so many pixels, or than this computer can: some phones stop at 511. */
+const MOST_WIDE = 900
 const PLAIN = [1, 1, 1] as const
 const FADE_IN = 0.08
 /** How fast a puff takes on the speed of the air it is in, a second. */
 const CARRIED = 4
 /** So many puffs a picture are looked at for whether they are inside something solid (fx.world), each at its turn. */
 const LOOKED_AT = 160
+/** So many puffs a picture are asked anew what ground they are over; each is asked when it is made. */
+const GROUNDED = 40
+/** What a puff over no known ground has under it. */
+const NO_GROUND = 1e6
 /** How much lighter or darker one puff is than another, so that a cloud of them has folds. */
 const VARIED = 0.3
 
 const VERTEX = `
-attribute vec4 tint; attribute vec4 state; uniform float tall;
-varying vec4 vTint; varying vec3 vState;
+attribute vec4 tint; attribute vec4 state; attribute float rise; uniform float tall; uniform float most; uniform float soft; uniform float melts;
+varying vec4 vTint; varying vec3 vState; varying vec3 vRise;
 void main() {
   vTint = tint; vState = state.yzw;
   vec4 at = modelViewMatrix * vec4(position, 1.0);
   gl_Position = projectionMatrix * at;
-  gl_PointSize = min(tall * state.x * projectionMatrix[1][1] / max(0.05, -at.z), 900.0);
+  float asked = tall * state.x * projectionMatrix[1][1] / max(0.05, -at.z);
+  gl_PointSize = min(asked, most);
+  // One right before the eye would lie over all of the picture: it thins away, and at last is not drawn, which is also the dearest there is.
+  float near = mix(1.0, smoothstep(0.3, 1.3, -at.z / max(1e-6, state.x)), step(0.01, soft));
+  vTint.a *= near;
+  if (near <= 0.0) gl_PointSize = 0.0;
+  // How high over the ground it is, in its own radius, how much a step up the puff is a step up the world, and whether that counts: seen from above it lies flat.
+  // What is drawn of it: a computer draws no point larger than so many pixels.
+  float over = rise / max(1e-6, state.x * 0.5 * min(1.0, most / max(asked, 1e-6)));
+  float upright = abs(viewMatrix[1][1]);
+  vRise = vec3(over, upright, melts * smoothstep(0.0, 0.35, upright) * step(-1.0, over));
 }`
 const FRAGMENT = `
 uniform sampler2D grain; uniform vec3 light; uniform float soft; uniform float dim; uniform float speckle;
-varying vec4 vTint; varying vec3 vState;
+varying vec4 vTint; varying vec3 vState; varying vec3 vRise;
 void main() {
   vec2 p = gl_PointCoord * 2.0 - 1.0; p.y = -p.y;
   float r = dot(p, p);
@@ -46,6 +62,8 @@ void main() {
   // Water is drops and not a solid ball: what a finer grain leaves between them is let through, the more towards the edge.
   float fine = texture2D(grain, q * 4.3 - vState.y * 0.11).g;
   body *= mix(1.0, min(1.0, 1.6 * smoothstep(0.35 + 0.3 * r, 0.75, fine)), speckle);
+  // Where it goes into the ground it thins away, or the ground would cut it off along a straight line.
+  body *= mix(1.0, smoothstep(0.0, 0.4, vRise.x + p.y * vRise.y), vRise.z);
   vec3 normal = normalize(vec3(p + (n.ba - 0.5) * 2.6 * soft, sqrt(1.0 - r) + 0.25));
   float lit = mix(1.0, (0.3 + 0.95 * max(0.0, dot(normal, light))) * (0.72 + 0.56 * n.g), soft) * dim;
   float hot = vState.z * (0.4 + n.g);
@@ -69,7 +87,12 @@ export function particles(stage: LabStage, options: LabParticleOptions = {}) {
   const { gravity, drag = kind.drag, turbulence = kind.turbulence, flow, tone, lit = 0 } = options
   const [at, speed, colour] = [new Float32Array(max * 3), new Float32Array(max * 3), new Float32Array(max * 3)]
   const [age, life, wide, grow, dense, seed, heat] = Array.from({ length: 7 }, () => new Float32Array(max)) as [Float32Array, Float32Array, Float32Array, Float32Array, Float32Array, Float32Array, Float32Array]
+  const speckle = options.speckle ?? kind.speckle ?? 0
+  /** Smoke and fire thin away where they go into the ground. Spray is single drops that start on the water, and would be gone. */
+  const melts = kind.soft > 0 && !speckle
   const depth = new Float32Array(max)
+  /** The top of the ground or the water under each; not a number where none is known. */
+  const under = new Float32Array(max).fill(NaN)
   let order: number[] = []
   let next = 0
   /** Nothing has moved since the page was built, or since all was taken away. */
@@ -82,18 +105,24 @@ export function particles(stage: LabStage, options: LabParticleOptions = {}) {
     geometry.setAttribute(name, a)
     return a
   }
-  const [position, tint, state] = [buffer('position', 3), buffer('tint', 4), buffer('state', 4)]
+  const [position, tint, state, rise] = [buffer('position', 3), buffer('tint', 4), buffer('state', 4), buffer('rise', 1)]
   geometry.setDrawRange(0, 0)
   const material = new ShaderMaterial({
     vertexShader: VERTEX, fragmentShader: FRAGMENT, transparent: true, depthWrite: false, blending: kind.shines ? AdditiveBlending : NormalBlending,
-    uniforms: { grain: { value: noisePicture() }, tall: { value: 1 }, light: { value: new Vector3(0.4, 0.8, 0.4) }, soft: { value: kind.soft }, dim: { value: 1 }, speckle: { value: options.speckle ?? kind.speckle ?? 0 } },
+    uniforms: { grain: { value: noisePicture() }, tall: { value: 1 }, most: { value: MOST_WIDE }, light: { value: new Vector3(0.4, 0.8, 0.4) }, soft: { value: kind.soft }, melts: { value: melts ? 1 : 0 }, dim: { value: 1 }, speckle: { value: speckle } },
   })
   const points = new Points(geometry, material)
   points.frustumCulled = false
   points.userData.backdrop = true
   points.renderOrder = 2
   const buffered = new Vector2()
+  let asks = true
   points.onBeforeRender = (gl) => {
+    if (asks) {
+      asks = false
+      const context = gl.getContext()
+      material.uniforms.most!.value = Math.min(MOST_WIDE, context.getParameter(context.ALIASED_POINT_SIZE_RANGE)?.[1] ?? MOST_WIDE)
+    }
     material.uniforms.tall!.value = gl.getRenderTarget()?.height ?? gl.getDrawingBufferSize(buffered).y
     if (stage.sun) {
       material.uniforms.light!.value.copy(stage.sun.position).sub(stage.sun.target.position).transformDirection(stage.camera.matrixWorldInverse)
@@ -104,6 +133,7 @@ export function particles(stage: LabStage, options: LabParticleOptions = {}) {
   }
   stage.scene.add(points)
 
+  const shares = stage.scene.userData as LabSceneShares
   const [from, going, shade] = [new Vector3(), new Vector3(), new Color()]
   function emit(puff: LabPuff) {
     const p = { ...kind.puff, count: 1, spread: 0, scatter: 0, ...puff }
@@ -111,6 +141,7 @@ export function particles(stage: LabStage, options: LabParticleOptions = {}) {
     point(puff.velocity, going)
     shade.set(p.color)
     const vary = kind.shines ? 0 : VARIED
+    const top = still || !melts ? NaN : (shares.topAt?.(from.x, from.z) ?? NaN)
     const off = (by: number) => (Math.random() + Math.random() + Math.random() - 1.5) * by
     for (let n = 0; n < Math.min(p.count, max); n++) {
       const i = next
@@ -127,11 +158,21 @@ export function particles(stage: LabStage, options: LabParticleOptions = {}) {
       dense[i] = p.opacity
       seed[i] = Math.random()
       heat[i] = p.heat
+      under[i] = top
     }
   }
-  const shares = stage.scene.userData as LabSceneShares
   const [out, goes] = [new Vector3(), new Vector3()]
   let turn = 0
+  let asked = 0
+  /** They drift over hills and out over water: some at a time are asked again what is under them. */
+  function ground() {
+    const { topAt } = shares
+    if (!topAt || !melts) return
+    for (let n = Math.min(GROUNDED, order.length); n > 0; n--) {
+      const i = order[asked++ % order.length]!
+      under[i] = topAt(at[i * 3]!, at[i * 3 + 2]!) ?? NaN
+    }
+  }
   /** What is solid lets no puff through: one that got in comes out at the nearest side, and goes along with it. */
   function around() {
     const { world } = shares
@@ -186,6 +227,7 @@ export function particles(stage: LabStage, options: LabParticleOptions = {}) {
       order.push(i)
     }
     around()
+    ground()
     // See-through puffs are drawn from the far one to the near one; what shines adds up in any order.
     if (!kind.shines) order.sort((a, b) => depth[b]! - depth[a]!)
     order.forEach((i, n) => {
@@ -195,9 +237,10 @@ export function particles(stage: LabStage, options: LabParticleOptions = {}) {
       const [r, g, b] = tone ? tone(at[i * 3]!, at[i * 3 + 1]!, at[i * 3 + 2]!) : PLAIN
       tint.setXYZW(n, colour[i * 3]! * r, colour[i * 3 + 1]! * g, colour[i * 3 + 2]! * b, dense[i]! * fade)
       state.setXYZW(n, widthOf(wide[i]!, grow[i]!, Number.isFinite(life[i]!) ? part : 0), seed[i]!, age[i]!, heat[i]! * (1 - part) ** 2)
+      rise.setX(n, Number.isFinite(under[i]!) ? at[i * 3 + 1]! - under[i]! : NO_GROUND)
     })
     geometry.setDrawRange(0, order.length)
-    for (const a of [position, tint, state]) {
+    for (const a of [position, tint, state, rise]) {
       a.clearUpdateRanges()
       a.addUpdateRange(0, order.length * a.itemSize)
       a.needsUpdate = true

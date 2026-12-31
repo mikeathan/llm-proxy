@@ -49,6 +49,25 @@ describe('fx.strike', () => {
     expect(widest).toBeCloseTo(s.out.size.windows * 0.1, -1)
     expect(s.out.going).toBe(false)
   })
+  it('is no small atom bomb: a ton of explosive has a cloud and a pace of its own size', () => {
+    const seconds = (kilotons: number) => {
+      const s = scene({ kilotons })
+      s.out.go()
+      let n = 0
+      while (s.out.going && n < 20) { s.run(0.1); n += 0.1 }
+      const cap = s.stage.scene.children.find((c) => (c as Points).isPoints) as Points
+      s.run(15)
+      const [at, heights] = [cap.geometry.attributes.position!, [] as number[]]
+      for (let i = 0; i < cap.geometry.drawRange.count; i++) heights.push(at.getY(i) / 0.1)
+      return { broken: n, high: Math.max(...heights) }
+    }
+    const [ton, city] = [seconds(0.001), seconds(15)]
+    expect(ton.broken).toBeLessThan(4)
+    expect(city.broken).toBeGreaterThan(10)
+    expect(ton.high).toBeLessThan(250)
+    expect(ton.high).toBeGreaterThan(60)
+    expect(city.high).toBeGreaterThan(700)
+  })
   it('sends the front out without ever speeding up, and does not stop it in sight', () => {
     const s = scene({ kilotons: 15 })
     s.out.go()

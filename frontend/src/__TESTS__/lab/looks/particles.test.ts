@@ -79,3 +79,25 @@ describe('puffs in moving air', () => {
     expect(seen(0)).toBeGreaterThan(0.75)
   })
 })
+
+describe('puffs over the ground', () => {
+  const over = (kind: 'smoke' | 'spray', topAt?: (x: number, z: number) => number | null) => {
+    const { stage, run } = labStage()
+    Object.assign(stage.scene.userData, { topAt })
+    const puffs = particles(stage, { kind, max: 10, turbulence: 0, gravity: 0, drag: 0 })
+    run(0.1)
+    puffs.emit({ position: [0, 5, 0], velocity: [10, 0, 0], life: Infinity })
+    run(0.1)
+    const first = puffs.mesh.geometry.attributes.rise!.getX(0)
+    run(1)
+    return [first, puffs.mesh.geometry.attributes.rise!.getX(0)] as const
+  }
+  it('know how high they are over it, also where they drift to', () => {
+    const [first, then] = over('smoke', (x) => (x > 5 ? 3 : 1))
+    expect(first).toBeCloseTo(4)
+    expect(then).toBeCloseTo(2)
+  })
+  it('are nowhere cut or thinned where no ground is known, and drops never are', () => {
+    for (const rise of [...over('smoke'), ...over('smoke', () => null), ...over('spray', () => 0)]) expect(rise).toBeGreaterThan(1e5)
+  })
+})

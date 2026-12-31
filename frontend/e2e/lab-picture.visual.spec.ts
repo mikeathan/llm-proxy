@@ -107,3 +107,15 @@ test('two versions stand beside each other, and the first does not start again',
   await page.locator('[data-test="lab-compare-end"]').click()
   await expect(frames).toHaveCount(1)
 })
+
+test('a stage beside a code pad is shown at once, though no clock of the page says that its first picture is there', async ({ page }) => {
+  await openLab(page, `<div id="box"></div><div id="pad"></div><script>
+const stage = stage3d(document.getElementById('box'), {})
+stage.scene.add(new THREE.Mesh(new THREE.BoxGeometry(2, 2, 2), new THREE.MeshStandardMaterial()))
+stage.fit()
+codepad(document.getElementById('pad'), { code: 'print(1)' })
+</script>`)
+  await openStill(page)
+  // One that is waited for is hidden for eight seconds.
+  await expect(page.locator('[data-test="widget-frame"]').first()).not.toHaveClass(/opacity-0/, { timeout: 4000 })
+})

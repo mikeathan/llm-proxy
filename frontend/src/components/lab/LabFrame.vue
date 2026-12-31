@@ -10,7 +10,7 @@ import { usePictureMost } from "../../composables/lab/usePictureMost"
 import { usePlayer } from "../../composables/lab/usePlayer"
 import { useSpaceToPlay } from "../../composables/lab/useSpaceToPlay"
 import { useResponsiveLayout } from "../../composables/ui/useResponsiveLayout"
-import { hasStage } from "../../domain/labCode"
+import { hasStage, keepsOwnTime } from "../../domain/labCode"
 import { loadFrameLibrary } from "../../services/lab/frameLibrary"
 import { loadCity } from "../../services/lab/cityMap"
 import { errorMessage } from "../../utils/errors"
@@ -69,6 +69,11 @@ function revealAfter(ms: number) {
   clearTimeout(reveal)
   reveal = setTimeout(() => (revealed.value = true), ms)
 }
+/** Shows the picture once its experiment speaks, or at the latest a while after; one without the page's clock never says a thing of its time. */
+function awaitPicture() {
+  spoke.value ||= keepsOwnTime(props.code)
+  revealAfter(keepsOwnTime(props.code) ? LAB_REVEAL_MS : LAB_REVEAL_MOST_MS)
+}
 function faulted(found: WidgetFault | null) {
   if (found) revealed.value = true
   emit("fault", found)
@@ -79,7 +84,7 @@ useSpaceToPlay(player.toggle, () => !!props.keys && moves.value)
 function restart() {
   keep.value = box.value?.offsetHeight ?? 0
   revealed.value = false
-  revealAfter(LAB_REVEAL_MOST_MS)
+  awaitPicture()
   frame.value?.restart()
 }
 function heard(said: LabClock) {
@@ -134,7 +139,7 @@ onMounted(async () => {
     const [text, found] = await Promise.all([loadFrameLibrary(props.code), loadCity(props.code)])
     city.value = found
     library.value = text
-    revealAfter(LAB_REVEAL_MOST_MS)
+    awaitPicture()
   } catch (e) {
     problem.value = errorMessage(e, LAB_NOT_READ)
   }
