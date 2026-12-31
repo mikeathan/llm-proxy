@@ -35,6 +35,8 @@ import type { LabHerdMaker } from '../types/labLife'
 const FIRES = 90
 /** How tall a tree is, in metres: what hides it has to be about as tall. */
 const TREE_TALL = 6
+/** So long after its last step a front that a page sends out is taken to have stopped, in seconds, and so many are followed at once. */
+const [FRONT_S, FRONTS] = [0.5, 8]
 const STYLES: readonly CityStyle[] = ['modern', 'old', 'low']
 /** How many metres across an invented city may be. */
 const WIDTHS = { least: 200, usual: 1500, most: 4000 }
@@ -351,6 +353,17 @@ function city(stage: LabStage, options: LabCityOptions = {}) {
   const field = fieldOf(stage)
   // Page-built things standing in a city are met by what meets its houses.
   ruinsOf(stage)
+  /** The fronts that a page's own `hit` sends out just now. */
+  let fronts: { id: number; x: number; z: number; radius: number; left: number }[] = []
+  /** The id of the front a hit is a step of: one that grows where it was is the same blast, or all that lies loose would be thrown again at each step. */
+  function frontOf(x: number, z: number, radius: number): number {
+    const at = fronts.find((f) => f.left > 0 && radius >= f.radius && Math.hypot(x - f.x, z - f.z) < metre)
+    if (at) { Object.assign(at, { radius, left: FRONT_S }); return at.id }
+    const id = field.next()
+    fronts = [...fronts.filter((f) => f.left > 0), { id, x, z, radius, left: FRONT_S }].slice(-FRONTS)
+    return id
+  }
+  stage.onFrame((dt) => { for (const f of fronts) f.left -= dt })
   const flees = (x: number, z: number, radius: number) => field.frighten(x + root.position.x, z + root.position.z, radius)
   /** Water that runs over a place: what stands in it does not burn, and has the water to do with. */
   const awash = (px: number, pz: number) => { const felt = waterAt(px, pz); return !!felt?.flood && felt.depth > 0 }
@@ -358,13 +371,13 @@ function city(stage: LabStage, options: LabCityOptions = {}) {
   const reachesAt = (hidden?: LabHidden, tall?: number) => (px: number, pz: number) =>
     !hidden?.(px * metre + root.position.x, pz * metre + root.position.z, undefined, tall && tall * metre)
   /** Harms all that stands within a distance of a place, less the farther off; what is hit hard comes down as time goes on. Gives back what was newly harmed. */
-  function struck(x: number, z: number, radius: number, power: number | LabCityForce, reach: number) {
+  function struck(x: number, z: number, radius: number, power: number | LabCityForce, reach: number, id?: number) {
     const blast = typeof power === 'function' ? power : null
     const force = blast ? (px: number, pz: number) => { const d = Math.hypot(px - x, pz - z); return d > radius ? 0 : blast(d) } : forceOf(x, z, radius, power as number, reach)
     const now: LabCityBuilding[] = []
     let any = false
     // A great blast given to `hit` itself is hidden from as one the field tells of. The function is the page's: nothing is written on it.
-    const hidden = blast ? (blast.hidden ?? field.shelter(x + root.position.x, z + root.position.z, blast.near ?? radius, blast.up)) : undefined
+    const hidden = blast ? (blast.hidden ?? field.shelter(x + root.position.x, z + root.position.z, blast.near ?? radius, blast.up, id)) : undefined
     for (const b of houses) {
       const met = force(b.x, b.z)
       if (!harm(b, x, z, met > 0 && hidden?.(b.x + root.position.x, b.z + root.position.z, root.position.y, b.height) ? 0 : met, false, !!blast)) continue
@@ -422,9 +435,10 @@ function city(stage: LabStage, options: LabCityOptions = {}) {
   /** Harms all that stands within a distance of a place, less the farther off, and tells the rest of the scene of it. Gives back what was newly harmed. */
   function hit(x: number, z: number, radius: number, power: number | LabCityForce = 1, reach = Math.max(radius, size / 2)) {
     if ([x, z, radius, typeof power === 'function' ? 0 : power, reach].some((v) => Number.isNaN(Number(v)))) return []
-    const now = struck(x, z, radius, power, reach)
+    const id = frontOf(x, z, radius)
+    const now = struck(x, z, radius, power, reach, id)
     const force = typeof power === 'function' ? power : (far: number) => (far > radius ? 0 : (power as number) * (1 - 0.75 * Math.min(1, far / reach)))
-    field.without(houseReactor, () => field.strike({ id: field.next(), x: x + root.position.x, z: z + root.position.z, radius, force }))
+    field.without(houseReactor, () => field.strike({ id, x: x + root.position.x, z: z + root.position.z, radius, force }))
     return now
   }
   /** The house that stands at a place or a step from it, or none. */
@@ -510,6 +524,7 @@ function city(stage: LabStage, options: LabCityOptions = {}) {
     reset() {
       falling.clear()
       ;[buried, buriedAt] = [0, '']
+      fronts = []
       table.clear()
       shake.reset()
       houses.forEach((b, k) => { if (b.stands !== b.height && k < buildings.length) changed.add(k); b.harm = 0; b.stands = b.height })

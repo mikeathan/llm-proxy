@@ -60,8 +60,9 @@ export interface LabField {
   /** `early` digs before what was registered without it: a city before the land round it. */
   add(reactor: LabReactor, early?: boolean): void
   strike(cause: LabCause): void
-  /** What is behind something from a blast that goes off there, `near` being how far it brings down what stands. */
-  shelter(x: number, z: number, near: number, up?: number): LabHidden
+  /** What is behind something from a blast that goes off there, `near` being how far it brings down what stands. With the blast's `id`, its answers are kept
+   * for the next time it is told of. */
+  shelter(x: number, z: number, near: number, up?: number, id?: number): LabHidden
   dig(x: number, z: number, radius: number): void
   ignite(x: number, z: number): void
   fire(x: number, z: number, within: number): { x: number; z: number } | null

@@ -54,7 +54,11 @@ export function fieldOf(stage: LabStage, clock = (globalThis as { labClock?: Lab
     const make = () => shelterOf(stage.scene, metre(), x, z, up, shares.land?.heightAt)
     if (id === undefined) return make()(near)
     const of = `${id} ${x} ${z} ${up}`
-    if (shade?.of !== of) shade = { of, shelter: make() }
+    if (shade?.of !== of) {
+      // A harm that is remembered still holds the one before: it keeps no thousands of answers for the few it will be asked.
+      shade?.shelter.forget()
+      shade = { of, shelter: make() }
+    }
     return shade.shelter(near)
   }
   /** Whether one who stands there is taken by a harm: within what it brings down, while it arrives, and not behind something. */
@@ -122,7 +126,7 @@ export function fieldOf(stage: LabStage, clock = (globalThis as { labClock?: Lab
       quiet.add(reactor)
       try { run() } finally { if (!was) quiet.delete(reactor) }
     },
-    shelter: (x, z, near, up = 0) => hiddenFrom(x, z, near, up),
+    shelter: (x, z, near, up = 0, id) => hiddenFrom(x, z, near, up, id),
     next: () => ++ids,
     clear() { harms = []; shade = null; moving = 0 },
   }

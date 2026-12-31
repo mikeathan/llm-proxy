@@ -173,7 +173,7 @@ function harmedGround(town: Record<string, any>): boolean {
 
 describe('what is behind something from a blast', () => {
   it.each([
-    ['nothing', 0, true], ['a hill', 0, false], ['a wall', 0, false], ['a wall', 300, true], ['a hill', 300, true],
+    ['nothing', 0, true], ['a hill', 0, false], ['a wall', 0, false], ['a wall', 3000, true], ['a hill', 300, true], ['a wall', 5, false],
   ] as [Screen, number, boolean][])('with %s before it, and the blast %i m up, is reached: %s', async (screen, up, reached) => {
     const s = await behind(screen)
     const at = s.crate.position.clone()
@@ -213,5 +213,26 @@ describe('the ground of a land behind a hill of it', () => {
     }
     expect(burnt(10, 35)).toBeGreaterThan(0.3)
     expect(burnt(80, 120)).toBe(0)
+  })
+})
+
+// A page's own front is told of at every step (city.hit): it is one blast, or what lies loose is thrown again at each.
+describe('a front that a page sends out with city.hit', () => {
+  it('is one cause while it grows, and another after it has stopped, or elsewhere', async () => {
+    const { stage, run } = labStage()
+    Object.assign(stage.scene.userData, { metre: 1 })
+    const town = city(stage, { seed: 7, size: 150, width: 150, ground: false })
+    const ids: number[] = []
+    fieldOf(stage).add({ react: (cause) => { ids.push(cause.id) } })
+    const last = () => ids[ids.length - 1]!
+    for (let r = 10; r <= 60; r += 10) { town.hit(0, 0, r); town.hit(70, 70, r); run(1 / 60) }
+    expect(new Set(ids).size).toBe(2)
+    const first = new Set(ids)
+    run(2)
+    town.hit(0, 0, 70)
+    expect(first.has(last())).toBe(false)
+    const second = last()
+    town.hit(0, 0, 20)
+    expect(last()).not.toBe(second)
   })
 })
