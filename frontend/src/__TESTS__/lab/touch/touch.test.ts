@@ -1,4 +1,4 @@
-import { BoxGeometry, Color, Group, InstancedMesh, Matrix4, Mesh, MeshBasicMaterial, PerspectiveCamera, PlaneGeometry, Scene, Vector2, Vector3 } from 'three'
+import { BoxGeometry, Color, Group, InstancedMesh, Matrix4, Mesh, MeshBasicMaterial, MeshStandardMaterial, PerspectiveCamera, PlaneGeometry, Scene, Vector2, Vector3 } from 'three'
 import { describe, expect, it, vi } from 'vitest'
 import { touchOf } from '../../../lab/touch/touch'
 import type { LabSceneShares, LabStage, LabStep } from '../../../types/lab'
@@ -175,6 +175,38 @@ describe('a tap on a scene', () => {
     }
     expect(boat.position.z).toBeLessThan(-1)
     expect(boat.position.x).toBeCloseTo(0.9)
+  })
+
+  it('lets a pushed boat run up against a pier and a beach, and through neither', () => {
+    const drift = (more: (m: ReturnType<typeof made>) => void) => {
+      const m = made()
+      const boat = box()
+      boat.userData.afloat = true
+      m.scene.add(boat)
+      more(m)
+      m.touch('push', middle)
+      for (let i = 0; i < 60; i++) m.step(0.1)
+      return boat.position.z
+    }
+    expect(drift(() => {})).toBeLessThan(-4)
+    const pier = new Mesh(new BoxGeometry(8, 4, 1), new MeshStandardMaterial())
+    pier.position.set(0, 1, -3.5)
+    const atPier = drift(({ scene }) => scene.add(pier))
+    expect(atPier).toBeLessThan(-0.5)
+    expect(atPier).toBeGreaterThanOrEqual(-2)
+    const ashore = drift(({ shares }) => { shares.water = (_x, z) => ({ depth: z > -2 ? 1 : 0, top: 1, land: 0 }) as ReturnType<NonNullable<LabSceneShares['water']>> })
+    expect(ashore).toBeLessThan(-1)
+    expect(ashore).toBeGreaterThanOrEqual(-2)
+  })
+
+  it('asks a land a few thousand times at most for a tap at the sky, and finds a far hill to the metre', () => {
+    const { shares, touch } = made()
+    const heightAt = vi.fn((_x: number, _z: number) => -1e6)
+    shares.land = { heightAt, metre: 1 } as unknown as LabSceneShares['land']
+    expect(touch('push', middle).words).toBe('Nothing there')
+    expect(heightAt.mock.calls.length).toBeLessThan(4000)
+    heightAt.mockImplementation((_x, z) => (z < -3000 ? 50 : -10))
+    expect(touch.find(middle)!.at.z).toBeCloseTo(-3000, 0)
   })
 
   it('takes what drifts just beside the tap', () => {

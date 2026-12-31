@@ -1,5 +1,6 @@
 import { ruinsOf } from './ruin'
 import { fieldOf } from '../field/field'
+import { footingOf } from '../field/footing'
 import { IcosahedronGeometry, Mesh, MeshStandardMaterial, PointLight, Vector3 } from 'three'
 import { bombSize, meteorSize } from './blastSize'
 import { burst } from '../burst/burst'
@@ -94,6 +95,7 @@ export function strike(stage: LabStage, given: LabStrikeOptions = {}, clock = (g
   const shares = stage.scene.userData as LabSceneShares
   const ruins = ruinsOf(stage)
   const field = fieldOf(stage, clock)
+  const footing = footingOf(stage.scene)
   let shot = 0
   let options: LabStrikeOptions = given ?? {}
   let size = sizeOf(options)
@@ -313,6 +315,10 @@ export function strike(stage: LabStage, given: LabStrikeOptions = {}, clock = (g
     reset()
     shape = measures()
     at.copy(vec(options.at))
+    // It goes off on what is there: a page seldom knows how high its land is, and under a hill nothing of it was seen.
+    const water = shares.water?.(at.x, at.z) ?? shares.sea?.(at.x, at.z)
+    const surface = Math.max(footing(at.x, at.z), water && water.depth > 0 ? water.top : -Infinity)
+    at.y = shares.land || shares.city ? surface : Math.max(at.y, surface)
     draw()
     if (!meteor()) return detonate()
     falling = 0

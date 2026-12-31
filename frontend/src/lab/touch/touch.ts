@@ -16,8 +16,11 @@ const [FELLS, SPLASH, FAST] = [2.5, 0.8, 6]
 /** A tap that misses a small thing that moves by so much of the picture's half height still takes it. */
 const NEAR = 0.06
 const AROUND = [[1, 0], [-1, 0], [0, 1], [0, -1], [0.7, 0.7], [-0.7, 0.7], [0.7, -0.7], [-0.7, -0.7]] as const
-/** A ray is followed over land and city in steps of this many metres, and no farther than so many steps. */
-const [STEP, STEPS] = [0.5, 40_000]
+/** A ray is followed over land and city in steps of this many metres, longer ones farther off by so much of the way, and no farther than so many metres: a tap
+ *  at the sky in steps of one length asked the land forty thousand times. */
+const [STEP, STRIDE, FARTHEST] = [0.5, 0.002, 20_000]
+/** So many times the step that went under the ground is halved, to find where. */
+const HALVES = 6
 
 const drawnByShader = (mesh: Mesh) => [mesh.material].flat().some((m) => m instanceof ShaderMaterial)
 const done = (words: string): LabTouched => ({ done: true, words })
@@ -39,15 +42,15 @@ export function touchOf(stage: LabStage, clock = (globalThis as { labClock?: Lab
     return singles
   }
 
-  /** The meshes of the scene that the ray meets; a backdrop is looked through unless it is water or grows there, or `all` are asked for: then only what a shader draws is, such as a sky. */
-  function meets(all: boolean): LabTouch[] {
+  /** The meshes of the scene that the ray meets; a backdrop is looked through unless it is water or grows there, or `all` are asked for: then only what a shader draws is, such as a sky. `only` leaves out others. */
+  function meets(all: boolean, only: (o: Object3D) => boolean = () => true): LabTouch[] {
     const found: Mesh[] = []
     const visit = (o: Object3D) => {
       // What has been broken lies there: a tap goes through it.
       if (!o.visible || o.userData.rubble) return
       const { backdrop, water, grows } = o.userData
       // What is not drawn, such as a box a city is framed by, is not there to be touched.
-      if ((o as Mesh).isMesh && (water || grows || ((!backdrop || (all && !drawnByShader(o as Mesh))) && [(o as Mesh).material].flat().every(isThere)))) found.push(o as Mesh)
+      if ((o as Mesh).isMesh && (water || grows || ((!backdrop || (all && !drawnByShader(o as Mesh))) && [(o as Mesh).material].flat().every(isThere))) && only(o)) found.push(o as Mesh)
       o.children.forEach(visit)
     }
     visit(scene)
@@ -79,6 +82,8 @@ export function touchOf(stage: LabStage, clock = (globalThis as { labClock?: Lab
     if (hit && hit.on !== 'water' && hit.on !== 'land') return hit
     for (const [x, y] of AROUND) {
       ray.setFromCamera(new Vector2(at.x + (x * NEAR) / camera.aspect, at.y + y * NEAR), camera)
+      // Whether anything loose is there at all is soon known; only then is it asked what stands before it.
+      if (!thingSeen() && !meets(false, floats).length) continue
       const other = nearest()
       if (other && loose(other)) return other
     }
@@ -86,28 +91,40 @@ export function touchOf(stage: LabStage, clock = (globalThis as { labClock?: Lab
     return hit
   }
 
-  /** Where the ray first goes under what `top` says stands there. */
-  function under(top: (x: number, z: number) => number): { at: Vector3; away: number } | null {
-    const { origin, direction } = ray.ray
+  /** Where the ray first goes under what `top` says stands there, no farther than `most`: what is met before that hides it. */
+  function under(top: (x: number, z: number) => number, most: number): { at: Vector3; away: number } | null {
     const at = new Vector3()
-    for (let i = 1; i < STEPS; i++) {
-      const away = i * STEP * metre()
-      at.copy(origin).addScaledVector(direction, away)
+    const isUnder = (away: number) => {
+      ray.ray.at(away, at)
       const height = top(at.x, at.z)
-      if (Number.isFinite(height) && at.y <= height) return { at, away }
+      return Number.isFinite(height) && at.y <= height
+    }
+    const step = STEP * metre()
+    const far = Math.min(most, FARTHEST * metre())
+    for (let [last, away] = [0, step]; away <= far; [last, away] = [away, away + Math.max(step, away * STRIDE)]) {
+      if (!isUnder(away)) continue
+      for (let i = 0; i < HALVES && away - last > step / 2; i++) {
+        const half = (last + away) / 2
+        if (isUnder(half)) away = half
+        else last = half
+      }
+      return { at: ray.ray.at(away, new Vector3()), away }
     }
     return null
   }
 
+  const thingSeen = () => shares.world?.look?.(ray.ray.origin, ray.ray.direction)
+
   function nearest(everything = false): LabTouch | null {
     const all = meets(everything)
-    const seen = shares.world?.look?.(ray.ray.origin, ray.ray.direction)
+    const seen = thingSeen()
     // The same thing is met as a mesh too: the world knows more of it, so it goes first by a little.
     if (seen?.thing) all.push({ on: 'thing', away: seen.away - STEP * metre(), at: ray.ray.at(seen.away, new Vector3()), thing: seen.thing })
     const { city, land } = shares
-    const house = city && under((x, z) => city.topAt(x, z))
+    const most = Math.min(Infinity, ...all.map(({ away }) => away))
+    const house = city && under((x, z) => city.topAt(x, z), most)
     if (house) all.push({ on: 'city', ...house })
-    const ground = !city && land && under((x, z) => land.heightAt(x, z))
+    const ground = !city && land && under((x, z) => land.heightAt(x, z), most)
     if (ground) all.push({ on: 'land', ...ground })
     return all.sort((a, b) => a.away - b.away)[0] ?? null
   }

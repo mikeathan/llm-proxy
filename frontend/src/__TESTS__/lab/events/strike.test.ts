@@ -1,4 +1,4 @@
-import { type Mesh, PerspectiveCamera, type Points, Scene, Vector3 } from 'three'
+import { type Mesh, PerspectiveCamera, type PointLight, type Points, Scene, Vector3 } from 'three'
 import { describe, expect, it, vi } from 'vitest'
 import { strike } from '../../../lab/events/strike'
 import { fieldOf } from '../../../lab/field/field'
@@ -48,6 +48,17 @@ describe('fx.strike', () => {
     const widest = Math.max(...(s.city.hit.mock.calls as unknown as number[][]).map((c) => c[2]!))
     expect(widest).toBeCloseTo(s.out.size.windows * 0.1, -1)
     expect(s.out.going).toBe(false)
+  })
+  it('goes off on the ground or the water that is there, whatever height the page gave', () => {
+    const heightOf = (more: (shares: LabSceneShares) => void) => {
+      const s = scene({ kilotons: 1, at: [5, 0, 5] })
+      more(s.stage.scene.userData as LabSceneShares)
+      s.out.go()
+      return (s.stage.scene.children.find((c) => (c as PointLight).isPointLight && c.position.x === 5) as PointLight).position.y
+    }
+    const flat = heightOf(() => {})
+    expect(heightOf((shares) => { shares.city!.ground.heightAt = () => 40 })).toBeCloseTo(flat + 40)
+    expect(heightOf((shares) => { shares.water = () => ({ depth: 3, top: 7, land: 4 }) as ReturnType<NonNullable<LabSceneShares['water']>> })).toBeCloseTo(flat + 7)
   })
   it('is no small atom bomb: a ton of explosive has a cloud and a pace of its own size', () => {
     const seconds = (kilotons: number) => {
