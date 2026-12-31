@@ -1,6 +1,6 @@
 import type { LabHidden } from './field'
 import type { LabField } from './field'
-import type { BufferGeometry, Color, ColorRepresentation, DirectionalLight, MeshStandardMaterialParameters, Object3D, PerspectiveCamera, Scene, Vector3, WebGLRenderer } from 'three'
+import type { DataTexture, BufferGeometry, Color, ColorRepresentation, DirectionalLight, MeshStandardMaterialParameters, Object3D, PerspectiveCamera, Scene, Vector3, WebGLRenderer } from 'three'
 import type { OrbitControls } from 'three/examples/jsm/controls/OrbitControls.js'
 import type { ScriptBuildStage, ScriptBuildView } from '../agentHousekeeping'
 import type { LabLandShare } from './land'
@@ -384,6 +384,15 @@ export interface LabFloatOptions {
 export interface LabShipOptions { kind?: 'cargo' | 'tanker' | 'cruise' | 'yacht' | 'fishing' | 'sailing'; length?: number; color?: ColorRepresentation }
 export interface LabVehicleOptions { kind?: 'car' | 'truck' | 'bus'; color?: ColorRepresentation }
 
+/** A photograph whose grain is laid on surfaces (looks/grain.ts). */
+export type LabPhoto = 'concrete' | 'stone' | 'wood' | 'asphalt' | 'earth'
+export interface LabPhotos {
+  /** Its grain as a picture, half grey until it has been read. */
+  texture(name: LabPhoto): DataTexture
+  /** Calls with its grain, at once or when it has been read; never if it cannot be. */
+  when(name: LabPhoto, use: (grain: Float32Array) => void): void
+}
+export interface LabPhotoHeld { texture: DataTexture; grain?: Float32Array; waiting: ((grain: Float32Array) => void)[] }
 export type LabSurface = 'brick' | 'concrete' | 'stone' | 'wood' | 'metal' | 'rust' | 'tiles' | 'panels' | 'asphalt' | 'grass' | 'earth' | 'fabric' | 'marble'
 /** Its two colours, how often it repeats on a shape that keeps its own texture places, and anything else a MeshStandardMaterial takes. */
 export interface LabSurfaceOptions extends Omit<MeshStandardMaterialParameters, 'color'> { color?: ColorRepresentation; color2?: ColorRepresentation; repeat?: number }

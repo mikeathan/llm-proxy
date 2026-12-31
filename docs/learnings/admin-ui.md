@@ -449,3 +449,8 @@ eval, audit or merged phase teaches something (newest last within each section).
 - **2026-12-31, Lab, warm-up** — a mesh hidden until it has its shape was hidden again for good: `lab/stage/warm.ts` shows hidden meshes while it warms and
   hides what it found hidden. Start it with a triangle of no size instead. No test saw that all roads were gone: look at the picture after a change to meshes.
 
+- **2026-12-31, Lab, textures** — the frame's CSP loads only `data:`, so a photograph is inside the library (`?inline`), decoded in the frame and laid as
+  grain only (`lab/looks/grain.ts`): whole photographs fought the colours and joints a scene asks for. A copy of a texture (another repeat) has its own version
+  and must be marked for a new upload too. The photographs are in the scene part, once, for effects and city alike.
+- **2026-12-31, Lab, blast reach** — a named air burst at 15 kt flattens about 2 km and breaks windows much farther; one bomb model for ground and air bursts left
+  people unharmed a few kilometres off (`lab/events/blastSize.ts`).

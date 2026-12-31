@@ -1,4 +1,5 @@
 import { Color, DataTexture, DoubleSide, FloatType, MeshDepthMaterial, MeshStandardMaterial, RGBAFormat, Vector2 } from 'three'
+import { grainFor } from '../looks/grain'
 import type { CityLook, CityTable } from '../../types/lab/city'
 
 // How a city looks (ADR-0192): windows, shop fronts, glass and roofs worked out for each point from the metres it stands at, so no picture is needed and a wall
@@ -63,11 +64,14 @@ vec3 roomBehind(vec2 at, vec3 ray, vec2 size, float one) {
 `
 
 const PAINT = `
+  // The grain of a photograph of plaster, by the metres of the wall or of the roof (looks/grain.ts).
+  float rough1 = 1.0 + (texture2D(photo, (vLook.y > 1.5 ? vWorld.xz / unit : vWall) / 3.0).r * 1.992 - 1.0) * 2.4;
   glassy = 0.0; mirror = vec3(0.0); lamps = vec3(0.0);
   float run = vLook.x, kind = vLook.y, seed = vLook.z, top = vLook.w, harm = vDone.x, up = vWall.y;
   vec3 wall = mix(diffuseColor.rgb, vTint.rgb, vTint.a);
   // Nothing that stands in the air for years keeps its full colour.
   wall = mix(vec3(dot(wall, vec3(0.3, 0.55, 0.15))), wall, 0.8);
+  if (!(kind > 0.5 && kind < 1.5)) wall *= rough1;
   vec3 base = wall;
   float manner = isGlassKind(kind) ? 0.9 : fract(seed * 23.7);
   bool isWall = kind < 1.5, isGlass = kind > 0.5 && kind < 1.5, isRoof = kind > 1.5 && kind < 2.5;
@@ -160,10 +164,10 @@ export function lookOf(table: CityTable, air: { top: Color; horizon: Color }, me
   const moved = { table: { value: table.texture }, sway }
   const walls = new MeshStandardMaterial({ vertexColors: true, roughness: 0.88, side: DoubleSide })
   walls.onBeforeCompile = (s) => {
-    Object.assign(s.uniforms, moved, { night, low, unit: { value: metre }, skyTop: { value: air.top }, skyLow: { value: air.horizon } })
+    Object.assign(s.uniforms, moved, { night, low, photo: { value: grainFor('concrete') }, unit: { value: metre }, skyTop: { value: air.top }, skyLow: { value: air.horizon } })
     s.vertexShader = s.vertexShader.replace('#include <common>', `#include <common>${PLACE}\nattribute vec2 wall; attribute vec4 look;${PARTS}`)
       .replace('#include <begin_vertex>', `#include <begin_vertex>\nvWall = wall; vLook = look;${MOVE}\nvDone = done; vTint = tableAt(1.0); vWear = tableAt(2.0); vStreet = transformed.y; vWorld = (modelMatrix * vec4(transformed, 1.0)).xyz;`)
-    s.fragmentShader = s.fragmentShader.replace('#include <common>', `#include <common>\nuniform vec3 skyTop; uniform vec3 skyLow; uniform float night; uniform float low; uniform float unit;${PARTS}${HELP}${ROOM}\nbool isGlassKind(float k) { return k > 0.5 && k < 1.5; }\nfloat glassy; vec3 mirror; vec3 lamps;`)
+    s.fragmentShader = s.fragmentShader.replace('#include <common>', `#include <common>\nuniform vec3 skyTop; uniform vec3 skyLow; uniform float night; uniform float low; uniform float unit; uniform sampler2D photo;${PARTS}${HELP}${ROOM}\nbool isGlassKind(float k) { return k > 0.5 && k < 1.5; }\nfloat glassy; vec3 mirror; vec3 lamps;`)
       .replace('#include <color_fragment>', `#include <color_fragment>\nif (vStreet < -0.5) discard;${PAINT}`)
       .replace('#include <roughnessmap_fragment>', 'float roughnessFactor = mix(roughness, 0.25, glassy);')
       .replace('#include <opaque_fragment>', 'outgoingLight = mix(outgoingLight, mirror, glassy * (1.0 - night * 0.8)) + lamps;\n#include <opaque_fragment>')
