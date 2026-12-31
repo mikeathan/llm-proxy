@@ -27,6 +27,19 @@ describe('the height of a water', () => {
   })
 })
 
+describe('a sea and its sky', () => {
+  it.each(['before', 'after'])('meet at the horizon in one colour, the sky made %s it', (when) => {
+    const { stage } = labStage()
+    const { fx } = globalThis as unknown as { fx: { sky: Water } }
+    const pale = () => fx.sky(stage, { horizon: '#c9a58f', clouds: 0 } as never)
+    if (when === 'before') pale()
+    const { mesh } = water(stage, { size: 40, cells: 20, ground: () => -3 })
+    if (when === 'after') pale()
+    mesh.onBeforeRender()
+    expect(mesh.material.uniforms.horizon.value.getHexString()).toBe('c9a58f')
+  })
+})
+
 describe('a sea with nothing moving on it', () => {
   it('is not worked out nor sent to the card again until something is done to it', () => {
     const { stage, run } = labStage()

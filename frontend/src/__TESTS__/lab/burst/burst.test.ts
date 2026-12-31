@@ -1,6 +1,6 @@
-import { BoxGeometry, Mesh, MeshStandardMaterial, PointLight, Vector3 } from 'three'
+import { BoxGeometry, type Color, Mesh, MeshStandardMaterial, PointLight, SRGBColorSpace, Vector3 } from 'three'
 import { beforeEach, describe, expect, it, vi } from 'vitest'
-import { burst } from '../../../lab/burst/burst'
+import { burst, cloudOf } from '../../../lab/burst/burst'
 import type { LabFrameClock, LabSceneShares } from '../../../types/lab'
 import type { LabBurstOptions } from '../../../types/lab/burst'
 import { labStage } from '../../helpers/labStage'
@@ -26,6 +26,18 @@ function scene(options: LabBurstOptions = {}, shares: Partial<LabSceneShares> = 
   const light = () => { let sum = 0; stage.scene.traverse((o) => { if (o instanceof PointLight) sum += o.intensity }); return sum }
   return { scene: stage.scene, out, run, places, highest, light, restart: () => { for (const r of restarts) r() } }
 }
+
+describe('the colour of what hangs in the air', () => {
+  const own = ['#857c73', '#a0968b', '#bab0a4']
+  const bright = (c: Color) => c.getHSL({ h: 0, s: 0, l: 0 }, SRGBColorSpace).l
+  it('is that of the stuff, paler: dark rock makes grey ash and not a black shape', () => {
+    for (const rock of ['#000000', '#1a1614', '#3f3a36']) for (const c of cloudOf(rock, own)) expect(bright(c)).toBeGreaterThan(0.28)
+  })
+  it('is as it was asked where that is not darker, and the usual where nothing was', () => {
+    expect(cloudOf('#eef3f5', own).map((c) => c.getHexString())).toEqual(Array(3).fill('eef3f5'))
+    expect(cloudOf(undefined, own).map((c) => `#${c.getHexString()}`)).toEqual(own)
+  })
+})
 
 describe('a burst', () => {
   it('throws what it throws about as high as it was asked to, whatever the gravity of the scene', () => {

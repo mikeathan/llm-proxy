@@ -1,7 +1,7 @@
 ---
 id: SPEC-003
 title: Admin UI (formerly Discovery Panel)
-version: "2.203"
+version: "2.204"
 status: stable
 last_updated: 2026-12-31
 constitution_references: []
@@ -13,6 +13,12 @@ supersedes:
 
 ## Changelog
 
+- **2.204 (2026-12-31)** — **The Lab: rules in metres and proportions, held by laws over generated scenes (amends 2.203; plan `lab-one-engine`).** (a) *Water.* It loses speed on dry land by the depth and the
+  scene's metre, soaks only where it nearly stands, and a wave breaks white by its slope against its own speed, not by a size in units. A flood goes on over the land beyond the water's square. A lake never stands above the lowest way over its dam, whatever tower is on it. A lake that its hills do not
+  close in is lowered until they do. Water made before a city or a sky takes both on. (b) *City on a land* (`ground: false`): the order of the calls makes no difference; ground is made where the land bears less than a third of it;
+  a house needs level ground under its middle too, and paving lies only round houses the land bears. A coast is dry and low in its middle. (c) *Clouds.* Smoke, ash and steam shade themselves and take light from
+  the sky; what a burst throws up is paler than the stuff its page names; flames are tongues without an edge, and a near one partly hides what is behind it, so that a deep front keeps its colour; a wildfire's smoke comes evenly and is not cut short. (d) *Land.* Its squares are cut along the ridge or shore that crosses them, and crests
+  are worn round; crowns of woods no longer lie in squares. A land's own sky also comes in a scene with weather. (e) *Builder.* A scene gets no rings, zones, arrows or labels drawn into it unless the request asks for them.
 - **2.203 (2026-12-31)** — **The Lab: things meet by themselves in any scene (ADR-0217; amends 2.202).** (a) *Solid.* Loose things of `fx.world` meet the land as it is drawn, trees, rocks, houses and
   whatever the page built, without the page adding it; people, animals, cars, lava, bursts and rubble ask the same answers. See-through and unlit (`MeshBasicMaterial`) shapes and
   `userData.unsolid` stop nothing. (b) *Heavy hits* fell trees and bring down houses. (c) *Water* goes round what a page stands in it. (d) *Streets.* Cars keep their distance, share

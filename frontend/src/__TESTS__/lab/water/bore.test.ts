@@ -6,7 +6,7 @@ const n = 16
 const flood = ({ front = 8, deep = 1.5, ahead = 0, speed = 4 } = {}) => {
   const depth = new Float32Array(n * n).map((_v, i) => (i % n < front ? deep : ahead))
   const runs = new Float32Array(n * n * 2).map((_v, i) => (i % 2 ? 0 : speed))
-  return { n, cell: 1, film: 0.02, depth, rest: new Float32Array(n * n), runs }
+  return { n, cell: 1, gravity: 9.8, film: 0.02, depth, rest: new Float32Array(n * n), runs }
 }
 const at = (x: number) => 8 * n + x
 

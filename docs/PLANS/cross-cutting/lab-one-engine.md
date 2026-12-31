@@ -189,7 +189,25 @@ the dam adds the 16 rocks its page makes itself.
 
 The map that rain runs along is worked out once: about 40 ms in Node on the desktop, so a phone may hitch once, for some 0.2 s, as the scene opens.
 
+## Laws over generated scenes (2026-12-31)
+
+**Why faults came back after the one engine.** Four causes, each found under several of the owner's reports: the *order* of a page's calls changed the result (a town built after the water stood in the sea); rules were in
+*units* and not in metres or proportions (a wave broke white in one scene and never in a larger one); each part was right up to its *edge* and nobody owned what lay beyond it (the flood ended in a wall); and nothing checked
+a scene that had not been looked at.
+
+**The way of working.** A reported fault first becomes a law in `frontend/src/__TESTS__/lab/laws/`, over scenes made up from what a page may ask for (form, seed, size, water, town, order); then the engine is mended until
+the law holds for all of them; no number is tuned to one picture. As in the generators and water of games: rules by invariants with the bad seeds kept, breaking by proportion, sites by slope and water.
+
+- `town.test.ts`: dry ground of its own height, nothing of it hangs, the same in either order (8 forms, 4 seeds each).
+- `water.test.ts`: the same at another scale and grid; a wave has a face and breaks; a dam's lake is level and held, then runs its valley.
+- `edge.test.ts`: no step where the water's square ends (12 scenes).
+
+**Looked at in the browser:** all 11 forms, 9 climates and 5 places, a coast city in rain with a wave, storm, blizzard and dust: no errors, 60 pictures a second on the desktop chip; seven of them at phone size, the same. Script for
+the water per frame, before and after: a wave 6.0 to 3.0 ms, at phone size 4.5 to 2.5, a dam 6.1 to 3.5 (Node on the desktop, three runs each, the same within 0.1).
+
 ## Remaining Work
+
+0. Laws still without a test: how high a flood may run up, that water is neither made nor lost beside its edges, the extent of the water, and the looks (smoke, sky, relief), which were judged by eye.
 
 1. A look on a real phone and in Safari, and a build by a real model with the new prompt. Only the owner can.
 2. Seen in pictures and left: the forest fire page's smoke is one dark ball (the page sets it); a small patch of sea colour on a steep bank of the

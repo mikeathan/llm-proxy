@@ -5,9 +5,12 @@ import type { Lake, LabFlowingWater, LabIncomingWave, LabWaterOptions, LabWaterS
 // sqrt(g·depth), so it slows and steepens as it nears a shore, runs up over land, goes round an island and drains back, with none of it scripted.
 
 export const G = 9.8
-/** What is left of a flow after a sixtieth of a second: over land that is dry at rest, which is rough, and over the sea, which hardly slows a long wave at all.
- * Counted by time, so that a slow computer's larger steps come to the same. */
-const [ROUGH, OPEN] = [0.998, 0.9999]
+/** What is left of a flow after a sixtieth of a second over the sea, which hardly slows a long wave at all. Counted by time, so that a slow computer's larger
+ * steps come to the same. */
+const OPEN = 0.9999
+/** How rough land is that is dry at rest, after Manning (the square of 0.035: fields and scattered stones). It holds back a thin sheet far more than deep water:
+ * with one share for every depth, a flood from a broken dam came to a stop in the middle of its valley. */
+const ROUGH = 0.0012
 const TICKS = 60
 /** The share of a cell a wave may cross in one step before the sums stop being right, and the most steps in one picture. */
 const COURANT = 0.45
@@ -27,6 +30,8 @@ const FLAT = 1e-3
 /** The longest front of a wave, as a share of the size: a longer one would let nothing happen for a long time. What comes behind its top is as long as was asked,
  * up to the second share. A front begins this many of its lengths ahead of the top. */
 const WIDEST = 0.125
+/** Nor longer than so many times its height: a wave of 12 metres that rose over hundreds was not seen to come, only the sea to stand higher. */
+const FACE = 4
 const LONGEST = 1.5
 const AHEAD = 2
 /** How far back the front of a wave still lifts the water at the edge, in its lengths, before it is over. */
@@ -43,6 +48,8 @@ const SEEPS = 0.03
 /** The most a film of water is, in metres, and the least it can be for the edge of the water to be drawn. */
 const FILM_METRES = 0.4
 const LEAST_FILM = 2 * DRY
+/** It seeps away where it stands, not where it runs: faster than this share of the speed of a film's own waves. A flood lost its front as it went. */
+const RUNS = 0.3
 
 /** How deep a wet film is in a scene where a metre is so long; the usual share of the size where nobody knows. */
 export const filmOf = (size: number, metre?: number) => (metre ? Math.min(FILM * size, Math.max(LEAST_FILM, FILM_METRES * metre)) : FILM * size)
@@ -59,37 +66,45 @@ export function shallowWater(size: number, n: number, level: number, ground: Non
   const rest = new Float32Array(n * n)
   const xOf = (i: number) => (i % n) * cell - size / 2
   const zOf = (i: number) => Math.floor(i / n) * cell - size / 2
-  const atLevel: number[] = []
-  for (let i = 0; i < land.length; i++) {
-    const [x, z] = [xOf(i), zOf(i)]
-    // One place without a height would spoil all of the water, little by little.
-    land[i] = Number(ground(x, z)) || 0
-    // Only a flat floor: where a beach comes out of the sea it passes the same level, and would be given a ditch along the whole shore.
-    const flat = () => [ground(x + cell, z), ground(x - cell, z), ground(x, z + cell), ground(x, z - cell)].filter((h) => Math.abs(h - land[i]!) < FLAT * cell).length > 2
-    if (Math.abs(land[i]! - level) < AT_LEVEL * size && flat()) atLevel.push(i)
-  }
-  // Where the floor goes down into a sea elsewhere, what lies flat above the water is land: a town on a coast, a few metres up.
-  const hasSea = land.some((h) => h < level - AT_LEVEL * size)
-  const dug = atLevel.filter((i) => !hasSea || land[i]! <= level)
-  // As the array holds it: a cell already dug must not look a little higher than the bottom.
-  const bottom = Math.fround(level - SHELF * size)
-  for (const i of dug) land[i] = bottom
-  // What goes down from such a floor begins at its depth: left as it was, its slope showed as a line of shallows round the floor.
-  for (let i = dug.pop(); i !== undefined; i = dug.pop()) {
-    const x = i % n
-    for (const j of [x > 0 ? i - 1 : -1, x < n - 1 ? i + 1 : -1, i - n, i + n]) {
-      if (j < 0 || j >= land.length || land[j]! > level || land[j]! <= bottom) continue
-      land[j] = bottom
-      dug.push(j)
+  /** Reads the land, and lays the still sea on it. */
+  function lay() {
+    const atLevel: number[] = []
+    for (let i = 0; i < land.length; i++) {
+      const [x, z] = [xOf(i), zOf(i)]
+      // One place without a height would spoil all of the water, little by little.
+      land[i] = Number(ground(x, z)) || 0
+      // Only a flat floor: where a beach comes out of the sea it passes the same level, and would be given a ditch along the whole shore.
+      const flat = () => [ground(x + cell, z), ground(x - cell, z), ground(x, z + cell), ground(x, z - cell)].filter((h) => Math.abs(h - land[i]!) < FLAT * cell).length > 2
+      if (Math.abs(land[i]! - level) < AT_LEVEL * size && flat()) atLevel.push(i)
     }
+    // Where the floor goes down into a sea elsewhere, what lies flat above the water is land: a town on a coast, a few metres up.
+    const hasSea = land.some((h) => h < level - AT_LEVEL * size)
+    const dug = atLevel.filter((i) => !hasSea || land[i]! <= level)
+    // As the array holds it: a cell already dug must not look a little higher than the bottom.
+    const bottom = Math.fround(level - SHELF * size)
+    for (const i of dug) land[i] = bottom
+    // What goes down from such a floor begins at its depth: left as it was, its slope showed as a line of shallows round the floor.
+    for (let i = dug.pop(); i !== undefined; i = dug.pop()) {
+      const x = i % n
+      for (const j of [x > 0 ? i - 1 : -1, x < n - 1 ? i + 1 : -1, i - n, i + n]) {
+        if (j < 0 || j >= land.length || land[j]! > level || land[j]! <= bottom) continue
+        land[j] = bottom
+        dug.push(j)
+      }
+    }
+    for (let i = 0; i < land.length; i++) rest[i] = depth[i] = Math.max(0, level - land[i]!)
   }
-  for (let i = 0; i < land.length; i++) rest[i] = depth[i] = Math.max(0, level - land[i]!)
+  lay()
   /** The still sea, and what stood here at the start, as they are where nothing solid is: `rest` and `start` again when what is solid goes. */
   const sea = Float32Array.from(rest)
   const start = Float32Array.from(depth)
   let film = filmOf(size)
+  /** How long a metre is: a unit, where nobody says. */
+  let metre = 1
   /** The lakes the page filled, and those whose hollow is still to be found: a picture later, when the walls of the scene stand. */
   let lakes: Lake[] = []
+  /** What the page asked to be filled, for a land that is laid anew under it. */
+  let asked: Parameters<LabFlowingWater['fill']>[] = []
   let unsought: Lake[] = []
   let waited = false
   /** Whether it has been stepped: the walls of the scene's own things stand from then on. */
@@ -193,7 +208,7 @@ export function shallowWater(size: number, n: number, level: number, ground: Non
     }
   }
   /** How long a wave takes to go right across, in the deepest of the still water. */
-  const deepestRest = rest.reduce((most, d) => Math.max(most, d), DRY)
+  let deepestRest = rest.reduce((most, d) => Math.max(most, d), DRY)
   const through = () => size / Math.sqrt(gravity * deepestRest)
 
   // Water takes its speed along with it: that is what steepens a wave into a breaking front and throws it up a beach. `from` is the flow behind this one, seen
@@ -226,18 +241,25 @@ export function shallowWater(size: number, n: number, level: number, ground: Non
   /** Speeds up each flow by how much higher the water stands on one side of it than on the other. */
   function push(h: number) {
     const share = h * gravity
-    const [rough, open] = [ROUGH ** (h * TICKS), OPEN ** (h * TICKS)]
+    const open = OPEN ** (h * TICKS)
+    // Manning's rule is in metres.
+    const drags = (h * gravity * ROUGH) / (cell * Math.cbrt(metre) ** 2)
     const turn = (flow: Float32Array, i: number, j: number) => {
-      const walled = solid[i]! > 0 || solid[j]! > 0
-      const [here, there] = [floor[i]! + depth[i]!, floor[j]! + depth[j]!]
+      const here = floor[i]! + depth[i]!
+      const there = floor[j]! + depth[j]!
       // Over a wall goes only what stands higher than its top.
-      const over = walled ? Math.max(here, there) - Math.max(floor[i]!, floor[j]!) : Infinity
+      const over = solid[i]! > 0 || solid[j]! > 0 ? Math.max(here, there) - Math.max(floor[i]!, floor[j]!) : Infinity
       if (!(over > 0)) { flow[i] = 0; return }
       const fall = here - there
       // As deep as the water it comes from: dry ground gives none.
       const d = Math.min(over, depth[fall > 0 ? i : j]!)
-      const drag = rest[i]! > 0 || rest[j]! > 0 ? open : rough
-      flow[i] = d > 0 || flow[i] !== 0 ? flow[i]! * drag + share * d * fall : 0
+      if (!(d > 0) && flow[i] === 0) return
+      const pushed = flow[i]! + share * d * fall
+      if (rest[i]! > 0 || rest[j]! > 0) flow[i] = flow[i]! * open + share * d * fall
+      else {
+        const deep = Math.max(d, DRY)
+        flow[i] = pushed / (1 + (drags * Math.abs(pushed)) / (deep * deep * Math.cbrt(deep)))
+      }
     }
     for (let i = 0; i < depth.length; i++) {
       if (i % n < n - 1) turn(alongX, i, i + 1)
@@ -278,12 +300,18 @@ export function shallowWater(size: number, n: number, level: number, ground: Non
     const area = cell * cell
     easeSides(h)
     const pull = 1 - (1 - GIVES) ** (h * TICKS)
+    const runs = RUNS * Math.sqrt(gravity * film) * cell
     for (let i = 0; i < depth.length; i++) {
       const x = i % n
       const z = (i - x) / n
       const came = (x > 0 ? alongX[i - 1]! : 0) - alongX[i]! + (z > 0 ? alongZ[i - n]! : 0) - alongZ[i]!
       depth[i] = Math.max(0, depth[i]! + (came * h) / area)
-      if (rest[i] === 0 && depth[i]! < film) depth[i]! *= 1 - Math.min(1, (depth[i]! < LEAST_FILM ? SOAKS : SEEPS) * h)
+      if (rest[i] === 0 && depth[i]! < film) {
+        const soaks = depth[i]! < LEAST_FILM
+        if (soaks || Math.abs(alongX[i]!) + Math.abs(alongZ[i]!) < runs * depth[i]!) depth[i]! *= 1 - Math.min(1, (soaks ? SOAKS : SEEPS) * h)
+      }
+      // Only the outer cells are drawn to rest.
+      if (x >= SHORE_CELLS && z >= SHORE_CELLS && x < n - SHORE_CELLS && z < n - SHORE_CELLS) continue
       if (!drawnIn(i)) continue
       const edge = shoreOf(x, z)
       if (edge <= 0) continue
@@ -326,7 +354,7 @@ export function shallowWater(size: number, n: number, level: number, ground: Non
     return out
   }
   const basin = { n, land, floor, sea, start, depth, solid, tops }
-  return {
+  const water: LabFlowingWater = {
     cell, land, floor, depth, advance, xOf, zOf, indexOf,
     /** Nothing of it moves, and nothing will until something is written to it. */
     get still() { return calm >= REST },
@@ -345,6 +373,8 @@ export function shallowWater(size: number, n: number, level: number, ground: Non
     /** Water less deep than this on dry land is only a wet film. */
     get film() { return film },
     set film(to: number) { if (to !== film) stir(); film = to },
+    get metre() { return metre },
+    set metre(to: number) { if (to > 0 && to !== metre) { metre = to; stir() } },
     rest,
     start,
     level,
@@ -410,10 +440,26 @@ export function shallowWater(size: number, n: number, level: number, ground: Non
         },
       }
     },
+    /** Whether it has not been stepped yet. */
+    get fresh() { return !begun },
+    /** Reads the land once more, where something levelled it after this was made, such as a town that is built on it. False once the water has moved. */
+    relay() {
+      if (begun) return false
+      lay()
+      for (const [to, from] of [[sea, rest], [start, depth], [floor, land]] as const) to.set(from)
+      for (const i of walls.keys()) build(i)
+      deepestRest = rest.reduce((most, d) => Math.max(most, d), DRY)
+      const again = asked
+      ;[lakes, unsought, asked] = [[], [], []]
+      for (const lake of again) water.fill(...lake)
+      stir()
+      return true
+    },
     /** Fills a rectangle up to a level, which may lie above the sea's: a lake behind a dam, or a tank. It stays only where something holds it. */
     fill(x: number, z: number, width: number, deep: number, to: number, turn = 0) {
       if (!Number.isFinite(x + z + width + deep + to + turn)) return
       stir()
+      if (!begun) asked = [...asked, [x, z, width, deep, to, turn]]
       const cells = cellsOf(x, z, width, deep, turn)
       // A level under all of the ground it is asked for would leave it dry: the page took the floor to be at 0, so it is a depth above the lowest of it.
       const lowest = Math.min(...cells.filter((i) => !solid[i]).map((i) => land[i]!))
@@ -440,7 +486,7 @@ export function shallowWater(size: number, n: number, level: number, ground: Non
       if (!Number.isFinite(height)) return
       stir()
       const long = Math.max(Number.isFinite(width) ? width : size / 12, 3 * cell)
-      coming.push({ side, height, front: Math.min(long, WIDEST * size), back: Math.min(long, LONGEST * size), time: 0 })
+      coming.push({ side, height, front: Math.min(long, WIDEST * size, Math.max(3 * cell, FACE * Math.abs(height))), back: Math.min(long, LONGEST * size), time: 0 })
     },
     reset() {
       stir()
@@ -451,4 +497,5 @@ export function shallowWater(size: number, n: number, level: number, ground: Non
       for (const f of [alongX, alongZ]) f.fill(0)
     },
   }
+  return water
 }

@@ -17,8 +17,14 @@ const SPREADS = { wood: 0.55, grass: 0.3 }
 const BURNS = { wood: 10, grass: 3.5 }
 /** Rain harder than this stops it spreading, and puts out what burns in a few seconds. */
 const DOUSES = 0.25
-/** So many burning squares are drawn at each look, and the rest at theirs. */
-const DRAWN = { full: 70, few: 28 }
+/** At most so many puffs of each, and on a phone; so many of them a second for each burning square, and how long they last. */
+const MOST = { fire: [2600, 900], smoke: [1000, 400] } as const
+const [FLAMES, SMOKES] = [20, 2.8]
+const [FLAME_S, SMOKE_S] = [1.3, 9]
+/** Where there is no room for all, each is larger, up to so many times, so that the front has no gaps. */
+const LARGER = 1.5
+/** Wood and leaves burn with a pale smoke, brown where it is thick. */
+const SMOKE = ['#8f867c', '#aaa298', '#746a60'] as const
 /** A wind in metres a second that doubles the speed downwind, and one that throws embers. */
 const [DRIVES, THROWS] = [7, 9]
 
@@ -38,6 +44,7 @@ export function wildfireOf(stage: LabStage, ground: LabWildfireGround): LabWildf
   let burning: number[] = []
   let clouds: { fire: Cloud; smoke: Cloud } | null = null
   let since = 0
+  const most = (of: keyof typeof MOST) => MOST[of][isSmall() ? 1 : 0]
   const at = new Vector3()
   const xOf = (i: number) => ((i % n) + 0.5) * cell - ground.size / 2
   const zOf = (i: number) => (Math.floor(i / n) + 0.5) * cell - ground.size / 2
@@ -66,21 +73,28 @@ export function wildfireOf(stage: LabStage, ground: LabWildfireGround): LabWildf
     burning.push(i)
     return true
   }
-  function draw() {
+  function draw(dt: number) {
     const { particles } = (globalThis as { fx?: { particles?: Particles } }).fx ?? {}
     if (!particles) return
-    clouds ??= { fire: particles(stage, { kind: 'fire', max: isSmall() ? 900 : 2600 }), smoke: particles(stage, { kind: 'smoke', max: isSmall() ? 400 : 1000 }) }
-    const most = isSmall() ? DRAWN.few : DRAWN.full
-    const count = Math.min(most, burning.length)
-    // Each is drawn larger when only some of them are drawn at a look, so that the front has no gaps.
-    for (let k = 0; k < count; k++) {
-      const i = burning.length <= most ? burning[k]! : burning[Math.floor(Math.random() * burning.length)]!
-      const [x, z] = [xOf(i) + (Math.random() - 0.5) * cell, zOf(i) + (Math.random() - 0.5) * cell]
-      const tall = fuel(i) === 'grass' ? ground.treeHeight * 0.25 : ground.treeHeight
-      at.set(x, ground.heightAt(x, z) + tall * 0.35, z)
-      clouds.fire.emit({ position: at, count: 4, spread: cell * 0.4, size: tall * 0.6, grow: -0.3, velocity: [0, tall * 0.9, 0], scatter: tall * 0.25, life: 1.3, color: Math.random() < 0.6 ? '#ff5a10' : '#ff9a20', opacity: 0.9, heat: 1.4 })
-      if (Math.random() < 0.55) clouds.smoke.emit({ position: at.setY(at.y + tall * 0.8), count: 1, spread: cell * 0.3, size: tall * 0.55, grow: 3.5, velocity: [0, tall * 0.9, 0], life: 9, color: Math.random() < 0.5 ? '#4a4440' : '#6e6660', opacity: 0.45 })
+    clouds ??= { fire: particles(stage, { kind: 'fire', max: most('fire') }), smoke: particles(stage, { kind: 'smoke', max: most('smoke') }) }
+    // Evenly over time, and no more than there is room for: in one handful at each look the whole front flared up and went out in step, and the smoke was cut short.
+    const each = (a: number, of: keyof typeof MOST, lasts: number, puff: (x: number, z: number, tall: number, larger: number) => void) => {
+      const [wanted, room] = [a * burning.length, (most(of) * 0.85) / lasts]
+      const larger = Math.min(LARGER, Math.sqrt(Math.max(1, wanted / room)))
+      for (let k = Math.floor(Math.min(wanted, room) * dt + Math.random()); k > 0; k--) {
+        const i = burning[Math.floor(Math.random() * burning.length)]!
+        const [x, z] = [xOf(i) + (Math.random() - 0.5) * cell, zOf(i) + (Math.random() - 0.5) * cell]
+        puff(x, z, fuel(i) === 'grass' ? ground.treeHeight * 0.25 : ground.treeHeight, larger)
+      }
     }
+    each(FLAMES, 'fire', FLAME_S, (x, z, tall, larger) => {
+      at.set(x, ground.heightAt(x, z) + tall * 0.35, z)
+      clouds!.fire.emit({ position: at, spread: tall * 0.15, size: tall * 0.6 * larger, grow: -0.3, velocity: [0, tall * 0.9, 0], scatter: tall * 0.25, life: FLAME_S, color: Math.random() < 0.6 ? '#ff5a10' : '#ff9a20', opacity: 0.42, heat: 1.2 })
+    })
+    each(SMOKES, 'smoke', SMOKE_S, (x, z, tall, larger) => {
+      at.set(x, ground.heightAt(x, z) + tall * 1.15, z)
+      clouds!.smoke.emit({ position: at, spread: cell * 0.3, size: tall * 0.55 * larger, grow: 3.5, velocity: [0, tall * 0.9, 0], life: SMOKE_S, color: SMOKE[Math.floor(Math.random() * SMOKE.length)]!, opacity: 0.32 })
+    })
   }
   function look(dt: number) {
     const rain = shares.rain ?? 0
@@ -116,7 +130,6 @@ export function wildfireOf(stage: LabStage, ground: LabWildfireGround): LabWildf
       for (const i of burnt) ground.scorch(xOf(i), zOf(i), cell * 0.9)
       ground.char((x, z) => { const i = indexOf(x, z); return i >= 0 && state[i] === State.Burnt })
     }
-    draw()
   }
   function spent(x: number, z: number, radius: number, open?: (x: number, z: number) => boolean) {
     if (!(radius > 0) || !Number.isFinite(x + z + radius)) return
@@ -128,8 +141,10 @@ export function wildfireOf(stage: LabStage, ground: LabWildfireGround): LabWildf
     }
   }
   stage.onFrame((dt) => {
+    if (!burning.length) return void (since = 0)
+    draw(dt)
     since += dt
-    if (since < EVERY || !burning.length) return
+    if (since < EVERY) return
     look(since)
     since = 0
   })

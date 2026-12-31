@@ -13,9 +13,7 @@ import { USE_GLSL } from './use'
 // it is on a far hill.
 
 /** Points along each side: inside the square, and beyond it on each side. A phone does with fewer. */
-const NET = { full: { inside: 97, beyond: 26 }, few: { inside: 73, beyond: 20 } }
-/** How many times as many points a finer net has along the inside of the square. */
-const FINER = 2
+const NET = { full: { inside: 145, finer: 193, beyond: 26 }, few: { inside: 73, finer: 145, beyond: 20 } }
 /** Sand lies up to a height that is a share of the square: on a great island a much smaller one, or its whole low land was beach. */
 const SANDY = 0.35
 /** How far the land goes, in sizes. */
@@ -57,9 +55,18 @@ vec4 fieldAt(vec2 p, float px, float some) {
 ${USE_GLSL}
 // Crowns of trees seen from above, each in its cell; from far off their shade and light alone.
 vec3 canopy(vec2 m, float px, vec3 leaf) {
-  vec2 c = m / 9.0 + 0.6 * sin(m.yx / 23.0), cell = floor(c);
-  float r = length(fract(c) - 0.5 - 0.3 * (vec2(dice(cell), dice(cell + 5.0)) - 0.5)), fade = 1.0 - smoothstep(3.0, 11.0, px);
-  float crown = mix(1.0, (0.55 + 0.75 * dice(cell + 2.0)) * (1.15 - 0.9 * r), fade);
+  float fade = 1.0 - smoothstep(3.0, 11.0, px), crown = 1.0;
+  if (fade > 0.0) {
+    // Each place goes by the crown nearest to it: with one crown to a square the woods were a chequered cloth.
+    vec2 c = m / 9.0 + 0.6 * sin(m.yx / 23.0), from = floor(c - 0.5), cell = from;
+    float r = 9.0;
+    for (int i = 0; i < 4; i++) {
+      vec2 k = from + vec2(i & 1, i >> 1);
+      float d = distance(c, k + 0.5 + 0.7 * (vec2(dice(k), dice(k + 5.0)) - 0.5));
+      if (d < r) { r = d; cell = k; }
+    }
+    crown = mix(1.0, (0.62 + 0.62 * dice(cell + 2.0)) * (1.2 - 0.95 * min(r, 0.8)), fade);
+  }
   return leaf * crown * (1.0 + 0.16 * sin(m.x / 61.0 + 2.0 * sin(m.y / 47.0)) * sin(m.y / 71.0));
 }
 // Where people live, lot by lot on the net of streets: a roof by its street, a garden with a tree behind it. As many roofs as \`built\` says, as in settle.ts.
@@ -206,8 +213,8 @@ function linesOf(size: number, inside: number, beyond: number, reach = REACH): n
 
 export function soilOf(plan: LabLandPlan, few: boolean, wooded: (x: number, z: number) => number, settled: ReturnType<typeof settleOf>, use: LabLandUse) {
   const { size, height, level } = plan
-  const { inside: usual, beyond: outer } = few ? NET.few : NET.full
-  const inside = plan.fine ? (usual - 1) * FINER + 1 : usual
+  const { inside: usual, finer, beyond: outer } = few ? NET.few : NET.full
+  const inside = plan.fine ? finer : usual
   // Real hills need more points to be seen as they are.
   const beyond = plan.map?.rise ? Math.round(outer * 1.7) : outer
   const lines = linesOf(size, inside, beyond, plan.reach)
@@ -232,18 +239,26 @@ export function soilOf(plan: LabLandPlan, few: boolean, wooded: (x: number, z: n
   }
   lived(wooded, settled)
   const first = (position.array as Float32Array).slice()
-  const index: number[] = []
-  for (let k = 0; k < n - 1; k++) for (let i = 0; i < n - 1; i++) {
-    const p = k * n + i
-    // The cut goes the other way from square to square, or a slope has stripes.
-    if ((i + k) % 2) index.push(p, p + n, p + 1, p + 1, p + n, p + n + 1)
-    else index.push(p, p + n, p + n + 1, p, p + n + 1, p + 1)
+  const index = new Uint32Array((n - 1) * (n - 1) * 6)
+  /** Which way each square is cut in two: 1 from its near right corner to its far left one. */
+  const cut = new Uint8Array(n * n)
+  /** Each is cut along the way its corners differ least in height, so that a crest or a shore that runs across it is drawn as it runs: cut any other way it came out
+   * as the teeth of a saw. Where neither is better the cut goes the other way from square to square, or a slope has stripes. */
+  function cutAll() {
+    for (let k = 0, t = 0; k < n - 1; k++) for (let i = 0; i < n - 1; i++) {
+      const p = k * n + i
+      const [a, b, c, d] = [position.getY(p), position.getY(p + 1), position.getY(p + n), position.getY(p + n + 1)]
+      const [one, other] = [Math.abs(b - c), Math.abs(a - d)]
+      cut[p] = Math.abs(one - other) < 1e-3 * (lines[i + 1]! - lines[i]!) ? (i + k) % 2 : one < other ? 1 : 0
+      for (const v of cut[p] ? [p, p + n, p + 1, p + 1, p + n, p + n + 1] : [p, p + n, p + n + 1, p, p + n + 1, p + 1]) index[t++] = v
+    }
   }
+  cutAll()
   const geometry = new BufferGeometry()
   geometry.setAttribute('position', position)
   geometry.setAttribute('laid', laid)
   geometry.setAttribute('state', state)
-  geometry.setIndex(index)
+  geometry.setIndex(new BufferAttribute(index, 1))
   geometry.computeVertexNormals()
 
   const climate = CLIMATES[plan.climate]
@@ -286,7 +301,7 @@ export function soilOf(plan: LabLandPlan, few: boolean, wooded: (x: number, z: n
     const [u, w, p] = [share(x, i), share(z, k), k * n + i]
     const y = (v: number) => position.getY(v)
     // On the very triangle that is drawn, so that what stands there neither floats nor sinks.
-    if ((i + k) % 2) return u + w <= 1 ? y(p) + (y(p + 1) - y(p)) * u + (y(p + n) - y(p)) * w : y(p + n + 1) + (y(p + n) - y(p + n + 1)) * (1 - u) + (y(p + 1) - y(p + n + 1)) * (1 - w)
+    if (cut[p]) return u + w <= 1 ? y(p) + (y(p + 1) - y(p)) * u + (y(p + n) - y(p)) * w : y(p + n + 1) + (y(p + n) - y(p + n + 1)) * (1 - u) + (y(p + 1) - y(p + n + 1)) * (1 - w)
     return u >= w ? y(p) + (y(p + 1) - y(p)) * u + (y(p + n + 1) - y(p + 1)) * w : y(p) + (y(p + n + 1) - y(p + n)) * u + (y(p + n) - y(p)) * w
   }
   /** Calls with each point within a distance of a place, and how far off it is. */
@@ -301,19 +316,22 @@ export function soilOf(plan: LabLandPlan, few: boolean, wooded: (x: number, z: n
     state.needsUpdate = true
   }
   let graded = 0
-  /** Levels the ground in a square round the middle, as people do before they build; under the sea it stays as it is, and so do cliffs and mountains. */
-  function grade({ half, y, blend, most }: LabGrading) {
+  /** Levels the ground in a square round the middle, as people do before they build; under the sea it stays as it is, and so do cliffs and mountains. With `fill`
+   * the sea floor is raised there too. */
+  function grade({ half, y, blend, most, fill }: LabGrading) {
     // The nearest line past the square is level too, or the ground would begin to rise inside it.
     const edge = lines.find((v) => v >= half) ?? half
     for (let k = 0; k < n; k++) for (let i = 0; i < n; i++) {
       const v = k * n + i
       const [out, now] = [Math.hypot(Math.max(0, Math.abs(lines[i]!) - edge), Math.max(0, Math.abs(lines[k]!) - edge)), position.getY(v)]
-      if (out >= blend || (level !== null && now < level)) continue
-      position.setY(v, now + (y - now) * (1 - smooth(0, blend, out)) * (1 - smooth(most, 2 * most, Math.abs(now - y))))
+      if (out >= blend || (!fill && level !== null && now < level)) continue
+      position.setY(v, now + (y - now) * (1 - smooth(0, blend, out)) * (fill ? 1 : 1 - smooth(most, 2 * most, Math.abs(now - y))))
     }
     // It was so before anything happened to it.
     first.set(position.array as Float32Array)
     graded++
+    cutAll()
+    geometry.index!.needsUpdate = true
     position.needsUpdate = true
     geometry.computeVertexNormals()
   }

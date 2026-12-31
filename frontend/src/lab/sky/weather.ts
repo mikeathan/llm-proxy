@@ -105,7 +105,7 @@ const LAID_COLOUR = `{ vec3 face = normalize(cross(dFdx(vWeather), dFdy(vWeather
   float level = smoothstep(0.93, 0.99, up) * open * (1.0 - weatherSnow);
   weatherPool = smoothstep(0.6, 0.74, weatherNoise(vWeather.xz / (weatherMetre * 2.2) + 17.0)) * smoothstep(0.3, 1.0, weatherLaid.y) * level * (1.0 - smoothstep(0.1, 0.4, fwidth(vWeather.x / weatherMetre)));
   // Where the land has a hollow the rain has run into it, on a slope too that the noise would leave dry.
-  if (weatherHollowSize > 0.0) weatherPool = max(weatherPool, smoothstep(0.15, 0.7, texture2D(weatherHollow, vWeather.xz / weatherHollowSize + 0.5).r) * smoothstep(0.4, 1.0, weatherLaid.y) * open * (1.0 - weatherSnow) * smoothstep(0.7, 0.9, up));
+  if (weatherHollowSize > 0.0) weatherPool = max(weatherPool, smoothstep(0.15, 0.7, texture2D(weatherHollow, vWeather.xz / weatherHollowSize + 0.5).r) * smoothstep(0.4, 1.0, weatherLaid.y) * open * (1.0 - weatherSnow) * smoothstep(0.85, 0.96, up));
   // Off what slopes it runs, gathered into streams down the land's folds: bright threads that move the way it goes.
   float stream = 0.0, glint = 0.0;
   if (weatherHollowSize > 0.0 && weatherRain > 0.0) {
@@ -199,15 +199,19 @@ export function weather(stage: LabStage, options: LabWeatherOptions = {}) {
     taken.add(material)
     // Nothing but the weather is laid on it: it can still be drawn low (lowPoly.ts).
     if (!Object.prototype.hasOwnProperty.call(material, 'onBeforeCompile')) material.userData.weather = true
-    const [before, key] = [material.onBeforeCompile.bind(material), material.customProgramCacheKey.bind(material)]
+    const before = material.onBeforeCompile
+    // three.js names a shader by the text of `onBeforeCompile` where a material has no name for it. That is taken now: asked after, it is the text below, the same for
+    // all of them, and the roads of a land were drawn with the shader of a city's walls.
+    const text = before.toString()
+    const key = Object.prototype.hasOwnProperty.call(material, 'customProgramCacheKey') ? material.customProgramCacheKey.bind(material) : () => text
     material.onBeforeCompile = (shader, gl) => {
-      before(shader, gl)
+      before.call(material, shader, gl)
       Object.assign(shader.uniforms, uniforms)
       shader.vertexShader = shader.vertexShader.replace('void main() {', 'varying vec3 vWeather;\nvoid main() {').replace('#include <project_vertex>', LAID_VERTEX)
       shader.fragmentShader = shader.fragmentShader
         .replace('void main() {', `${LAID_HEAD}\nvoid main() {`)
         // Not after the surface's own colour: what a material paints there itself (the ground, a street, a wall) comes after that and covered the snow.
-        .replace('#include <roughnessmap_fragment>', `${LAID_COLOUR}\n#include <roughnessmap_fragment>\nroughnessFactor = mix(mix(mix(roughnessFactor, 0.4, weatherWet * 0.6), 0.16, weatherPool), 0.95, weatherSnow);`)
+        .replace('#include <roughnessmap_fragment>', `${LAID_COLOUR}\n#include <roughnessmap_fragment>\nroughnessFactor = mix(mix(mix(roughnessFactor, 0.4, weatherWet * 0.6), 0.16 + 0.2 * weatherRain, weatherPool), 0.95, weatherSnow);`)
         .replace('#include <metalnessmap_fragment>', '#include <metalnessmap_fragment>\nmetalnessFactor *= 1.0 - weatherSnow;')
     }
     material.customProgramCacheKey = () => `${key()}/weather`
@@ -313,7 +317,8 @@ export function weather(stage: LabStage, options: LabWeatherOptions = {}) {
     for (let i = 0; i < deep.length; i++) {
       const past = flow[i]! / from
       const stream = past > 1 ? fine * Math.min(1, 0.3 + (0.7 * Math.log(past)) / Math.log(FULL)) : 0
-      data.set([Math.min(255, (deep[i]! / (DEEPEST * land.metre)) * 255), stream * 255, 128 + ways[2 * i]! * 127, 128 + ways[2 * i + 1]! * 127], 4 * i)
+      // A hollow many metres wide is not filled by a shower: shown in full, white sheets of water lay on the mountains.
+      data.set([Math.min(255, (deep[i]! / (DEEPEST * land.metre)) * 255) * fine, stream * 255, 128 + ways[2 * i]! * 127, 128 + ways[2 * i + 1]! * 127], 4 * i)
     }
     texture.magFilter = texture.minFilter = LinearFilter
     texture.needsUpdate = true

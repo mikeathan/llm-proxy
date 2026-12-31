@@ -282,7 +282,7 @@ export interface LabSceneShares {
   /** Stands something solid in the flowing water (fx.world, for what is fixed and dams it). */
   barrier?: (x: number, z: number, width: number, deep: number, turn: number, top: number, thin: boolean) => LabWaterWall
   /** The land under the flowing water: its heights on a square grid, row by row along z. */
-  bed?: { size: number; cells: number; land: Float32Array }
+  bed?: { size: number; cells: number; land: Float32Array; /** Whether the water has not moved yet, and may read its land again (`relay`). */ readonly fresh?: boolean; relay?: () => boolean }
   /** How fast things fall, in units a second squared, where the scene has a world (fx.world). */
   gravity?: number
   /** The wind, in metres a second. */
@@ -353,6 +353,8 @@ export interface LabFlowingWater {
   film: number
   /** How fast it falls, in units a second squared. */
   gravity: number
+  /** One metre, in the scene's units: a unit, where the scene does not say. */
+  metre: number
   land: Float32Array
   /** What the water of a cell stands on: its land, or the top of a wall there. */
   floor: Float32Array
@@ -380,6 +382,9 @@ export interface LabFlowingWater {
   wave: (side: LabWaterSide, height: number, width?: number) => void
   block: (x: number, z: number, width: number, deep: number, turn?: number, top?: number, thin?: boolean) => LabWaterWall
   fill: (x: number, z: number, width: number, deep: number, to: number, turn?: number) => void
+  readonly fresh: boolean
+  /** Reads the land once more, before the water has moved; false after that. */
+  relay: () => boolean
   reset: () => void
 }
 export interface LabWaterOptions {

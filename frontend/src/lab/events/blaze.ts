@@ -72,7 +72,7 @@ export function blazeOf(stage: LabStage, houses: {
     }
     for (let n = often(Math.min(SMOKES * hold, (most('smoke') * 0.8) / 8 / alight.size)); n > 0; n--) {
       at.set((Math.random() - 0.5) * h.size.x * 0.7, high * 0.55, (Math.random() - 0.5) * h.size.z * 0.7).add(h.centre)
-      clouds.smoke.emit({ position: at, size: high * 0.3, grow: 4, velocity: [0, high * 0.6, 0], life: 8, color: '#4a4440', opacity: 0.45 })
+      clouds.smoke.emit({ position: at, size: high * 0.3, grow: 4, velocity: [0, high * 0.6, 0], life: 8, color: '#7d766f', opacity: 0.45 })
     }
   }
   /** What stands beside a fire catches. The houses are looked for only while something burns: before, the page may not have built them all. */

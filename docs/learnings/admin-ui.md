@@ -1,6 +1,6 @@
 ---
 subsystem: admin-ui
-last_updated: 2026-12-29
+last_updated: 2026-12-31
 ---
 
 # Learnings — Admin UI and chat rendering (SPEC-003)
@@ -470,3 +470,13 @@ eval, audit or merged phase teaches something (newest last within each section).
   them now (`offCliffs`, `runAshore` in `lab/water/surf.ts`). To look: run the saved scenes with their own button pressed (it is in the page, not the frame) and take many pictures over 45 s; shards come and go.
 - **2026-12-31, Lab, city heights** — two city tests timed out on CI only (5 s; 1.5 s here). It was no slow runner: cars that look at what stands ahead asked `city.topAt` so often that it took 4 ms a picture. The walls lie
   in 10 m squares with a box each now (`lab/city.ts`). When a test times out on CI, compare its time with the last green run before raising its limit.
+- **2026-12-31, Lab, faults found by a sweep and not by the owner** — with a page for every form, climate, place and weather (`stage3d`, `fx.land`, a wind), three faults showed that no saved scene had: a black sky (the rain looks at the scene from above
+  through `scene.onBeforeRender`, and `land.ts` took that for the first picture; compare `drawn[2]` with `stage.camera`), a town's paved square out over the sea, and squares of the ground cut across a ridge. **Lesson:** look at all kinds
+  of scene after an engine change, not only the reported one.
+- **2026-12-31, Lab, black smoke** — an ash colour of `#3f3a36` times the shade of each puff by itself came out black, and paler colours alone left a flat grey shape. What helped was light through the whole cloud (`looks/selfShade.ts`:
+  counted in slices from the sun, with a second, slower fall-off for scattered light) and light from the sky.
+- **2026-12-31, Lab, a law that measured wrong** — the last five failures of `laws/edge.test.ts` were dry hillsides beside water, not steps in it. Print the depth on both sides before changing the engine for a failing law.
+- **2026-12-31, Lab, coloured rings in a bomb scene** — the builder's page drew them as zones of harm; nothing in its prompt spoke against marks in a scene. It does now (`widgetsource/purpose.go`, scene aims).
+- **2026-12-31, Lab, a dam that spilled over before it broke** — the lake was held under the *highest* wall near it (a tower on the dam) where it also ran round the wall's ends. `water/lakes.ts` `lower()` now asks `rimOf` again at the
+  level that closes the hollow. Reading depth cell by cell across the wall in the running scene (`stage.scene.userData.water(x, z)`) showed it at once; the picture showed only foam.
+- **2026-12-31, Lab, white fire** — flames drawn by pure addition turn white in any deep front. They hide 85% of what is behind them (`looks/particles.ts`, `HIDES`) and are sorted like smoke; sparks still add up.

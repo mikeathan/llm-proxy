@@ -267,6 +267,15 @@ describe('fx.land', () => {
     for (const r of again) r()
     expect(begin()).toEqual(first)
   })
+  it('does not take a look from above, as the rain has, for its first picture: that has no background, and the sky stayed black', () => {
+    const a = setting()
+    const own = a.scene.background
+    a.scene.background = null
+    a.scene.onBeforeRender({} as never, a.scene, new PerspectiveCamera(), null as never, null as never, null as never)
+    a.scene.background = own
+    a.draw()
+    expect(a.sky).toHaveBeenCalledTimes(1)
+  })
   it('makes a sky that suits it only where the page has neither sky nor background', () => {
     const a = setting({ climate: 'moon' })
     a.draw(); a.draw()
@@ -278,6 +287,10 @@ describe('fx.land', () => {
     const own = setting({}, (scene) => { (scene.userData as LabSceneShares).setting = { light: 'studio', plain: false } })
     own.draw()
     expect(own.sky).not.toHaveBeenCalled()
+  })
+  it.each([1, -1])('draws a crest that runs across its squares as a line and not as the teeth of a saw: %s', (way) => {
+    const { made } = setting({ size: 100, height: (x: number, z: number) => 20 - Math.abs(x - way * z) })
+    for (let x = -20; x <= 20; x += 0.37) expect(made.heightAt(x, way * x)).toBeCloseTo(20, 1)
   })
   it('is what the camera is framed by only where there is nothing else', () => {
     const { scene } = setting()

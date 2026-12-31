@@ -9,7 +9,7 @@ import { collapseOf } from './city/collapse'
 import { cityDust } from './city/dust'
 import { cityFires } from './city/fires'
 import { groundOf } from './city/ground'
-import { cutTo, fitted, liftOf } from './city/perch'
+import { bears, cutTo, fitted, liftOf, madeAt, pavedOf, placed } from './city/perch'
 import { invent, randomOf, seedOf } from './city/invent'
 import { outlineOf } from './land/outline'
 import { lookOf, tableOf } from './city/look'
@@ -144,10 +144,22 @@ function city(stage: LabStage, options: LabCityOptions = {}) {
 
   // Only where the page laid its own ground: a city with a ground of its own is the ground.
   const land = open ? undefined : shares.land
-  const lift = land ? liftOf(solidsOf(square.parts), metre, land.heightAt, land.level) : 0
-  // Water that lies on the land already knows its ground as it was.
-  if (land && !shares.bed) land.grade?.({ half: size / 2, y: lift, blend: size * BLENDS, most: size * GRADED })
-  const plan = land ? fitted(square, (x, z) => { const y = land.heightAt(x * metre, z * metre); return y < (land.level ?? -Infinity) ? -Infinity : (y - lift) / metre }) : square
+  // Water that lies on the land already knows its ground as it was, and reads it again as long as it has not moved.
+  const { bed } = shares
+  const grade = land && (!bed || bed.fresh) ? land.grade : undefined
+  const highOver = (y: number) => (x: number, z: number) => { const h = land!.heightAt(x * metre, z * metre); return h < (land!.level ?? -Infinity) ? -Infinity : (h - y) / metre }
+  const fit = (y: number) => (land ? fitted(square, highOver(y)) : square)
+  const wanted = land ? solidsOf(square.parts) : []
+  const ground = { half: size / 2, blend: size * BLENDS, most: size * GRADED }
+  let lift = land ? liftOf(wanted, metre, land.heightAt, land.level) : 0
+  grade?.({ ...ground, y: lift })
+  let plan = fit(lift)
+  if (land && grade && !placed(plan, square)) {
+    lift = madeAt(wanted, metre, land.heightAt, land.level)
+    grade({ ...ground, y: lift, fill: true })
+    plan = fit(lift)
+  }
+  if (grade) bed?.relay?.()
   const solids = solidsOf(plan.parts)
   root.position.y = lift
   const table = tableOf(solids.length)
@@ -165,8 +177,8 @@ function city(stage: LabStage, options: LabCityOptions = {}) {
 
   const soil = groundOf(plan.half)
   root.add(soil.group)
-  const lay = (geometry: BufferGeometry, color: string, nearer: number, look?: Parameters<typeof pave>[1], roughness = 0.95, as: 'town' | 'water' = 'town') => {
-    const material = soil.dress(new MeshStandardMaterial({ color, roughness, polygonOffset: true, polygonOffsetUnits: -nearer }), as)
+  const lay = (geometry: BufferGeometry, color: string, nearer: number, look?: Parameters<typeof pave>[1], roughness = 0.95, as: 'town' | 'water' = 'town', thins = false) => {
+    const material = soil.dress(new MeshStandardMaterial({ color, roughness, vertexColors: thins, transparent: thins, depthWrite: !thins, polygonOffset: true, polygonOffsetUnits: -nearer }), as)
     const mesh = new Mesh(geometry, look ? pave(material, look) : material)
     mesh.receiveShadow = true
     // Plain and flat as it is: streets and parks on a coarse grid would be gone.
@@ -182,7 +194,8 @@ function city(stage: LabStage, options: LabCityOptions = {}) {
     // Round a real city its real country begins at the edge of its square.
     allows: (x, z) => (country ? Math.max(Math.abs(x), Math.abs(z)) > plan.half * 1.03 : Math.hypot(x, z) > plan.half * (BUILT + 0.08) * outline.reach(x, z)) && !wet(x, z), dress: (m: MeshStandardMaterial) => soil.dress(m, 'land'),
   }) : null
-  if (!around) lay((open ? new CircleGeometry(plan.half * 40, 64) : new PlaneGeometry(plan.half * 2, plan.half * 2)).rotateX(-Math.PI / 2).translate(0, LEVEL.ground, 0), GROUND, NEARER.ground)
+  if (land) lay(pavedOf(plan, (x, z) => bears(highOver(lift)(x, z))).translate(0, LEVEL.ground, 0), GROUND, NEARER.ground, undefined, 0.95, 'town', true)
+  else if (!around) lay((open ? new CircleGeometry(plan.half * 40, 64) : new PlaneGeometry(plan.half * 2, plan.half * 2)).rotateX(-Math.PI / 2).translate(0, LEVEL.ground, 0), GROUND, NEARER.ground)
   lay(flatOf(plan.green, LEVEL.green), '#55693a', NEARER.green, 'park')
   const paths = !real && style !== 'low' ? pathsOf(plan.green) : []
   if (paths.length) lay(ribbonsOf(paths, 0, LEVEL.path), '#a3937a', NEARER.path, 'path')
@@ -532,10 +545,10 @@ function city(stage: LabStage, options: LabCityOptions = {}) {
     return true
   }
 
-  const ground = { half: size / 2, open, get dug() { return soil.dug }, heightAt: (x: number, z: number) => lift + soil.heightAt(x / metre, z / metre) * metre }
+  const surface = { half: size / 2, open, get dug() { return soil.dug }, heightAt: (x: number, z: number) => lift + soil.heightAt(x / metre, z / metre) * metre }
   const highest = (x: number, z: number) => lift + (topAt(x / metre, z / metre) || soil.heightAt(x / metre, z / metre)) * metre
   shares.city = {
-    ground, roots: trees.roots, trunk: (x, z, room) => trees.trunk((x - root.position.x) / metre, (z - root.position.z) / metre, room / metre), topAt: highest, standing, changed, hit, wash, crater, tap, reset: () => made.reset(),
+    ground: surface, roots: trees.roots, trunk: (x, z, room) => trees.trunk((x - root.position.x) / metre, (z - root.position.z) / metre, room / metre), topAt: highest, standing, changed, hit, wash, crater, tap, reset: () => made.reset(),
     streetEnds: () => streetEndsOf(plan.roads).map(([x, z]) => [x * metre + root.position.x, z * metre + root.position.z]),
     burn: (some, seconds) => burnt((some as LabCityBuilding[]).filter((b) => known.has(b.index)), seconds),
   }

@@ -338,7 +338,8 @@ export function land(stage: LabStage, sky: Sky, given: LabLandOptions = {}) {
   const before = scene.onBeforeRender
   let begun = false
   scene.onBeforeRender = function (...drawn) {
-    if (!begun) {
+    // A look at the scene from above, for the rain, is not its first picture: taken for one, it left the sky black (weather.ts has no background then).
+    if (!begun && drawn[2] === (stage.camera as unknown)) {
       begun = true
       const own = shares.setting
       if (!shares.air && own?.plain) {
