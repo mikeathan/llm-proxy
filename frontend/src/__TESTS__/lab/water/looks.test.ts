@@ -1,5 +1,6 @@
 import { describe, expect, it } from 'vitest'
-import { FAR_OFF, offShore } from '../../../lab/water/looks'
+import source from '../../../lab/effects.ts?raw'
+import { FAR_OFF, looksOf, offShore } from '../../../lab/water/looks'
 
 describe('how far the sea is from dry land', () => {
   it('counts from the land outwards, and no farther than matters', () => {
@@ -16,5 +17,18 @@ describe('how far the sea is from dry land', () => {
     const out = new Float32Array(16)
     offShore(4, 1, 0.1, new Float32Array(16).fill(1), out)
     expect([...out].every((d) => d === FAR_OFF)).toBe(true)
+  })
+})
+
+describe('the face of the water', () => {
+  it('moves nothing by the speed of the current times the time: neighbours would drift apart for ever, and the picture end as noise', () => {
+    expect(source).not.toMatch(/vRuns\s*\*\s*time|time\s*\*\s*vRuns/)
+  })
+  it('takes less work on a phone', () => {
+    const trains = (glsl: string) => Number(/i < (\d+); i\+\+/.exec(glsl)![1])
+    expect(trains(looksOf(true))).toBeLessThan(trains(looksOf(false)))
+  })
+  it('looks nothing up plainly where only some places come to it', () => {
+    for (const name of ['surfAt', 'laceThreads']) expect(looksOf(false).split(`float ${name}(`)[1]!.split('\n}')[0]).not.toContain('texture2D')
   })
 })

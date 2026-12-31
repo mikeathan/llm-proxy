@@ -1,7 +1,7 @@
 // The picture of a land that its roads are planned on (routes.ts), and the cheapest way over it from one place to another.
 
 import { heapOf } from '../../sky/hollows'
-import type { LabRouteSpec } from '../../../types/lab/land'
+import type { LabPlace as Place, LabRoadWays, LabRouteSpec } from '../../../types/lab/land'
 
 /** Squares along each side of the picture of the land that the ways are sought on. */
 const GRID = 192
@@ -16,10 +16,7 @@ const [COARSE, SOUNDINGS] = [4, 10]
 const [ROAD_COST, BESIDE_COST] = [0.4, 2.2]
 /** Water less deep than this under the land is taken for water, in metres. */
 export const SHORE = 0.3
-export const AROUND = [[1, 0], [-1, 0], [0, 1], [0, -1], [1, 1], [1, -1], [-1, 1], [-1, -1]] as const
-
-export type Place = readonly [number, number]
-export type Ways = ReturnType<typeof waysOf>
+const AROUND = [[1, 0], [-1, 0], [0, 1], [0, -1], [1, 1], [1, -1], [-1, 1], [-1, -1]] as const
 
 /** Which water is too wide for a bridge, by squares: what lies further than so many squares from land. */
 function tooWide(n: number, wet: Uint8Array, reach: number): Uint8Array {
@@ -38,7 +35,7 @@ function tooWide(n: number, wet: Uint8Array, reach: number): Uint8Array {
   return wide
 }
 
-export function waysOf({ metre, level, heightAt, blocked }: LabRouteSpec, half: number) {
+export function waysOf({ metre, level, heightAt, blocked }: LabRouteSpec, half: number): LabRoadWays {
   const n = GRID
   const cell = (2 * half) / (n - 1)
   const height = new Float32Array(n * n)
@@ -98,12 +95,11 @@ export function waysOf({ metre, level, heightAt, blocked }: LabRouteSpec, half: 
   let cheapest = 1
 
   return {
-    n, cell, road, placeOf,
+    cell, road, placeOf,
     squareAt([x, z]: Place) {
       const at = (v: number) => Math.max(0, Math.min(n - 1, Math.round((v + half) / cell)))
       return at(z) * n + at(x)
     },
-    /** Notes that a road runs over a square. */
     pave(at: number) {
       road[at] = 1
       cheapest = ROAD_COST
@@ -112,7 +108,7 @@ export function waysOf({ metre, level, heightAt, blocked }: LabRouteSpec, half: 
         if (next >= 0 && next < n * n) beside[next] = 1
       }
     },
-    /** The cheapest way from one square to another (A*), or null where there is none. */
+    // A*.
     way(from: number, to: number): number[] | null {
       search++
       heap.clear()
@@ -145,7 +141,6 @@ export function waysOf({ metre, level, heightAt, blocked }: LabRouteSpec, half: 
       for (let i = to; i !== from; i = before[i]!) out.push(before[i]!)
       return out.reverse()
     },
-    /** Whether the last search, which found no way and so went everywhere it could, came to a square or right beside it. */
     reached(square: number) {
       const [x, z] = [square % n, Math.floor(square / n)]
       return seen[square] === search || AROUND.some(([dx, dz]) => x + dx >= 0 && z + dz >= 0 && x + dx < n && z + dz < n && seen[square + dx + dz * n] === search)

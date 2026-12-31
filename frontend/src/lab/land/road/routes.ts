@@ -1,9 +1,8 @@
 // Where the roads of a land go (ADR-0195): planned, and not ruled from one village to the next. Each takes the way that climbs least, goes round a hill, round
 // water too wide to bridge and round what the page built, and along a road that is there already where that serves, so that together they are a network.
 
-import type { LabRouteSpec } from '../../../types/lab/land'
+import type { LabPlace as Place, LabRoadWays as Ways, LabRouteSpec } from '../../../types/lab/land'
 import { SHORE, waysOf } from './ways'
-import type { Place, Ways } from './ways'
 
 /** A settlement has streets of its own out to every part of it: one end for each so many metres square, so many at the least and the most, so far out against
  * its size. And how far beyond the outermost place the picture reaches, against that place. */

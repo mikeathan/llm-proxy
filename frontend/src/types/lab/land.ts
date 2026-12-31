@@ -195,6 +195,21 @@ export interface LabRouteSpec {
   /** Whether a village needs lanes of its own: it has no streets otherwise. */
   lanes: boolean
 }
+export type LabPlace = readonly [number, number]
+/** The picture of a land that its roads are planned on, in squares (land/road/ways.ts). */
+export interface LabRoadWays {
+  cell: number
+  /** 1 where a road runs. */
+  road: Uint8Array
+  placeOf(square: number): LabPlace
+  squareAt(place: LabPlace): number
+  /** Notes that a road runs over a square. */
+  pave(square: number): void
+  /** The cheapest way from one square to another, or null where there is none. */
+  way(from: number, to: number): number[] | null
+  /** Whether the last search, which found no way and so went everywhere it could, came to a square or right beside it. */
+  reached(square: number): boolean
+}
 export interface LabRoadRules {
   metre: number
   level: number | null
