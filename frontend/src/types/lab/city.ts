@@ -69,6 +69,10 @@ export interface CityWaters {
   alarm?: ((x: number, z: number) => LabAlarm | null) | undefined
   /** Whether the ground moves. */
   shaken?: (() => boolean) | undefined
+  /** Whether something of the page or the land stands within `room` of a place, in the way of what is so tall (lab/field/solids.ts). */
+  stands?: ((x: number, z: number, room: number, tall: number) => boolean) | undefined
+  /** Calls with each one who goes about within so far of a place: the number of the city's own car, or -1, and how fast it goes, 0 where that is not known. */
+  near?: ((x: number, z: number, far: number, to: (car: number, speed: number, x: number, z: number, room: number) => void) => void) | undefined
   /** Where the scene has a world (fx.world): hands it a box of the city, in metres, for it to move. */
   lend?: ((spec: LabLoose) => LabLooseHandle | null) | undefined
 }

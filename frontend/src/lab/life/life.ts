@@ -9,7 +9,7 @@ import { footingOf } from '../field/footing'
 import { solidsOf } from '../field/solids'
 
 // People and animals for any scene of the Lab (ADR-0196): fx.life(stage, options). They go about a place, or along a way, on the ground of the scene, keep out
-// of water and off steep ground, go round what stands there and each other, rest and graze, and run from what they are told to fear. The people of a city are its own (city/folk.ts).
+// of water and off steep ground, go round what stands there and each other, rest and graze, and run from what they are told to fear. The people of a city are its own (city/street/folk.ts).
 
 const MOST = 400
 const AT_ONCE = 12

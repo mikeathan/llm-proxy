@@ -1,7 +1,7 @@
 import { type BufferGeometry, BoxGeometry, CircleGeometry, Color, Group, InstancedMesh, Matrix4, Mesh, MeshStandardMaterial, PlaneGeometry, Quaternion, Vector3 } from 'three'
 import type { LabSceneShares, LabStage, LabWaterFelt } from '../types/lab'
 import type { LabCityForce, LabLoose, LabStanding } from '../types/lab/physics'
-import type { CityPlan, CityStyle, LabCityBuilding, LabCityOptions, SlabPlace } from '../types/lab/city'
+import type { CityPlan, CityStyle, CityWaters, LabCityBuilding, LabCityOptions, SlabPlace } from '../types/lab/city'
 import { blocksOf, NEAR } from './city/blocks'
 import { streetEndsOf } from './city/ends'
 import { debrisOf, pieceColour, SLAB, slabsOf } from './city/debris'
@@ -13,8 +13,9 @@ import { cutTo, fitted, liftOf } from './city/perch'
 import { invent, randomOf, seedOf } from './city/invent'
 import { outlineOf } from './land/outline'
 import { lookOf, tableOf } from './city/look'
-import { carsOf, treesOf } from './city/moving'
-import { folkOf } from './city/folk'
+import { treesOf } from './city/trees'
+import { CAR_ROOM, carsOf } from './city/street/cars'
+import { folkOf } from './city/street/folk'
 import { fieldOf, wrecksTo } from './field/field'
 import { floodedCity } from './water/washaway'
 import { ruinsOf } from './events/ruin'
@@ -22,6 +23,8 @@ import type { LabCause, LabHidden, LabReactor } from '../types/lab/field'
 import { pathsOf, pave, streetsOf } from './city/streets'
 import { isSmall } from './small'
 import { realHeight } from './land/use'
+import { footingOf } from './field/footing'
+import { solidsOf as thingsOf } from './field/solids'
 import { paintOf, areasOf, flatOf, gridOf, insideRing, ribbonsOf, solidsOf } from './city/shapes'
 import { shakeOf } from './city/shake'
 import { hazeOver } from './sky/haze'
@@ -245,6 +248,18 @@ function city(stage: LabStage, options: LabCityOptions = {}) {
   const folk = makeHerd && many && stage.camera ? folkOf(makeHerd('person', many, 1, seed), plan, () => randomOf(seed + 3000)) : null
   if (folk) root.add(folk.herd.mesh)
   const [eye, aim] = [new Vector3(), new Vector3()]
+  /** What the page has set on the streets, who else goes about there, and the city's own people and cars for all the others. */
+  const [things, footing] = [thingsOf(stage.scene), footingOf(stage.scene)]
+  const ownCars = { count: cars.count, room: CAR_ROOM * metre, at(i: number) { const c = cars.whereIs(i); return c && { x: c.x * metre + root.position.x, z: c.z * metre + root.position.z, speed: c.speed * metre } } }
+  const ownFolk = folk && { count: folk.herd.members.length, room: folk.herd.room * metre, at(i: number) { const m = folk.herd.members[i]!; return m.gone ? null : { x: m.x * metre + root.position.x, z: m.z * metre + root.position.z, speed: m.speed * metre } } }
+  things.join(ownCars)
+  if (ownFolk) things.join(ownFolk)
+  const met: Pick<CityWaters, 'stands' | 'near'> = {
+    stands: (x, z, room, tall) => { const [px, pz] = [x * metre + root.position.x, z * metre + root.position.z]; return things.at(px, pz, room * metre, footing(px, pz), tall * metre) },
+    near: (x, z, far, to) => things.near(x * metre + root.position.x, z * metre + root.position.z, far * metre, (ox, oz, room, of, i) => {
+      to(of === ownCars ? i >> 1 : -1, (of.at(i)?.speed ?? 0) / metre, (ox - root.position.x) / metre, (oz - root.position.z) / metre, room / metre)
+    }),
+  }
   if (stage.camera) {
     const before = stage.scene.onBeforeRender
     stage.scene.onBeforeRender = function (...drawn) {
@@ -310,9 +325,10 @@ function city(stage: LabStage, options: LabCityOptions = {}) {
       shadow.map = null
       shadow.normalBias = ((shadow.camera.right - shadow.camera.left) / SHADOW_MAP) * 1.5
     }
-    cars.drive(dt, { waterAt, topAt, alarm, lend: lending() })
+    things.fresh(time)
+    cars.drive(dt, { waterAt, topAt, alarm, lend: lending(), ...met })
     trees.stands.blow(time, shares.wind)
-    folk?.step(dt, root.worldToLocal(eye.setFromMatrixPosition(stage.camera.matrixWorld)), root.worldToLocal(aim.copy(stage.controls.target)), { waterAt, topAt, alarm, shaken: field.shaking })
+    folk?.step(dt, root.worldToLocal(eye.setFromMatrixPosition(stage.camera.matrixWorld)), root.worldToLocal(aim.copy(stage.controls.target)), { waterAt, topAt, alarm, shaken: field.shaking, ...met })
     collapse.step(dt)
     soil.step(dt)
     fires.step(dt, (b) => awash(b.x / metre, b.z / metre))
@@ -507,7 +523,7 @@ function city(stage: LabStage, options: LabCityOptions = {}) {
   const ground = { half: size / 2, open, get dug() { return soil.dug }, heightAt: (x: number, z: number) => lift + soil.heightAt(x / metre, z / metre) * metre }
   const highest = (x: number, z: number) => lift + (topAt(x / metre, z / metre) || soil.heightAt(x / metre, z / metre)) * metre
   shares.city = {
-    ground, topAt: highest, standing, changed, hit, wash, crater, tap, reset: () => made.reset(),
+    ground, trunk: (x, z, room) => trees.trunk((x - root.position.x) / metre, (z - root.position.z) / metre, room / metre), topAt: highest, standing, changed, hit, wash, crater, tap, reset: () => made.reset(),
     streetEnds: () => streetEndsOf(plan.roads).map(([x, z]) => [x * metre + root.position.x, z * metre + root.position.z]),
     burn: (some, seconds) => burnt((some as LabCityBuilding[]).filter((b) => known.has(b.index)), seconds),
   }

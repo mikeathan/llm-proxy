@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { treesOf } from '../../../lab/city/moving'
+import { treesOf } from '../../../lab/city/trees'
 import { shapesOf } from '../../../lab/land/shapes'
 import { randomOf } from '../../../lab/city/invent'
 import type { CityPlan } from '../../../types/lab/city'

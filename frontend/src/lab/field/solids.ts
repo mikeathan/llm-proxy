@@ -222,7 +222,7 @@ export function solidsOf(scene: Scene): LabSolids {
       let met = false
       things!.near(x, z, room, (s) => { met ||= inWay(s, x, z, room, over, top) })
       if (!met) for (const { solid } of moving.values()) if (inWay(solid, x, z, room, over, top)) return true
-      return met || inCity(x, z, room, foot) || !!shares.land?.stands?.(x, z, room)
+      return met || inCity(x, z, room, foot) || !!shares.land?.stands?.(x, z, room) || !!shares.city?.trunk?.(x, z, room)
     },
     rise(x, z, ground, foot) {
       if (!things) look()

@@ -9,7 +9,7 @@ export interface LabSolid { x: number; z: number; halfX: number; halfZ: number; 
   /** Whether one can stand on it: it is as flat above as its box. */ flat?: boolean }
 
 /** Some who go about: who they are is told by `at`, null for one who is not there; `room` is half of how wide each is. */
-export interface LabMovers { count: number; room: number; at(i: number): { x: number; z: number } | null }
+export interface LabMovers { count: number; room: number; at(i: number): { x: number; z: number; /** How fast along the ground, a second. */ speed?: number } | null }
 
 /** Something that moves by itself: where it is and how fast it goes along the ground, and the room of its box. */
 export interface LabComing { x: number; z: number; runX: number; runZ: number; bulk: number }

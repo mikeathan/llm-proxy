@@ -171,6 +171,8 @@ export type LabCityForce = ((distance: number) => number) & { id?: number; groun
 export interface LabCityShare {
   /** `dug` counts its craters; with one, its ground is no longer flat (`heightAt`). */
   ground: { half: number; open: boolean; readonly dug: number; heightAt(x: number, z: number): number }
+  /** Whether the trunk of one of its trees stands within so far of a place. */
+  trunk?(x: number, z: number, room: number): boolean
   /** The height of what stands there, or else of the ground. */
   topAt(x: number, z: number): number
   /** Where its main streets leave it, x and z in the scene: the land's roads lead there. */

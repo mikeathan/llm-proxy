@@ -1,6 +1,6 @@
 import { BoxGeometry, type InstancedMesh, Mesh, MeshStandardMaterial, Scene, Vector3 } from 'three'
 import { describe, expect, it } from 'vitest'
-import { folkOf } from '../../../lab/city/folk'
+import { folkOf } from '../../../lab/city/street/folk'
 import { life } from '../../../lab/life/life'
 import { BEINGS, bodyOf } from '../../../lab/life/bodies'
 import { herdOf } from '../../../lab/life/herd'
