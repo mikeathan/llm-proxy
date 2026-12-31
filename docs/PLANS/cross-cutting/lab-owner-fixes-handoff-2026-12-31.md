@@ -9,19 +9,18 @@ subsystems: [admin-ui]
 
 # Handoff: the Lab, the owner's faults after the one engine
 
-**Status:** partial. Both rounds of reports are fixed in the engine (SPEC-003 2.201 and 2.202), in a pull request from branch `lab-owner-fixes`, not merged. `frontend_dist/index.html` is rebuilt and belongs in the commit.
+**Status:** partial. The reports, a review of the whole engine and what it led to (SPEC-003 2.201 to 2.203, ADR-0217) are in pull request #588 from branch `lab-owner-fixes`, not merged.
 
 ## Checks
 
-Run: `npm test`, `npm run build`, the seven saved scenes, `./scripts/check-agent-harness.sh`. The full visual suite: see the final report of the session.
-Not run: a real phone, Safari, a frame-time comparison (also with the photo grain), a scene a model writes anew.
+The results of the last run are in the final report of the session. Not run: a real phone, Safari, a scene a model writes anew.
 
 ## Left, in order
 
 1. Owner: merge the pull request, then deploy.
-2. Owner: look at the saved scenes on a phone. New per-picture work: the water's wave and surf code, the sea's distance to land, dust, longer road meshes.
-3. Known limits: close up, island roads are jagged on steep ground; some roads run straight to the edge; a calm coast is still cut along the land's triangles;
-   a tsunami shows as a foaming rise at the shore, not a wall of water out at sea; houses a page built itself raise no dust when knocked down; the photo grain on city walls is subtle and only surfaces and the city have it (open country, country roads, village houses and rubble do not); the side gaps beside the viewer were reproduced only with a made-up width limit, not as the owner saw them;
-   houses inside a crater are gone at once; the saved dam's crest is only about 2 units over its valley floor, so a lake it holds gives a small flood.
+2. Owner: look at the saved scenes on a phone and in Safari.
+3. Known limits: a thing on a pitched city roof rests on the box of the house; the library's houses do not turn flowing water aside; smoke passes a page's walls; rubble of broken houses is drawn
+   as single meshes; a wall that is no simple solid (with a window cut in it) breaks as a whole; close up, island roads are jagged on steep ground; a calm coast is cut along the land's triangles;
+   a tsunami shows as a foaming rise at the shore, not a wall of water out at sea; houses a page built raise no dust; the photo grain is only on surfaces and the city; the saved dam holds a shallow lake.
 
-First file to open: `frontend/src/lab/water/looks.ts` for the water, `frontend/src/lab/city/collapse.ts` for the collapse.
+First file to open: `frontend/src/lab/field/solids.ts` for what stands, `frontend/src/lab/physics/around.ts` and `walls.ts` for what loose things meet.

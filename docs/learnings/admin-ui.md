@@ -458,3 +458,10 @@ eval, audit or merged phase teaches something (newest last within each section).
   does not reach hold it (`lab/water/lakes.ts`). The hollow is found one step after the walls stand, so a still picture takes that second step (`lab/stage/stage.ts`).
 - **2026-12-31, Lab, held view** — a page calling `controls.update()` in its step used up a drag's glide, which the hold then put back: updates are off while its code
   runs under a hold.
+- **2026-12-31, Lab, solid world** — bodies made only near loose things cost nothing that could be measured (200 things on a wooded hill: 16.7 ms a picture, desktop and phone size;
+  `lab/physics/around.ts`). Whether a hit brings down a house goes by its whole footprint: by one wall, a crate knocked it down.
+- **2026-12-31, Lab, water shards** — churned water showed its triangles as shards because the pattern was moved by the lean of the face times its height; steep faces now take it from one side
+  (`lab/effects.ts`).
+- **2026-12-31, Lab, walls** — pieces cut to fit wedge in their hole and stop what made it: they and it pass the rim for 12 steps and leave at their shared speed. What broke a thing also
+  bounced off it, since the engine solves the contact first: its speed is set after the break. Two hits in one step need two holes (`lab/physics/world.ts`).
+- **2026-12-31, Lab, taps** — a tap at the sky walked the land in 40,000 even steps, up to nine times; steps now grow with distance (`lab/touch/touch.ts`).

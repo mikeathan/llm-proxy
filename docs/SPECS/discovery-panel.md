@@ -1,7 +1,7 @@
 ---
 id: SPEC-003
 title: Admin UI (formerly Discovery Panel)
-version: "2.202"
+version: "2.203"
 status: stable
 last_updated: 2026-12-31
 constitution_references: []
@@ -13,6 +13,13 @@ supersedes:
 
 ## Changelog
 
+- **2.203 (2026-12-31)** — **The Lab: things meet by themselves in any scene (ADR-0217; amends 2.202).** (a) *Solid.* Loose things of `fx.world` meet the land as it is drawn, trees, rocks, houses and
+  whatever the page built, without the page adding it; people, animals, cars, lava, bursts and rubble ask the same answers. See-through and unlit (`MeshBasicMaterial`) shapes and
+  `userData.unsolid` stop nothing. (b) *Heavy hits* fell trees and bring down houses. (c) *Water* goes round what a page stands in it. (d) *Streets.* Cars keep their distance, share
+  crossings and stop for what is in their way. (e) *Building.* Villages, towns and roads fit the ground and each other. (f) *Walls.* What stands fixed and is one simple solid breaks where it is hit; the
+  rest stands on, what is left hanging falls, and what broke it goes on, slower. Glass and ice still go as a whole, and so does all of it by `thing.break()`. (g) *Touch.* Things can be carried and thrown,
+  `stage.onPress` tells a page what was pressed, Break makes its hole under the finger, and a pushed boat stops at piers and beaches. (h) *Blasts* go off on the ground or water
+  that is there, whatever height the page gave. (i) *Slow devices.* Where pictures are slow, shadows are drawn with every other one, besides the fewer pixels and thinner woods there were.
 - **2.202 (2026-12-31)** — **The Lab: the camera, the viewer, blasts, broken houses and surfaces, fixed in the engine (no scene by name).** (a) *Camera.* A scene no longer moves the
   view unless the switch "Let the scene move the camera" is on; it is offered once a scene has tried. What the owner chooses among an experiment's choices may still move it, a follow
   included, and switching the switch on takes up the last travel asked for. (b) *Viewer.* An experiment opens
