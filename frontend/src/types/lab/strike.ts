@@ -19,6 +19,8 @@ export interface LabStrikeOptions {
   /** A name of fx.bombs. */
   bomb?: string
   kilotons?: number
+  /** Whether a bomb goes off high in the air, which reaches farther and digs nothing, or on the ground. A named one goes off as it did, any other on the ground. */
+  burst?: 'air' | 'ground'
   /** False: the camera stays where the page has it. */
   camera?: boolean
 }

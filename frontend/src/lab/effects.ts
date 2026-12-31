@@ -401,7 +401,8 @@ function water(stage: LabStage, options: LabWaterOptions = {}) {
     drawn = true
     for (let i = 0; i < tops.length; i++) {
       if (flow) {
-        tops[i] = flow.land[i]! + flow.depth[i]!
+        // Over a wall it stands on the wall.
+        tops[i] = (flow.depth[i]! > DRY ? flow.floor : flow.land)[i]! + flow.depth[i]!
         deepness.setX(i, flow.depth[i]!)
       } else tops[i] = level + (height ? height(at.getX(i), at.getZ(i), time) * calm[i]! : 0)
     }
@@ -425,7 +426,7 @@ function water(stage: LabStage, options: LabWaterOptions = {}) {
       const dz = (beside(i < n * (n - 1), i + n) - beside(i >= n, i - n)) / (2 * cell)
       const long = 1 / Math.hypot(dx, 1, dz)
       // What is left on the land, or lies on it as a film, is a little over it, or the land's finer shape hides it in pieces.
-      const wet = !!carried && !hung[i] && carried.stain[i]! > 0 && (flow!.depth[i]! > DRY ? flow!.depth[i]! < flow!.film : top <= flow!.land[i]!)
+      const wet = !!carried && !hung[i] && carried.stain[i]! > 0 && (flow!.depth[i]! > DRY ? flow!.depth[i]! < flow!.film && flow!.floor[i] === flow!.land[i] : top <= flow!.land[i]!)
       at.setY(i, wet ? Math.max(top, flow!.land[i]!) + cell * STAIN_LIFT : top)
       normal.setXYZ(i, -dx * long, long, -dz * long)
       if (!carried) own.foam.setX(i, Math.min(MOST_FOAM, Math.max(own.foam.getX(i) * FOAM_KEPT ** dt, (Math.hypot(dx, dz) - STEEP) / STEEP)))
@@ -446,7 +447,7 @@ function water(stage: LabStage, options: LabWaterOptions = {}) {
     depthAt: (x: number, z: number) => (flow ? flow.depth[flow.indexOf(x, z)]! : boiled < 1 ? size : 0),
     push: (x: number, z: number, radius: number, amount: number) => flow?.push(x, z, radius, amount),
     wave: (side: LabWaterSide, tall: number, width?: number) => flow?.wave(side, tall, width),
-    block: (x: number, z: number, width: number, deep: number, turn?: number) => flow?.block(x, z, width, deep, turn),
+    block: (x: number, z: number, width: number, deep: number, turn?: number, top?: number) => flow?.block(x, z, width, deep, turn, Number.isFinite(top) ? top : undefined),
     fill: (x: number, z: number, width: number, deep: number, to: number, turn?: number) => flow?.fill(x, z, width, deep, to, turn),
     /** Drawn at once, since a paused stage does not call for the next step. */
     reset() { flow?.reset(); carried?.reset(); wash?.reset(); wreckage?.reset(); breaks?.reset(); splashes.clear(); own.foam.array.fill(0); boiled = 0; material.uniforms.boil!.value = 0; mesh.visible = sea.visible = true; update(0, now) },

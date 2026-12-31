@@ -86,7 +86,7 @@ export function wordsOf(s: LabBlastSize): string {
 
 const sizeOf = (o: LabStrikeOptions): LabBlastSize => {
   const kt = o.kilotons ?? (o.bomb !== undefined ? BOMBS[o.bomb] : undefined)
-  return o.meteor || kt === undefined ? meteorSize(o.meteor) : bombSize(kt, o.kilotons === undefined && IN_THE_AIR.has(o.bomb!))
+  return o.meteor || kt === undefined ? meteorSize(o.meteor) : bombSize(kt, o.burst ? o.burst === 'air' : o.kilotons === undefined && IN_THE_AIR.has(o.bomb!))
 }
 
 export function strike(stage: LabStage, given: LabStrikeOptions = {}, clock = (globalThis as { labClock?: LabFrameClock }).labClock): LabStrike {
@@ -273,6 +273,8 @@ export function strike(stage: LabStage, given: LabStrikeOptions = {}, clock = (g
       cap.emit({ position: at.clone().addScaledVector(way, wide * 0.6 * Math.random()), size: wide * (0.2 + 0.2 * Math.random()), grow: 1, life: 6, color: n % 2 ? HOT : WARM, opacity: 0.95, heat: 4 })
     }
   }
+  /** The view it draws back to is its own idea, also where the owner's press set it off. */
+  const itself = (run: () => void) => (shares.byItself ? shares.byItself(run) : run())
   function draw() {
     if (options.camera === false || shares.held || !stage.fly) return
     const target = stage.controls.target
@@ -287,7 +289,7 @@ export function strike(stage: LabStage, given: LabStrikeOptions = {}, clock = (g
     const look = at.clone().setY(at.y + shape.height * (rock ? 0.42 : 0.35))
     const eye = look.clone().add(from)
     eye.y = at.y + (rock ? off * METEOR_UP : Math.max(shape.height * 0.6, off * UP))
-    stage.fly(eye, look, FLATTENS_S / 2)
+    itself(() => stage.fly!(eye, look, FLATTENS_S / 2))
   }
   const meteor = () => !!options.meteor || (options.kilotons === undefined && options.bomb === undefined)
   /** Where the falling rock is, `left` of its way (1 to 0) from where it strikes. */
@@ -352,11 +354,13 @@ export function strike(stage: LabStage, given: LabStrikeOptions = {}, clock = (g
     if (age >= 0) shares.sky?.reset()
     ruins.reset()
     // A view that is held is not taken back to where it stood before the strike either.
-    if (home && !shares.held && !shares.stays?.()) {
-      stage.camera.position.copy(home.eye)
-      stage.controls.target.copy(home.target)
+    const back = home
+    if (back) itself(() => {
+      if (shares.held || shares.stays?.()) return
+      stage.camera.position.copy(back.eye)
+      stage.controls.target.copy(back.target)
       stage.controls.update()
-    }
+    })
     home = null
     age = falling = -1
     rock.visible = false
@@ -378,6 +382,8 @@ export function strike(stage: LabStage, given: LabStrikeOptions = {}, clock = (g
     set(next) {
       // A new size replaces the old one, whichever way either was given.
       const { meteor: _m, bomb: _b, kilotons: _k, ...kept } = options
+      // A named bomb goes off as the real one did, unless it is said with it.
+      if (next.bomb !== undefined) delete kept.burst
       options = next.meteor || next.bomb !== undefined || next.kilotons !== undefined ? { ...kept, ...next } : { ...options, ...next }
       size = sizeOf(options)
       return size

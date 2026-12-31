@@ -169,3 +169,34 @@ describe('fx.strike', () => {
     expect(s.out.words).toContain('50 megatons')
   })
 })
+
+describe('a bomb that goes off in the air or on the ground', () => {
+  it('is as the page says, and else as the real one was', () => {
+    const { out } = scene({ kilotons: 100 })
+    expect(out.size.airburst).toBe(false)
+    expect(out.set({ kilotons: 100, burst: 'air' })).toMatchObject({ airburst: true, crater: 0 })
+    // Another size of the same kind, as from a slider.
+    expect(out.set({ kilotons: 300 }).airburst).toBe(true)
+    expect(out.set({ bomb: 'Ivy Mike, 1952 (10 Mt)' }).airburst).toBe(false)
+    expect(out.set({ bomb: 'Hiroshima, 1945 (15 kt)' }).airburst).toBe(true)
+    expect(out.set({ bomb: 'Hiroshima, 1945 (15 kt)', burst: 'ground' })).toMatchObject({ airburst: false })
+    expect(out.words).toContain('crater')
+  })
+  it('digs no hole and hides nobody behind a hill where it is high up', () => {
+    const s = scene({ kilotons: 100, burst: 'air' })
+    s.out.go()
+    s.run(1)
+    expect(s.city.crater).not.toHaveBeenCalled()
+  })
+})
+
+describe('the camera of a blast that a button sets off', () => {
+  it('is the scene moving the view by itself, though the owner pressed', () => {
+    const s = scene({ kilotons: 100 })
+    let itself = 0
+    ;(s.stage.scene.userData as LabSceneShares).byItself = (run) => { itself++; run() }
+    s.out.go()
+    expect(itself).toBeGreaterThan(0)
+    expect(s.flights).toHaveLength(1)
+  })
+})

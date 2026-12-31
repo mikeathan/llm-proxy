@@ -60,6 +60,8 @@ export interface LabAlarm {
   gone: boolean
   /** A blast's wave is here: it throws one down, and where its flash burns they do not get up. */
   felled?: 'down' | 'hurt'
+  /** The blast whose wave that is: each throws one down once. */
+  by?: number
 }
 
 export interface LabField {

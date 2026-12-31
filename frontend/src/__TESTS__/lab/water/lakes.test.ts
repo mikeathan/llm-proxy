@@ -89,4 +89,58 @@ describe('a lake that a page fills', () => {
     expect(water.unsettled).toBe(false)
     expect(water.land[water.indexOf(-8, 0)]! + depthAt(water, -8, 0)).toBeLessThan(3)
   })
+
+  it('stands under the lowest of the walls that hold it, and not by a rock or a pier in it', () => {
+    // A trough shut at both ends, by a wall of 5 and one of 3.
+    const trough = (_x: number, z: number) => (Math.abs(z) < 8 ? 0 : 12)
+    const water = shallowWater(SIZE, CELLS, -5, trough)
+    water.fill(0, 0, 18, 14, 9)
+    water.advance(1 / 60)
+    water.block(-10, 0, 2, 40, 0, 5)
+    water.block(10, 0, 2, 40, 0, 3)
+    water.block(0, 3, 2, 2, 0, 1)
+    run(water, 0.2)
+    const stands = water.land[water.indexOf(-5, 0)]! + depthAt(water, -5, 0)
+    expect(stands).toBeLessThan(3)
+    expect(stands).toBeGreaterThan(2)
+    for (const x of [-15, 15]) expect(depthAt(water, x, 0)).toBe(0)
+  })
+})
+
+describe('water and a wall whose height is known', () => {
+  const shut = (top?: number) => {
+    const water = shallowWater(SIZE, CELLS, 0, (x) => (x < 0 ? -4 : 0.5))
+    water.block(4, 0, 2, 80, 0, top)
+    water.wave('left', 3, 6)
+    return water
+  }
+  const behind = (water: Water) => { let most = 0; for (let t = 0; t < 12; t += 0.25) { run(water, 0.25); most = Math.max(most, depthAt(water, 10, 0)) } return most }
+  it('runs over one that is lower than it, and is stopped by one that is higher', () => {
+    expect(behind(shut(1.2))).toBeGreaterThan(0.1)
+    expect(behind(shut(12))).toBeLessThan(1e-3)
+    expect(behind(shut())).toBeLessThan(1e-3)
+  })
+  it('runs over a higher one less', () => {
+    expect(behind(shut(2))).toBeLessThan(behind(shut(1.2)))
+  })
+  it('makes no water as it goes over', () => {
+    const water = shallowWater(SIZE, CELLS, -5, (x, z) => (Math.max(Math.abs(x), Math.abs(z)) > 16 ? 9 : 0))
+    water.film = 0
+    water.block(0, 0, 2, 40, 0, 1)
+    for (let i = 0; i < water.depth.length; i++) if (water.xOf(i) < -2 && water.xOf(i) > -16 && Math.abs(water.zOf(i)) < 16) water.depth[i] = 4
+    const all = () => water.depth.reduce((a, b) => a + b, 0)
+    const was = all()
+    for (let k = 0; k < 600; k++) water.advance(1 / 60)
+    expect(depthAt(water, 8, 0)).toBeGreaterThan(1)
+    expect(all()).toBeLessThanOrEqual(was * 1.001)
+    for (const d of water.depth) expect(Number.isFinite(d)).toBe(true)
+  })
+  it('forgets the height of one that goes while another stands there', () => {
+    const both = shallowWater(SIZE, CELLS, 0, (x) => (x < 0 ? -4 : 0.5))
+    const tall = both.block(4, 0, 2, 80, 0, 12)
+    both.block(4, 0, 2, 80, 0, 1.2)
+    tall.remove()
+    both.wave('left', 3, 6)
+    expect(behind(both)).toBeGreaterThan(0.1)
+  })
 })

@@ -9,10 +9,11 @@ const [LIES_S, FALLS, RISES] = [2.5, 3.5, 1.2]
 
 /** Lets one fall, lie and get up by what the field says of the place; true while that keeps them from going anywhere. */
 export function knocked(m: LabMember, harm: LabAlarm | null, dt: number): boolean {
-  if (harm?.felled && !m.struck) {
-    m.struck = true
-    m.lies = harm.felled === 'hurt' ? Infinity : LIES_S
-  } else if (!harm?.felled && !(m.lies! > 0)) m.struck = false
+  // Each blast throws one down once, also one who still lies from the blast before.
+  if (harm?.felled && harm.by! > (m.struck ?? 0)) {
+    m.struck = harm.by!
+    m.lies = Math.max(m.lies ?? 0, harm.felled === 'hurt' ? Infinity : LIES_S)
+  }
   const lying = m.lies! > 0
   if (lying) m.lies! -= dt
   m.down = lying ? Math.min(1, (m.down ?? 0) + dt * FALLS) : Math.max(0, (m.down ?? 0) - dt * RISES)
@@ -23,5 +24,5 @@ export function knocked(m: LabMember, harm: LabAlarm | null, dt: number): boolea
 
 /** Stands one up anew, as at the start. */
 export function upright(m: LabMember) {
-  Object.assign(m, { down: 0, lies: 0, struck: false })
+  Object.assign(m, { down: 0, lies: 0, struck: 0 })
 }

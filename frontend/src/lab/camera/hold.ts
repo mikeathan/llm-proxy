@@ -23,7 +23,7 @@ export function holding(camera: PerspectiveCamera, target: Vector3, held: boolea
 }
 
 /** Whether the scene may move the camera by itself: not until the owner lets it, with the switch the page round the frame shows once the scene has tried.
- * What the owner chooses among an experiment's choices (a view, a place) may move it all the same. `stop` ends a flight that is on its way. */
+ * What the owner takes among an experiment's choices and buttons (a view, a place) may move it all the same, where the page's code for it does so. `stop` ends a flight that is on its way. */
 export function sceneCameraOf(stop: () => void, say: (message: object) => void = (message) => window.parent.postMessage(message, '*'), resume: () => void = () => {}) {
   let [may, told, asked] = [false, false, false]
   window.addEventListener('message', (e: MessageEvent) => {
@@ -46,6 +46,12 @@ export function sceneCameraOf(stop: () => void, say: (message: object) => void =
     asked(run: () => void) {
       const was = asked
       asked = true
+      try { run() } finally { asked = was }
+    },
+    /** A move the scene makes of itself while such an input runs: the owner who sets off a blast has not asked for another view. */
+    byItself(run: () => void) {
+      const was = asked
+      asked = false
       try { run() } finally { asked = was }
     },
   }

@@ -22,7 +22,7 @@ export interface LabLifeOptions {
 }
 /** One of them, in the units of its herd. A page may set where it is and which way it looks (`turn`, in radians, 0 along x). */
 export interface LabMember { x: number; y: number; z: number; turn: number; /** Along the ground, a second. */ speed: number; /** 0 to 1: how far the head is lowered. */ bows: number; gone: boolean
-  /** 0 to 1: how far one has fallen; for how much longer one lies; whether the wave that is here has already met them (lab/life/knock.ts). */ down?: number; lies?: number; struck?: boolean }
+  /** 0 to 1: how far one has fallen; for how much longer one lies; the last blast whose wave has met them (lab/life/knock.ts). */ down?: number; lies?: number; struck?: number }
 
 /** The bodies of some of one kind, drawn at once; whoever has them says where each is. */
 export interface LabHerd { mesh: Object3D; members: LabMember[]; /** Draws them as they are now, after `dt` seconds. */ show(dt: number): void }

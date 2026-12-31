@@ -391,3 +391,54 @@ describe('the wave of a blast on what lives', () => {
     expect(burnt.down).toBe(0)
   })
 })
+
+describe('one blast after another at a place', () => {
+  const great = (id: number) => blast({ id, radius: 3000, force: (far) => (far < 1000 ? 1 : 0.3), wave: true, heat: 2000 })
+  const small = (id: number) => blast({ id, radius: 100, force: (far) => (far < 40 ? 1 : 0.3), wave: true, heat: 60 })
+
+  it('does what it does itself, and not again what the one before it did', () => {
+    const { field, run } = scene()
+    field.strike(great(1))
+    run(12)
+    field.strike(small(2))
+    expect(field.alarm(800, 0)).toMatchObject({ gone: false })
+    expect(field.alarm(1500, 0)?.felled).toBeUndefined()
+    expect(field.alarm(30, 0)?.gone).toBe(true)
+    // What a great one did is still remembered, and nobody goes back into it at ease.
+    expect(field.alarm(2500, 0)).not.toBeNull()
+  })
+  it('does all it does after a smaller one', () => {
+    const { field } = scene()
+    field.strike(small(1))
+    field.strike(great(2))
+    expect(field.alarm(800, 0)?.gone).toBe(true)
+  })
+  it('is one harm however often its front is told of', () => {
+    const { field } = scene()
+    for (let r = 100; r <= 3000; r += 100) field.strike({ ...great(1), radius: r })
+    expect(field.alarm(800, 0)?.gone).toBe(true)
+    expect(field.alarm(2500, 0)).toMatchObject({ felled: 'down', by: 1 })
+  })
+  it('throws down again one who has got up, or is only getting up', () => {
+    const { stage, field, run } = scene()
+    const people = life(stage, { count: 1, at: [5000, 0], spread: 1 })
+    run(0.05)
+    const one = people.members[0] as LabMember
+    Object.assign(one, { x: 2500, z: 0 })
+    field.strike(great(1))
+    run(3)
+    const rising = one.down!
+    expect(rising).toBeLessThan(1)
+    Object.assign(one, { x: 2500, z: 0 })
+    field.strike(great(2))
+    run(1)
+    expect(one.down).toBe(1)
+  })
+  it('is never the one forgotten, however many went before it', () => {
+    const { field, run } = scene()
+    for (let id = 1; id <= 60; id++) field.strike({ ...great(id), x: id * 5000 })
+    run(12)
+    field.strike(small(99))
+    expect(field.alarm(30, 0)?.gone).toBe(true)
+  })
+})

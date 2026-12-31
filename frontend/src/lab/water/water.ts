@@ -96,8 +96,27 @@ export function shallowWater(size: number, n: number, level: number, ground: Non
   let begun = false
   /** How many walls or houses stand on each cell: where any does, no water goes in. */
   const solid = new Uint16Array(n * n)
-  /** How high what stands on a cell reaches, where a world's thing is what stands there. */
+  /** How high the walls on a cell reach that a lake may be held by, where that is known. */
   const tops = new Float32Array(n * n).fill(-Infinity)
+  /** What the water of a cell stands on: its land, or the top of what stands there. It never rises over what has no known top, which is Infinity. */
+  const floor = Float32Array.from(land)
+  /** What stands on each cell. */
+  const walls = new Map<number, { top: number; thin: boolean }[]>()
+  /** Works a cell out anew when what stands on it comes or goes: water that stood over it stays over it. */
+  function build(i: number) {
+    const here = walls.get(i) ?? []
+    // A rail on a dam is no part of its height.
+    const thick = here.filter((wall) => !wall.thin)
+    const top = Math.max(...(thick.length ? thick : here).map((wall) => wall.top))
+    const stood = floor[i]! < Infinity ? floor[i]! + depth[i]! : -Infinity
+    const still = sea[i]! > 0 ? land[i]! + sea[i]! : -Infinity
+    solid[i] = here.length
+    tops[i] = thick.length && top < Infinity ? top : -Infinity
+    floor[i] = Math.max(land[i]!, top)
+    // Where the last of it goes, what ran over it falls.
+    if (here.length) depth[i] = Math.max(0, stood - floor[i]!)
+    rest[i] = here.length ? Math.max(0, still - floor[i]!) : sea[i]!
+  }
   let gravity = G
   /** For how long nothing has moved, in seconds: after REST of them it is not worked out until something is written to it. */
   let calm = 0
@@ -209,10 +228,14 @@ export function shallowWater(size: number, n: number, level: number, ground: Non
     const share = h * gravity
     const [rough, open] = [ROUGH ** (h * TICKS), OPEN ** (h * TICKS)]
     const turn = (flow: Float32Array, i: number, j: number) => {
-      if (solid[i] || solid[j]) { flow[i] = 0; return }
-      const fall = land[i]! + depth[i]! - land[j]! - depth[j]!
+      const walled = solid[i]! > 0 || solid[j]! > 0
+      const [here, there] = [floor[i]! + depth[i]!, floor[j]! + depth[j]!]
+      // Over a wall goes only what stands higher than its top.
+      const over = walled ? Math.max(here, there) - Math.max(floor[i]!, floor[j]!) : Infinity
+      if (!(over > 0)) { flow[i] = 0; return }
+      const fall = here - there
       // As deep as the water it comes from: dry ground gives none.
-      const d = depth[fall > 0 ? i : j]!
+      const d = Math.min(over, depth[fall > 0 ? i : j]!)
       const drag = rest[i]! > 0 || rest[j]! > 0 ? open : rough
       flow[i] = d > 0 || flow[i] !== 0 ? flow[i]! * drag + share * d * fall : 0
     }
@@ -302,9 +325,9 @@ export function shallowWater(size: number, n: number, level: number, ground: Non
     }
     return out
   }
-  const basin = { n, land, sea, start, depth, solid, tops }
+  const basin = { n, land, floor, sea, start, depth, solid, tops }
   return {
-    cell, land, depth, advance, xOf, zOf, indexOf,
+    cell, land, floor, depth, advance, xOf, zOf, indexOf,
     /** Nothing of it moves, and nothing will until something is written to it. */
     get still() { return calm >= REST },
     /** Whether a lake's hollow is still to be found. */
@@ -358,23 +381,30 @@ export function shallowWater(size: number, n: number, level: number, ground: Non
       const speed = Math.sqrt(gravity * deep)
       return (off) => here.reduce((sum, wave) => sum + liftOf(wave, speed * wave.time + off), 0)
     },
-    /** Something solid that water goes round, never through: `width` along x and `deep` along z, turned round y as a mesh is. `remove` takes it away again. */
-    block(x: number, z: number, width: number, deep: number, turn = 0, top = -Infinity) {
+    /** Something solid that water goes round, never through, and over where it stands higher than its `top`: `width` along x and `deep` along z, turned round y as
+     * a mesh is. What is `thin` holds no lake. `remove` takes it away again. */
+    block(x: number, z: number, width: number, deep: number, turn = 0, top = Infinity, thin = false) {
       const [c, s] = [Math.cos(turn), Math.sin(turn)]
       // Thinner than this a wall slips between the cells, and the water through it.
       const least = cell * (Math.abs(c) + Math.abs(s)) * 1.001
       let cells = cellsOf(x, z, Math.max(width, least), Math.max(deep, least), turn)
+      const wall = { top, thin }
+      for (const i of cells) walls.set(i, [...(walls.get(i) ?? []), wall])
       stir()
       for (const i of cells) {
-        solid[i]!++
-        tops[i] = Math.max(tops[i]!, top)
-        depth[i] = rest[i] = alongX[i] = alongZ[i] = 0
+        build(i)
+        alongX[i] = alongZ[i] = 0
         if (i % n > 0) alongX[i - 1] = 0
         if (i >= n) alongZ[i - n] = 0
       }
       return {
         remove() {
-          for (const i of cells) if (--solid[i]! === 0) { rest[i] = sea[i]!; tops[i] = -Infinity }
+          for (const i of cells) {
+            const others = walls.get(i)!.filter((w) => w !== wall)
+            if (others.length) walls.set(i, others)
+            else walls.delete(i)
+            build(i)
+          }
           stir()
           cells = []
         },
@@ -417,7 +447,7 @@ export function shallowWater(size: number, n: number, level: number, ground: Non
       coming = []
       runs = { x: 0, z: 0 }
       gives.left = gives.right = gives.back = gives.front = 1
-      for (let i = 0; i < depth.length; i++) depth[i] = solid[i] ? 0 : start[i]!
+      for (let i = 0; i < depth.length; i++) depth[i] = solid[i] ? Math.max(0, start[i]! > 0 ? land[i]! + start[i]! - floor[i]! : 0) : start[i]!
       for (const f of [alongX, alongZ]) f.fill(0)
     },
   }

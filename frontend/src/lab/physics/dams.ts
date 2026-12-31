@@ -4,8 +4,8 @@ import type { LabSolid } from '../../types/lab/physics'
 import { boxOf } from './bodies'
 import type { Thing } from './thing'
 
-// What stands fixed in the flowing water of a scene and rises out of it holds it back (ADR-0209): a dam, a sea wall, a pier. It does so by being there, and
-// lets the water through when it breaks, comes loose or is taken away.
+// What stands fixed in the flowing water of a scene and rises out of it holds it back (ADR-0209): a dam, a sea wall, a pier. It does so by being there, lets
+// the water over it where that stands higher than its top, and through when it breaks, comes loose or is taken away.
 
 /** A wall must stand so much above the land it is on, in metres, to hold anything back. */
 const RISES = 0.5
@@ -85,7 +85,7 @@ export function damsOf(shares: LabSceneShares) {
       loosen(thing)
       const boxes = thing.solids.map((solid) => placed(thing, solid)).filter((box) => holds(box, bed, metre))
       const { p, q } = thing
-      held.set(thing, { pose: [p.x, p.y, p.z, q.y, q.w], walls: boxes.map((box) => barrier(box.x, box.z, box.width, box.deep, box.turn, Math.min(box.width, box.deep) >= THICK * metre ? box.high : -Infinity)) })
+      held.set(thing, { pose: [p.x, p.y, p.z, q.y, q.w], walls: boxes.map((box) => barrier(box.x, box.z, box.width, box.deep, box.turn, box.high, Math.min(box.width, box.deep) < THICK * metre)) })
     }
   }
 }

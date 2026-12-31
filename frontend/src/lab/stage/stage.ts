@@ -178,6 +178,7 @@ function makeStage(host: Element, options: LabStageOptions): LabStage {
   let placed = false
   const stays = () => placed && view.stays
   shares.stays = stays
+  shares.byItself = view.byItself
   /** Whether the scene may move the view just now; one it may not is told of, for the switch to be shown. */
   const allowed = () => {
     if (shares.held) return false

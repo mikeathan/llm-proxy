@@ -88,3 +88,18 @@ describe('the inputs of an experiment', () => {
     expect(run).toHaveBeenCalledWith(0.7)
   })
 })
+
+describe('an input that may move the view', () => {
+  afterEach(() => { delete (globalThis as { labHold?: unknown }).labHold })
+  it('is a choice or a button, which the owner takes to see something, and no slider or switch', () => {
+    const asked: unknown[] = []
+    ;(globalThis as { labHold?: unknown }).labHold = (run: () => void, by?: boolean) => { asked.push(by); run() }
+    const { inputs } = setUp()
+    inputs.choice('View', ['a', 'b'] as never, () => {})
+    inputs.button('From above', () => {})
+    inputs.slider('Wind', { min: 0, max: 9 }, () => {})
+    inputs.switch('Rain', {}, () => {})
+    for (const [id, value] of [['0', 'b'], ['1', undefined], ['2', 5], ['3', true]]) inputs.hear({ type: 'lab-input', id, value })
+    expect(asked).toEqual([true, true, false, false])
+  })
+})

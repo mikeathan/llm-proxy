@@ -246,6 +246,8 @@ export type LabSplash = (at: { x: number; y: number; z: number; speed: number; r
 export interface LabSceneShares {
   /** Whether the camera stays where it is whatever the scene does with it (lab/camera/hold.ts). */
   stays?: () => boolean
+  /** Runs a move of the view that is the scene's own idea, though it follows from an input the owner took: it asks for no more than a step may. */
+  byItself?: (run: () => void) => void
   /** Whether the water has yet to find the hollows of its lakes: the picture that stands still waits for it. */
   unsettled?: () => boolean
   /** Gives a stage that was asked for without light the light of a sky, 1 as bright as a day's. */
@@ -263,7 +265,7 @@ export interface LabSceneShares {
   /** Puts so much water, in cubic units, round a place, or takes it away: what a thing pushes aside. */
   displace?: (x: number, z: number, radius: number, volume: number) => void
   /** Stands something solid in the flowing water (fx.world, for what is fixed and dams it). */
-  barrier?: (x: number, z: number, width: number, deep: number, turn: number, top: number) => LabWaterWall
+  barrier?: (x: number, z: number, width: number, deep: number, turn: number, top: number, thin: boolean) => LabWaterWall
   /** The land under the flowing water: its heights on a square grid, row by row along z. */
   bed?: { size: number; cells: number; land: Float32Array }
   /** How fast things fall, in units a second squared, where the scene has a world (fx.world). */
@@ -333,6 +335,8 @@ export interface LabFlowingWater {
   /** How fast it falls, in units a second squared. */
   gravity: number
   land: Float32Array
+  /** What the water of a cell stands on: its land, or the top of a wall there. */
+  floor: Float32Array
   depth: Float32Array
   /** The depth of the still sea. */
   rest: Float32Array
@@ -355,7 +359,7 @@ export interface LabFlowingWater {
   push: (x: number, z: number, radius: number, amount: number) => void
   displace: (x: number, z: number, radius: number, volume: number) => void
   wave: (side: LabWaterSide, height: number, width?: number) => void
-  block: (x: number, z: number, width: number, deep: number, turn?: number, top?: number) => LabWaterWall
+  block: (x: number, z: number, width: number, deep: number, turn?: number, top?: number, thin?: boolean) => LabWaterWall
   fill: (x: number, z: number, width: number, deep: number, to: number, turn?: number) => void
   reset: () => void
 }

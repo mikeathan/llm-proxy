@@ -91,3 +91,14 @@ describe('a travel the owner chose, and the switch', () => {
     expect(resumed).toBe(2)
   })
 })
+
+describe('what the scene does by itself while an input runs', () => {
+  it('is not what the owner asked for', () => {
+    const view = sceneCameraOf(() => {}, () => {})
+    view.asked(() => {
+      expect(view.stays).toBe(false)
+      view.byItself(() => expect([view.stays, view.asking]).toEqual([true, false]))
+      expect(view.stays).toBe(false)
+    })
+  })
+})
