@@ -157,7 +157,8 @@ export interface LabWorldShare {
   /** As the world's own `look`. */
   look?: LabWorld['look']
   /** A tap's Break and Burn (touch.ts): false where nothing came of it. */
-  smash?(thing: LabThing): boolean
+  /** `at`: where it is struck; a fixed thing breaks there and stands on. */
+  smash?(thing: LabThing, at?: Vector3): boolean
   light?(thing: LabThing): boolean
   loose(spec: LabLoose): LabLooseHandle | null
   /** The nearest way out of what is solid there, and how fast that goes; false in the open. */
@@ -225,6 +226,12 @@ export interface LabAround {
 }
 export interface LabPull { to: () => Vector3 | null; /** What of the page they are pulled to. */ of?: Object3D | null; from: Thing | null; radius: () => number; strength: number; later: boolean }
 export interface LabJoined { a: Thing; b: Thing | null; options: LabJoinOptions; joint: RAPIER.ImpulseJoint | null; later: boolean }
+/** A piece of a fixed thing that stands on where the rest was broken out of it (lab/physics/walls.ts). */
+export interface LabWallPart { thing: Thing; /** Held by the ground or by what carries the whole. */ founded: boolean; beside: Set<LabWallPart> }
+/** Where a thing was hit, in the scene, and which places of it that breaks. */
+export interface LabBroken { at: Vector3; /** About how wide the hole is. */ reach: number; loosens: (place: Vector3) => boolean }
+/** What breaks by a hit: how fast that was, where, and how what hit it went before, of which it keeps a share. */
+export interface LabBreaking { fast: number; hit: LabBroken; by: Thing | null; went: Vector3 | null; keeps: number }
 export interface LabPiece { geometry: BufferGeometry; points: Float32Array; at: Vector3; volume: number }
 export interface LabSoftBody {
   body: RAPIER.SoftBody

@@ -144,7 +144,7 @@ export function touchOf(stage: LabStage, clock = (globalThis as { labClock?: Lab
     if (kind === 'break') {
       // What is built of parts comes apart into them, and is put back as they are (ruin.ts).
       restores.add(ruinsOf(stage).reset)
-      return world.smash!(thing) ? done('Broken') : no('That does not break')
+      return world.smash!(thing, hit.at) ? done('Broken') : no('That does not break')
     }
     if (thing.fixed) return no('That is fixed in place: try Break')
     const speed = ray.ray.direction.clone().setY(0).setLength(PUSH * metre()).setY(PUSH * UP * metre())

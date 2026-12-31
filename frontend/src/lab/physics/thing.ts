@@ -1,6 +1,6 @@
 import { type Object3D, Quaternion, Vector3 } from 'three'
 import type RAPIER from '@dimforge/rapier3d-compat'
-import type { LabKeeper as Keeper, LabLoose, LabMaterial, LabPart, LabPoint, LabSoftBody as SoftBody, LabSolid, LabStuff as Stuff, LabThing, LabThingOptions } from '../../types/lab/physics'
+import type { LabKeeper as Keeper, LabLoose, LabMaterial, LabPart, LabPoint, LabSoftBody as SoftBody, LabSolid, LabStuff as Stuff, LabThing, LabThingOptions, LabWallPart } from '../../types/lab/physics'
 import { vec } from '../vec'
 import { boxOf } from './bodies'
 import { GROUND, STUFF } from './materials'
@@ -59,6 +59,8 @@ export class Thing implements LabThing {
   generation = 0
   /** What it was a piece of, whole. */
   origin: Thing | null = null
+  /** What it stands with, for what was left standing of something larger, and its own place in that. */
+  wall: { all: Set<LabWallPart>; part: LabWallPart } | null = null
   pushedAside: { x: number; z: number; radius: number; volume: number } | null = null
 
   readonly part: LabPart

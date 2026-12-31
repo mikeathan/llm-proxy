@@ -51,6 +51,8 @@ const REACH_CHANGE = 1.2
 const AWAKE_MS = 500
 /** A still stage is drawn this often all the same, for a change nothing here could see. New shapes are given their shadow and their place in depth as often. */
 const STILL_MS = 1000
+/** Below this share of the dots a stage started with, its device cannot keep up (pace.ts). */
+const SHADOWS_REST = 0.8
 /** The share of a land's side that is lit with shadows, from the middle. */
 const LAND_LIT = 0.55
 const VIEW_FROM = new three.Vector3(0.45, 0.4, 1).normalize()
@@ -415,6 +417,8 @@ function makeStage(host: Element, options: LabStageOptions): LabStage {
   let followShadow: ((target: three.Vector3, off: number) => boolean) | null = null
   /** When the shadows were last drawn. */
   let cast = -Infinity
+  /** Whether the last picture kept the shadows of the one before to save time. */
+  let rested = false
   const tick = (now: number) => {
     // The first picture is one of a scene that has all it needs.
     if (!fitted && clock?.waiting) return nextFrame(tick)
@@ -476,7 +480,10 @@ function makeStage(host: Element, options: LabStageOptions): LabStage {
       const relaid = followShadow?.(controls.target, camera.position.distanceTo(controls.target)) ?? false
       if (!warmed) warmUp()
       // Where only the view goes round what stands, the shadows are as they were; they are drawn anew as often as a still picture is all the same.
-      const kept = turned && !moving && !relaid && now - cast < STILL_MS
+      const still = turned && !moving && !relaid && now - cast < STILL_MS
+      // Where the pictures were too slow, shadows are drawn anew with every other one: they lag what moves by one picture, and cost half.
+      rested = !still && !rested && !relaid && (shares.pace ?? 1) < SHADOWS_REST
+      const kept = still || rested
       if (!kept) cast = now
       // A page may have set its shadows to be drawn only when it says so: that stays.
       const asked = renderer.shadowMap.autoUpdate

@@ -1,7 +1,7 @@
 import { type InstancedMesh, Matrix4, Mesh, MeshStandardMaterial, type Object3D, Quaternion, Vector3 } from 'three'
 import type RAPIER from '@dimforge/rapier3d-compat'
 import type { LabFrameClock, LabSceneShares, LabStage } from '../../types/lab'
-import type { LabAround as Around, LabBlastOptions, LabEngine as Engine, LabHit, LabJoined as Joined, LabJoinOptions, LabKeeper as Keeper, LabLoose, LabLooseHandle, LabPart, LabPoint, LabPull as Pull, LabStanding, LabThing, LabThingOptions, LabWorld, LabWorldOptions } from '../../types/lab/physics'
+import type { LabAround as Around, LabBlastOptions, LabBreaking, LabBroken, LabEngine as Engine, LabHit, LabJoined as Joined, LabJoinOptions, LabKeeper as Keeper, LabLoose, LabLooseHandle, LabPart, LabPiece, LabPoint, LabPull as Pull, LabStanding, LabThing, LabThingOptions, LabWallPart, LabWorld, LabWorldOptions } from '../../types/lab/physics'
 import type { LabThickFelt } from '../../types/lab/liquid'
 import { vec } from '../vec'
 import { colliderOf, slipOf, thickened } from './bodies'
@@ -19,6 +19,7 @@ import { joinedBy } from './joins'
 import { chanceOf, GROUND, PLACES } from './materials'
 import { copyOf, looseOf, partOf } from './parts'
 import { piecesOf } from './pieces'
+import { fallen, putIn, wallOf } from './walls'
 import { softOf } from './soft'
 import { Thing } from './thing'
 
@@ -59,6 +60,14 @@ const SHIELDED = 0.15
 const REACH = 8
 /** What one hit throws apart, as a share of its speed. */
 const BURSTS = 0.12
+/** What stands fixed breaks only where it is hit: into so many pieces, the smallest near by, those within so many times the size of what hit it, at the usual
+ *  speed that breaks it and at most, and never less than this in metres. What a hand breaks out is so large. */
+const WALL_PIECES = 26
+/** What is broken out of a wall, and what broke it, does not catch on the rim of its hole for so many steps: cut to fit, it stuck there and stopped what had made the hole. The two
+ *  masks are how the engine is told who meets whom: whose, and with whom. */
+const CLEARS = 12
+const [RIM, PAST_RIM, ALL] = [0x0001ffff, 0xfffffffe, 0xffffffff]
+const [HOLE, WIDEST_HOLE, LEAST_HOLE, HAND_HOLE] = [1.1, 3, 0.25, 0.8]
 
 /** How long the water takes to make room, in seconds, and how much of the room a thing needs it makes: the rest goes under it. */
 const PARTS = 0.12
@@ -102,6 +111,8 @@ export function worldOf(starting: Promise<Engine>, stage: LabStage, options: Lab
   const firsts: (() => void)[] = []
   const later = (run: () => void) => { waiting.push(run); if (!opened) firsts.push(run) }
   let touched = new Map<string, number>()
+  /** What has just been broken out of a wall, and at which step it meets the rest of it again. */
+  let clearing: { thing: Thing; until: number }[] = []
   let standing: (RAPIER.Collider | null)[] = []
   let bedded = false
   /** What stands about that nobody gave to the world. */
@@ -350,6 +361,7 @@ export function worldOf(starting: Promise<Engine>, stage: LabStage, options: Lab
     events ??= new R!.EventQueue(true)
     byCollider = new Map()
     touched = new Map()
+    clearing = []
     standing = []
     soil = []
     dug = 0
@@ -414,6 +426,11 @@ export function worldOf(starting: Promise<Engine>, stage: LabStage, options: Lab
 
   function step(left: number) {
     steps++
+    if (clearing.length) clearing = clearing.filter(({ thing, until }) => {
+      if (steps < until && thing.rigid) return true
+      meetsRim(thing, ALL)
+      return false
+    })
     for (const t of things) if (t.goal) toward(t, left); else if (t.fixed && t.lin.lengthSq()) t.lin.set(0, 0, 0)
     around.water = shares.water ?? shares.sea ?? null
     if (around.water && shares.water && shares.sea) { const { water, sea } = shares; around.water = (x, z) => water(x, z) ?? sea(x, z) }
@@ -435,7 +452,19 @@ export function worldOf(starting: Promise<Engine>, stage: LabStage, options: Lab
     // Told of a hit, the page may have put all back.
     if (!world) return
     for (const t of things) note(t)
-    for (const [t, fast] of broken) if (world) breakUp(t, fast)
+    for (const [whole, hits] of broken) for (const { fast, hit, by, went, keeps } of hits.sort((a, b) => b.fast - a.fast)) {
+      if (!world) break
+      // Struck twice in one step, it is what is left of it that the second one meets.
+      const t = whole.broken ? partAt(whole, hit.at) : whole
+      const out = t ? breakUp(t, fast, hit).filter((p) => p.moves) : []
+      if (!t || !out.length || !by?.moves || !went || by.gel) continue
+      // What broke did not hold it back as what stands does: it goes on, slower by what the breaking took, and takes what it broke out of a wall along.
+      const taken = t.fixed ? out.reduce((sum, p) => sum + p.kilos, 0) : 0
+      by.speed = went.multiplyScalar((keeps * by.kilos) / (by.kilos + taken || 1))
+      if (!t.fixed) continue
+      goesThrough(by)
+      for (const p of out) p.kick(went)
+    }
     if (!world) return
     fires.step(things, around, shares.rain ?? 0, STEP)
     glowing.step(things, STEP)
@@ -485,8 +514,8 @@ export function worldOf(starting: Promise<Engine>, stage: LabStage, options: Lab
   /** How fast a thing went at a place before the step. */
   const wentAt = (t: Thing | undefined, into: Vector3) => (t && !t.gel ? into.crossVectors(t.ang, arm.copy(spot).sub(t.p)).add(t.lin) : into.copy(t?.lin ?? into.set(0, 0, 0)))
   /** Tells of the hits of a step; gives back what breaks by them. */
-  function meet(): Map<Thing, number> {
-    const broken = new Map<Thing, number>()
+  function meet(): Map<Thing, LabBreaking[]> {
+    const broken = new Map<Thing, LabBreaking[]>()
     const hits: LabHit[] = []
     events!.drainContactForceEvents((e) => {
       const [ca, cb] = [e.collider1(), e.collider2()]
@@ -512,7 +541,11 @@ export function worldOf(starting: Promise<Engine>, stage: LabStage, options: Lab
         if (!own || own.gel || own.breaks === Infinity) continue
         const heavy = other && !other.fixed && !other.carried ? other.kilos / (other.kilos + own.kilos) : 1
         const hard = speed * (own.fixed ? Math.min(1, ((other?.kilos ?? own.kilos) / (own.kilos || 1)) ** LIGHTER) : heavy ** LIGHTER)
-        if (hard >= own.breaks) broken.set(own, Math.max(speed, broken.get(own) ?? 0))
+        if (hard < own.breaks) continue
+        const by = other?.moves ? other : null
+        const all = broken.get(own) ?? []
+        // Two shapes of one thing touch at two places, and make one hole.
+        if (!all.some((hit) => hit.by === by)) broken.set(own, [...all, { fast: speed, by, went: other?.lin.clone() ?? null, keeps: Math.sqrt(1 - (own.breaks / hard) ** 2), hit: holeAt(spot, (other?.radius ?? 0) * HOLE * Math.min(WIDEST_HOLE, Math.sqrt(hard / own.breaks))) }])
       }
       if (last === undefined || steps - last > AGAIN) hits.push(a ? { a, b: b ?? null, speed } : { a: b!, b: null, speed })
     })
@@ -523,18 +556,44 @@ export function worldOf(starting: Promise<Engine>, stage: LabStage, options: Lab
 
   // ---- breaking, burning, blasts
 
-  function breakUp(thing: Thing, fast: number): Thing[] {
+  /** What still stands of a broken wall at a place. */
+  function partAt(whole: Thing, at: Vector3): Thing | null {
+    const left = things.filter((t) => t.wall && t.fixed && !t.gone && !t.broken && t.origin === (whole.origin ?? whole))
+    const off = (t: Thing) => nearestOn(t, at).distanceTo(at)
+    return left.reduce<Thing | null>((best, t) => (off(t) < (best ? off(best) : LEAST_HOLE * metre) ? t : best), null)
+  }
+  const meetsRim = ({ rigid }: Thing, groups: number) => { for (let i = 0; i < (rigid?.numColliders() ?? 0); i++) rigid!.collider(i).setCollisionGroups(groups) }
+  function goesThrough(thing: Thing) {
+    meetsRim(thing, PAST_RIM)
+    clearing = [...clearing.filter((c) => c.thing !== thing), { thing, until: steps + CLEARS }]
+  }
+  /** A hole round a place, as wide as `radius` or as the least there is. */
+  function holeAt(place: Vector3, radius: number): LabBroken {
+    const [at, reach] = [place.clone(), Math.max(radius, LEAST_HOLE * metre)]
+    return { at, reach, loosens: (p) => p.distanceTo(at) < reach }
+  }
+  /** Whether it breaks only where it is hit: what stands fixed and is one solid without hollows. A pane goes as a whole. */
+  const standsOn = (t: Thing) => t.fixed && t.solids.length === 1 && t.stuff.into !== 'shards' && (!!t.solids[0]!.form || !!t.wall)
+  /** `hit` is where; without it all of the thing comes apart. */
+  function breakUp(thing: Thing, fast: number, hit?: LabBroken): Thing[] {
     if (thing.broken || thing.gone) return []
-    if (!world) { later(() => { breakUp(thing, fast) }); return [] }
-    if (thing.gel || thing.generation >= GENERATIONS || thing.radius < SMALLEST * metre) return []
+    if (!world) { later(() => { breakUp(thing, fast, hit) }); return [] }
+    const local = hit && standsOn(thing) ? hit : null
+    if (thing.gel || (thing.generation >= GENERATIONS && !thing.wall) || thing.radius < SMALLEST * metre) return []
     const chance = chanceOf(thing.id + 1)
     const large = thing.solids.reduce<Float32Array>((most, s) => (s.points.length > most.length ? s.points : most), new Float32Array())
     // Of a group, each shape is a piece by itself, and the largest breaks further.
     const room = MOST_LOOSE - loose()
     if (room < 2) return []
-    const cuts = piecesOf(thickened(large, metre), thing.stuff.into, Math.min(room, thing.generation ? 4 : 14), chance)
+    const back = thing.q.clone().invert()
+    const struck = local && { at: local.at.clone().sub(thing.p).applyQuaternion(back), reach: Math.min(local.reach, thing.radius / 4) }
+    const cuts = struck ? piecesOf(thickened(large, metre), thing.stuff.into, Math.min(room, WALL_PIECES), chance, struck) : piecesOf(thickened(large, metre), thing.stuff.into, Math.min(room, thing.generation ? 4 : 14), chance)
     for (const s of thing.solids) if (s.points !== large && cuts.length < room) cuts.push(...piecesOf(s.points, thing.stuff.into, 1, chance))
     if (cuts.length < 2) return []
+    // The piece that was struck comes out whatever its size.
+    const closest = struck && cuts.reduce((best, one) => (one.at.distanceTo(struck.at) < best.at.distanceTo(struck.at) ? one : best))
+    const comesOut = (cut: LabPiece) => !local || cut === closest || local.loosens(cut.at.clone().applyQuaternion(thing.q).add(thing.p))
+    const plan = local && cuts.some((cut) => !comesOut(cut)) ? wallOf(cuts, thing.q) : null
     thing.broken = true
     thing.burning = false
     const look = thing.part.look()
@@ -543,7 +602,11 @@ export function worldOf(starting: Promise<Engine>, stage: LabStage, options: Lab
     const [lin, ang] = [thing.lin.clone(), thing.fixed ? new Vector3() : thing.ang.clone()]
     if (thing.fixed) lin.set(0, 0, 0)
     const pieces = cuts.map((cut) => {
-      if (fit) fit(cut.geometry)
+      // Laid on where the piece was in the whole, or the bricks of a wall that still stands would shift against each other.
+      if (fit) {
+        fit(cut.geometry.translate(cut.at.x, cut.at.y, cut.at.z))
+        cut.geometry.translate(-cut.at.x, -cut.at.y, -cut.at.z)
+      }
       const mesh = new Mesh(cut.geometry, material)
       const away = cut.at.clone().sub(thing.middle).applyQuaternion(thing.q)
       mesh.quaternion.copy(thing.q)
@@ -552,9 +615,10 @@ export function worldOf(starting: Promise<Engine>, stage: LabStage, options: Lab
       mesh.userData.inWorld = true
       stage.scene.add(mesh)
       const speed = lin.clone().add(new Vector3().crossVectors(ang, away)).addScaledVector(away.normalize(), BURSTS * fast * metre * (0.5 + chance()))
-      const given: LabThingOptions = { speed, spin: ang, grip: thing.options.grip, bounce: thing.options.bounce, breaks: thing.options.breaks === undefined ? undefined : thing.breaks }
+      const stays = !!plan && !comesOut(cut)
+      const given: LabThingOptions = { ...(stays ? { fixed: true } : { speed, spin: ang }), grip: thing.options.grip, bounce: thing.options.bounce, breaks: thing.options.breaks === undefined ? undefined : thing.breaks }
       const piece = new Thing(partOf(mesh), { ...given, ...(thing.material === 'ground' ? { material: 'stone' } : { material: thing.material }) }, keeper, ids++, true)
-      piece.generation = thing.generation + 1
+      piece.generation = stays ? Math.max(1, thing.generation) : thing.generation + 1
       piece.origin = thing.origin ?? thing
       piece.fuel = thing.fuel
       piece.heat = thing.heat
@@ -564,8 +628,27 @@ export function worldOf(starting: Promise<Engine>, stage: LabStage, options: Lab
     thing.part.show(false)
     things.push(...pieces)
     for (const piece of pieces) build(piece)
+    if (plan) {
+      const parts = pieces.map((piece, i): LabWallPart => ({ thing: piece, founded: plan[i]!.founded, beside: new Set() }))
+      plan.forEach(({ beside }, i) => { for (const k of beside) parts[i]!.beside.add(parts[k]!) })
+      const all = thing.wall?.all ?? new Set<LabWallPart>()
+      putIn(all, thing.wall?.part ?? null, parts)
+      pieces.forEach((piece, i) => {
+        if (piece.fixed) { meetsRim(piece, RIM); piece.wall = { all, part: parts[i]! } } else goesThrough(piece)
+      })
+    }
+    comeDown(thing.wall ?? pieces.find((p) => p.wall)?.wall)
     for (const run of breakers) safely(() => run(thing, pieces))
     return pieces
+  }
+  /** What of a wall is held by nothing any more falls. */
+  function comeDown(wall: Thing['wall'] | undefined) {
+    if (!wall) return
+    for (const part of fallen(wall.all)) {
+      part.thing.hold(false)
+      part.thing.wall = null
+    }
+    for (const part of wall.all) if (!part.thing.fixed || part.thing.gone || part.thing.broken) wall.all.delete(part)
   }
   /** What has burnt to its end falls apart, or is gone where nothing of it is left. */
   function burntOut(thing: Thing) {
@@ -580,6 +663,7 @@ export function worldOf(starting: Promise<Engine>, stage: LabStage, options: Lab
     thing.gone = true
     thing.burning = false
     if (hide) thing.part.show(false)
+    comeDown(thing.wall)
   }
   function free(thing: Thing, speed?: Vector3) {
     if (!thing.carried || !thing.rigid) return
@@ -590,6 +674,16 @@ export function worldOf(starting: Promise<Engine>, stage: LabStage, options: Lab
     thing.loose?.freed?.()
   }
 
+  /** The place of a thing that a blast meets it at: its middle, or of what stands fixed, which may be long, the nearest there is. */
+  function nearestOn(t: Thing, from: Vector3): Vector3 {
+    let best: Vector3 | null = null
+    if (t.fixed && t.rigid) for (let i = 0; i < t.rigid.numColliders(); i++) {
+      const met = t.rigid.collider(i).projectPoint(from, true)
+      if (met && !(best && best.distanceTo(from) <= from.distanceTo(spot.copy(met.point)))) best = new Vector3().copy(met.point)
+    }
+    return best ?? t.position.add(t.gel ? push.set(0, 0, 0) : push.copy(t.middle).applyQuaternion(t.q))
+  }
+  const farFrom = (t: Thing, from: Vector3) => Math.max(0, nearestOn(t, from).distanceTo(from) - (t.fixed ? 0 : t.radius * 0.5))
   function blast(at: LabPoint, { reach = REACH * metre, power = 1, fire = true }: LabBlastOptions = {}): LabThing[] {
     const from = vec(at).clone()
     if (!world) { later(() => { blast(from, { reach, power, fire }) }); return [] }
@@ -597,8 +691,7 @@ export function worldOf(starting: Promise<Engine>, stage: LabStage, options: Lab
     const struck: Thing[] = []
     for (const t of [...things]) {
       if (t.gone || t.broken || (t.fixed && t.breaks === Infinity)) continue
-      const away = t.position.add(t.gel ? push.set(0, 0, 0) : push.copy(t.middle).applyQuaternion(t.q)).sub(from)
-      const near = 1 - Math.max(0, away.length() - t.radius * 0.5) / reach
+      const near = 1 - farFrom(t, from) / reach
       if (near <= 0) continue
       struck.push(t)
       shove(t, from, reach, near * near * power, fire && near > 0.45)
@@ -612,7 +705,8 @@ export function worldOf(starting: Promise<Engine>, stage: LabStage, options: Lab
   /** Meets one thing with a blast from a place, as hard as `hard`: less behind something fixed. */
   function shove(t: Thing, from: Vector3, reach: number, hard: number, sets: boolean) {
     if (!world) return
-    const away = t.position.add(t.gel ? push.set(0, 0, 0) : push.copy(t.middle).applyQuaternion(t.q)).sub(from)
+    const nearest = nearestOn(t, from)
+    const away = nearest.clone().sub(from)
     const far = away.length()
     const way = far > 1e-6 ? away.clone().divideScalar(far) : new Vector3(0, 1, 0)
     const wall = far > 0.1 * metre ? world.castRay(new R!.Ray(from, way), far, true, undefined, undefined, undefined, t.rigid ?? undefined, (c) => { const o = byCollider.get(c.handle); return !o || (o.fixed && o !== t) }) : null
@@ -623,7 +717,10 @@ export function worldOf(starting: Promise<Engine>, stage: LabStage, options: Lab
     const area = Math.PI * (t.radius / metre) ** 2 * 0.6
     const fast = Math.min(FASTEST_BLOWN, (BLAST * share * area) / (t.kilos || 1)) * metre
     const spin = chanceOf(t.id + 77)
-    if (BLAST_HITS * share >= t.breaks) for (const p of breakUp(t, 0)) hurl(p, from, reach, fast)
+    // Of a wall only so much as the blast is strong enough for.
+    const whole = share / Math.max(1e-6, (1 - far / reach) ** 2)
+    const hit = { at: nearest, reach: reach / 4, loosens: (p: Vector3) => BLAST_HITS * whole * Math.max(0, 1 - p.distanceTo(from) / reach) ** 2 >= t.breaks }
+    if (BLAST_HITS * share >= t.breaks) for (const p of breakUp(t, 0, hit)) hurl(p, from, reach, fast)
     else if (t.moves) {
       t.kick(way.multiplyScalar(fast))
       if (t.rigid) t.spin = t.ang.clone().add(new Vector3(spin() - 0.5, spin() - 0.5, spin() - 0.5).multiplyScalar(Math.min(12, fast / (t.radius || 1))))
@@ -809,7 +906,7 @@ export function worldOf(starting: Promise<Engine>, stage: LabStage, options: Lab
       // What is built of parts comes apart into its own parts, which look like it (ruin.ts); the world's own pieces of one shape did not.
       ...(t.solids.length >= BUILT && t.part.mesh ? { root: t.part.mesh, take: () => { unbuild(t); t.gone = true } } : {}) }))
   /** A tap on a thing (touch.ts). What the world holds to be unbreakable stays; a house built of parts comes apart as a flood or a blast has it. */
-  function smash(of: LabThing): boolean {
+  function smash(of: LabThing, at?: Vector3): boolean {
     const thing = of as Thing
     const sturdy = shares.sturdy?.().find((s) => s.id === thing.id)
     if (sturdy?.root && sturdy.take && Math.max(sturdy.width, sturdy.depth) <= HOUSE_WIDE * metre) {
@@ -817,7 +914,7 @@ export function worldOf(starting: Promise<Engine>, stage: LabStage, options: Lab
       sturdy.take()
       return true
     }
-    return thing.breaks !== Infinity && breakUp(thing, 0).length > 0
+    return thing.breaks !== Infinity && breakUp(thing, 0, at && holeAt(at, HAND_HOLE * metre)).length > 0
   }
   shares.world = {
     look,
