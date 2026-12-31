@@ -1,9 +1,9 @@
 ---
 id: SPEC-003
 title: Admin UI (formerly Discovery Panel)
-version: "2.199"
+version: "2.200"
 status: stable
-last_updated: 2026-12-30
+last_updated: 2026-12-31
 constitution_references: []
 related_specs: [SPEC-006, SPEC-007, SPEC-008]
 supersedes:
@@ -13,6 +13,15 @@ supersedes:
 
 ## Changelog
 
+- **2.200 (2026-12-31)** — **The Lab's laws, the rest of them (ADR-0215; amends 2.199).** (a) *Shelter for all.* What is behind a hill, or a wall or rock of
+  the page as high as three quarters of it, is spared a blast whatever it is: city houses, cars, trees and ground, land trees and ground, what the page
+  built, loose things, people and animals. Close in (35% of what the blast wrecks) nothing shields, and one high in the air comes over walls. A page's own
+  `city.hit` with a number shields no city house. (b) *One blast.* `world.blast` in a city reaches it through the field, with its height and heat; its force
+  falls off over its own reach, also for city houses (before, over half the city's size). (c) *Craters in space.* Whatever a page moves into a world of
+  `fx.space` leaves a crater by its size and speed, unless it comes slower than 15% of the world's radius a second. (d) *No air.* Worlds of `fx.space` with
+  no land, city, sky, water, weather or `fx.world` among them have none; water with no air boils away within 4 s. (e) *Runoff.* Rain runs off a land in
+  streams down its folds. (f) *After harm.* A harmed city house shows no lamps, a burnt tree's crown is thin, and with a city on the page's own land
+  (`ground: false`) loose things stand on the land and no longer fall through it.
 - **2.199 (2026-12-31)** — **Lab hills and cliffs.** A hill of the land hides city houses and the living from a blast as it does a page's houses, unless the
   blast went off high over it. Only while a blast arrives (10 s) is one who is within it taken; after that one only flees. Shallow water left high on a cliff
   is not drawn as a wedge of sea up the rock.

@@ -29,7 +29,8 @@ kinds of thing. Water in three dimensions is not part of it: the owner dropped i
 - A page's `city.hit` now also reaches what the page built, fx.life and fx.world, not only the city.
 - Flood water no longer switches off all burning round a hit: only what stands in water is spared.
 - Without air (`fx.world` on the moon or in space) a strike throws only what is within its crater.
-- A blast is a rule of distance, not a grid: nothing shields what stands behind a house or a hill, except in `fx.world`.
+- A blast is a rule of distance, not a grid. What shields is asked of one line: a hill of the land, or a solid thing of the page, between the blast and the
+  thing (`lab/field/shelter.ts`, given with the cause). The library's own city and land houses shield nothing.
 
 ## Alternatives considered
 - **A grid of pressure over the ground**: too coarse or too slow over the kilometres a great blast reaches.
