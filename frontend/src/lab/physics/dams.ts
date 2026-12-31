@@ -53,7 +53,7 @@ function placed(thing: Thing, solid: LabSolid): Box {
 }
 
 /** Whether a box stands on the land under the water and out of it far enough to hold some back. */
-function holds(box: Box, { size, cells, land }: NonNullable<LabSceneShares['bed']>, metre: number): boolean {
+export function holds(box: Box, { size, cells, land }: NonNullable<LabSceneShares['bed']>, metre: number): boolean {
   const { x, z, width, deep, turn, low, high } = box
   if (high - low <= SHEET * Math.min(width, deep) || Math.min(width, deep) > GROUND_WIDE * size) return false
   const cell = size / (cells - 1)

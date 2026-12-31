@@ -23,6 +23,7 @@ import { shade } from './stage/shade'
 import { vec } from './vec'
 import { seenBy } from './stage/tones'
 import { ruinsOf } from './events/ruin'
+import { standingIn } from './water/standing'
 import { washOf } from './water/washaway'
 import { DRY, filmOf, shallowWater } from './water/water'
 import { weather } from './sky/weather'
@@ -189,10 +190,14 @@ void main() {
   }
   vec3 view = cameraPosition - place; float far = length(view); view /= far;
   vec3 up = normalize(facing);
-  // On a steep face the pattern goes up it too: laid on from above it would be drawn out into threads.
-  vec2 p = (place.xz - up.xz * (place.y / max(0.35, length(up.xz) + 0.35))) / unit;
+  // On a steep face, such as a fall, the pattern goes up it: laid on from above it would be drawn out into threads. It is laid on from one side or the other
+  // and not moved by how the face leans, or churned water high over the sea would show each of its triangles as a shard.
+  vec3 q = place / unit, qx = dFdx(q), qy = dFdy(q);
+  vec2 p = q.xz, dx = qx.xz, dy = qy.xz;
+  if (up.y < 0.55) {
+    if (abs(up.x) > abs(up.z)) { p = q.zy; dx = qx.zy; dy = qy.zy; } else { p = q.xy; dx = qx.xy; dy = qy.xy; }
+  }
   // The pattern goes with the water, for a moment at a time: two of them take turns, so that neither is seen to start again.
-  vec2 dx = dFdx(p), dy = dFdy(p);
   float t = time / TURN; vec2 phase = fract(vec2(t, t + 0.5)); float turn = abs(phase.x * 2.0 - 1.0);
   vec2 drift = vRuns * TURN / unit;
   vec2 pa = p - drift * (phase.x - 0.5), pb = p - drift * (phase.y - 0.5) + 0.43;
@@ -304,6 +309,7 @@ function water(stage: LabStage, options: LabWaterOptions = {}) {
   const shares = stage.scene.userData as LabSceneShares
   const wreckage = flow && wreckageOn(stage.scene)
   const wash = flow && washOf(stage, wreckage!.spill)
+  const standing = flow && standingIn(stage.scene, flow.block)
   const breaks = flow && frontSpray(stage)
   if (flow) ruinsOf(stage)
   // What stands in the water asks here: the cars of fx.city, which is a part of its own.
@@ -394,6 +400,7 @@ function water(stage: LabStage, options: LabWaterOptions = {}) {
       // Only a world sets it: without one a page's waves cross its square in the time they were written for, whatever its city's scale.
       if (shares.gravity) flow.gravity = shares.gravity
     }
+    if (drawn) standing?.step(dt, time)
     flow?.advance(dt)
     wash?.step(dt)
     // A calm sea is as it was drawn: it is not worked out again, nor sent to the card.
