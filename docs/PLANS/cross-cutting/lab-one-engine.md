@@ -1,7 +1,7 @@
 ---
 status: partial
 date: 2026-12-30
-last_reviewed: 2026-12-30
+last_reviewed: 2026-12-31
 related_specs: [SPEC-003]
 related_plans: [lab-one-engine-handoff-2026-12-30, folder-grouping, lab-physics]
 related_adrs: [ADR-0188, ADR-0193, ADR-0195, ADR-0213, ADR-0214]
@@ -11,7 +11,7 @@ evidence: Owner, 2026-12-30 - scenes break each time something is fixed; one eng
 # The Lab: one engine for every scene
 
 **Status:** partial. The owner approved the laws on 2026-12-30 (with space added) and the recommendation on 3D water. Phases 2 to 7 are built as listed
-under Built; phase 1 (every law as a test) and phase 8 (3D water) are not finished.
+under Built; phase 1 is built in part (not every law has a test) and phase 8 (3D water) is dropped.
 
 The reports behind it, and why fixes break each other, are in the [handoff](lab-one-engine-handoff-2026-12-30.md).
 
@@ -157,14 +157,24 @@ Tsunami 3.57 against 3.49; with the processor slowed four times at phone size 9.
 against 2.0, but `main`'s dam has an empty lake, so there is no water to work out there. Plain restarts do not grow the GPU's objects; each break of
 the dam adds the 16 rocks its page makes itself.
 
+## Built to finish it (2026-12-31)
+
+- A hill or a wall shields everything behind it from a blast: houses of a city or a page, cars, trees, the ground, loose things, land plants and the
+  living (`field/shelter.ts`). An `fx.world` blast reaches a city through the field alone, at the height it goes off.
+- Space: what strikes a world leaves a crater by its size and speed (`space/impacts.ts`); open water with no air boils away (`field/air.ts`); an
+  `fx.space` scene with a star and no sky has no air.
+- Rain runs off a land's slopes in streams down its folds (`sky/hollows.ts` `drainage`).
+- A harmed house shows no lit windows; a burnt tree's crown is thin.
+- A table of causes against kinds, and of shielding, in `__TESTS__/lab/field/engine.test.ts`. It found loose things falling for ever beside a city that
+  lays no ground on a page's land (`physics/world.ts`, fixed).
+- The Lab's browser specs draw with the graphics chip where there is one (`e2e/support/labBrowser.ts`): 687 s to 147 s on a 16-core desktop.
+
 ## Remaining Work
 
-1. Behind a hill, page houses, city houses and the living are spared; a city's cars, trees and ground are not. Only a page's houses are also shielded by
-   walls and rocks. Loose things are shielded by `fx.world` behind what is fixed. A blast that an `fx.world` page sets off in the air reaches city houses
-   as one on the ground.
-2. Rain does not run off slopes; it only stands in a land's hollows. A shader attempt was not kept (learnings, 2026-12-31).
-3. Space laws not built: what strikes an `fx.space` world leaves no crater, water without air neither boils nor freezes, and `fx.space` alone does not
-   tell the scene there is no air (a page may use it only as its sky).
-4. A look on a real phone and in Safari, and a build by a real model with the new prompt.
-5. Seen in pictures and left: the forest fire page's smoke is one dark ball (the page sets it); a small patch of sea colour on a steep bank of the
+1. A look on a real phone and in Safari, and a build by a real model with the new prompt. Only the owner can.
+2. Frame time of the blast scene was not measured again after shielding was added to everything.
+3. A city's trees and ground behind a hill have no test of their own (cars, houses, loose things, land ground and animals do).
+4. Seen in pictures and left: the forest fire page's smoke is one dark ball (the page sets it); a small patch of sea colour on a steep bank of the
    tsunami scene after its wave.
+5. Older reports, not built: a camera can enter a building, flames look small from far off, a meteor ruin is dim, snow has no depth on roofs.
+6. `stage.onPress` and grabbing and throwing: ask first.

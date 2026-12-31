@@ -426,3 +426,7 @@ eval, audit or merged phase teaches something (newest last within each section).
 - **2026-12-31, Lab, floors** — a table row where nothing happens found it: a loose crate fell 267 m with a city on a page's land, for neither laid a floor
   beyond the city's square. Give every cause table a control row.
 - **2026-12-31, Lab, browser specs** — with `--use-gl=angle --use-angle=gl-egl --enable-gpu --ignore-gpu-blocklist` the seven saved scenes take 1.9 min, not 6.1.
+- **2026-12-31, Lab, browser specs** — a press inside an experiment may start its time, and late on a narrow screen: a test that then presses Play stops it
+  again. Press Play first (`openCube`), then press in the scene.
+- **2026-12-31, Lab, browser specs** — a probe with `setInterval` inside the frame counts as the page's own loop and keeps the stage drawing: record times in a
+  wrapper of the draw call instead. A paused scene may be woken once more after it opened: poll until it settles.

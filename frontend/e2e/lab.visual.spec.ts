@@ -641,7 +641,8 @@ test('a city that is named is built from the map, with its credit under it, and 
   test.setTimeout(75_000)
   await openLab(page, CITY)
   const asked = await serveMap(page)
-  await openStill(page)
+  // Played before anything is pressed: a press in the scene may start its time too, late, and a press on Play after it would stop it again.
+  await openCube(page)
   const said = inFrame(page).locator('#n')
   await expect(said).toHaveText(/^true \d+ 0$/)
   const line = page.locator('[data-test="lab-city"]')
@@ -650,7 +651,6 @@ test('a city that is named is built from the map, with its credit under it, and 
   // Its name alone is looked up: no position goes with it.
   expect(asked[0]).toBe('{"text":"Testville"}')
   await inFrame(page).locator('#b').click()
-  await page.locator('[data-test="lab-play"]').click()
   await expect(said).not.toHaveText(/ 0$/, { timeout: 15_000 })
   await expect(page.locator('[data-test="widget-problem"]')).toHaveCount(0)
   await expectNoSidewaysScroll(page)
@@ -774,8 +774,8 @@ test('code runs in its editor when Start is pressed, and Start again ends a loop
 test('a scene that is paused or still is hardly drawn', async ({ page }) => {
   await openLab(page, counted('stage.onFrame(() => { cube.rotation.y += 0.01 }); stage.paused = true'))
   await openCube(page)
-  // Once a second, and each picture is two draws: the shadow and what is seen.
-  expect(await draws(page)).toBeLessThanOrEqual(4)
+  // Once a second, and each picture is two draws: the shadow and what is seen. A narrow screen may wake it once more after it opened, so it is given time to settle.
+  await expect.poll(() => draws(page), { timeout: 15_000 }).toBeLessThanOrEqual(4)
   // A control that changes the scene is seen at once, though it is paused.
   const frame = frameOf(page)
   const before = await frame.evaluate(() => (globalThis as unknown as { drawn: number }).drawn)

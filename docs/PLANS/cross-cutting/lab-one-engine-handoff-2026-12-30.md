@@ -9,8 +9,9 @@ subsystems: [admin-ui]
 
 # Handoff: the Lab, one engine for every scene
 
-**Status:** partial. Fixes for the owner's reports of 2026-12-30 are merged and deployed (#585). The dam, the people after a blast and phases 2 to 7
-of the one engine are built in #586, **not merged**. What is left is in the plan's Remaining Work.
+**Status:** partial. Fixes for the owner's reports of 2026-12-30 are merged and deployed (#585). The dam, the people after a blast, phases 2 to 7 of the
+one engine and what was left of them (shelter, craters and airless water, runoff, harmed houses and burnt trees) are built in #586, **not merged**.
+What is left is in the plan's Remaining Work.
 
 ## What the owner asked (2026-12-30; keep every line until it is done)
 
@@ -30,64 +31,33 @@ of the one engine are built in #586, **not merged**. What is left is in the plan
 | 7 | The dam has no water | Fixed in #586, seen on the saved scene; its buried village fixed too |
 | 8 | After a nuclear blast, people and cars go about as on a sunny day | Fixed in #586, seen in a browser |
 
-Older, still open: glowing windows in rubble; meteor ruin dim; flames small from far off; a camera can enter a building; phone speed and Safari not
+Older, still open: meteor ruin dim; flames small from far off; a camera can enter a building; snow has no depth on roofs; phone speed and Safari not
 checked; saved pages keep their own logic (the forest's rain, the river page's view into a wood); `stage.onPress` and grabbing and throwing (ask first).
-Since #582 and #584 merged: deploy and look on a phone; not tried there or anywhere: a model-written page using `land.ignite`, a real place (map)
-struck by a blast; burnt crowns stay dense; snow has no depth on roofs.
+Not tried anywhere: a model-written page using `land.ignite`, a real place (map) struck by a blast.
 
-## Why one fix breaks another
+## What is left, in order
 
-1. **Events call systems by hand.** `strike.ts` `harm` calls the city, the land and the ruins; `city.ts` `hit` then calls cars, ground, trees, fire
-   and people, unless the water says it is a flood; floods have their own path (`washaway.ts`), quakes and taps others. Every new event or kind of
-   thing is another row of pairs, and a missed pair is a bug: #8, #2, "a blast must handle what a flood handles" (learnings, 2026-12-30).
-2. **Living things have no lasting state of alarm.** `city/folk.ts` removes people within 0.85 of the radius hit, makes those out to 2.2 run for 9 s,
-   then they stroll again; cars stop only where the blast is hard (`city/moving.ts` `strike`). `fx.life` animals flee only when a page calls
-   `flee`; no blast or fire reaches them.
-3. **One physics covers only `fx.world`'s things** (ADR-0193). City, land, water, plants, people and animals each keep their own state.
-4. **Pages guess what the library does not say.** #7: the `valley` floor stands at `0.015 * size` (6.9 here) and `land.level` is null; the page
-   assumed 0 and filled its lake to 5.4, under the ground. Probe: depth 0 everywhere from the first second, 128 dam walls registered. #3 was the
-   same kind: a helper whose name and description invited a constant.
-5. **Nothing tests what a model's page does.** Unit tests use made-up scenes; browser specs use hand-written pages. Faults show when the owner looks.
+1. Owner: look at it on a real phone and in Safari, and build one scene with a real model (the builder's prompt changed).
+2. Owner: merge #586, then deploy. ADR-0215 is still "proposed": accept it or say what to change.
+3. The plan's Remaining Work items 2 and 3 (frame time of a blast scene; tests for city trees and ground behind a hill).
+4. [Folder grouping](folder-grouping.md) phases 3 and 4, each a pull request of its own.
 
-## Proposal (approved 2026-12-30; the design holds it in full)
-
-1. **Rules that must hold, tested on saved pages, first.** Keep copies of the model's pages as fixtures, run them in a browser and assert: no script
-   error; water where a page filled it; nobody calm inside a harm field; nothing drawn hanging in the air; no building leaning at rest. Each new
-   report adds a rule. This is what stops a fix from silently breaking another scene, and it needs no redesign.
-2. **One world state.** Events only write fields at places (pressure, heat, water and its speed, shaking); they name no system. Everything that can
-   be affected registers once with what it can do (moves, breaks, burns, floats, lives) and reads the fields each step. A new event then reaches
-   every kind, and a new kind meets every event. Lasting state (burnt, broken, alarmed) lives with the thing, and `onRestart` clears it in one place.
-   Move one event at a time (blast first: it shows #8), keeping the rules of step 1 green.
-3. **One ground truth for pages.** One scale set once; `land.floor` beside `land.level`; `sea.fill` by depth above the ground; helpers that do what
-   their name says with a constant.
-
-**Limit to tell the owner:** no engine makes every prompt work. A model writes the page and can ask for what is not there; the promise is that the
-rules of step 1 hold for what the engine knows.
-
-**Size:** several pull requests. Step 1 is one; step 2 one per event.
-
-## Large waves (#6)
-
-Recommended: let a new build offer a slider far past real values, with the library capping only what breaks the picture or the solver; for a saved
-experiment, "Change" asks for the option. Today `lab/page/inputs.ts` holds a value to the page's own minimum and maximum. Not built.
+Large waves (#6) was a question only. Recommended if asked: let a new build offer a slider far past real values, with the library capping only what
+breaks the picture or the solver (`lab/page/inputs.ts` holds a value to the page's own minimum and maximum today).
 
 ## Start here
 
-3D water is dropped (owner, 2026-12-30). Seven of the owner's scenes are in `frontend/e2e/fixtures/lab-scenes/` with their leave; the repo is public,
-so put nothing there that says where or who they are. Next: the [plan](lab-one-engine.md)'s Remaining Work (item 4 needs a real device and a real
-model; the rest can be built), then [folder grouping](folder-grouping.md) phases 3 and 4.
-
-The file to open first: `frontend/src/lab/field/field.ts`.
-
-**Saved scenes** are read with `GET /admin/api/lab/experiments/{id}/versions/{n}`. Ask the owner before copying any into the repo if it may describe
-their home (the Wi-Fi plan).
+The repo is public, and seven of the owner's scenes are in `frontend/e2e/fixtures/lab-scenes/` with their leave: put nothing there that says where or who
+they are. Saved scenes are read with `GET /admin/api/lab/experiments/{id}/versions/{n}`; ask the owner before copying one in if it may describe their
+home. 3D water is dropped (owner, 2026-12-30). The file to open first: `frontend/src/lab/field/field.ts`.
 
 ## Branch and checks
 
-Branch `worktree-bridge-cse_01LKRSuNav1D6BAUszK2NDTb`, pushed, PR #586 (draft, not merged). Checks on the last commit are in the PR's
-description. Not run there: the full `npm run test:visual` (only the Lab specs).
+Branch `worktree-bridge-cse_01LKRSuNav1D6BAUszK2NDTb`, PR #586 (draft). Run on 2026-12-31: `npm test` (6566 passed), `npm run build`, `go test ./...`,
+`go run ./tools/check-complexity/` (no new violations), `./scripts/check-agent-harness.sh`, and `npm run test:visual` (1182 passed, 125 skipped, 3 failed
+on the narrow screen: two tests had timing faults, since fixed and run 32 times without a failure; the full-screen one passed 30 times alone). Not run:
+the full visual suite again after those two test fixes, and no CI runs Playwright.
 
-**Traps:** Lab browser specs reuse whatever serves port 5199, so run one at a time. The whole Lab suite at once failed 12 tests on `main` too
-(2026-12-30, load past 60): compare with `main` or rerun with `--workers=1`. Known flaky: "a scene that is paused or still is hardly drawn",
-"the picture is saved as a file", and a first run of "two versions stand beside each other". The frame fakes `performance.now`: take the real one
-before the library loads when timing a scene.
+**Traps:** Lab browser specs reuse whatever serves port 5199, so run one at a time, and do not edit source while they run (the dev server reloads). The
+frame fakes `performance.now`: take the real one before the library loads when timing a scene. Without a graphics chip the Lab specs are about five times
+slower and time out beside each other: rerun with `--workers=1`.
