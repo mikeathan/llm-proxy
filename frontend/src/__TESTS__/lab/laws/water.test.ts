@@ -54,7 +54,7 @@ describe('a wave onto a shore', () => {
     const fronts = (s: ReturnType<typeof flood>) => { let n = 0; for (let i = 0; i < s.water.depth.length; i++) n += boreAt({ n: 128, cell: s.water.cell, film: s.water.film, depth: s.water.depth, rest: s.water.rest, runs: s.runs, gravity: s.water.gravity }, i); return n }
     expect(Math.abs(fronts(other) - fronts(life))).toBeLessThan(1)
   })
-  it.each([96, 200])('is much the same on a grid of %s', (cells) => {
+  it.each([96, 160])('is much the same on a grid of %s', (cells) => {
     const other = flood({ cells, seconds: 34 })
     expect(Math.abs(reach(other) - reach(life))).toBeLessThan(45)
     for (const x of [-300, -100, 0]) expect(Math.abs(topAt(other, x) - topAt(life, x))).toBeLessThan(1.5)

@@ -1,7 +1,7 @@
 ---
 id: SPEC-003
 title: Admin UI (formerly Discovery Panel)
-version: "2.208"
+version: "2.209"
 status: stable
 last_updated: 2027-01-01
 constitution_references: []
@@ -13,6 +13,9 @@ supersedes:
 
 ## Changelog
 
+- **2.209 (2027-01-01)** — **The Lab: foam that grows where a wave breaks, and does not blink (amends 2.208; ADR-0220).** Water is white where a wave comes on and is high for the depth it runs in, or is a great wave over a deep sea; water that only slops to and fro after a wave has struck is not. This goes by
+  the water and the ground under it, in every scene, and by no kind of place. What water runs over counts: rock, a wood and houses tear it up and whiten it, a street and sand leave it smooth. Foam grows in the time a wave takes to go by, spreads to the water beside it, and fades over some seconds. Spray is
+  thrown where water is being churned at that moment, and no longer lies on the sea in squares.
 - **2.208 (2027-01-01)** — **The Lab: water that settles after it strikes, and a camera only its switch moves (amends 2.202 and 2.207; ADR-0219).** (a) *Water.* Water that strikes anything, in any scene, breaks there and bounces less (`water/flow/breaking.ts`): a shore, a wall, houses, a hillside. No water is lost by it; on a steep island a tsunami floods about 30% less land. The friction of the ground is the same whatever the length of a metre. The thin edge of water
   on land is drawn no higher than it is deep, and the heap at a front is as high as the wave and not as the sea is deep. A great wave over a deep sea has a white front, so that it is seen from afar; it fades out past the edge of the simulated square. (b) *Camera.* Nothing but the switch "Let the scene move the camera" lets a scene move the view: no button, choice or tap. A flight made as the page is built
   opens at its end; switching the switch on takes up the last travel asked for. A scene that turns by itself stands still until then. (c) *Buttons.* A press on an experiment's button while it is paused starts the clock.

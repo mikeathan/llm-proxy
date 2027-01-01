@@ -9,7 +9,7 @@ subsystems: [admin-ui]
 
 # Handoff: the Lab, the owner's faults after the one engine
 
-**Status:** partial. Pull requests #588, #589 and #590 are merged. SPEC-003 2.208 (water that settles after it strikes, a white front for a great wave, a camera only the switch moves; ADR-0219) is built on branch `worktree-bridge-cse_01LKRSuP2wBe9EVQFUhcQQaD`, committed and pushed, with a pull request to `main`.
+**Status:** partial. Pull requests #588 to #591 are merged. SPEC-003 2.209 (foam that grows where a wave breaks and does not blink; ADR-0220) is built on branch `worktree-bridge-cse_01LKRSuNNcLBbfK8aRiQMB2y`, committed and pushed, with a pull request to `main`. Run on the final code: `npm test` 7,035 passed; `npm run build`; the Lab browser specs, 157 passed, 17 skipped. Not run for it: the other browser specs, a real phone.
 
 ## Checks
 

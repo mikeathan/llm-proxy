@@ -442,9 +442,9 @@ function water(stage: LabStage, options: LabWaterOptions = {}) {
     carried?.update(dt)
     if (carried) drift()
     // The front of a flood breaks, and what it brought down floats on it (ADR-0210).
-    if (carried) churn({ n, cell, film: flow!.film, depth: flow!.depth, rest: flow!.rest, runs: carried.runs, tops, gravity: flow!.gravity, foam: carried.foam })
+    if (carried) churn({ n, cell, film: flow!.film, depth: flow!.depth, rest: flow!.rest, runs: carried.runs, tops, gravity: flow!.gravity, foam: carried.foam, made: carried.made, dt })
     wreckage?.step(dt)
-    if (carried && dt > 0) breaks?.step(dt, { n, size, cell, rest: flow!.rest, film: flow!.film, gravity: flow!.gravity, foam: carried.foam, depth: flow!.depth, runs: carried.runs, tops })
+    if (carried && dt > 0) breaks?.step(dt, { n, size, cell, rest: flow!.rest, film: flow!.film, gravity: flow!.gravity, foam: carried.made, depth: flow!.depth, runs: carried.runs, tops })
     if (flow) { offCliffs(n, cell, flow.film, flow.depth, tops, hung); ashore(flow.depth) }
     const [places, normals, stains, foams] = [at.array, normal.array, own.stain.array, own.foam.array]
     const [depths, land, floor, film] = flow ? [flow.depth, flow.land, flow.floor, flow.film] : [null, null, null, 0]

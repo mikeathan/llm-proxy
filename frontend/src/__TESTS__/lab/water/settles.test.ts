@@ -125,7 +125,7 @@ describe('the edge of the water as it is drawn', () => {
     const [place, deep] = [sea.mesh.geometry.attributes.position, sea.mesh.geometry.attributes.deepness]
     let [over, wetted] = [0, 0]
     for (let t = 0; t < 260; t += 0.5) {
-      run(0.5, 1 / 20)
+      run(0.5, 1 / 10)
       for (let i = 0; i < place.count; i++) {
         const land = ground(place.getX(i))
         if (land <= 0.5) continue

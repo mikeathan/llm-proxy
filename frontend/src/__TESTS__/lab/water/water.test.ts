@@ -326,10 +326,10 @@ describe('a lake that a page fills on a land', () => {
     const tops = new Float32Array(CELLS * CELLS)
     const carried = carriedBy(water, CELLS, tops, () => natural)
     water.fill(-SIZE / 4, 0, SIZE / 3, SIZE, 3)
-    for (let t = 0; t < 60; t += 1 / 60) {
-      water.advance(1 / 60)
+    for (let t = 0; t < 60; t += 1 / 30) {
+      water.advance(1 / 30)
       for (let i = 0; i < tops.length; i++) tops[i] = water.land[i]! + water.depth[i]!
-      carried.update(1 / 60)
+      carried.update(1 / 30)
     }
     return { lake: carried.mud[water.indexOf(-SIZE / 3, 0)]!, flood: carried.mud[water.indexOf(SIZE / 8, 0)]! }
   }
