@@ -69,6 +69,8 @@ export function flightOf({ camera, controls }: Eye) {
       const place = new Vector3()
       set(() => off.clone(), () => what.getWorldPosition(place), seconds(takes, 0), true)
     },
+    /** Is there at once: a view a page opens with is gone to without being seen to move. */
+    arrive() { step(Infinity) },
     /** The owner took hold of the picture. */
     hold() { if (way?.follows) held = true; else way = null },
     stop() { way = null },

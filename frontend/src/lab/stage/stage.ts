@@ -182,16 +182,13 @@ function makeStage(host: Element, options: LabStageOptions): LabStage {
     stage.sun = lights.sun
   }
   const flight = flightOf(stage)
-  /** A travel the owner chose goes on though the scene may not move the view by itself. */
-  let chosen = false
   /** The last travel asked for, made again when the owner lets the scene move the view. */
   let wanted: (() => void) | undefined
-  const view = sceneCameraOf(() => { flight.stop(); chosen = false }, undefined, () => { if (placed && !shares.held) wanted?.() })
+  const view = sceneCameraOf(() => flight.stop(), undefined, () => { if (placed && !shares.held) wanted?.() })
   /** Whether the opening view is in place: from then on the scene moves the camera only where the owner lets it (hold.ts). */
   let placed = false
   const stays = () => placed && view.stays
   shares.stays = stays
-  shares.byItself = view.byItself
   /** Whether the scene may move the view just now; one it may not is told of, for the switch to be shown. */
   const allowed = () => {
     if (shares.held) return false
@@ -199,10 +196,9 @@ function makeStage(host: Element, options: LabStageOptions): LabStage {
     view.tried()
     return false
   }
-  /** Runs the page's own code off a view it may not move. A flight to the opening view is let through to its end. */
+  /** Runs the page's own code off a view it may not move. */
   const keeping = (run: () => void) => {
-    const opening = flight.flies && !flight.follows
-    const held = !!shares.held || (stays() && !opening)
+    const held = !!shares.held || stays()
     keptOff = held
     try {
       if (holding(camera, controls.target, held, run) && !shares.held) view.tried()
@@ -220,10 +216,7 @@ function makeStage(host: Element, options: LabStageOptions): LabStage {
     if (!fitted) return void firstTravels.push(go)
     settle()
     wanted = go
-    const owners = view.asking
-    if (!allowed()) return
-    go()
-    chosen = owners
+    if (allowed()) go()
   }
   controls.addEventListener('start', () => flight.hold())
   /** A view that still glides from a drag would carry on from wherever it is put: without damping, one update uses up what is left of it. */
@@ -248,6 +241,8 @@ function makeStage(host: Element, options: LabStageOptions): LabStage {
   /** What the shadows are made sharp over: the things, not a water that is far wider (thingsOf). */
   const shaded = () => ballOf(thingsOf(scene))
   let opening: { camera: three.Vector3; target: three.Vector3 } | null = null
+  /** Where the travels of its start set out from. */
+  let before: { camera: three.Vector3; target: three.Vector3 } | null = null
   const reset = () => {
     if (!opening) return stage.fit()
     flight.stop()
@@ -266,7 +261,7 @@ function makeStage(host: Element, options: LabStageOptions): LabStage {
     controls.update()
     moves.go(to.place, to.target)
   }
-  keepWhileRun((run, asked) => (asked ? view.asked(() => keeping(run)) : keeping(run)))
+  keepWhileRun(keeping)
   // The page's own onRestart runs between these two, and may set the camera.
   let kept: (() => void) | null = null
   clock?.beforeRestart(() => {
@@ -394,8 +389,7 @@ function makeStage(host: Element, options: LabStageOptions): LabStage {
     keeping(() => {
       for (const step of steps) try { step(dt, time) } catch (e) { globalThis.reportError(e) }
     })
-    if (chosen && !shares.held) flight.step(dt)
-    else keeping(() => flight.step(dt))
+    keeping(() => flight.step(dt))
     placed = true
   }
   /** The steps of a picture that then stands still: a lake finds its hollow one step after its walls stand. */
@@ -409,6 +403,7 @@ function makeStage(host: Element, options: LabStageOptions): LabStage {
     moves.stop()
     if (shares.held || stays()) return
     reset()
+    if (before) { camera.position.copy(before.camera); controls.target.copy(before.target) }
     for (const go of firstTravels) go()
   })
   clock?.afterRestart(() => {
@@ -444,7 +439,13 @@ function makeStage(host: Element, options: LabStageOptions): LabStage {
       // A script that placed the camera or its target meant it.
       if (!moved()) stage.fit()
       floor.seeOver()
+      before = { camera: camera.position.clone(), target: controls.target.clone() }
       for (const go of firstTravels) go()
+      // Where the scene may not move the view it opens at the end of its flight.
+      if (view.stays && flight.flies && !flight.follows) {
+        flight.arrive()
+        view.tried()
+      }
       opening = { camera: camera.position.clone(), target: controls.target.clone() }
       // Many pages put their things in place only as they move them: one step makes the picture that then stands still.
       if (clock) still()
@@ -457,7 +458,11 @@ function makeStage(host: Element, options: LabStageOptions): LabStage {
     }
     const passed = Math.max(0, performance.now() - pageAt) / 1000
     pageAt += passed * 1000
+    // One that turns by itself is the scene moving the view as well.
+    const turns = controls.autoRotate
+    if (turns && passed > 0 && !allowed()) controls.autoRotate = false
     controls.update(Math.min(MAX_TURN_STEP, passed))
+    controls.autoRotate = turns
     // A loop of the page's own may move its scene as a step does, and nothing here can see whether it did.
     const moving = (stepped && steps.length > 0) || (passed > 0 && !!clock?.loops)
     stepped = false

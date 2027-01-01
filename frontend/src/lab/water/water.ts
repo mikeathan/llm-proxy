@@ -1,3 +1,4 @@
+import { breakingIn } from './flow/breaking'
 import { give, settle } from './lakes'
 import { narrowsOf } from './narrows'
 import type { Lake, LabFlowingWater, LabIncomingWave, LabWaterOptions, LabWaterSide } from '../../types/lab'
@@ -125,6 +126,7 @@ export function shallowWater(size: number, n: number, level: number, ground: Non
   const floor = Float32Array.from(land)
   /** What is smaller than a cell and shuts a part of the way from one to the next. */
   const narrows = narrowsOf(n, cell, size)
+  const breaking = breakingIn({ n, film: () => film, cell, depth, sea, solid, alongX, alongZ })
   /** What stands on each cell. */
   const walls = new Map<number, { top: number; thin: boolean }[]>()
   /** Works a cell out anew when what stands on it comes or goes: water that stood over it stays over it. */
@@ -136,6 +138,7 @@ export function shallowWater(size: number, n: number, level: number, ground: Non
     const stood = floor[i]! < Infinity ? floor[i]! + depth[i]! : -Infinity
     const still = sea[i]! > 0 ? land[i]! + sea[i]! : -Infinity
     solid[i] = here.length
+    breaking.moved()
     tops[i] = thick.length && top < Infinity ? top : -Infinity
     floor[i] = Math.max(land[i]!, top)
     // Where the last of it goes, what ran over it falls.
@@ -243,9 +246,10 @@ export function shallowWater(size: number, n: number, level: number, ground: Non
    * made or lost (Stelling and Duinmeijer, 2003); then the higher side pushes, and the ground holds back. With its speed taken only straight on, a heap spread over a plain as a star of four points. */
   function speedUp(h: number, pace: Float32Array, was: Float32Array, flow: Float32Array, acrossWas: Float32Array, acrossFlow: Float32Array, step: number, cross: number) {
     const share = (h * gravity) / cell
+    const heaped = breaking.push
     const open = OPEN ** (h * TICKS)
-    // Manning's rule is in metres.
-    const drags = (h * gravity) / Math.cbrt(metre)
+    // Manning's rule is in metres: in units the square of its roughness, seconds over the cube root of a length, goes by the metre to the two thirds.
+    const drags = (h * gravity) / Math.cbrt(metre * metre)
     const [lastX, lastZ] = step === 1 ? [n - 1, n] : [n, n - 1]
     for (let z = 0; z < lastZ; z++) for (let x = 0; x < lastX; x++) {
       const i = z * n + x
@@ -270,7 +274,7 @@ export function shallowWater(size: number, n: number, level: number, ground: Non
         if (left > 0 && !solid[i - cross] && !solid[j - cross]) speed += (left / all) * (was[i - cross]! - own)
         if (right < 0 && !solid[i + cross] && !solid[j + cross]) speed -= (right / all) * (was[i + cross]! - own)
       }
-      speed += share * (floor[i]! + depth[i]! - floor[j]! - depth[j]!)
+      speed += share * (floor[i]! + depth[i]! + heaped[i]! - floor[j]! - depth[j]! - heaped[j]!)
       if (rest[i]! > 0 || rest[j]! > 0) speed *= open
       else {
         const from = speed > 0 ? i : j
@@ -283,6 +287,7 @@ export function shallowWater(size: number, n: number, level: number, ground: Non
     }
   }
   function push(h: number) {
+    breaking.step(h, gravity)
     wasX.set(paceX)
     wasZ.set(paceZ)
     speedUp(h, paceX, wasX, alongX, wasZ, alongZ, 1, n)
@@ -483,6 +488,7 @@ export function shallowWater(size: number, n: number, level: number, ground: Non
       for (const [to, from] of [[sea, rest], [start, depth], [floor, land]] as const) to.set(from)
       for (let i = 0; i < was.length; i++) was[i] = Number(ground(xOf(i), zOf(i))) || 0
       for (const i of walls.keys()) build(i)
+      breaking.moved()
       deepestRest = rest.reduce((most, d) => Math.max(most, d), DRY)
       const again = asked
       ;[lakes, unsought, asked] = [[], [], []]

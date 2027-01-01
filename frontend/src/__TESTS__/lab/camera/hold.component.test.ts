@@ -64,11 +64,6 @@ describe('a scene that moves the camera by itself', () => {
     view.tried()
     expect(said).toEqual([{ type: 'lab-camera' }])
   })
-  it('may move it for what the owner chose', () => {
-    const { view } = made()
-    view.asked(() => expect(view.stays).toBe(false))
-    expect(view.stays).toBe(true)
-  })
   it('is told apart from a step that leaves the view as it was', () => {
     const [camera, target] = [new PerspectiveCamera(), new Vector3()]
     expect(holding(camera, target, true, () => {})).toBe(false)
@@ -76,29 +71,16 @@ describe('a scene that moves the camera by itself', () => {
   })
 })
 
-describe('a travel the owner chose, and the switch', () => {
-  it('knows what runs for a choice, and makes the last travel again when the scene is let', () => {
+describe('the switch', () => {
+  it('makes the last travel again when the scene is let', () => {
     let resumed = 0
-    const view = sceneCameraOf(() => {}, () => {}, () => { resumed++ })
+    sceneCameraOf(() => {}, () => {}, () => { resumed++ })
     const told = (follow: boolean) => window.dispatchEvent(new MessageEvent('message', { data: { type: 'lab-camera', follow }, source: window.parent as Window }))
-    view.asked(() => expect(view.asking).toBe(true))
-    expect(view.asking).toBe(false)
     told(true)
     told(true)
     expect(resumed).toBe(1)
     told(false)
     told(true)
     expect(resumed).toBe(2)
-  })
-})
-
-describe('what the scene does by itself while an input runs', () => {
-  it('is not what the owner asked for', () => {
-    const view = sceneCameraOf(() => {}, () => {})
-    view.asked(() => {
-      expect(view.stays).toBe(false)
-      view.byItself(() => expect([view.stays, view.asking]).toEqual([true, false]))
-      expect(view.stays).toBe(false)
-    })
   })
 })

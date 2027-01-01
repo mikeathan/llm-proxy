@@ -22,10 +22,10 @@ export function holding(camera: PerspectiveCamera, target: Vector3, held: boolea
   return moved
 }
 
-/** Whether the scene may move the camera by itself: not until the owner lets it, with the switch the page round the frame shows once the scene has tried.
- * What the owner takes among an experiment's choices and buttons (a view, a place) may move it all the same, where the page's code for it does so. `stop` ends a flight that is on its way. */
+/** Whether the scene may move the camera: not until the owner lets it, with the switch the page round the frame shows once the scene has tried. Nothing else lets it, a button or a
+ * choice of the experiment neither: a button that sent a wave flew the camera off as well, and the wave was not seen to come (ADR-0219). `stop` ends a flight that is on its way. */
 export function sceneCameraOf(stop: () => void, say: (message: object) => void = (message) => window.parent.postMessage(message, '*'), resume: () => void = () => {}) {
-  let [may, told, asked] = [false, false, false]
+  let [may, told] = [false, false]
   window.addEventListener('message', (e: MessageEvent) => {
     if (e.source !== window.parent || e.data?.type !== 'lab-camera') return
     const was = may
@@ -34,33 +34,20 @@ export function sceneCameraOf(stop: () => void, say: (message: object) => void =
     else if (!was) resume()
   })
   return {
-    get stays() { return !may && !asked },
-    /** Whether what runs now is what the owner chose. */
-    get asking() { return asked },
+    get stays() { return !may },
     /** A move was kept off. */
     tried() {
       if (told) return
       told = true
       say({ type: 'lab-camera' })
     },
-    asked(run: () => void) {
-      const was = asked
-      asked = true
-      try { run() } finally { asked = was }
-    },
-    /** A move the scene makes of itself while such an input runs: the owner who sets off a blast has not asked for another view. */
-    byItself(run: () => void) {
-      const was = asked
-      asked = false
-      try { run() } finally { asked = was }
-    },
   }
 }
 
-type Kept = (run: () => void, asked?: boolean) => void
+type Kept = (run: () => void) => void
 /** Joins a stage's view to what keeps the held views while the page's own code runs outside a step (an input moved or pressed, a restart). */
 export function keepWhileRun(keep: Kept) {
   const g = globalThis as { labHold?: Kept }
   const before = g.labHold ?? ((run) => run())
-  g.labHold = (run, asked) => before(() => keep(run, asked), asked)
+  g.labHold = (run) => before(() => keep(run))
 }

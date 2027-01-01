@@ -1,7 +1,7 @@
 ---
 id: SPEC-003
 title: Admin UI (formerly Discovery Panel)
-version: "2.207"
+version: "2.208"
 status: stable
 last_updated: 2027-01-01
 constitution_references: []
@@ -13,6 +13,9 @@ supersedes:
 
 ## Changelog
 
+- **2.208 (2027-01-01)** — **The Lab: water that settles after it strikes, and a camera only its switch moves (amends 2.202 and 2.207; ADR-0219).** (a) *Water.* Water that strikes anything, in any scene, breaks there and bounces less (`water/flow/breaking.ts`): a shore, a wall, houses, a hillside. No water is lost by it; on a steep island a tsunami floods about 30% less land. The friction of the ground is the same whatever the length of a metre. The thin edge of water
+  on land is drawn no higher than it is deep, and the heap at a front is as high as the wave and not as the sea is deep. A great wave over a deep sea has a white front, so that it is seen from afar; it fades out past the edge of the simulated square. (b) *Camera.* Nothing but the switch "Let the scene move the camera" lets a scene move the view: no button, choice or tap. A flight made as the page is built
+  opens at its end; switching the switch on takes up the last travel asked for. A scene that turns by itself stands still until then. (c) *Buttons.* A press on an experiment's button while it is paused starts the clock.
 - **2.207 (2027-01-01)** — **The Lab: water on land that runs and does not bob, light on what hangs in the air, and marks behind a switch (amends 2.206; ADR-0218).** (a) *Water.* The drawn surface of a flood is that of the flow, with a heap at its front that goes along with it; nothing in it rises and sinks
   by the clock. A flood on land is brown and streaked with white; it is white, and throws spray as brown as itself, at its front.
   A house smaller than two squares of the water shuts as much of the way between them as it stands across (`water/narrows.ts`), until it is down: a flood comes down the streets of a town first, is dammed up before its houses and leaves the yards behind them dry for a while. (b) *Weather.* Rain, snow and dust are lit by the sun of the scene, so by night they are dim. A little dust is a thin veil and not a few thick discs. (c) *Marks.* Rings, grids and the
