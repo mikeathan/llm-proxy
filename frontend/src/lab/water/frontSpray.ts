@@ -6,7 +6,7 @@ import type { LabStage } from '../../types/lab'
 // The spray and mist of water that breaks: the front of a tsunami, the rush below a dam, surf on a shore (ADR-0210). The surface alone is a smooth sheet with
 // white painted on it; what says that it moves with force is what is thrown off it.
 
-/** How white, how many films deep and how fast (as a share of the speed of its own waves) water has to be to throw anything. */
+/** How white it is being churned, how many films deep and how fast (as a share of the speed of its own waves) water has to be to throw anything. */
 const [WHITE, DEEP, FAST] = [0.3, 4, 0.12]
 /** Places looked at in a step, and the most puffs a second. */
 const [LOOKS, MOST] = [1100, 1100]
@@ -27,6 +27,10 @@ export function breakingAt(water: Flowing, i: number): number {
   return rest[i]! > 0 ? hard : hard * boreAt(water, i)
 }
 
+/** How far from the middle of its cell a puff begins, in cells: thinning out to the middle of the next one, where that one's own take over. Strewn evenly over one cell alone, the spray lay
+ * on a wide sea as white squares. */
+const strewn = () => Math.random() - Math.random()
+
 export function frontSpray(stage: LabStage) {
   const share = isSmall() ? 0.5 : 1
   let puffs: ReturnType<typeof particles> | null = null
@@ -45,7 +49,7 @@ export function frontSpray(stage: LabStage) {
         puffs ??= particles(stage, { kind: 'spray', max: Math.round(PUFFS * share), gravity: () => gravity })
         const mist = Math.random() < 0.3
         puffs.emit({
-          position: [(i % n) * cell - size / 2 + (Math.random() - 0.5) * cell, tops[i]!, Math.floor(i / n) * cell - size / 2 + (Math.random() - 0.5) * cell],
+          position: [(i % n) * cell - size / 2 + strewn() * cell, tops[i]!, Math.floor(i / n) * cell - size / 2 + strewn() * cell],
           velocity: [runs[2 * i]! * 0.8, mist ? up * 0.35 : up, runs[2 * i + 1]! * 0.8],
           scatter: up * 0.3, size: cell * (mist ? 0.45 : 0.18), grow: mist ? 2 : 1.2, life: mist ? 1.6 : 1, opacity: mist ? 0.2 : 0.65, ...(water.rest[i]! > 0 ? {} : { color: MUDDY }),
         })
