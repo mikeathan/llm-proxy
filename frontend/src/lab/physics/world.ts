@@ -4,7 +4,7 @@ import type { LabFrameClock, LabSceneShares, LabStage } from '../../types/lab'
 import type { LabAround as Around, LabBlastOptions, LabBreaking, LabBroken, LabEngine as Engine, LabHit, LabJoined as Joined, LabJoinOptions, LabKeeper as Keeper, LabLoose, LabLooseHandle, LabPart, LabPiece, LabPoint, LabPull as Pull, LabStanding, LabThing, LabThingOptions, LabWallPart, LabWorld, LabWorldOptions } from '../../types/lab/physics'
 import type { LabThickFelt } from '../../types/lab/liquid'
 import { vec } from '../vec'
-import { colliderOf, slipOf, thickened } from './bodies'
+import { colliderOf, eased, PLAY, slipOf, thickened } from './bodies'
 import { damsOf } from './dams'
 import { firesOf } from './fire'
 import { fieldOf } from '../field/field'
@@ -237,8 +237,10 @@ export function worldOf(starting: Promise<Engine>, stage: LabStage, options: Lab
     if (!fixed && !carried) desc.setLinvel(thing.lin.x, thing.lin.y, thing.lin.z).setAngvel(thing.ang).setAngularDamping(Math.min(0.5, around.air * 0.05)).setCanSleep(down.lengthSq() > 0 && !pulls.length)
     const rigid = world!.createRigidBody(desc)
     const up = new Vector3(0, 1, 0).applyQuaternion(thing.q.clone().invert())
-    const dense = stuff.dense / metre ** 3
-    for (const solid of thing.solids) {
+    const loosened = !fixed && !carried && o.fixed === true
+    // It weighs what it did.
+    const dense = stuff.dense / metre ** 3 / (loosened ? PLAY ** 3 : 1)
+    for (const solid of loosened ? eased(thing.solids) : thing.solids) {
       const c = colliderOf(E, solid, fixed, up, metre)
       if (!c) continue
       c.setDensity(dense).setFriction(o.grip ?? stuff.grip).setRestitution(o.bounce ?? stuff.bounce)

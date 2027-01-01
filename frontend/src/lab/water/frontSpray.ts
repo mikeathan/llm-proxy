@@ -16,17 +16,20 @@ const PUFFS = 2600
 /** What a flood throws up is as brown as it is. */
 const MUDDY = '#a89a84'
 
-interface Flowing { n: number; cell: number; film: number; rest: Float32Array; foam: Float32Array; depth: Float32Array; runs: Float32Array; gravity: number }
+interface Flowing { n: number; cell: number; film: number; rest: Float32Array; foam: Float32Array; depth: Float32Array; runs: Float32Array; gravity: number; drowned?: (i: number) => number }
+/** How much of a cell is flood and not sea, 0 to 1: all land, and the bed of a river that it has gone over. */
+const floodAt = ({ rest, drowned }: Flowing, i: number) => (rest[i]! > 0 ? (drowned?.(i) ?? 0) : 1)
 
 /** How hard the water breaks at a cell, 0 to 1; 0 where it throws nothing. Over land only the front of a flood does: thrown up wherever it ran hard, the spray lay on a flooded
  * town as a bank of cotton. */
 export function breakingAt(water: Flowing, i: number): number {
-  const { film, foam, depth, rest, runs, gravity } = water
+  const { film, foam, depth, runs, gravity } = water
   if (foam[i]! < WHITE || depth[i]! < DEEP * film) return 0
   const speed = Math.hypot(runs[2 * i]!, runs[2 * i + 1]!) / Math.sqrt(gravity * depth[i]!)
   if (speed < FAST) return 0
   const hard = Math.min(1, ((foam[i]! - WHITE) / 0.4) * (speed / (FAST * 4)) + 0.15)
-  return rest[i]! > 0 ? hard : hard * boreAt(water, i)
+  const flood = floodAt(water, i)
+  return flood > 0 ? hard * (1 - flood + flood * boreAt(water, i)) : hard
 }
 
 /** How far from the middle of its cell a puff begins, in cells: thinning out to the middle of the next one, where that one's own take over. Strewn evenly over one cell alone, the spray lay
@@ -53,7 +56,7 @@ export function frontSpray(stage: LabStage) {
         puffs.emit({
           position: [(i % n) * cell - size / 2 + strewn() * cell, tops[i]!, Math.floor(i / n) * cell - size / 2 + strewn() * cell],
           velocity: [runs[2 * i]! * 0.8, mist ? up * 0.35 : up, runs[2 * i + 1]! * 0.8],
-          scatter: up * 0.3, size: cell * (mist ? 0.45 : 0.18), grow: mist ? 2 : 1.2, life: mist ? 1.6 : 1, opacity: mist ? 0.2 : 0.65, ...(water.rest[i]! > 0 ? {} : { color: MUDDY }),
+          scatter: up * 0.3, size: cell * (mist ? 0.45 : 0.18), grow: mist ? 2 : 1.2, life: mist ? 1.6 : 1, opacity: mist ? 0.2 : 0.65, ...(floodAt(water, i) < 0.5 ? {} : { color: MUDDY }),
         })
       }
     },

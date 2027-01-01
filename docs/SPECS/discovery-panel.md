@@ -1,7 +1,7 @@
 ---
 id: SPEC-003
 title: Admin UI (formerly Discovery Panel)
-version: "2.211"
+version: "2.213"
 status: stable
 last_updated: 2027-01-01
 constitution_references: []
@@ -12,6 +12,11 @@ supersedes:
 # SPEC: Admin UI
 
 ## Changelog
+
+- **2.213 (2027-01-01)** — **The Lab: a shelf by the shore that a scene asks for (ADR-0225).** `fx.land` takes `shelf: { width, depth }`: shallow sea floor off the beaches of a form in the sea, next to none under cliffs. Without it the land is as before. The builder gives one only when the request asks for it, with the numbers of the request.
+  The ready-made requests have two tsunamis, one without a shelf and one over a shallow reef, both with waves of 1 to 100 m.
+- **2.212 (2027-01-01)** — **The Lab: a flood over a river leaves the scene whole, and a broken dam opens (amends 2.208; ADR-0223, ADR-0224).** (a) *Water.* A river that a flood has gone over is a part of the flood, by its width and by how far it is covered: no trench opens along it at the edge of the water,
+  and no white stripe lies over it. A flood goes out over the edge as fast as it came, also over land that rises gently, and does not heap up before it. Beyond it a flood levels out, with no folds and no pale line at the edge. Waves of a sea flood the same land as before, with their highest water within 5%. (b) *Physics.* A thing that was fixed and is let go has 1% of play, so a block comes out of a wall it was built into.
 
 - **2.211 (2027-01-01)** — **The Lab: a wave with a steeper front, and waves of up to 500 m (amends 2.210; ADR-0222).** A wide sea is worked out in squares a third smaller each way, 192 and on a phone 144, so the front of a wave there is a third shorter; all other water keeps 128 and 96. A wave comes in at the speed that the depth and its own height give it,
   is as long as was asked, and leaves no dark line along the edge of the sea. No scene's land is changed.

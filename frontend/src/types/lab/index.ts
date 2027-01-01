@@ -366,6 +366,8 @@ export interface LabFlowingWater {
   start: Float32Array
   /** How high the still sea lies. */
   level: number
+  /** How much a cell of a river has become a part of the flood that runs over it, 0 to 1; nothing in a sea. */
+  drowned: (i: number) => number
   advance: (dt: number) => void
   /** Nothing of it moves until something is written to it. */
   readonly still: boolean

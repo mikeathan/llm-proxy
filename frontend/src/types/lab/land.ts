@@ -16,7 +16,9 @@ export interface LabLandColors { grass?: ColorRepresentation; grass2?: ColorRepr
 export type LabLandForm = 'island' | 'great-island' | 'volcano' | 'archipelago' | 'atoll' | 'coast' | 'mountains' | 'valley' | 'hills' | 'lake' | 'river'
 
 /** How a form is shaped; 0 to 1 with 0.5 its own, and `islets` a count. */
-export interface LabLandShaping { rough?: number | undefined; cliffs?: number | undefined; beach?: number | undefined; islets?: number | undefined }
+export interface LabLandShaping { rough?: number | undefined; cliffs?: number | undefined; beach?: number | undefined; islets?: number | undefined
+  /** Shallow sea floor off the beaches, so wide and so deep in units; none where either is left out. An atoll has its own, and land with no sea has none. */
+  shelf?: { width: number; depth: number } | undefined }
 
 /** A forest or a field of rocks where a page asks for one. */
 export interface LabLandPatch {
