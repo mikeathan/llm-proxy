@@ -146,7 +146,7 @@ void main() {
 }`
 const waterFragment = (small: boolean) => `
 uniform float boil;
-uniform sampler2D grain; uniform vec3 deep; uniform vec3 shallow; uniform vec3 silt; uniform vec3 top; uniform vec3 horizon; uniform vec3 sun; uniform vec3 sunColor; uniform float time; uniform float unit; uniform float fathom; uniform float film; uniform float ripples;
+uniform sampler2D grain; uniform vec3 deep; uniform vec3 shallow; uniform vec3 silt; uniform vec3 top; uniform vec3 horizon; uniform vec3 sun; uniform vec3 sunColor; uniform float time; uniform float unit; uniform float fathom; uniform float still; uniform float film; uniform float ripples;
 varying vec3 place; varying vec3 facing; varying float vFoam; varying float vMud; varying vec2 vRuns; varying float vDeep; varying float vStain;
 uniform vec4 rings[${MOST_RINGS}]; uniform float metre;
 // Where something came in (splash.ts): rings that run out from it, and the white water in its middle. xy is the place, z when, w its radius.
@@ -238,7 +238,9 @@ void main() {
   // The face of a great wave stands before the eye like a wall: it mirrors the dark sea before it and no sky, and one looks into the water. Under a grey sky
   // nothing else told a wave of twelve metres from a flat sea.
   float lean = length(up.xz) / max(up.y, 0.05);
-  float wall = smoothstep(0.06, 0.3, lean) * smoothstep(0.6, 2.5, depth) * (1.0 - flooding);
+  // One that stands metres over the still sea is as long as it is high, and its face leans little: it is told by less.
+  float tall = flooding < 1.0 ? smoothstep(1.5, 6.0, (place.y - still) / metre) : 0.0;
+  float wall = smoothstep(mix(0.06, 0.01, tall), mix(0.3, 0.09, tall), lean) * smoothstep(0.6, 2.5, depth) * (1.0 - flooding);
   body *= 1.0 - 0.5 * wall;
   mirror = mix(mirror, deep * (0.4 + 0.6 * light), 0.85 * wall);
   // Its edge is as ragged as the water is.
@@ -304,7 +306,7 @@ function water(stage: LabStage, options: LabWaterOptions = {}) {
     polygonOffset: true, polygonOffsetFactor: -1, polygonOffsetUnits: -24,
     uniforms: {
       grain: { value: noisePicture() }, deep: { value: toned(options.deep ?? '#06304a') }, shallow: { value: toned(options.shallow ?? '#2fa39c') }, silt: { value: new Color(options.mud ?? '#6b5a3f') }, top: { value: air?.top ?? haze }, horizon: { value: haze },
-      sun: { value: air?.sun ?? new Vector3(0.5, 0.6, 0.4).normalize() }, sunColor: { value: air?.sunColor ?? new Color('#ffffff') }, time: { value: 0 }, boil: { value: 0 }, unit: { value: size / 2 }, fathom: { value: fathom }, film: { value: flow?.film ?? DRY }, ripples: { value: ripples },
+      sun: { value: air?.sun ?? new Vector3(0.5, 0.6, 0.4).normalize() }, sunColor: { value: air?.sunColor ?? new Color('#ffffff') }, time: { value: 0 }, boil: { value: 0 }, unit: { value: size / 2 }, fathom: { value: fathom }, still: { value: level }, film: { value: flow?.film ?? DRY }, ripples: { value: ripples },
       waves: { value: Array.from({ length: MOST_WAVES }, (_w, i) => new Vector4(...(swell[i] ?? [0, 0, 0, 0]))) }, side: { value: swell.length ? size : 0 }, crest: { value: STEEP }, surf: { value: isSea(flow, n) ? 1 : 0 },
     },
   })

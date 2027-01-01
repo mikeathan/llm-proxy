@@ -82,8 +82,8 @@ describe('a great wave out at sea', () => {
     // As steep as its height allows on this grid: a rise over three cells and more is a slope the eye takes for level.
     expect(wave.steep).toBeGreaterThan(Math.min(0.12, height / (4 * 6.3)))
   })
-  it.each([[1, 12], [0.5, 12], [3, 20]])('is white along its top: a metre of %s, %s m high', (metre, height) => {
-    expect(seen({ metre, height }).white).toBeGreaterThan(0.2)
+  it.each([[1, 12], [0.5, 12], [3, 20]])('breaks as it comes into the shallows: a metre of %s, %s m high', (metre, height) => {
+    expect(seen({ metre, height }).white).toBeGreaterThan(0.3)
   })
 })
 
@@ -102,12 +102,8 @@ describe('a great wave over a very deep sea', () => {
     }
     return Array.from({ length: n - 16 }, (_v, x) => carried.foam[64 * n + x + 8]!)
   }
-  it('has a white crest that is seen from far off, and is no white sea behind it', () => {
-    const line = crest(15)
-    expect(Math.max(...line)).toBeGreaterThan(0.5)
-    expect(line.filter((f) => f > 0.3).length).toBeLessThan(line.length / 4)
-  })
-  it('has none where it is no higher than a swell', () => { expect(Math.max(...crest(1))).toBeLessThan(0.05) })
+  // It is far too long and low for its depth to break there: only where it comes into shallow water or strikes something is it white.
+  it.each([1, 15, 30])('carries no foam: %s m high', (height) => { expect(Math.max(...crest(height))).toBeLessThan(0.02) })
 })
 
 describe('a lake behind a broken dam', () => {

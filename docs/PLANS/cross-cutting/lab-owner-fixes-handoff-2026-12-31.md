@@ -9,7 +9,7 @@ subsystems: [admin-ui]
 
 # Handoff: the Lab, the owner's faults after the one engine
 
-**Status:** partial. Pull requests #588 to #591 are merged. SPEC-003 2.209 (foam that grows where a wave breaks and does not blink; ADR-0220) is built on branch `worktree-bridge-cse_01LKRSuNNcLBbfK8aRiQMB2y`, committed and pushed, with a pull request to `main`. Run on the final code: `npm test` 7,035 passed; `npm run build`; the Lab browser specs, 157 passed, 17 skipped. Not run for it: the other browser specs, a real phone.
+**Status:** partial. Pull requests #588 to #592 are merged. SPEC-003 2.210 (a great wave is a swell, white only where it breaks or strikes; ADR-0221) is built on branch `worktree-bridge-cse_01LKRSuNPvhztwSZziQnjf9u`, with a pull request to `main`. Run on the final code: `npm test` 7,038 passed; `npm run build`; the Lab browser specs, 157 passed, 17 skipped. Not run: the other browser specs, a real phone. Next, agreed with the owner (2027-01-01): a shallow shelf by the shore that a scene asks for and that is never there only because there is water, and finer squares of water, so that the front of a wave can be short and steep.
 
 ## Checks
 
@@ -18,7 +18,7 @@ Not run: a real phone, Safari, a scene a model writes with the new prompt.
 
 ## Left, in order
 
-1. Owner: merge the pull request and deploy. Until then the live scenes run the engine as it was.
+1. Owner: merge the pull request of 2.210 and deploy. Until then the live scenes run the engine as it was.
 2. Owner: the saved volcano island stops with "matMatBarrel is not defined": press "Fix it" in the Lab. A check in the builder for names that are nowhere declared (`backend/internal/core/widgetsource/script.go`) is proposed and not built; it waits for the owner's yes.
 3. Known limits: a city's cars and people cost about 4 ms a frame; snow has no depth on roofs; a wall with a window cut in it breaks as a whole; rubble of broken houses is drawn as single meshes; on very steep small islands roads that run a few metres apart may still differ in height
    (none is lifted by more than 4 m); 5 of 42 village roads looked at meet no street; the houses of a made city's outermost ring, beyond its square, are drawn and not solid; smoke passes a page's walls; the photo grain is only on surfaces and the city; roads of a suburb fade near the camera; a thing on a pitched city roof rests on the box of the house; a wildfire's front runs at some 10 m/s,
