@@ -8,8 +8,10 @@ import type { LabStage } from '../../types/lab'
 
 /** How white it is being churned, how many films deep and how fast (as a share of the speed of its own waves) water has to be to throw anything. */
 const [WHITE, DEEP, FAST] = [0.3, 4, 0.12]
-/** Places looked at in a step, and the most puffs a second. */
-const [LOOKS, MOST] = [1100, 1100]
+/** The share of the squares that is looked at in a second, so that a finer grid and slower pictures throw as much, and the most puffs a second. */
+const [LOOKS, MOST] = [4, 1100]
+/** However long a picture took, no more than this share of them is looked at for it. */
+const MOST_LOOKS = 0.25
 const PUFFS = 2600
 /** What a flood throws up is as brown as it is. */
 const MUDDY = '#a89a84'
@@ -39,7 +41,7 @@ export function frontSpray(stage: LabStage) {
     step(dt: number, water: Flowing & { tops: Float32Array; size: number }) {
       const { n, cell, size, depth, runs, tops, gravity } = water
       owed = Math.min(owed + MOST * share * dt, MOST * share * 0.2)
-      for (let k = 0; k < LOOKS * share && owed >= 1; k++) {
+      for (let k = 0; k < Math.min(MOST_LOOKS, LOOKS * dt) * share * depth.length && owed >= 1; k++) {
         const i = Math.floor(Math.random() * depth.length)
         const hard = breakingAt(water, i)
         if (!hard || Math.random() > hard) continue

@@ -7,9 +7,9 @@ import type { LabLandShare } from '../../types/lab/land'
 
 /** Foam is made where a surface that a page gives is steeper than this, and where a thin sheet runs faster than its own waves; so much is left after a second. */
 export const STEEP = 0.28
-/** A wave breaks where its surface rises faster than a share of the speed of its own waves: the first white, and over how much more it is all white. As a ratio it
- * is the same for a ripple in a tank and a tsunami. A front that breaks goes on from 0.15 of it and begins by 0.65 (Kennedy and others, 2000). */
-const [RISES, RISING] = [0.15, 0.5]
+/** A wave breaks where its surface rises faster than a share of the speed of its own waves: the first white, and over how much more it is all white. As a ratio it is the same for a ripple in
+ * a tank and a tsunami. A front begins to break by 0.65 of it and goes on down to 0.15 (Kennedy and others, 2000): white from between the two, and wholly where it begins. */
+const [RISES, RISING] = [0.3, 0.35]
 export const FOAM_KEPT = 0.75
 /** What the flow has churned up lasts longer: so much is left after a second. Real white water lies in threads for a good while behind what made it. */
 const CHURNED_KEPT = 0.84
@@ -20,10 +20,13 @@ const CHURNS = 0.35
 export const churnedIn = (dt: number, cell: number, pace: number) => 1 / (1 + Math.min(CHURNS, cell / pace) / dt)
 /** A wave cannot stand higher over the bed than a share of the still water's depth, whatever its size, and breaks (McCowan: 0.78 of it): where that begins, and over how much more it is all white. */
 const [STEEPENS, TOPPLES] = [0.4, 0.5]
-/** The front of a great wave has a white crest over the deepest sea too, where by that ratio it is far from breaking: from ten kilometres off nothing else told a wave of 15 m from a flat
- * sea. So high over the still sea it begins, in metres, and over how much more it is whole; how much of its own height it falls in two cells, and over how much more; and how white.
- * Like a wave that breaks in the shallows it is a wave that comes on (`comesOn`): by its height and slope alone, all water that a tsunami had lifted blinked white as it slopped about. */
-const [STANDS, TALL, DROPS, DROPPING, CREST] = [1.5, 5, 0.15, 0.35, 0.8]
+/** McCowan's share itself, and the least part of a cell, as a share of its depth, over which its bed is taken to rise: a shore is often narrower than a cell, and the part of it that is shallow
+ * enough for a wave to break is as white as it is wide (ADR-0221). Asked of the depth in the middle of the cell alone, a wave struck a steep shore with no white at all. */
+const [MCCOWAN, RISES_BY] = [0.78, 0.1]
+/** How much of its own height the front of a wave falls in two cells for it to be one that comes on, and over how much more. */
+const [DROPS, DROPPING] = [0.15, 0.35]
+/** Water that runs against what stands out of it (a cliff, a wall, a house) is stopped there and thrown up white: from so many metres a second on, over how much more, and how white (ADR-0221). */
+const [STRIKES, STRIKING, STRUCK] = [0.5, 2, 0.85]
 /** Even a breaking wave shows water through its foam. */
 export const MOST_FOAM = 0.85
 /** A flood whose speed is so much of that of its own waves is white at its front, and by so much more it is as white as that gets. */
@@ -66,6 +69,12 @@ function comesOn(rises: number, steep: number, downhill: number): number {
   return Math.min(rises, steep) * Math.max(0, downhill)
 }
 
+/** How much of a cell is so shallow that a wave breaks there which stands `lifted` over the still sea, 0 to 1: the sea is `deep` in the middle of it and `least` deep at its shallowest side. */
+export const shoals = (lifted: number, deep: number, least: number) => share(lifted / MCCOWAN - least, Math.max(deep - least, RISES_BY * deep))
+
+/** How white water is that strikes what stops it, 0 to 1, at so many metres a second. */
+export const struckAt = (speed: number) => STRUCK * share(speed - STRIKES, STRIKING)
+
 /** How much running water is torn up by the ground under it, 0 to 1: deep and speed in metres, and how `rough` that ground is (cover.ts). */
 export const tornUp = (rough: number, deep: number, speed: number) => share((rough * speed * speed) / (deep * Math.cbrt(deep)) - RAPID, RAPIDS)
 
@@ -79,6 +88,8 @@ export function carriedBy(flow: LabFlowingWater, n: number, tops: Float32Array, 
   // And the sea stirs up little on a rock in it, where big waves would else turn the whole of it to mud.
   const churns = 0.15 + 0.85 * inland
   const { cell, depth, rest } = flow
+  /** Whether water that runs so towards a cell beside it is stopped there, by what stands out of it. */
+  const stops = (to: number, top: number, runs: number) => runs > 0 && flow.floor[to]! > top
   /** How much of what lies round a cell is dry at rest, 0 to 1. A flood is white from the shore on, and the shore is no line of squares: begun at once on the first
    * dry cell, the foam showed the sides of the cells. */
   const ashore = new Float32Array(n * n)
@@ -141,6 +152,8 @@ export function carriedBy(flow: LabFlowingWater, n: number, tops: Float32Array, 
   }
   /** Whether any foam or mud is left that is seen to fade. */
   let fading = false
+  /** Whether any is there at all, for the water to take along: over a sea that only swells there is none. */
+  let laden = false
   return {
     foam, mud, runs, stain,
     /** How white the water is being churned just now, which throws spray: foam that is left over from before throws none. */
@@ -149,21 +162,24 @@ export function carriedBy(flow: LabFlowingWater, n: number, tops: Float32Array, 
     update(dt: number) {
       if (!surveyed && dt > 0) survey()
       fading = false
-      for (let i = 0; i < depth.length; i++) {
+      /** Whether any water stands on land that is dry at rest. */
+      let floods = false
+      for (let i = 0, z = 0; z < n; z++) for (let x = 0; x < n; x++, i++) {
         // Nothing is known of what flows over the edge itself: the outer cells go as the ones beside them.
-        const x = i % n
-        const inner = i + (x === 0 ? 1 : x === n - 1 ? -1 : 0) + (i < n ? n : i >= n * (n - 1) ? -n : 0)
+        const inner = i + (x === 0 ? 1 : x === n - 1 ? -1 : 0) + (z === 0 ? n : z === n - 1 ? -n : 0)
         runs[2 * i] = flow.runX(inner)
         runs[2 * i + 1] = flow.runZ(inner)
+        floods ||= rest[i] === 0 && depth[i]! > DRY
       }
-      along(dt)
+      if (laden) along(dt)
+      laden = false
       const [foamKept, mudKept] = [CHURNED_KEPT ** dt, MUD_KEPT ** dt]
       const stained = STAIN_KEPT ** dt
       // Whether there is water here to flood from: a sea or a river, or on a land a lake that the page filled, which may be after this was made. What is only
       // poured onto a dry floor, or let out of a tank, stays clear.
       const waters = sea || (natural() && flow.start.some((d) => d > DRY))
       const { film, gravity, land, start, level } = flow
-      if (waters) findFronts(film)
+      if (waters && floods) findFronts(film)
       made.fill(0)
       let churning = false
       for (let i = 0; i < depth.length; i++) {
@@ -176,12 +192,22 @@ export function carriedBy(flow: LabFlowingWater, n: number, tops: Float32Array, 
         const r = x < n - 1 ? i + 1 : i
         const b = z > 0 ? i - n : i
         const f = z < n - 1 ? i + n : i
-        const [runX, runZ] = [runs[2 * i]!, runs[2 * i + 1]!]
-        const speed = Math.sqrt(runX * runX + runZ * runZ)
-        const pace = speed / Math.sqrt(gravity * d)
-        const flooded = waters && rest[i] === 0 && start[i]! <= DRY
+        const runX = runs[2 * i]!
+        const runZ = runs[2 * i + 1]!
+        const swift = runX * runX + runZ * runZ
         // Water that runs together breaks; the back of a wave, which runs apart, is as steep at times and smooth.
         const together = -(runs[2 * r]! - runs[2 * l]! + runs[2 * f + 1]! - runs[2 * b + 1]!) / (2 * cell)
+        // Most of a sea is deep and slow and breaks nowhere: what follows would come to nothing there, and only what it carries fades.
+        if (together <= 0 && rest[i]! > 0 && d > SHEET * film && swift < gravity * d && swift < (SCOURS * flow.metre) ** 2 && flow.rough[i]! * swift < RAPID * d * Math.min(flow.metre, d)) {
+          foam[i]! *= foamKept
+          mud[i] = Math.min(churns, mud[i]! * mudKept)
+          fading ||= foam[i]! > FAINT_FOAM || mud[i]! > FAINT_MUD
+          laden ||= foam[i]! > 0 || mud[i]! > 0
+          continue
+        }
+        const speed = Math.sqrt(swift)
+        const pace = speed / Math.sqrt(gravity * d)
+        const flooded = waters && rest[i] === 0 && start[i]! <= DRY
         // The outer cells are pushed from outside, which is no breaking.
         const inside = x >= OUTER && z >= OUTER && x < n - OUTER && z < n - OUTER
         let breaks = 0
@@ -196,9 +222,17 @@ export function carriedBy(flow: LabFlowingWater, n: number, tops: Float32Array, 
           const lifted = top - level
           if (rest[i]! > 0 && lifted > film && steep > 0 && speed > 0) {
             const front = comesOn(rises, steep, -(runX * dx + runZ * dz) / (2 * cell * steep * speed))
-            const stands = Math.max(CREST * share(lifted / flow.metre - STANDS, TALL), share(lifted / rest[i]! - STEEPENS, TOPPLES))
-            breaks = Math.max(breaks, stands * share((front * 2 * cell) / lifted - DROPS, DROPPING))
+            breaks = Math.max(breaks, share(lifted / rest[i]! - STEEPENS, TOPPLES) * share((front * 2 * cell) / lifted - DROPS, DROPPING))
+            // Where the bed comes up within the cell the wave breaks over that part of it, as fast as it rises for the speed of waves in water so shallow.
+            const least = Math.max(0, level - (land[i]! + Math.max(land[l]!, land[r]!, land[b]!, land[f]!)) / 2)
+            const part = shoals(lifted, rest[i]!, least)
+            if (part > 0) breaks = Math.max(breaks, part * share((together * d) / Math.sqrt((gravity * lifted) / MCCOWAN), RISES))
           }
+        }
+        // What is stopped goes up instead: on a wide grid it has slowed down before the last cell, and how fast it climbs there tells of it.
+        if (inside && together > 0) {
+          const top = tops[i]!
+          if (stops(r, top, runX) || stops(l, top, -runX) || stops(f, top, runZ) || stops(b, top, -runZ)) breaks = Math.max(breaks, (flooded ? CLOUDY : 1) * struckAt(Math.max(speed, together * d) / flow.metre))
         }
         let races = (flooded ? MURKY : 1) * 0.5 * Math.max(0, pace - 1.1)
         // Most water is far too deep or too slow for the ground to tear it up, and is not worked out.
@@ -221,9 +255,11 @@ export function carriedBy(flow: LabFlowingWater, n: number, tops: Float32Array, 
         const silted = soil * SILTED * Math.min(1, d / (SILTS * film)) * (1 - sheet)
         mud[i] = Math.max(silted, Math.min(flooded ? soil : churns, mud[i]! * mudKept + scour * dt * 1.6))
         fading ||= foam[i]! > FAINT_FOAM || mud[i]! > FAINT_MUD
+        laden ||= foam[i]! > 0 || mud[i]! > 0
       }
       // Most of the time no water is white anywhere.
       if (churning) spread()
+      laden ||= churning
       for (let i = 0; churning && i < foam.length; i++) {
         const more = made[i]! - foam[i]!
         if (more > 0) foam[i]! += more * churnedIn(dt, cell, Math.sqrt(gravity * depth[i]!))
@@ -237,7 +273,7 @@ export function carriedBy(flow: LabFlowingWater, n: number, tops: Float32Array, 
         if (rest[i]! > 0 && depth[i]! > DRY) foam[i] = foam[within(z) * n + within(x)]!
       }
     },
-    reset() { for (const field of [foam, mud, runs, stain, made]) field.fill(0); fading = false },
+    reset() { for (const field of [foam, mud, runs, stain, made]) field.fill(0); fading = laden = false },
   }
 }
 

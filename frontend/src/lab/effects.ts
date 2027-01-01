@@ -7,6 +7,7 @@ import { floatsOn } from './water/float'
 import { FAR_OFF, isSea, looksOf, offShore, toned } from './water/looks'
 import { frontSpray } from './water/frontSpray'
 import { churn } from './water/bore'
+import { squaresOf, turnsOf } from './water/flow/turns'
 import { wreckageOn } from './water/wreckage'
 import { CALMS, calmAt, MOST_WAVES, SHARP, WAVES_GLSL, waveAt, wavesOf } from './water/waves'
 import { burst } from './burst/burst'
@@ -146,7 +147,7 @@ void main() {
 }`
 const waterFragment = (small: boolean) => `
 uniform float boil;
-uniform sampler2D grain; uniform vec3 deep; uniform vec3 shallow; uniform vec3 silt; uniform vec3 top; uniform vec3 horizon; uniform vec3 sun; uniform vec3 sunColor; uniform float time; uniform float unit; uniform float fathom; uniform float film; uniform float ripples;
+uniform sampler2D grain; uniform vec3 deep; uniform vec3 shallow; uniform vec3 silt; uniform vec3 top; uniform vec3 horizon; uniform vec3 sun; uniform vec3 sunColor; uniform float time; uniform float unit; uniform float fathom; uniform float still; uniform float film; uniform float ripples;
 varying vec3 place; varying vec3 facing; varying float vFoam; varying float vMud; varying vec2 vRuns; varying float vDeep; varying float vStain;
 uniform vec4 rings[${MOST_RINGS}]; uniform float metre;
 // Where something came in (splash.ts): rings that run out from it, and the white water in its middle. xy is the place, z when, w its radius.
@@ -238,7 +239,9 @@ void main() {
   // The face of a great wave stands before the eye like a wall: it mirrors the dark sea before it and no sky, and one looks into the water. Under a grey sky
   // nothing else told a wave of twelve metres from a flat sea.
   float lean = length(up.xz) / max(up.y, 0.05);
-  float wall = smoothstep(0.06, 0.3, lean) * smoothstep(0.6, 2.5, depth) * (1.0 - flooding);
+  // One that stands metres over the still sea is as long as it is high, and its face leans little: it is told by less.
+  float tall = flooding < 1.0 ? smoothstep(1.5, 6.0, (place.y - still) / metre) : 0.0;
+  float wall = smoothstep(mix(0.06, 0.01, tall), mix(0.3, 0.09, tall), lean) * smoothstep(0.6, 2.5, depth) * (1.0 - flooding);
   body *= 1.0 - 0.5 * wall;
   mirror = mix(mirror, deep * (0.4 + 0.6 * light), 0.85 * wall);
   // Its edge is as ragged as the water is.
@@ -279,10 +282,7 @@ void main() {
   gl_FragColor = vec4((colour * there + under * wetted * (1.0 - there)) / max(both, 0.001), both);${FINISH}
 }`
 
-const WATER_CELLS = 128
 const STAIN_LIFT = 0.12
-/** As many on a phone, which works out each of them more slowly. */
-const PHONE_CELLS = 96
 /** So long water takes to boil off where there is no air, in seconds, and how often it is seen to spit meanwhile. */
 const [BOILS, SPITS] = [4, 20]
 const MOST_CELLS = 200
@@ -290,7 +290,8 @@ const MOST_CELLS = 200
 /** The sea, a lake or a flood: a square of moving water with a still sea round it to the horizon. */
 function water(stage: LabStage, options: LabWaterOptions = {}) {
   const { size = 40, level = 0, ripples = 1, height, ground } = options
-  const n = Math.max(16, Math.min(MOST_CELLS, Math.round(options.cells ?? (isSmall() ? PHONE_CELLS : WATER_CELLS))))
+  const { cells, wide } = squaresOf(isSmall(), size, level, ground, (stage.scene.userData as LabSceneShares).gravity)
+  const n = Math.max(16, Math.min(MOST_CELLS, Math.round(options.cells ?? cells)))
   const flow = ground ? shallowWater(size, n, level, ground) : null
   // The depth of the open sea here: what lies deeper than most of it looks as deep.
   const fathom = flow ? flow.depth.reduce((most, d) => Math.max(most, d), DRY) : size
@@ -304,7 +305,7 @@ function water(stage: LabStage, options: LabWaterOptions = {}) {
     polygonOffset: true, polygonOffsetFactor: -1, polygonOffsetUnits: -24,
     uniforms: {
       grain: { value: noisePicture() }, deep: { value: toned(options.deep ?? '#06304a') }, shallow: { value: toned(options.shallow ?? '#2fa39c') }, silt: { value: new Color(options.mud ?? '#6b5a3f') }, top: { value: air?.top ?? haze }, horizon: { value: haze },
-      sun: { value: air?.sun ?? new Vector3(0.5, 0.6, 0.4).normalize() }, sunColor: { value: air?.sunColor ?? new Color('#ffffff') }, time: { value: 0 }, boil: { value: 0 }, unit: { value: size / 2 }, fathom: { value: fathom }, film: { value: flow?.film ?? DRY }, ripples: { value: ripples },
+      sun: { value: air?.sun ?? new Vector3(0.5, 0.6, 0.4).normalize() }, sunColor: { value: air?.sunColor ?? new Color('#ffffff') }, time: { value: 0 }, boil: { value: 0 }, unit: { value: size / 2 }, fathom: { value: fathom }, still: { value: level }, film: { value: flow?.film ?? DRY }, ripples: { value: ripples },
       waves: { value: Array.from({ length: MOST_WAVES }, (_w, i) => new Vector4(...(swell[i] ?? [0, 0, 0, 0]))) }, side: { value: swell.length ? size : 0 }, crest: { value: STEEP }, surf: { value: isSea(flow, n) ? 1 : 0 },
     },
   })
@@ -386,6 +387,7 @@ function water(stage: LabStage, options: LabWaterOptions = {}) {
     }
   }
   const e = size / 2
+  const turns = turnsOf(isSmall() && wide)
   let now = 0
   let drawn = false
   let boiled = 0
@@ -422,10 +424,13 @@ function water(stage: LabStage, options: LabWaterOptions = {}) {
     // Water runs into a crater, and off what was thrown up.
     const holes = (shares.land?.dug ?? 0) + (shares.city?.ground.dug ?? 0)
     if (holes !== dug) { dug = holes; flow?.redig() }
-    flow?.advance(dt)
+    const { flow: flows, look } = turns.next(dt)
+    flow?.advance(flows)
     wash?.step(dt)
     // A calm sea is as it was drawn: it is not worked out again, nor sent to the card.
     if (drawn && flow?.still && carried!.still) return void wreckage?.step(dt)
+    if (drawn && look === null) return void wreckage?.step(dt)
+    const seen = look ?? 0
     drawn = true
     if (flow) {
       const { depth, floor, land } = flow
@@ -439,16 +444,16 @@ function water(stage: LabStage, options: LabWaterOptions = {}) {
       offShore(n, cell / (shares.metre ?? 1), flow!.film, flow!.depth, offLand)
       for (let i = 0; i < offLand.length; i++) shore.setX(i, FAR_OFF - offLand[i]!)
     }
-    carried?.update(dt)
+    carried?.update(seen)
     if (carried) drift()
     // The front of a flood breaks, and what it brought down floats on it (ADR-0210).
-    if (carried) churn({ n, cell, film: flow!.film, depth: flow!.depth, rest: flow!.rest, runs: carried.runs, tops, gravity: flow!.gravity, foam: carried.foam, made: carried.made, dt })
+    if (carried) churn({ n, cell, film: flow!.film, depth: flow!.depth, rest: flow!.rest, runs: carried.runs, tops, gravity: flow!.gravity, foam: carried.foam, made: carried.made, dt: seen })
     wreckage?.step(dt)
-    if (carried && dt > 0) breaks?.step(dt, { n, size, cell, rest: flow!.rest, film: flow!.film, gravity: flow!.gravity, foam: carried.made, depth: flow!.depth, runs: carried.runs, tops })
+    if (carried && seen > 0) breaks?.step(seen, { n, size, cell, rest: flow!.rest, film: flow!.film, gravity: flow!.gravity, foam: carried.made, depth: flow!.depth, runs: carried.runs, tops })
     if (flow) { offCliffs(n, cell, flow.film, flow.depth, tops, hung); ashore(flow.depth) }
     const [places, normals, stains, foams] = [at.array, normal.array, own.stain.array, own.foam.array]
     const [depths, land, floor, film] = flow ? [flow.depth, flow.land, flow.floor, flow.film] : [null, null, null, 0]
-    const kept = FOAM_KEPT ** dt
+    const kept = FOAM_KEPT ** seen
     for (let i = 0, z = 0; z < n; z++) for (let x = 0; x < n; x++, i++) {
       // Beside dry land the water is level with itself, not with the hill.
       const top = tops[i]!
@@ -497,7 +502,7 @@ function water(stage: LabStage, options: LabWaterOptions = {}) {
     block: (x: number, z: number, width: number, deep: number, turn?: number, top?: number) => flow?.block(x, z, width, deep, turn, Number.isFinite(top) ? top : undefined),
     fill: (x: number, z: number, width: number, deep: number, to: number, turn?: number) => flow?.fill(x, z, width, deep, to, turn),
     /** Drawn at once, since a paused stage does not call for the next step. */
-    reset() { flow?.reset(); carried?.reset(); wash?.reset(); wreckage?.reset(); breaks?.reset(); splashes.clear(); own.foam.array.fill(0); boiled = 0; material.uniforms.boil!.value = 0; mesh.visible = sea.visible = true; update(0, now) },
+    reset() { turns.reset(); flow?.reset(); carried?.reset(); wash?.reset(); wreckage?.reset(); breaks?.reset(); splashes.clear(); own.foam.array.fill(0); boiled = 0; material.uniforms.boil!.value = 0; mesh.visible = sea.visible = true; update(0, now) },
   }
 }
 

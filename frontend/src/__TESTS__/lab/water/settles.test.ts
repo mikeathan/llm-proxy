@@ -78,10 +78,16 @@ describe('a great wave that meets', () => {
     expect(Math.max(...lines[0]!)).toBeGreaterThan(18)
   })
   it('a beach runs as far up it as its force takes it: what it loses by breaking is its ringing and not its flood', () => {
-    let far = 0
-    struck((x) => (x < 0 ? Math.max(-60, x * 0.05) : x * 0.05), (w) => { for (let x = 31; x < 2800; x += size / n) if (w.depth[w.indexOf(x, 0)]! > 0.1) far = Math.max(far, x) })
-    // 594 m with nothing lost at all. With a loss for long waves too it came to 531, and on a great island a tsunami flooded 40% less land.
-    expect(far).toBeGreaterThan(560)
+    const wide = size / n
+    let most = 0
+    struck((x) => (x < 0 ? Math.max(-60, x * 0.05) : x * 0.05), (w) => {
+      let land = 0
+      for (let x = 31; x < 2800; x += wide) land += w.depth[w.indexOf(x, 0)]! * wide
+      most = Math.max(most, land)
+    })
+    // How much water stands on the land for each metre of shore: 6326 m² with nothing lost at all, 6026 as it is, and 5074 with a loss for long waves too, when a tsunami flooded 40% less of a
+    // great island. How far up it came tells them not apart: that goes by whole cells of 62 m, and by a centimetre of water in the last.
+    expect(most).toBeGreaterThan(5700)
   })
 })
 

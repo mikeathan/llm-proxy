@@ -1,7 +1,7 @@
 ---
 id: SPEC-003
 title: Admin UI (formerly Discovery Panel)
-version: "2.209"
+version: "2.211"
 status: stable
 last_updated: 2027-01-01
 constitution_references: []
@@ -13,6 +13,10 @@ supersedes:
 
 ## Changelog
 
+- **2.211 (2027-01-01)** — **The Lab: a wave with a steeper front, and waves of up to 500 m (amends 2.210; ADR-0222).** A wide sea is worked out in squares a third smaller each way, 192 and on a phone 144, so the front of a wave there is a third shorter; all other water keeps 128 and 96. A wave comes in at the speed that the depth and its own height give it,
+  is as long as was asked, and leaves no dark line along the edge of the sea. No scene's land is changed.
+- **2.210 (2027-01-01)** — **The Lab: a great wave comes in as a swell and is white where it breaks or strikes (amends 2.208 and 2.209; ADR-0221).** A wave over a deep sea carries no foam, however high it is: it is seen by the dark of its face. It turns white where the sea is too shallow for its height, also where
+  that strip is narrower than a square of the water, and where it strikes a shore, a wall, a house or a hillside hard enough. This goes by height, depth and speed in every scene. The white front over a deep sea of 2.208 and 2.209 is gone.
 - **2.209 (2027-01-01)** — **The Lab: foam that grows where a wave breaks, and does not blink (amends 2.208; ADR-0220).** Water is white where a wave comes on and is high for the depth it runs in, or is a great wave over a deep sea; water that only slops to and fro after a wave has struck is not. This goes by
   the water and the ground under it, in every scene, and by no kind of place. What water runs over counts: rock, a wood and houses tear it up and whiten it, a street and sand leave it smooth. Foam grows in the time a wave takes to go by, spreads to the water beside it, and fades over some seconds. Spray is
   thrown where water is being churned at that moment, and no longer lies on the sea in squares.
