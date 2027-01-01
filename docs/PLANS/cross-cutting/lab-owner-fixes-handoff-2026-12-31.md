@@ -13,7 +13,7 @@ subsystems: [admin-ui]
 
 ## Checks
 
-Run on the final code (2027-01-01): `npm test` 7,100 passed; `npm run build` passed; the Lab browser specs, 161 passed, 17 skipped; `go test ./...` and the complexity check passed; the harness check passed. Looked at in a browser: the dam scene, the tsunami scene with and without a shelf, a coast and an archipelago, also at the size of a phone.
+Run on the final code (2027-01-01): `npm test` 7,101 passed; `npm run build` passed; the Lab browser specs, 161 passed, 17 skipped; `go test ./...` and the complexity check passed; the harness check passed. Looked at in a browser: the dam scene, the tsunami scene with and without a shelf, a coast and an archipelago, also at the size of a phone.
 Not run: the browser specs outside the Lab, a real phone, Safari, a scene a model writes with the new prompt.
 
 ## Left, in order

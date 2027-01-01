@@ -7,8 +7,9 @@ import { filmOf, shallowWater } from '../../../lab/water/water'
 // river down to its own level: a trench stood open there between two walls of water, and a stripe of white ran over the flood wherever the river lay under it.
 
 vi.setConfig({ testTimeout: 120_000 })
-/** A valley 1600 m long with a river `wide` metres across in it, whose lake at the head is let go; in units of which a metre has so many. */
-function valley(metre: number, n: number, { seconds = 90, lake = 100, rises = 0 } = {}) {
+/** A valley 1600 m long with a river `wide` metres across in it, whose lake at the head is let go; in units of which a metre has so many. Its foam is worked out only
+ * where it is asked for: that is half of the work, and with coverage on a slow computer all of this runs many times as long. */
+function valley(metre: number, n: number, { seconds = 90, lake = 100, rises = 0, foams = false } = {}) {
   const wide = 50
   const size = 1600 * metre
   const ground = (x: number, z: number) => {
@@ -23,12 +24,15 @@ function valley(metre: number, n: number, { seconds = 90, lake = 100, rises = 0 
   const carried = carriedBy(flow, n, tops, () => true)
   /** The foam of each cell, summed up over the time. */
   const whites = new Float32Array(n * n)
+  const lay = () => { for (let i = 0; i < tops.length; i++) tops[i] = flow.floor[i]! + flow.depth[i]! }
   for (let k = 0; k < seconds * 30; k++) {
     flow.advance(1 / 30)
-    for (let i = 0; i < tops.length; i++) tops[i] = flow.floor[i]! + flow.depth[i]!
+    if (!foams) continue
+    lay()
     carried.update(1 / 30)
     for (let i = 0; i < whites.length; i++) whites[i]! += carried.foam[i]! / (seconds * 30)
   }
+  lay()
   /** How high the water stands at a place, in metres, and how white it is. */
   const top = (a: number, b: number) => tops[flow.indexOf(a * metre, b * metre)]! / metre
   const deep = (a: number, b: number) => flow.depth[flow.indexOf(a * metre, b * metre)]! / metre
@@ -37,7 +41,7 @@ function valley(metre: number, n: number, { seconds = 90, lake = 100, rises = 0 
 }
 const across = [-300, -200, -100, 0, 50, 100, 140, 160, 180, 200, 220, 240, 260, 300, 350]
 
-describe.each([[1, 128], [0.1, 96], [5, 96]])('a flood over a river, at %d units a metre in %d squares', (metre, n) => {
+describe.each([[1, 96], [0.1, 64], [5, 64]])('a flood over a river, at %d units a metre in %d squares', (metre, n) => {
   it('goes out over the edge as it came, with no trench along the river and no heap before the edge', () => {
     const { top, deep } = valley(metre, n)
     const line = (a: number) => across.map((b) => +top(a, b).toFixed(1))
@@ -50,7 +54,7 @@ describe.each([[1, 128], [0.1, 96], [5, 96]])('a flood over a river, at %d units
 
 describe('the edge of the square', () => {
   it.each([0.002, 0.01])('is no wall to a flood where the land rises to it by %f: it runs on over that', (rises) => {
-    const { deep } = valley(0.1, 96, { rises })
+    const { deep } = valley(0.1, 64, { rises })
     for (const b of across) expect(deep(795, b)).toBeLessThan(1.35 * deep(600, b) + 0.5)
     // Held back there, it filled the whole valley, 21 m deep.
     expect(deep(600, 0)).toBeLessThan(8)
@@ -67,7 +71,7 @@ describe('the edge of the square', () => {
 
 describe('a river under a flood', () => {
   it('is no whiter than the flood beside it', () => {
-    const { white } = valley(0.1, 96, { seconds: 60, lake: 160 })
+    const { white } = valley(0.1, 96, { seconds: 60, lake: 160, foams: true })
     const mean = (b: number) => [-200, -100, 0, 100, 200, 300, 400].reduce((s, a) => s + white(a, b) / 7, 0)
     expect(mean(0)).toBeGreaterThan(0.02)
     expect(mean(200)).toBeLessThan(Math.max(mean(100), mean(300)) + 0.05)

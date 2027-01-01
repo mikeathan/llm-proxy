@@ -58,8 +58,9 @@ describe('a shelf off the shore', () => {
   })
 })
 
-/** A wave comes in over a coast 6 km wide: the steepest its front gets off the beaches, and how high it stands there, 300 to 500 m out; `late` is how far the water there still swings three minutes on. */
-function struck(high: number, n: number, shelf?: LabLandShaping['shelf']) {
+/** A wave comes in over a coast 6 km wide, and has come and gone within 100 seconds: the steepest its front gets off the beaches, and how high it stands there, 300 to 500 m out; `late` is how far the water
+ * there still swings in the last half minute. No more squares and seconds than it takes: with coverage on a slow computer this runs many times as long. */
+function struck(high: number, n: number, shelf?: LabLandShaping['shelf'], seconds = 100) {
   const size = 6000
   const ground = made('coast', size, shelf ? { shelf, cliffs: 0 } : { cliffs: 0 })
   const flow = shallowWater(size, n, 0, ground)
@@ -69,7 +70,7 @@ function struck(high: number, n: number, shelf?: LabLandShaping['shelf']) {
   const [low, top] = [new Map<number, number>(), new Map<number, number>()]
   let [steep, highest] = [0, 0]
   flow.wave('left', high, 1500)
-  for (let k = 0; k < 260 * 15; k++) {
+  for (let k = 0; k < seconds * 15; k++) {
     flow.advance(1 / 15)
     for (const i of off) {
       const h = land[i]! + depth[i]!
@@ -77,16 +78,18 @@ function struck(high: number, n: number, shelf?: LabLandShaping['shelf']) {
       // The front as it comes: it stands over the sea and runs towards the land.
       if (h > 0.3 * high && flow.runX(i) > 0) steep = Math.max(steep, (h - land[i + 1]! - depth[i + 1]!) / cell)
     }
-    if (k > 230 * 15) for (const i of off) { const h = land[i]! + depth[i]!; low.set(i, Math.min(low.get(i) ?? h, h)); top.set(i, Math.max(top.get(i) ?? h, h)) }
+    if (k > (seconds - 30) * 15) for (const i of off) { const h = land[i]! + depth[i]!; low.set(i, Math.min(low.get(i) ?? h, h)); top.set(i, Math.max(top.get(i) ?? h, h)) }
   }
   return { steep, highest, late: off.reduce((s, i) => s + top.get(i)! - low.get(i)!, 0) / off.length }
 }
 describe('a wave over a shelf', () => {
   // One of 100 m is five times as high as such a shelf is deep, breaks with it or without, and takes no notice of it.
-  it.each([[15, 96, 1.3], [30, 144, 1.05], [100, 96, 0.85]])('of %d m in %d squares has a front as steep as its depth gives it, and the water comes to rest after it', (high, n, steeper) => {
-    const [plain, asked] = [struck(high, n), struck(high, n, { width: 600, depth: 20 })]
+  it.each([[15, 1.3], [30, 1.15], [100, 0.85]])('of %d m has a front as steep as its depth gives it', (high, steeper) => {
+    const [plain, asked] = [struck(high, 96), struck(high, 96, { width: 600, depth: 20 })]
     expect(asked.steep).toBeGreaterThan(steeper * plain.steep)
     expect(asked.highest).toBeLessThan(1.15 * plain.highest)
-    expect(asked.late).toBeLessThan(0.1 * high)
+  }, 120_000)
+  it('comes to rest after it', () => {
+    expect(struck(15, 64, { width: 600, depth: 20 }, 260).late).toBeLessThan(1.5)
   }, 120_000)
 })

@@ -27,6 +27,8 @@ export function breakingIn({ n, film, cell, depth, sea, solid, alongX, alongZ }:
   const came = new Float32Array(n * n)
   /** How near the shore or something solid each cell lies, 1 there and on all land and 0 far off; and whether that still has to be found. */
   const near = new Float32Array(n * n)
+  /** The outermost cells. What leaves over the edge of the square runs over no side that is known here: they only seemed to fill, and pushed back whatever flood came to them. */
+  const outer = Uint8Array.from({ length: n * n }, (_o, i) => (i % n === 0 || (i + 1) % n === 0 || i < n || i >= n * (n - 1) ? 1 : 0))
   let found = false
   function find() {
     found = true
@@ -68,11 +70,9 @@ export function breakingIn({ n, film, cell, depth, sea, solid, alongX, alongZ }:
       const area = cell * cell
       const steady = (STEADY * cell) / h
       thin = film()
-      // What leaves over the edge of the square runs over no side that is known here: the outer cells only seemed to fill, and pushed back whatever flood came to them.
-      const outer = (i: number) => i % n === 0 || (i + 1) % n === 0 || i < n || i >= n * (n - 1)
-      for (let i = 0; i < came.length; i++) came[i] = flows(i) && !outer(i) ? ((i % n ? alongX[i - 1]! : 0) - alongX[i]! + (i >= n ? alongZ[i - n]! : 0) - alongZ[i]!) / area : 0
+      for (let i = 0; i < came.length; i++) came[i] = flows(i) && !outer[i] ? ((i % n ? alongX[i - 1]! : 0) - alongX[i]! + (i >= n ? alongZ[i - n]! : 0) - alongZ[i]!) / area : 0
       for (let i = 0; i < push.length; i++) {
-        if (near[i] === 0 || !flows(i) || outer(i) || (sea[i]! <= 0 && runsOn(i))) { push[i] = 0; continue }
+        if (near[i] === 0 || !flows(i) || outer[i] || (sea[i]! <= 0 && runsOn(i))) { push[i] = 0; continue }
         const d = depth[i]!
         const pace = Math.sqrt(gravity * d)
         const heaped = (Math.min(LOSES * near[i]!, steady / pace) * cell * (came[i]! - (sea[i]! > 0 ? ALIKE : ALIKE_ON_LAND) * beside(i))) / pace
