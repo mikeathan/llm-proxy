@@ -23,7 +23,7 @@ function shore() {
   let most = 0
   const watch = (seconds: number) => {
     for (let t = 0; t < seconds; t += 0.5) {
-      run(0.5)
+      run(0.5, 1 / 30)
       most += SAND.filter(([x, z]) => fieldOf(stage).alarm(x, z)).length
     }
     return most

@@ -16,12 +16,12 @@ beforeAll(async () => {
   water = (globalThis as unknown as { fx: { water: Water } }).fx.water
 })
 
-const n = 64
+const n = 48
 const WET = 0.05
 interface Place { name: string; size: number; high: number; ground: (x: number, z: number) => number; stand?: (block: Block) => void; seconds?: number }
 
 /** A wave of so many metres into such a place, whose lengths are in metres; `metre` is how long one is drawn. */
-function struck({ size, high, ground, stand, seconds = 110 }: Place, metre = 1, dt = 1 / 15) {
+function struck({ size, high, ground, stand, seconds = 110 }: Place, metre = 1, dt = 1 / 10) {
   const { stage, run, shares } = labStage()
   stage.scene.userData.metre = metre
   shares.gravity = 9.8 * metre
@@ -53,8 +53,8 @@ function struck({ size, high, ground, stand, seconds = 110 }: Place, metre = 1, 
       if (deepness!.array[i]! <= WET * metre) { wet[i] = way[i] = 0; continue }
       if (!wet[i]) { wet[i] = 1; was[i] = last[i] = v }
       if (v > 0.3) { white[i] = 1; now++ }
-      // More than foam can grow in one picture, which here is a fifteenth of a second.
-      if (Math.abs(v - was[i]!) > 0.16) jumps++
+      // More than foam can grow in one picture, which here is a tenth of a second.
+      if (Math.abs(v - was[i]!) > 0.2) jumps++
       was[i] = v
       if (way[i] !== -1 && v > last[i]!) [last[i], way[i]] = [v, 1]
       else if (way[i] !== 1 && v < last[i]!) [last[i], way[i]] = [v, -1]

@@ -200,7 +200,10 @@ export function carriedBy(flow: LabFlowingWater, n: number, tops: Float32Array, 
             breaks = Math.max(breaks, stands * share((front * 2 * cell) / lifted - DROPS, DROPPING))
           }
         }
-        const races = Math.max((flooded ? MURKY : 1) * 0.5 * Math.max(0, pace - 1.1), 0.5 * (flooded ? CLOUDY : 1) * tornUp(flow.rough[i]!, d / flow.metre, speed / flow.metre))
+        let races = (flooded ? MURKY : 1) * 0.5 * Math.max(0, pace - 1.1)
+        // Most water is far too deep or too slow for the ground to tear it up, and is not worked out.
+        const [deep, fast] = [d / flow.metre, speed / flow.metre]
+        if (flow.rough[i]! * fast * fast > RAPID * Math.min(deep, deep * deep)) races = Math.max(races, 0.5 * (flooded ? CLOUDY : 1) * tornUp(flow.rough[i]!, deep, fast))
         // A film that runs off a hill is as steep and as fast, and is no breaking wave.
         let sheet = 0
         if (d < SHEET * film) {
@@ -217,11 +220,11 @@ export function carriedBy(flow: LabFlowingWater, n: number, tops: Float32Array, 
         const soil = flooded ? Math.max(share((land[i]! - level) / film - SAND, SOIL), share(d / film - DEEP, DEEPER)) : 0
         const silted = soil * SILTED * Math.min(1, d / (SILTS * film)) * (1 - sheet)
         mud[i] = Math.max(silted, Math.min(flooded ? soil : churns, mud[i]! * mudKept + scour * dt * 1.6))
-        fading ||= mud[i]! > FAINT_MUD
+        fading ||= foam[i]! > FAINT_FOAM || mud[i]! > FAINT_MUD
       }
       // Most of the time no water is white anywhere.
       if (churning) spread()
-      for (let i = 0; i < foam.length; i++) {
+      for (let i = 0; churning && i < foam.length; i++) {
         const more = made[i]! - foam[i]!
         if (more > 0) foam[i]! += more * churnedIn(dt, cell, Math.sqrt(gravity * depth[i]!))
         fading ||= foam[i]! > FAINT_FOAM
