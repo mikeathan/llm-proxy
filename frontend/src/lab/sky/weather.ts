@@ -29,6 +29,8 @@ const LOOKS_EVERY = 0.25
 /** Snow that falls as hard as it can has covered all in so many seconds, and the lightest snow in a few times that; rain wets, and washes snow off, sooner. */
 const COVERS = 10
 const THINNEST = 0.4
+/** Rain or snow this hard falls from a closed sky, which hides so much of the blue; it draws over in so many seconds. */
+const [CLOSED, CLOUDED, CLOUDS_S] = [0.5, 0.92, 6]
 /** What lies, and how wet it is, where it already snows or rains as the scene begins. */
 const [BEGUN, BEGUN_WET] = [0.35, 0.6]
 const WETS = 6
@@ -90,10 +92,17 @@ const LAID_COLOUR = `{ vec3 face = normalize(cross(dFdx(vWeather), dFdy(vWeather
   float open = 1.0 - smoothstep(0.004, 0.02, (roof - vWeather.y) / weatherSeen.z);
   // Which way a face looks is not told by its corners: seen from above it is its upper side.
   float up = abs(face.y) * step(0.0, (cameraPosition.y - vWeather.y) + weatherSeen.z);
+  // How level it lies is asked of its smooth shape: by its triangles, each with a slope of its own, a puddle ended in straight lines and a peak was snowed over in facets.
+  float lies = up;
+#ifndef FLAT_SHADED
+  vec3 smoothly = inverseTransformDirection(normalize(vNormal), viewMatrix);
+  // Leaves are lit as a round crown is, whichever way each of them faces: there the face itself is asked.
+  lies = mix(up, min(1.0, abs(smoothly.y)) * step(0.001, up), smoothstep(0.75, 0.93, abs(dot(smoothly, face))));
+#endif
   // Drifts: thicker in some places than in others, which fill in first and are lit from the side.
   vec2 patchW = vWeather.xz / (weatherMetre * 3.5);
   float drift = weatherNoise(patchW) * 0.65 + weatherNoise(patchW * 3.7) * 0.35;
-  weatherSnow = smoothstep(0.18, 0.62, up * open - (1.0 - weatherLaid.x) * (0.15 + 0.6 * (1.0 - drift))) * smoothstep(0.0, 0.3, weatherLaid.x);
+  weatherSnow = smoothstep(0.18, 0.62, lies * open - (1.0 - weatherLaid.x) * (0.15 + 0.6 * (1.0 - drift))) * smoothstep(0.0, 0.3, weatherLaid.x);
   // Rain is driven against walls, under an overhang too: a dry strip the whole way down beneath one read as a fault.
   weatherWet = mix(0.85, open, up) * weatherLaid.y;
   // Snow melts near heat, and leaves the place wet.
@@ -102,17 +111,17 @@ const LAID_COLOUR = `{ vec3 face = normalize(cross(dFdx(vWeather), dFdy(vWeather
   weatherWet = max(weatherWet, melted * step(0.01, weatherSnow) * open);
   weatherSnow *= 1.0 - melted;
   // Water stands in the hollows of what is flat, and drops make rings in it.
-  float level = smoothstep(0.93, 0.99, up) * open * (1.0 - weatherSnow);
+  float level = smoothstep(0.975, 0.997, lies) * open * (1.0 - weatherSnow);
   weatherPool = smoothstep(0.6, 0.74, weatherNoise(vWeather.xz / (weatherMetre * 2.2) + 17.0)) * smoothstep(0.3, 1.0, weatherLaid.y) * level * (1.0 - smoothstep(0.1, 0.4, fwidth(vWeather.x / weatherMetre)));
   // Where the land has a hollow the rain has run into it, on a slope too that the noise would leave dry.
-  if (weatherHollowSize > 0.0) weatherPool = max(weatherPool, smoothstep(0.15, 0.7, texture2D(weatherHollow, vWeather.xz / weatherHollowSize + 0.5).r) * smoothstep(0.4, 1.0, weatherLaid.y) * open * (1.0 - weatherSnow) * smoothstep(0.7, 0.9, up));
+  // Only over the land's own square: beyond it the picture's edge would be drawn out into straight lines.
+  vec2 uvR = vWeather.xz / max(1e-6, weatherHollowSize) + 0.5;
+  float inside = step(abs(uvR.x - 0.5), 0.49) * step(abs(uvR.y - 0.5), 0.49);
+  if (weatherHollowSize > 0.0) weatherPool = max(weatherPool, inside * smoothstep(0.15, 0.7, texture2D(weatherHollow, uvR).r) * smoothstep(0.4, 1.0, weatherLaid.y) * open * (1.0 - weatherSnow) * smoothstep(0.93, 0.99, lies));
   // Off what slopes it runs, gathered into streams down the land's folds: bright threads that move the way it goes.
   float stream = 0.0, glint = 0.0;
   if (weatherHollowSize > 0.0 && weatherRain > 0.0) {
-    vec2 uvR = vWeather.xz / weatherHollowSize + 0.5;
     vec4 run = texture2D(weatherHollow, uvR);
-    // Only over the land's own square: beyond it the picture's edge would be drawn out into straight lines.
-    float inside = step(abs(uvR.x - 0.5), 0.49) * step(abs(uvR.y - 0.5), 0.49);
     stream = inside * smoothstep(0.1, 0.85, run.g) * smoothstep(0.0, 0.3, weatherRain) * smoothstep(0.2, 0.7, weatherLaid.y) * open * (1.0 - weatherSnow) * smoothstep(0.35, 0.7, up);
     vec2 way = run.ba * 2.0 - 1.0;
     // Two pictures of the water that go the same way, each begun anew while the other is the one seen, or the turns of the way would tear it.
@@ -199,15 +208,22 @@ export function weather(stage: LabStage, options: LabWeatherOptions = {}) {
     taken.add(material)
     // Nothing but the weather is laid on it: it can still be drawn low (lowPoly.ts).
     if (!Object.prototype.hasOwnProperty.call(material, 'onBeforeCompile')) material.userData.weather = true
-    const [before, key] = [material.onBeforeCompile.bind(material), material.customProgramCacheKey.bind(material)]
+    const before = material.onBeforeCompile
+    // three.js names a shader by the text of `onBeforeCompile` where a material has no name for it. That is taken now: asked after, it is the text below, the same for
+    // all of them, and the roads of a land were drawn with the shader of a city's walls.
+    const text = before.toString()
+    const key = Object.prototype.hasOwnProperty.call(material, 'customProgramCacheKey') ? material.customProgramCacheKey.bind(material) : () => text
     material.onBeforeCompile = (shader, gl) => {
-      before(shader, gl)
+      before.call(material, shader, gl)
       Object.assign(shader.uniforms, uniforms)
       shader.vertexShader = shader.vertexShader.replace('void main() {', 'varying vec3 vWeather;\nvoid main() {').replace('#include <project_vertex>', LAID_VERTEX)
+      // One that works out for itself how rough it is has no such line: without it neither snow nor rain was ever seen on it, and nothing said so.
+      const line = ['#include <roughnessmap_fragment>', '#include <metalnessmap_fragment>', '#include <normal_fragment_begin>', '#include <lights_physical_fragment>'].find((l) => shader.fragmentShader.includes(l))
+      if (line && line !== '#include <roughnessmap_fragment>') shader.fragmentShader = shader.fragmentShader.replace(line, `${LAID_COLOUR}\n${line}`)
       shader.fragmentShader = shader.fragmentShader
         .replace('void main() {', `${LAID_HEAD}\nvoid main() {`)
         // Not after the surface's own colour: what a material paints there itself (the ground, a street, a wall) comes after that and covered the snow.
-        .replace('#include <roughnessmap_fragment>', `${LAID_COLOUR}\n#include <roughnessmap_fragment>\nroughnessFactor = mix(mix(mix(roughnessFactor, 0.4, weatherWet * 0.6), 0.16, weatherPool), 0.95, weatherSnow);`)
+        .replace('#include <roughnessmap_fragment>', `${LAID_COLOUR}\n#include <roughnessmap_fragment>\nroughnessFactor = mix(mix(mix(roughnessFactor, 0.4, weatherWet * 0.6), 0.16 + 0.2 * weatherRain, weatherPool), 0.95, weatherSnow);`)
         .replace('#include <metalnessmap_fragment>', '#include <metalnessmap_fragment>\nmetalnessFactor *= 1.0 - weatherSnow;')
     }
     material.customProgramCacheKey = () => `${key()}/weather`
@@ -313,7 +329,8 @@ export function weather(stage: LabStage, options: LabWeatherOptions = {}) {
     for (let i = 0; i < deep.length; i++) {
       const past = flow[i]! / from
       const stream = past > 1 ? fine * Math.min(1, 0.3 + (0.7 * Math.log(past)) / Math.log(FULL)) : 0
-      data.set([Math.min(255, (deep[i]! / (DEEPEST * land.metre)) * 255), stream * 255, 128 + ways[2 * i]! * 127, 128 + ways[2 * i + 1]! * 127], 4 * i)
+      // A hollow many metres wide is not filled by a shower: shown in full, white sheets of water lay on the mountains.
+      data.set([Math.min(255, (deep[i]! / (DEEPEST * land.metre)) * 255) * fine, stream * 255, 128 + ways[2 * i]! * 127, 128 + ways[2 * i + 1]! * 127], 4 * i)
     }
     texture.magFilter = texture.minFilter = LinearFilter
     texture.needsUpdate = true
@@ -342,6 +359,15 @@ export function weather(stage: LabStage, options: LabWeatherOptions = {}) {
       going.value.set((fast ? wind.x : CALM_DUST) * k, -0.02 * wide.value, wind.z * k)
     } else going.value.set(wind.x / REAL[kind], -1, wind.z / REAL[kind]).multiplyScalar(wide.value / FALLS[kind])
   }
+  /** The sky over which cloud has been drawn already: another one, or one that begins anew, has it at once. */
+  let covered: LabSceneShares['sky'] = undefined
+  function cloudOver(dt: number) {
+    const { sky } = shares
+    if (!sky) return
+    const falls = Math.min(1, Math.max(now.rain, now.snow) / CLOSED)
+    sky.overcast(CLOUDED * falls * (2 - falls), dt, covered === sky ? CLOUDS_S : 0)
+    covered = sky
+  }
   function step(dt: number) {
     time += dt
     shared.time.value = time
@@ -351,6 +377,7 @@ export function weather(stage: LabStage, options: LabWeatherOptions = {}) {
     metre.value = shares.metre ?? shares.land?.metre ?? 1
     shares.murk = Math.max(now.rain, now.snow, now.dust)
     bolts?.step(dt, now.lightning)
+    cloudOver(dt)
     laid.x = Math.max(0, Math.min(1, laid.x + ((now.snow ? THINNEST + (1 - THINNEST) * now.snow : 0) / COVERS - now.rain / MELTS) * dt))
     laid.y = Math.max(0, Math.min(1, laid.y + (now.rain > 0 ? now.rain / WETS : -1 / DRIES) * dt))
     aim()
@@ -367,6 +394,7 @@ export function weather(stage: LabStage, options: LabWeatherOptions = {}) {
   const reset = () => {
     Object.assign(now, { rain: first.rain, snow: first.snow, dust: first.dust, lightning: first.lightning })
     bolts?.reset()
+    covered = undefined
     wind.copy(first.wind)
     begin()
     time = 0

@@ -1,12 +1,11 @@
-import type { BufferGeometry } from 'three'
 import { randomOf } from '../city/invent'
 import { noise } from '../looks/noise'
 import { MOST_REACH, outlineOf } from './outline'
 import { builtBlock } from './use'
-import type { LabLandPlan, LabLandUse, LabTown } from '../../types/lab/land'
+import type { LabLandPlan, LabLandUse, LabRoadsMade, LabRouteSpec, LabStreetEnd, LabTown } from '../../types/lab/land'
 import { smooth } from './relief'
 import { roadsOf } from './road/roads'
-import { routesOf } from './road/routes'
+import { leadsOf, routesOf } from './road/routes'
 
 // Where people live on the land (ADR-0195): a town that thins out into its suburbs, and villages, each round a church, with roads between them to the horizon.
 // All houses stand on one net of bent streets, worked out here for the houses and in the shader for the streets, so that neither need be told of the other.
@@ -24,6 +23,8 @@ const [COS, SIN] = [Math.cos(NET.turn), Math.sin(NET.turn)]
 const STEEP = 0.16
 /** Where houses stand this closely a road from outside ends. */
 const BUILT_UP = 0.25
+/** Where houses stand more thinly than this no street is drawn; and a road that comes so near the middle of one, in metres, has met it. */
+const [DRAWN, MEETS] = [0.3, 1.6]
 /** In metres: no house or tree stands within so far of the middle of a road, and the roads are looked up by squares so wide. */
 const [ROAD_ROOM, PAVED] = [8, 24]
 /** So far from a street's end, in metres, a road may lie on what the page built: it joins the street there. */
@@ -90,6 +91,19 @@ export function settleOf(plan: LabLandPlan, use?: LabLandUse) {
     })
     return most
   }
+  /** Whether a place is in a village, or close by it. */
+  const wholeAt = (x: number, z: number) => villages.some((v) => Math.hypot(v.x - x, v.z - z) < v.r * 1.4)
+  /** Whether a street of the net is drawn at a place, as soil.ts draws them, and runs through it. A road that comes from outside ends there. */
+  function meetsStreet(x: number, z: number): boolean {
+    const built = grown ? 0 : builtAt(x, z)
+    if (built < DRAWN) return false
+    const [u, v] = onNet(x, z)
+    const [i, k] = [Math.round(u / NET.side), Math.round(v / NET.street)]
+    const row = Math.abs(v - k * NET.street) < MEETS
+    if (!row && Math.abs(u - i * NET.side) >= MEETS) return false
+    if (wholeAt(x, z) || (use?.builtOn(x, z) ?? null) !== null) return true
+    return !use?.parkAt(x, z) && (built > 0.9 || builtBlock(Math.floor(u / NET.side), k, built, use?.seed ?? 0))
+  }
   /** A place on the net, in metres along and across its streets. */
   function onNet(x: number, z: number): [number, number] {
     const [a, b] = [(x * COS + z * SIN) / metre, (-x * SIN + z * COS) / metre]
@@ -99,6 +113,15 @@ export function settleOf(plan: LabLandPlan, use?: LabLandUse) {
     let [a, b] = [u, v]
     for (let i = 0; i < 5; i++) [a, b] = [u - NET.bend * Math.sin(b / NET.over + seed), v - NET.bend * Math.sin(a / NET.over + seed + 1.7)]
     return [(a * COS - b * SIN) * metre, (a * SIN + b * COS) * metre]
+  }
+  /** The crossing of two drawn streets nearest to the middle of a village, where the roads to it lead; its middle where it has none. */
+  function crossingOf(v: Village): Village {
+    const [u, w] = onNet(v.x, v.z)
+    const [i0, k0] = [Math.round(u / NET.side), Math.round(w / NET.street)]
+    const all = [-1, 0, 1].flatMap((i) => [-1, 0, 1].map((k) => fromNet((i0 + i) * NET.side, (k0 + k) * NET.street)))
+    // Or else the nearest place of a street.
+    const some = [...all, fromNet(u, k0 * NET.street)].filter(([x, z]) => meetsStreet(x, z)).sort((a, b) => Math.hypot(a[0] - v.x, a[1] - v.z) - Math.hypot(b[0] - v.x, b[1] - v.z))
+    return some[0] ? { ...v, x: some[0][0], z: some[0][1] } : v
   }
   /** All houses, at most so many: with too many of them they are left out where they stand thin. */
   function houses(most: number, land: Land, allows: (x: number, z: number) => boolean): House[] {
@@ -123,7 +146,7 @@ export function settleOf(plan: LabLandPlan, use?: LabLandUse) {
           const [x, z] = fromNet(u, v)
           const built = builtAt(x, z)
           // A block that is built on is built up; one that is not stays open. A village is all of one piece.
-          const whole = !use || use.builtOn(x, z) !== null || villages.some((v) => Math.hypot(v.x - x, v.z - z) < v.r * 1.4)
+          const whole = !use || use.builtOn(x, z) !== null || wholeAt(x, z)
           if (chance > (whole ? built * 1.15 - 0.03 : builtBlock(i, k, built, use.seed) ? 0.88 : -1) || use?.parkAt(x, z) || !allows(x, z) || !dry(x, z) || land.slopeAt(x, z) > STEEP) continue
           const [ax, az] = fromNet(u + 5, v)
           out.push({ x, z, built, chance: draw(), turn: Math.atan2(-(az - z), ax - x) + (side > 0 ? Math.PI : 0) })
@@ -213,13 +236,21 @@ export function settleOf(plan: LabLandPlan, use?: LabLandUse) {
     }
   }
   /** The roads between the villages, to the town and to where a city's streets end, planned over the land (road/routes.ts) and laid on it. */
-  function roads(land: Land, taken: (x: number, z: number, room: number) => boolean, ends: readonly (readonly [number, number])[]): BufferGeometry | null {
+  function roads(land: Land, taken: (x: number, z: number, room: number) => boolean, ends: readonly LabStreetEnd[], built?: (x: number, z: number) => boolean): LabRoadsMade | null {
     if (!villages.length && !ends.length) return null
     const wet = (x: number, z: number) => !!use?.wetAt(x, z)
-    const lines = routesOf({
-      metre, level, heightAt: (x, z) => land.heightAt(x, z), villages, lanes: grown,
+    const spec: LabRouteSpec = {
+      metre, level, heightAt: (x, z) => land.heightAt(x, z), villages: grown ? villages : villages.map(crossingOf), lanes: grown,
       blocked: (x, z) => taken(x, z, 4 * metre) || wet(x, z),
-      ends: town ? [...ends, [0, 0]] : ends,
+      ends: town ? [...ends, [0, 0]] : ends, built,
+    }
+    const lines = routesOf(spec)
+    const leads = leadsOf(spec)
+    /** On the way from a street's end out of the town, or by it. */
+    const leaves = (x: number, z: number) => leads.some(({ end, at }) => {
+      const [wx, wz] = [at[0] - end[0], at[1] - end[1]]
+      const t = Math.max(0, Math.min(1, ((x - end[0]) * wx + (z - end[1]) * wz) / (wx * wx + wz * wz || 1)))
+      return Math.hypot(x - end[0] - wx * t, z - end[1] - wz * t) < JOINS * metre
     })
     paved.clear()
     lines.forEach(pave)
@@ -227,9 +258,11 @@ export function settleOf(plan: LabLandPlan, use?: LabLandUse) {
       metre, level,
       // Among houses the village's own streets take over; a grown village has none, and the road goes through it.
       closed: (x, z) => !grown && builtAt(x, z) > BUILT_UP,
+      street: (x, z) => leads.some(({ end }) => Math.hypot(x - end[0], z - end[1]) < metre),
+      meets: grown ? undefined : meetsStreet,
       // By a street's end the road runs up to the street, on the town's own ground.
-      own: (x, z) => (taken(x, z, 0) && !ends.some(([ex, ez]) => Math.hypot(x - ex, z - ez) < JOINS * metre)) || wet(x, z),
+      own: (x, z) => (taken(x, z, 0) && !leaves(x, z)) || wet(x, z),
     }, land)
   }
-  return { any, villages, builtAt, busy, houses, roads, onRoad, onStreet, onNet, fromNet }
+  return { any, villages, builtAt, wholeAt, busy, houses, roads, onRoad, onStreet, onNet, fromNet }
 }

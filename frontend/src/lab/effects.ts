@@ -23,6 +23,7 @@ import { shade } from './stage/shade'
 import { vec } from './vec'
 import { seenBy } from './stage/tones'
 import { ruinsOf } from './events/ruin'
+import { coverOf } from './water/cover'
 import { standingIn } from './water/standing'
 import { washOf } from './water/washaway'
 import { DRY, filmOf, shallowWater } from './water/water'
@@ -40,7 +41,7 @@ const SKY_VERTEX = `
 varying vec3 way;
 void main() { way = position; vec4 at = projectionMatrix * vec4(mat3(viewMatrix) * position, 1.0); gl_Position = at.xyww; }`
 const SKY_FRAGMENT = `
-uniform sampler2D grain; uniform vec3 top; uniform vec3 horizon; uniform vec3 sun; uniform vec3 sunColor; uniform float clouds; uniform float stars; uniform float time; uniform float disc; uniform float flash; uniform vec3 flashFrom; uniform float below;
+uniform sampler2D grain; uniform vec3 top; uniform vec3 horizon; uniform vec3 sun; uniform vec3 sunColor; uniform float clouds; uniform float stars; uniform float time; uniform float disc; uniform vec3 ground; uniform float flash; uniform vec3 flashFrom; uniform float below;
 varying vec3 way;
 // How thick the cloud is over a place of its sheet: great heaps, broken into smaller ones, with a ragged edge.
 float cloudAt(vec2 p) {
@@ -75,7 +76,7 @@ void main() {
   }
   colour += vec3(0.5, 0.56, 0.8) * flash * 0.05;
   // As a light it is paler than it looks, and the ground throws some of it back (skyLight.ts).
-  if (disc < 0.5) { colour = mix(vec3(dot(colour, vec3(0.3, 0.5, 0.2))), colour, 0.3); if (d.y < 0.0) colour = mix(colour, vec3(dot(horizon, vec3(0.33))) * vec3(0.62, 0.56, 0.46), min(1.0, -d.y * 5.0)); }
+  if (disc < 0.5) { colour = mix(vec3(dot(colour, vec3(0.3, 0.5, 0.2))), colour, 0.3); if (d.y < 0.0) colour = mix(colour, max(ground, vec3(dot(horizon, vec3(0.33))) * vec3(0.62, 0.56, 0.46)), min(1.0, -d.y * 5.0)); }
   gl_FragColor = vec4(colour, 1.0);${FINISH}
 }`
 
@@ -99,7 +100,7 @@ function sky(stage: LabStage, options: LabSkyOptions = {}) {
   }
   const material = new ShaderMaterial({
     vertexShader: SKY_VERTEX, fragmentShader: SKY_FRAGMENT, side: BackSide, depthWrite: false,
-    uniforms: { grain: { value: noisePicture() }, top: { value: air.top }, horizon: { value: air.horizon }, sun: { value: air.sun }, sunColor: { value: air.sunColor }, clouds: { value: clouds }, stars: { value: stars }, time: { value: 0 }, disc: { value: 1 }, flash: { value: 0 }, flashFrom: { value: new Vector3(0, 1, 0) }, below: { value: 1 } },
+    uniforms: { grain: { value: noisePicture() }, top: { value: air.top }, horizon: { value: air.horizon }, sun: { value: air.sun }, sunColor: { value: air.sunColor }, clouds: { value: clouds }, stars: { value: stars }, time: { value: 0 }, disc: { value: 1 }, flash: { value: 0 }, flashFrom: { value: new Vector3(0, 1, 0) }, below: { value: 1 }, ground: { value: new Color(0, 0, 0) } },
   })
   const mesh = new Mesh(new SphereGeometry(1, 32, 20), material)
   mesh.frustumCulled = false
@@ -124,7 +125,7 @@ function sky(stage: LabStage, options: LabSkyOptions = {}) {
   const lit = lightBySky(stage, material, mesh.geometry)
   const changing = changingSky(stage, { follow: lit.follow, air, clouds: uniforms.clouds as { value: number }, stars: uniforms.stars as { value: number } })
   ;(stage.scene.userData as LabSceneShares).sky = changing
-  return { mesh, uniforms, ...changing }
+  return { mesh, uniforms, change: changing.change, reset: changing.reset }
 }
 
 const WATER_VERTEX = `
@@ -234,6 +235,12 @@ void main() {
   float light = 0.35 + 0.65 * max(dot(n, sun), 0.0);
   float through = pow(max(0.0, dot(view, -sun) * 0.5 + 0.5), 3.0) * smoothstep(0.1, 0.8, 1.0 - n.y) + max(0.0, 1.0 - n.y) * 0.5;
   vec3 body = mix(shallow, deep, thick) * light + shallow * through * 0.7;
+  // The face of a great wave stands before the eye like a wall: it mirrors the dark sea before it and no sky, and one looks into the water. Under a grey sky
+  // nothing else told a wave of twelve metres from a flat sea.
+  float lean = length(up.xz) / max(up.y, 0.05);
+  float wall = smoothstep(0.06, 0.3, lean) * smoothstep(0.6, 2.5, depth) * (1.0 - flooding);
+  body *= 1.0 - 0.5 * wall;
+  mirror = mix(mirror, deep * (0.4 + 0.6 * light), 0.85 * wall);
   // Its edge is as ragged as the water is.
   float dirt = clamp(vMud * 1.25 + (lace - 0.55) * 1.6 * (1.0 - vMud) * step(0.02, vMud), 0.0, 1.0);
   // Muddy water is no flat paint: it swirls in clouds of soil, and is darker where it is deep.
@@ -309,14 +316,14 @@ function water(stage: LabStage, options: LabWaterOptions = {}) {
   const shares = stage.scene.userData as LabSceneShares
   const wreckage = flow && wreckageOn(stage.scene)
   const wash = flow && washOf(stage, wreckage!.spill)
-  const standing = flow && standingIn(stage.scene, flow.block)
+  const standing = flow && standingIn(stage.scene, flow.block, () => coverOf(flow, size, n, shares))
   const breaks = flow && frontSpray(stage)
   if (flow) ruinsOf(stage)
   // What stands in the water asks here: the cars of fx.city, which is a part of its own.
   if (flow && carried) {
     shares.water = feltIn(flow, size, n, tops, carried.runs)
     shares.displace = flow.displace
-    shares.bed = { size, cells: n, land: flow.land }
+    shares.bed = { size, cells: n, land: flow.land, get fresh() { return flow.fresh }, relay: flow.relay }
     shares.barrier = flow.block
     shares.unsettled = () => flow.unsettled
   }
@@ -343,9 +350,17 @@ function water(stage: LabStage, options: LabWaterOptions = {}) {
   for (const [name, attribute] of Object.entries(own)) geometry.setAttribute(name, attribute)
   const mesh = new Mesh(geometry, material)
   mesh.frustumCulled = false
+  // A sky that is made after the water, by the page or by the land, is the one it lies under all the same.
+  if (!air) mesh.onBeforeRender = () => {
+    const late = airs.get(stage.scene)
+    if (!late || material.uniforms.sun!.value === late.sun) return
+    const seen = options.sky === undefined ? { top: late.top, horizon: late.horizon } : {}
+    for (const [name, value] of Object.entries({ ...seen, sun: late.sun, sunColor: late.sunColor })) material.uniforms[name]!.value = value
+    material.uniformsNeedUpdate = true
+  }
   mesh.renderOrder = 1
 
-  const round = seaRound(size, n, level, fathom, flow)
+  const round = seaRound(size, n, level, fathom, flow, () => shares.land)
   mesh.userData.water = true
   const sea = new Mesh(round.geometry, material)
   sea.frustumCulled = false
@@ -374,6 +389,7 @@ function water(stage: LabStage, options: LabWaterOptions = {}) {
   let now = 0
   let drawn = false
   let boiled = 0
+  let dug = 0
   /** Whether there is none left. Where there is no air it spits as it boils, and then it is gone: nothing floats or wades in it. */
   function boils(dt: number): boolean {
     const was = boiled
@@ -396,22 +412,28 @@ function water(stage: LabStage, options: LabWaterOptions = {}) {
     if (drawn && !flow && !height) return
     // The city may be made after its sea.
     if (flow) {
-      material.uniforms.film!.value = flow.film = filmOf(size, shares.metre ?? shares.land?.metre)
+      const metre = shares.metre ?? shares.land?.metre
+      material.uniforms.film!.value = flow.film = filmOf(size, metre)
+      if (metre) flow.metre = metre
       // Only a world sets it: without one a page's waves cross its square in the time they were written for, whatever its city's scale.
       if (shares.gravity) flow.gravity = shares.gravity
     }
     if (drawn) standing?.step(dt, time)
+    // Water runs into a crater, and off what was thrown up.
+    const holes = (shares.land?.dug ?? 0) + (shares.city?.ground.dug ?? 0)
+    if (holes !== dug) { dug = holes; flow?.redig() }
     flow?.advance(dt)
     wash?.step(dt)
     // A calm sea is as it was drawn: it is not worked out again, nor sent to the card.
     if (drawn && flow?.still && carried!.still) return void wreckage?.step(dt)
     drawn = true
-    for (let i = 0; i < tops.length; i++) {
-      if (flow) {
-        // Over a wall it stands on the wall.
-        tops[i] = (flow.depth[i]! > DRY ? flow.floor : flow.land)[i]! + flow.depth[i]!
-        deepness.setX(i, flow.depth[i]!)
-      } else tops[i] = level + (height ? height(at.getX(i), at.getZ(i), time) * calm[i]! : 0)
+    if (flow) {
+      const { depth, floor, land } = flow
+      // Over a wall it stands on the wall.
+      for (let i = 0; i < tops.length; i++) tops[i] = (depth[i]! > DRY ? floor[i]! : land[i]!) + depth[i]!
+      deepness.array.set(depth)
+    } else {
+      for (let i = 0; i < tops.length; i++) tops[i] = level + (height ? height(at.getX(i), at.getZ(i), time) * calm[i]! : 0)
     }
     if (surfing) {
       offShore(n, cell / (shares.metre ?? 1), flow!.film, flow!.depth, offLand)
@@ -420,25 +442,39 @@ function water(stage: LabStage, options: LabWaterOptions = {}) {
     carried?.update(dt)
     if (carried) drift()
     // The front of a flood breaks, and what it brought down floats on it (ADR-0210).
-    if (carried) churn({ n, cell, film: flow!.film, depth: flow!.depth, rest: flow!.rest, runs: carried.runs, tops, foam: carried.foam }, time)
+    if (carried) churn({ n, cell, film: flow!.film, depth: flow!.depth, rest: flow!.rest, runs: carried.runs, tops, gravity: flow!.gravity, foam: carried.foam }, time)
     wreckage?.step(dt)
     if (carried && dt > 0) breaks?.step(dt, { n, size, cell, film: flow!.film, gravity: flow!.gravity, foam: carried.foam, depth: flow!.depth, runs: carried.runs, tops })
     if (flow) { offCliffs(n, cell, flow.film, flow.depth, tops, hung); ashore(flow.depth) }
-    for (let i = 0; i < tops.length; i++) {
-      const x = i % n
+    const [places, normals, stains, foams] = [at.array, normal.array, own.stain.array, own.foam.array]
+    const [depths, land, floor, film] = flow ? [flow.depth, flow.land, flow.floor, flow.film] : [null, null, null, 0]
+    const kept = FOAM_KEPT ** dt
+    for (let i = 0, z = 0; z < n; z++) for (let x = 0; x < n; x++, i++) {
       // Beside dry land the water is level with itself, not with the hill.
       const top = tops[i]!
-      const beside = (inside: boolean, j: number) => (inside && (!flow || flow.depth[j]! > DRY) ? tops[j]! : top)
-      const dx = (beside(x < n - 1, i + 1) - beside(x > 0, i - 1)) / (2 * cell)
-      const dz = (beside(i < n * (n - 1), i + n) - beside(i >= n, i - n)) / (2 * cell)
-      const long = 1 / Math.hypot(dx, 1, dz)
+      const right = x < n - 1 && (!depths || depths[i + 1]! > DRY) ? tops[i + 1]! : top
+      const left = x > 0 && (!depths || depths[i - 1]! > DRY) ? tops[i - 1]! : top
+      const front = z < n - 1 && (!depths || depths[i + n]! > DRY) ? tops[i + n]! : top
+      const back = z > 0 && (!depths || depths[i - n]! > DRY) ? tops[i - n]! : top
+      const dx = (right - left) / (2 * cell)
+      const dz = (front - back) / (2 * cell)
+      const steep = dx * dx + dz * dz
+      const long = 1 / Math.sqrt(1 + steep)
+      normals[3 * i] = -dx * long
+      normals[3 * i + 1] = long
+      normals[3 * i + 2] = -dz * long
+      if (!carried || !depths) {
+        places[3 * i + 1] = top
+        foams[i] = Math.min(MOST_FOAM, Math.max(foams[i]! * kept, (Math.sqrt(steep) - STEEP) / STEEP))
+        continue
+      }
+      const stain = carried.stain[i]!
+      const deep = depths[i]!
       // What is left on the land, or lies on it as a film, is a little over it, or the land's finer shape hides it in pieces.
-      const wet = !!carried && !hung[i] && carried.stain[i]! > 0 && (flow!.depth[i]! > DRY ? flow!.depth[i]! < flow!.film && flow!.floor[i] === flow!.land[i] : onLand(top, flow!.land[i]!, cell))
+      const wet = !hung[i] && stain > 0 && (deep > DRY ? deep < film && floor[i] === land[i] : onLand(top, land[i]!, cell))
       // Where it is drawn under the land its stain is not: between the two it stood off the ground as a brown sheet.
-      if (carried) own.stain.setX(i, wet || flow!.depth[i]! > DRY ? carried.stain[i]! : 0)
-      at.setY(i, wet ? Math.max(top, flow!.land[i]!) + cell * STAIN_LIFT : top)
-      normal.setXYZ(i, -dx * long, long, -dz * long)
-      if (!carried) own.foam.setX(i, Math.min(MOST_FOAM, Math.max(own.foam.getX(i) * FOAM_KEPT ** dt, (Math.hypot(dx, dz) - STEEP) / STEEP)))
+      stains[i] = wet || deep > DRY ? stain : 0
+      places[3 * i + 1] = wet ? Math.max(top, land[i]!) + cell * STAIN_LIFT : top
     }
     // Without a ground that it flows over, nothing but the surface and its foam ever changes: the rest is not sent to the card again.
     for (const a of flow ? [at, normal, ...Object.values(own)] : [at, normal, own.foam]) a.needsUpdate = true

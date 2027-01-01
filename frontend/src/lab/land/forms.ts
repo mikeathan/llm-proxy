@@ -37,8 +37,11 @@ const CLUSTER = [[-0.1, 0.02, 0.2, 1], [0.26, -0.2, 0.12, 0.7], [0.24, 0.24, 0.1
 const FAR = [[3.9, 2.3, 0.55, 0.2], [5.3, 3.4, 0.8, 0.26], [1.2, 2.9, 0.45, 0.14]] as const
 
 const wander = (u: number, v: number, seed: number, scale: number) => noise(u * scale + seed * 1.31, seed * 0.77, v * scale - seed * 0.53, 4)
+/** How far from nought, with no sharp turn there: weather wears a crest round, and one like a knife's edge falls between the points of the ground. */
+const rounded = (v: number) => Math.sqrt(v * v + WORN * WORN) - WORN
+const WORN = 0.12
 /** 1 along the crest of a ridge, 0 in the valleys beside it. */
-const ridge = (u: number, v: number, seed: number) => (1 - Math.min(1, Math.abs(wander(u, v, seed + 11, 5.5)) * 1.8)) ** 2
+const ridge = (u: number, v: number, seed: number) => (1 - Math.min(1, rounded(wander(u, v, seed + 11, 5.5) * 1.8))) ** 2
 
 /** What a shape is multiplied by: 1 is its own. */
 interface Shaped { rough: number; cliffs: number; beach: number; islets: number }
@@ -76,7 +79,7 @@ function uplandOf(form: 'mountains' | 'valley' | 'hills', peak: number, seed: nu
     // A few great massifs with valleys between them, their crests bent: ridges of one size all over read as rows of teeth.
     const [wu, wv] = [u + wander(u, v, seed + 17, 2.2) * 0.14, v + wander(v, u, seed + 19, 2.2) * 0.14]
     const massif = smooth(-0.3, 0.35, noise(wu * 2.6 + seed * 1.31, seed * 0.77, wv * 2.6 - seed * 0.53, 2))
-    const crest = (scale: number, at: number) => (1 - Math.min(1, Math.abs(noise(wu * scale + at, seed * 0.31 + at, wv * scale - at, 1)) * 1.5)) ** 2
+    const crest = (scale: number, at: number) => (1 - Math.min(1, rounded(noise(wu * scale + at, seed * 0.31 + at, wv * scale - at, 1) * 1.5))) ** 2
     const first = crest(2.4, seed * 2.1)
     const second = crest(5.2, seed * 3.7 + 5) * (0.35 + 0.65 * first)
     const range = 0.62 * first + 0.26 * second + 0.12 * crest(11, seed * 5.3 + 9) * (0.2 + second)
@@ -159,6 +162,9 @@ function oldAt(u: number, v: number, seed: number) {
   return OLD.high * Math.max(0, up ** 1.1 - fallen) * (1 - 0.6 * valleys(x, z, seed + 4, 3.5) * smooth(0.03, 0.09, off))
 }
 
+/** How far out the shore of a volcanic island may lie along its square's sides, and over how much it is drawn in to that. */
+const [ENDS, EASES] = [0.457, 0.022]
+
 function volcanoOf(peak: number, seed: number, by: Shaped): Height {
   const turn = 0.25 * noise(seed, 0.5, 2.5, 2)
   return (u, v) => {
@@ -170,7 +176,10 @@ function volcanoOf(peak: number, seed: number, by: Shaped): Height {
     const long = 0.47 * 0.38 / Math.hypot(0.38 * Math.cos(way - turn * 0.5), 0.47 * Math.sin(way - turn * 0.5))
     const bays = noise(Math.cos(way) * 2.6 + seed, Math.sin(way) * 2.6, seed * 0.37, 3) * 0.24 * by.rough
     const reach = (long + 0.04 * Math.max(...spurs.map((a) => Math.exp(-((a / 0.3) ** 2)))) + 0.04 * fan) * (1 + bays)
-    const d = Math.min(0.485 - Math.max(Math.abs(u), Math.abs(v)), reach + wander(u, v, seed + 3, 8) * 0.07 * by.rough - off)
+    // Drawn in before the edge of the square, by more the farther it would go beyond, and wandering all the same: cut off there, every third side was a straight wall.
+    const most = ENDS / Math.hypot(Math.cos(way) ** 2, Math.sin(way) ** 2) ** 0.5
+    const drawn = -EASES * Math.log(Math.exp(-reach / EASES) + Math.exp(-most / EASES))
+    const d = Math.min(0.49 - Math.max(Math.abs(u), Math.abs(v)), drawn + wander(u, v, seed + 3, 8) * 0.07 * by.rough - off)
     const clear = smooth(MOUTH * 1.5, 0.15, off)
     const worn = 1 - 0.3 * valleys(u, v, seed, 6) * clear
     const cone = 0.85 * Math.max(0, 1 - off / CONE) ** 1.6
@@ -226,16 +235,23 @@ function greatOf(peak: number, seed: number, by: Shaped): Height {
   }
 }
 
+/** Where the shore of a coast lies on average, in shares of the size from the middle, and how far along it from there it is held to that. */
+const [INSHORE, MIDDLE] = [-0.08, 0.12]
+/** Round the middle a coast is a low plain, for a town by the sea: so much of the height is left there, out to so far, and all of it farther out. */
+const [PLAIN, PLAIN_ENDS, PLAIN_LEFT] = [0.06, 0.2, 0.12]
+
 function shapeOf(form: LabLandForm, peak: number, seed: number, by: Shaped): Height {
   if (form === 'mountains' || form === 'valley' || form === 'hills') return uplandOf(form, peak, seed, by)
   if (form === 'lake' || form === 'river') return inlandWater(form, peak, seed, by)
   if (form === 'coast') return (u, v) => {
-    // The sea is on the side of -x, where a wave from the left comes in.
-    const shore = 0.02 + (wander(0, v, seed, 2.4) * 0.22 + wander(0, v, seed + 1, 8) * 0.06) * by.rough
+    // The sea is on the side of -x, where a wave from the left comes in. The middle, where a page builds its town, is dry whatever the shore does elsewhere.
+    const winds = (at: number) => (wander(0, at, seed, 2.4) * 0.22 + wander(0, at, seed + 1, 8) * 0.06) * by.rough
+    const shore = INSHORE + winds(v) - winds(0) * Math.exp(-((v / MIDDLE) ** 2))
     const d = u - shore
     // Far inland it goes on to the horizon as hills.
     const hills = d > 0 ? peak * (0.45 + 0.35 * ridge(u * 0.5, v * 0.5, seed)) * smooth(0.12, 0.45, d) : 0
-    return ashore(u, v, d, peak * 0.55, seed, by) + hills
+    const plain = d > 0 ? PLAIN_LEFT + (1 - PLAIN_LEFT) * smooth(PLAIN, PLAIN_ENDS, Math.hypot(u, v)) : 1
+    return (ashore(u, v, d, peak * 0.55, seed, by) + hills) * plain
   }
   if (form === 'atoll') return (u, v) => {
     const off = Math.hypot(u, v) * (1 + wander(u, v, seed + 2, 4) * 0.25 * by.rough)
@@ -291,7 +307,7 @@ export function formShape(form: LabLandForm, size: number, level: number, seed: 
     beyond: horizon ? (x, z) => size * horizon(x / size, z / size) : undefined,
     around,
     // A height that is said everywhere goes on as it says: an edge that is high was drawn out into bars.
-    endless: form === 'coast' || dry,
+    endless: form === 'coast' || form === 'lake' || form === 'river' || dry,
     dry,
     inner: form === 'lake' ? [0, 0] : form === 'river' ? [0, course(0, seed) * size] : undefined,
     snow: form === 'mountains' ? high * SNOWY : undefined,

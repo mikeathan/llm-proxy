@@ -78,8 +78,8 @@ func TestExperiment_EachPurposeIsHeldToItsOwnRules(t *testing.T) {
 		holds, none []string
 	}{
 		{models.LabAuto, []string{choose, rich, clear, noControl}, nil},
-		{models.LabScene, []string{rich, noControl, "Use the 3D stage for anything with depth", "to the horizon: a scene in the open"}, []string{choose, clear, "What is far off needs less"}},
-		{models.LabExplain, []string{clear, "2 to 5 inputs", "names its units", "never guess how strong", "Use the flat stage (stage2d"}, []string{choose, rich, noControl, "Use the 3D stage for anything with depth", "15 to 60 of them"}},
+		{models.LabScene, []string{rich, noControl, "Draw no marks into it", "Use the 3D stage for anything with depth", "to the horizon: a scene in the open"}, []string{choose, clear, "What is far off needs less"}},
+		{models.LabExplain, []string{clear, "2 to 5 inputs", "names its units", "never guess how strong", "Use the flat stage (stage2d"}, []string{choose, rich, noControl, "Draw no marks into it", "Use the 3D stage for anything with depth", "15 to 60 of them"}},
 		{models.LabCode, []string{"codepad(", noControl, "the terminal is all it needs", "draws it itself with picture("}, []string{choose, rich, clear, "Use the 3D stage for anything with depth"}},
 	} {
 		first, _ := Ask{Request: "a house", Experiment: true, Purpose: c.purpose}.Prompt()

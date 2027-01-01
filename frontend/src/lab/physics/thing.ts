@@ -41,6 +41,8 @@ export class Thing implements LabThing {
   /** Whether the engine looks for what it meets on its way, and not only where it ends up each step. */
   swift = false
   asleep = false
+  /** Where it was when the world last asked whether it still goes (world.ts). */
+  readonly seen = { p: new Vector3(Infinity), q: new Quaternion() }
   drawn = false
   wet = 0
   /** The surface of the water it lies in, when it was last looked at. */
@@ -100,7 +102,8 @@ export class Thing implements LabThing {
   get moves() { return !this.gone && !this.broken && !this.fixed && !this.carried }
   get resting() { return this.fixed || this.asleep }
   get position() {
-    if (!this.rigid && !this.gel) this.part.read(this.p, this.q)
+    // One that has broken is where it broke, and not where it was last drawn, which lies between two steps.
+    if (!this.rigid && !this.gel && !this.broken) this.part.read(this.p, this.q)
     return this.p.clone()
   }
   get speed() { return this.lin.clone() }

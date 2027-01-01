@@ -282,7 +282,7 @@ export interface LabSceneShares {
   /** Stands something solid in the flowing water (fx.world, for what is fixed and dams it). */
   barrier?: (x: number, z: number, width: number, deep: number, turn: number, top: number, thin: boolean) => LabWaterWall
   /** The land under the flowing water: its heights on a square grid, row by row along z. */
-  bed?: { size: number; cells: number; land: Float32Array }
+  bed?: { size: number; cells: number; land: Float32Array; /** Whether the water has not moved yet, and may read its land again (`relay`). */ readonly fresh?: boolean; relay?: () => boolean }
   /** How fast things fall, in units a second squared, where the scene has a world (fx.world). */
   gravity?: number
   /** The wind, in metres a second. */
@@ -317,7 +317,7 @@ export interface LabSceneShares {
   world?: LabWorldShare
   city?: LabCityShare
   /** The sky of the scene, for what darkens it (lab/events/strike.ts). */
-  sky?: { change(asked: LabSkyChange, seconds?: number): void; reset(): void }
+  sky?: { change(asked: LabSkyChange, seconds?: number): void; reset(): void; /** Draws it over with cloud, 0 to 1, in so many seconds from none to all. */ overcast(share: number, dt: number, seconds?: number): void }
   /** How many times farther the haze is seen through than usual, while a great blast is drawn from far off (lab/sky/haze.ts). */
   seesFar?: number
   /** The one who looks holds the view: nothing moves it by itself (lab/camera/hold.ts). */
@@ -353,7 +353,12 @@ export interface LabFlowingWater {
   film: number
   /** How fast it falls, in units a second squared. */
   gravity: number
+  /** One metre, in the scene's units: a unit, where the scene does not say. */
+  metre: number
   land: Float32Array
+  /** How much the ground of each cell holds back what runs over it, after Manning (the square of his number), and how fast water seeps into it: 1 for a field. */
+  rough: Float32Array
+  soaks: Float32Array
   /** What the water of a cell stands on: its land, or the top of a wall there. */
   floor: Float32Array
   depth: Float32Array
@@ -380,6 +385,11 @@ export interface LabFlowingWater {
   wave: (side: LabWaterSide, height: number, width?: number) => void
   block: (x: number, z: number, width: number, deep: number, turn?: number, top?: number, thin?: boolean) => LabWaterWall
   fill: (x: number, z: number, width: number, deep: number, to: number, turn?: number) => void
+  readonly fresh: boolean
+  /** Reads the land once more, before the water has moved; false after that. */
+  relay: () => boolean
+  /** Reads the land where something has dug it while the water runs: what stood there falls into the hole. */
+  redig: () => void
   reset: () => void
 }
 export interface LabWaterOptions {

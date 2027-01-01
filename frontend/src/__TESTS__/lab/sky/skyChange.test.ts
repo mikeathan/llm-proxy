@@ -38,6 +38,26 @@ describe('a sky that changes', () => {
     expect(sun.position.y).toBeGreaterThan(0)
   })
 
+  it('is drawn over with cloud for rain, only as far as it is blue, and is clear again after it', () => {
+    const { sky, air, clouds, sun } = made()
+    const blue = () => { const { r, g, b } = air.top; return (Math.max(r, g, b) - Math.min(r, g, b)) / Math.max(r, g, b) }
+    const first = [air.top.getHexString(), air.horizon.getHexString(), clouds.value, sun.intensity]
+    sky.overcast(1, 0)
+    expect(blue()).toBeLessThan(0.25)
+    expect(clouds.value).toBeGreaterThan(0.9)
+    expect(sun.intensity).toBeLessThan(first[3] as number)
+    // A page changes its sky under the cloud, and sees the change when it has gone.
+    sky.change({ top: '#5a6068', clouds: 0.8 })
+    const grey = air.top.clone()
+    sky.overcast(0, 0)
+    expect(air.top.getHexString()).toBe('5a6068')
+    expect(Math.abs(grey.g - air.top.g)).toBeLessThan(0.2)
+    sky.reset()
+    expect([air.top.getHexString(), air.horizon.getHexString(), clouds.value, sun.intensity]).toEqual(first)
+    sky.overcast(1, 1, 4)
+    expect(clouds.value).toBeLessThan(0.7)
+  })
+
   it('is as it opened after a reset, also in the middle of a change', () => {
     const { sky, air, sun, stars, run } = made()
     sky.change({ top: '#ff0000', sun: [1, 0.2, 0], stars: 1, light: 0 }, 4)

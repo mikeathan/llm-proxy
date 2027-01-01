@@ -169,7 +169,7 @@ export function lookOf(table: CityTable, air: { top: Color; horizon: Color }, me
       .replace('#include <begin_vertex>', `#include <begin_vertex>\nvWall = wall; vLook = look;${MOVE}\nvDone = done; vTint = tableAt(1.0); vWear = tableAt(2.0); vStreet = transformed.y; vWorld = (modelMatrix * vec4(transformed, 1.0)).xyz;`)
     s.fragmentShader = s.fragmentShader.replace('#include <common>', `#include <common>\nuniform vec3 skyTop; uniform vec3 skyLow; uniform float night; uniform float low; uniform float unit; uniform sampler2D photo;${PARTS}${HELP}${ROOM}\nbool isGlassKind(float k) { return k > 0.5 && k < 1.5; }\nfloat glassy; vec3 mirror; vec3 lamps;`)
       .replace('#include <color_fragment>', `#include <color_fragment>\nif (vStreet < -0.5) discard;${PAINT}`)
-      .replace('#include <roughnessmap_fragment>', 'float roughnessFactor = mix(roughness, 0.25, glassy);')
+      .replace('#include <roughnessmap_fragment>', '#include <roughnessmap_fragment>\nroughnessFactor = mix(roughnessFactor, 0.25, glassy);')
       .replace('#include <opaque_fragment>', 'outgoingLight = mix(outgoingLight, mirror, glassy * (1.0 - night * 0.8)) + lamps;\n#include <opaque_fragment>')
   }
   const shadow = new MeshDepthMaterial({ side: DoubleSide })

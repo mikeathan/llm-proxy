@@ -5,18 +5,18 @@ import type { LabStage } from '../../types/lab'
 // The spray and mist of water that breaks: the front of a tsunami, the rush below a dam, surf on a shore (ADR-0210). The surface alone is a smooth sheet with
 // white painted on it; what says that it moves with force is what is thrown off it.
 
-/** How white, how many films deep and how fast (in cells a second) water has to be to throw anything. */
-const [WHITE, DEEP, FAST] = [0.3, 4, 0.6]
+/** How white, how many films deep and how fast (as a share of the speed of its own waves) water has to be to throw anything. */
+const [WHITE, DEEP, FAST] = [0.3, 4, 0.12]
 /** Places looked at in a step, and the most puffs a second. */
 const [LOOKS, MOST] = [1100, 1100]
 const PUFFS = 2600
 
-interface Flowing { n: number; film: number; foam: Float32Array; depth: Float32Array; runs: Float32Array; cell?: number }
+interface Flowing { n: number; film: number; foam: Float32Array; depth: Float32Array; runs: Float32Array; gravity: number }
 
 /** How hard the water breaks at a cell, 0 to 1; 0 where it throws nothing. */
-export function breakingAt({ film, foam, depth, runs, cell = 1 }: Flowing, i: number): number {
+export function breakingAt({ film, foam, depth, runs, gravity }: Flowing, i: number): number {
   if (foam[i]! < WHITE || depth[i]! < DEEP * film) return 0
-  const speed = Math.hypot(runs[2 * i]!, runs[2 * i + 1]!) / cell
+  const speed = Math.hypot(runs[2 * i]!, runs[2 * i + 1]!) / Math.sqrt(gravity * depth[i]!)
   if (speed < FAST) return 0
   return Math.min(1, ((foam[i]! - WHITE) / 0.4) * (speed / (FAST * 4)) + 0.15)
 }
@@ -26,7 +26,7 @@ export function frontSpray(stage: LabStage) {
   let puffs: ReturnType<typeof particles> | null = null
   let owed = 0
   return {
-    step(dt: number, water: Flowing & { cell: number; tops: Float32Array; size: number; gravity: number }) {
+    step(dt: number, water: Flowing & { cell: number; tops: Float32Array; size: number }) {
       const { n, cell, size, depth, runs, tops, gravity } = water
       owed = Math.min(owed + MOST * share * dt, MOST * share * 0.2)
       for (let k = 0; k < LOOKS * share && owed >= 1; k++) {

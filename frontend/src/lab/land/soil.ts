@@ -1,7 +1,7 @@
 import { BufferAttribute, BufferGeometry, Color, Mesh, MeshStandardMaterial, Vector3, Vector4 } from 'three'
 import { craterAt } from '../city/ground'
 import { noise, noisePicture } from '../looks/noise'
-import type { LabGrading, LabLandPlan, LabLandUse } from '../../types/lab/land'
+import type { LabClimate, LabCover, LabGrading, LabLandPlan, LabLandUse } from '../../types/lab/land'
 import { CLIMATES } from './climates'
 import { smooth } from './relief'
 import { NET as STREETS, type settleOf } from './settle'
@@ -13,9 +13,7 @@ import { USE_GLSL } from './use'
 // it is on a far hill.
 
 /** Points along each side: inside the square, and beyond it on each side. A phone does with fewer. */
-const NET = { full: { inside: 97, beyond: 26 }, few: { inside: 73, beyond: 20 } }
-/** How many times as many points a finer net has along the inside of the square. */
-const FINER = 2
+const NET = { full: { inside: 145, finer: 193, beyond: 26 }, few: { inside: 73, finer: 145, beyond: 20 } }
 /** Sand lies up to a height that is a share of the square: on a great island a much smaller one, or its whole low land was beach. */
 const SANDY = 0.35
 /** How far the land goes, in sizes. */
@@ -26,15 +24,17 @@ function edgeOf(seed: number, mapped: boolean) {
   return { edgeLeast: { value: mapped ? 1 : LEAST_REACH }, edgeHigh: { value: new Vector3(...waves.map((w) => w[0])) }, edgeTurn: { value: new Vector3(...waves.map((w) => w[1])) }, armWay: { value: new Vector4(...arms.map((a) => a[0])) }, armLong: { value: new Vector4(...arms.map((a) => a[1])) } }
 }
 const THROWN = 1.9
+/** Where the ground is loose all over, with nothing that holds it. */
+const LOOSE: readonly LabClimate[] = ['desert', 'volcanic', 'moon', 'mars']
 /** How much of the woods is seen in the colour of the ground, for where the trees end. */
 const WOOD = 0.75
 
 const VERTEX = `
-attribute vec4 laid; attribute vec3 state; varying vec3 vLand; varying vec3 vUp; varying vec4 vLaid; varying vec3 vState;`
+attribute vec4 laid; attribute vec4 state; varying vec3 vLand; varying vec3 vUp; varying vec4 vLaid; varying vec4 vState;`
 const HELP = `
 uniform sampler2D grain; uniform vec3 cGrass; uniform vec3 cGrass2; uniform vec3 cSoil; uniform vec3 cRock; uniform vec3 cSand; uniform vec3 cSnow; uniform vec3 cWood; uniform vec3 cTown;
 uniform float ripples; uniform float loose; uniform float sandy; uniform float lush; uniform float wide; uniform float scale; uniform float bare; uniform float snowline; uniform float shore; uniform float town; uniform float fields; uniform vec3 edgeHigh; uniform vec3 edgeTurn; uniform vec4 armWay; uniform vec4 armLong; uniform float edgeLeast;
-varying vec3 vLand; varying vec3 vUp; varying vec4 vLaid; varying vec3 vState;
+varying vec3 vLand; varying vec3 vUp; varying vec4 vLaid; varying vec4 vState;
 uniform float metre; uniform float netSeed;
 // The same net of streets as in settle.ts.
 vec2 onNet(vec2 p) { vec2 a = vec2(p.x * ${Math.cos(STREETS.turn).toFixed(5)} + p.y * ${Math.sin(STREETS.turn).toFixed(5)}, -p.x * ${Math.sin(STREETS.turn).toFixed(5)} + p.y * ${Math.cos(STREETS.turn).toFixed(5)}) / metre; return a + ${STREETS.bend.toFixed(1)} * sin(a.yx / ${STREETS.over.toFixed(1)} + netSeed + vec2(0.0, 1.7)); }
@@ -57,9 +57,19 @@ vec4 fieldAt(vec2 p, float px, float some) {
 ${USE_GLSL}
 // Crowns of trees seen from above, each in its cell; from far off their shade and light alone.
 vec3 canopy(vec2 m, float px, vec3 leaf) {
-  vec2 c = m / 9.0 + 0.6 * sin(m.yx / 23.0), cell = floor(c);
-  float r = length(fract(c) - 0.5 - 0.3 * (vec2(dice(cell), dice(cell + 5.0)) - 0.5)), fade = 1.0 - smoothstep(3.0, 11.0, px);
-  float crown = mix(1.0, (0.55 + 0.75 * dice(cell + 2.0)) * (1.15 - 0.9 * r), fade);
+  // Seen from above only: from near the trees themselves stand there, and crowns painted under them were the scales of a reptile.
+  float fade = (1.0 - smoothstep(3.0, 11.0, px)) * smoothstep(0.5, 1.8, px), crown = 1.0;
+  if (fade > 0.0) {
+    // Each place goes by the crown nearest to it: with one crown to a square the woods were a chequered cloth.
+    vec2 c = m / 9.0 + 0.6 * sin(m.yx / 23.0), from = floor(c - 0.5), cell = from;
+    float r = 9.0;
+    for (int i = 0; i < 4; i++) {
+      vec2 k = from + vec2(i & 1, i >> 1);
+      float d = distance(c, k + 0.5 + 0.7 * (vec2(dice(k), dice(k + 5.0)) - 0.5));
+      if (d < r) { r = d; cell = k; }
+    }
+    crown = mix(1.0, (0.62 + 0.62 * dice(cell + 2.0)) * (1.2 - 0.95 * min(r, 0.8)), fade);
+  }
   return leaf * crown * (1.0 + 0.16 * sin(m.x / 61.0 + 2.0 * sin(m.y / 47.0)) * sin(m.y / 71.0));
 }
 // Where people live, lot by lot on the net of streets: a roof by its street, a garden with a tree behind it. As many roofs as \`built\` says, as in settle.ts.
@@ -92,7 +102,8 @@ const PAINT = `
   vec3 up1 = normalize(vUp);
   vec2 onto = vLand.xz;
   vec2 dx1 = dFdx(onto), dy1 = dFdy(onto);
-  float off1 = max(0.02 * wide, length(vViewPosition) / scale);
+  // As fine as it is looked at from, down to a few steps away: from nearer than a fiftieth of the land it was one smear.
+  float off1 = max(min(0.02 * wide, 1.5 * metre), length(vViewPosition) / scale);
   float lod = log2(off1 * 0.55), step1 = exp2(-floor(lod));
   vec4 fine1 = mix(grainAt(onto, dx1, dy1, step1), grainAt(onto, dx1, dy1, step1 * 0.5), fract(lod));
   vec4 broad = grainAt(onto + 0.21 * wide, dx1, dy1, 0.45 / wide), patch1 = grainAt(onto.yx, dx1.yx, dy1.yx, 2.3 / wide);
@@ -110,7 +121,8 @@ const PAINT = `
   float slope1 = 1.0 - up1.y, rough1 = fine1.g - 0.5;
   float high = vLand.y / wide;
   vec3 ground = mix(cGrass, cGrass2, smoothstep(0.36, 0.64, broad.r * 0.6 + patch1.g * 0.4 + rough1 * 0.25));
-  ground = mix(ground, cSoil, smoothstep(0.78 - bare * 0.5, 0.92 - bare * 0.4, patch1.r + rough1 * 0.35) * (1.0 - 0.65 * ripples));
+  // Where little is bare the soil only shows between the grass: laid on whole, each patch was a red stain on a meadow.
+  ground = mix(ground, cSoil, smoothstep(0.78 - bare * 0.5, 0.92 - bare * 0.4, patch1.r + rough1 * 0.6) * (1.0 - 0.65 * ripples) * min(1.0, 0.1 + 2.2 * bare) * (0.6 + 0.8 * fine1.r));
   float beach1 = 1.0 - smoothstep(0.010 * sandy, 0.022 * sandy, high - shore);
   // Where the real map covers the place it says what is here; else the sums do.
   vec2 metres = vLand.xz / metre;
@@ -128,9 +140,10 @@ const PAINT = `
   } else if (living > 0.02) {
     vec2 net = onNet(vLand.xz);
     float px2 = length(fwidth(net)), lived = smoothstep(0.05, 0.4, living + rough1 * 0.2);
-    float park1 = known > 0.5 ? 0.0 : step(parkFrom, parkAt(metres));
+    // A village is all of one piece: with its blocks left out here and there its streets were bits that led nowhere.
+    float whole1 = step(0.5, vState.w), park1 = max(known, whole1) > 0.5 ? 0.0 : step(parkFrom, parkAt(metres));
     vec2 block = floor(vec2(net.x / ${STREETS.side.toFixed(1)}, net.y / ${STREETS.street.toFixed(1)} + 0.5));
-    float full = max(known, smoothstep(0.75, 0.95, living)), here = max(builtBlock(block, living), full);
+    float full = max(known, smoothstep(0.75, 0.95, living)), one = max(full, whole1), here = max(builtBlock(block, living), one);
     vec3 yard = livedAt(net, px2, living, full, ground);
     yard = mix(yard, mix(vec3(0.105, 0.17, 0.05), canopy(vLand.xz / metre, px2, cWood * 1.2), step(0.45, dice(floor(vLand.xz / metre / 34.0)))), park1);
     float clear1 = 1.0 - smoothstep(2.5, 8.0, px2);
@@ -158,7 +171,9 @@ const PAINT = `
   // Bare rock lies in beds, which lean and break: a cliff is no one grey.
   // The thin ones cannot be told apart from far off, where they would be stripes.
   float beds = sin(vLand.y / metre * 0.55 + patch1.g * 7.0 + broad.r * 9.0) * 0.5 * (1.0 - smoothstep(1.0, 3.0, pxm)) + sin(vLand.y / metre * 0.13 + broad.b * 11.0) * 0.5;
-  ground = mix(ground, cRock * (0.72 + 0.6 * fine1.r) * (1.0 + 0.2 * beds * steep1), stony);
+  // Its face is broken by cracks as fine as the eye is near, here and there and never all round a piece: whole nets of them were the veins of marble.
+  float cracks = max(0.0, 1.0 - abs(fine1.g - 0.5) * 11.0) * smoothstep(0.5, 0.66, fine1.b * 0.6 + patch1.a * 0.4);
+  ground = mix(ground, cRock * (0.62 + 0.5 * fine1.r + 0.3 * fine1.g) * (1.0 + 0.2 * beds * steep1) * (1.0 - 0.3 * cracks), stony);
   float white = smoothstep(snowline - 0.05, snowline + 0.07, high + (broad.g - 0.5) * 0.12) * (1.0 - smoothstep(0.24, 0.42, slope1 + rough1 * 0.2));
   ground = mix(ground, cSnow, white);
   float beach = 1.0 - smoothstep(0.010 * sandy, 0.022 * sandy, high - shore + rough1 * 0.008 * sandy);
@@ -206,15 +221,15 @@ function linesOf(size: number, inside: number, beyond: number, reach = REACH): n
 
 export function soilOf(plan: LabLandPlan, few: boolean, wooded: (x: number, z: number) => number, settled: ReturnType<typeof settleOf>, use: LabLandUse) {
   const { size, height, level } = plan
-  const { inside: usual, beyond: outer } = few ? NET.few : NET.full
-  const inside = plan.fine ? (usual - 1) * FINER + 1 : usual
+  const { inside: usual, finer, beyond: outer } = few ? NET.few : NET.full
+  const inside = plan.fine ? finer : usual
   // Real hills need more points to be seen as they are.
   const beyond = plan.map?.rise ? Math.round(outer * 1.7) : outer
   const lines = linesOf(size, inside, beyond, plan.reach)
   const n = lines.length
   const position = new BufferAttribute(new Float32Array(n * n * 3), 3)
   const laid = new BufferAttribute(new Float32Array(n * n * 4), 4)
-  const state = new BufferAttribute(new Float32Array(n * n * 3), 3)
+  const state = new BufferAttribute(new Float32Array(n * n * 4), 4)
   const own = new Color()
   for (let k = 0; k < n; k++) for (let i = 0; i < n; i++) {
     const [v, x, z] = [k * n + i, lines[i]!, lines[k]!]
@@ -227,23 +242,32 @@ export function soilOf(plan: LabLandPlan, few: boolean, wooded: (x: number, z: n
     for (let k = 0; k < n; k++) for (let i = 0; i < n; i++) {
       state.setY(k * n + i, woodedAt(lines[i]!, lines[k]!))
       state.setZ(k * n + i, by.any && plan.allows(lines[i]!, lines[k]!) ? by.builtAt(lines[i]!, lines[k]!) : 0)
+      state.setW(k * n + i, by.wholeAt(lines[i]!, lines[k]!) ? 1 : 0)
     }
     state.needsUpdate = true
   }
   lived(wooded, settled)
   const first = (position.array as Float32Array).slice()
-  const index: number[] = []
-  for (let k = 0; k < n - 1; k++) for (let i = 0; i < n - 1; i++) {
-    const p = k * n + i
-    // The cut goes the other way from square to square, or a slope has stripes.
-    if ((i + k) % 2) index.push(p, p + n, p + 1, p + 1, p + n, p + n + 1)
-    else index.push(p, p + n, p + n + 1, p, p + n + 1, p + 1)
+  const index = new Uint32Array((n - 1) * (n - 1) * 6)
+  /** Which way each square is cut in two: 1 from its near right corner to its far left one. */
+  const cut = new Uint8Array(n * n)
+  /** Each is cut along the way its corners differ least in height, so that a crest or a shore that runs across it is drawn as it runs: cut any other way it came out
+   * as the teeth of a saw. Where neither is better the cut goes the other way from square to square, or a slope has stripes. */
+  function cutAll() {
+    for (let k = 0, t = 0; k < n - 1; k++) for (let i = 0; i < n - 1; i++) {
+      const p = k * n + i
+      const [a, b, c, d] = [position.getY(p), position.getY(p + 1), position.getY(p + n), position.getY(p + n + 1)]
+      const [one, other] = [Math.abs(b - c), Math.abs(a - d)]
+      cut[p] = Math.abs(one - other) < 1e-3 * (lines[i + 1]! - lines[i]!) ? (i + k) % 2 : one < other ? 1 : 0
+      for (const v of cut[p] ? [p, p + n, p + 1, p + 1, p + n, p + n + 1] : [p, p + n, p + n + 1, p, p + n + 1, p + 1]) index[t++] = v
+    }
   }
+  cutAll()
   const geometry = new BufferGeometry()
   geometry.setAttribute('position', position)
   geometry.setAttribute('laid', laid)
   geometry.setAttribute('state', state)
-  geometry.setIndex(index)
+  geometry.setIndex(new BufferAttribute(index, 1))
   geometry.computeVertexNormals()
 
   const climate = CLIMATES[plan.climate]
@@ -286,7 +310,7 @@ export function soilOf(plan: LabLandPlan, few: boolean, wooded: (x: number, z: n
     const [u, w, p] = [share(x, i), share(z, k), k * n + i]
     const y = (v: number) => position.getY(v)
     // On the very triangle that is drawn, so that what stands there neither floats nor sinks.
-    if ((i + k) % 2) return u + w <= 1 ? y(p) + (y(p + 1) - y(p)) * u + (y(p + n) - y(p)) * w : y(p + n + 1) + (y(p + n) - y(p + n + 1)) * (1 - u) + (y(p + 1) - y(p + n + 1)) * (1 - w)
+    if (cut[p]) return u + w <= 1 ? y(p) + (y(p + 1) - y(p)) * u + (y(p + n) - y(p)) * w : y(p + n + 1) + (y(p + n) - y(p + n + 1)) * (1 - u) + (y(p + 1) - y(p + n + 1)) * (1 - w)
     return u >= w ? y(p) + (y(p + 1) - y(p)) * u + (y(p + n + 1) - y(p + 1)) * w : y(p) + (y(p + n + 1) - y(p + n)) * u + (y(p + n) - y(p)) * w
   }
   /** Calls with each point within a distance of a place, and how far off it is. */
@@ -301,24 +325,39 @@ export function soilOf(plan: LabLandPlan, few: boolean, wooded: (x: number, z: n
     state.needsUpdate = true
   }
   let graded = 0
-  /** Levels the ground in a square round the middle, as people do before they build; under the sea it stays as it is, and so do cliffs and mountains. */
-  function grade({ half, y, blend, most }: LabGrading) {
+  /** Levels the ground in a square round the middle, as people do before they build; under the sea it stays as it is, and so do cliffs and mountains. With `fill`
+   * the sea floor is raised there too. */
+  function grade({ half, y, blend, most, fill }: LabGrading) {
     // The nearest line past the square is level too, or the ground would begin to rise inside it.
     const edge = lines.find((v) => v >= half) ?? half
     for (let k = 0; k < n; k++) for (let i = 0; i < n; i++) {
       const v = k * n + i
       const [out, now] = [Math.hypot(Math.max(0, Math.abs(lines[i]!) - edge), Math.max(0, Math.abs(lines[k]!) - edge)), position.getY(v)]
-      if (out >= blend || (level !== null && now < level)) continue
-      position.setY(v, now + (y - now) * (1 - smooth(0, blend, out)) * (1 - smooth(most, 2 * most, Math.abs(now - y))))
+      if (out >= blend || (!fill && level !== null && now < level)) continue
+      position.setY(v, now + (y - now) * (1 - smooth(0, blend, out)) * (fill ? 1 : 1 - smooth(most, 2 * most, Math.abs(now - y))))
     }
     // It was so before anything happened to it.
     first.set(position.array as Float32Array)
     graded++
+    cutAll()
+    geometry.index!.needsUpdate = true
     position.needsUpdate = true
     geometry.computeVertexNormals()
   }
+  const slopeAt = (x: number, z: number, wideOf = size / 100) => {
+    const [dx, dz] = [heightAt(x + wideOf, z) - heightAt(x - wideOf, z), heightAt(x, z + wideOf) - heightAt(x, z - wideOf)]
+    return 1 - new Vector3(-dx, 2 * wideOf, -dz).normalize().y
+  }
+  /** What is painted at a place by the sums of PAINT, each cut in the middle of where one goes over into the next. */
+  function cover(x: number, z: number): LabCover {
+    const { lush, sandy, shore, snowline } = uniforms
+    const high = heightAt(x, z) / size
+    if (slopeAt(x, z) > 0.25 + 0.27 * lush.value) return 'rock'
+    if (high > snowline.value) return 'snow'
+    return LOOSE.includes(plan.climate) || high - shore.value < 0.016 * sandy.value ? 'sand' : 'grass'
+  }
   return {
-    mesh, heightAt, burn, grade,
+    mesh, heightAt, burn, grade, slopeAt, cover,
     /** Paints it as another scale has it. */
     settle(woodedAt: typeof wooded, by: typeof settled, used: LabLandUse, metre: number) {
       lived(woodedAt, by)
@@ -327,10 +366,6 @@ export function soilOf(plan: LabLandPlan, few: boolean, wooded: (x: number, z: n
     },
     /** Counts what has changed its height, for those who keep a picture of it. */
     get dug() { return dug + graded },
-    slopeAt(x: number, z: number, wideOf = size / 100) {
-      const [dx, dz] = [heightAt(x + wideOf, z) - heightAt(x - wideOf, z), heightAt(x, z + wideOf) - heightAt(x, z - wideOf)]
-      return 1 - new Vector3(-dx, 2 * wideOf, -dz).normalize().y
-    },
     /** Digs a hole with a rim; its sides are a little uneven. */
     dig(x: number, z: number, radius: number, depth: number) {
       dug++

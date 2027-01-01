@@ -189,14 +189,20 @@ export interface LabWildfire {
 }
 /** A square round the middle that is levelled to a height, in the scene's units: how far beyond it the ground goes over into what it was, and up to how much
  *  higher or lower ground is levelled at all. */
-export interface LabGrading { half: number; y: number; blend: number; most: number }
-export interface LabLandShare { /** Levels the ground for what is built there. */ grade?(to: LabGrading): void; /** Whether a trunk, a rock or a house of it stands within so far of a place. */ stands?(x: number, z: number, room: number): boolean; /** Calls with what stands there, as something to run into. */ roots?: LabRoots; /** Whether a lake lies there, which is painted on the ground and has no water of its own to ask. */ lake?(x: number, z: number): boolean; /** Calls once the first picture has planted it, where that is still to come. */ planted?(run: () => void): void; /** As the land was before anything happened to it. */ reset?(): void; /** Lights a fire there, which spreads by itself; false where nothing there would burn. */ ignite?(x: number, z: number): boolean | void; /** Which way and how fast, in units a second, a river runs at a place; 0 off its course. */ current?(x: number, z: number): { x: number; z: number }; size: number; level: number | null; /** One metre, in the scene's units, by its trees. */ metre: number; /** The same, where the page said how high its trees are: it then means a size. */ scaled?: number | undefined; /** Whether something of the page stands within so far of a place, as it was when this was first asked. */ taken?(x: number, z: number, room: number): boolean; readonly dug: number; heightAt(x: number, z: number): number; burn?(x: number, z: number, radius: number, power?: number): void; /** Knocks trees over, the way something goes, and says how many. */ fell?(x: number, z: number, radius: number, goesX: number, goesZ: number): number | void; /** The one thing that stands at a root. */ one?(x: number, z: number): LabStanding | null; /** Digs a hole, and burns what is round it. */ crater?(x: number, z: number, radius: number): void; /** The same of water, which when `hard` takes the houses too. */ wash?(x: number, z: number, radius: number, goesX: number, goesZ: number, hard: boolean): number | void }
+export interface LabGrading { half: number; y: number; blend: number; most: number; /** Raises what lies under the sea as well. */ fill?: boolean }
+/** What lies on the ground, as water that runs over it feels it (water/cover.ts). */
+export type LabCover = 'paved' | 'sand' | 'grass' | 'rock' | 'snow'
+export interface LabLandShare { /** Levels the ground for what is built there. */ grade?(to: LabGrading): void; /** Whether a trunk, a rock or a house of it stands within so far of a place. */ stands?(x: number, z: number, room: number): boolean; /** Calls with what stands there, as something to run into. */ roots?: LabRoots; /** Whether a lake lies there, which is painted on the ground and has no water of its own to ask. */ lake?(x: number, z: number): boolean; /** Calls once the first picture has planted it, where that is still to come. */ planted?(run: () => void): void; /** As the land was before anything happened to it. */ reset?(): void; /** Lights a fire there, which spreads by itself; false where nothing there would burn. */ ignite?(x: number, z: number): boolean | void; /** The decks of its bridges, as shapes to stand on: under one the ground is the ground. */ decks?(): { geometry: BufferGeometry; index: Uint32Array } | null; /** What its ground is there, for what runs over it. */ cover?(x: number, z: number): LabCover; /** Which way and how fast, in units a second, a river runs at a place; 0 off its course. */ current?(x: number, z: number): { x: number; z: number }; size: number; level: number | null; /** One metre, in the scene's units, by its trees. */ metre: number; /** The same, where the page said how high its trees are: it then means a size. */ scaled?: number | undefined; /** Whether something of the page stands within so far of a place, as it was when this was first asked. */ taken?(x: number, z: number, room: number): boolean; readonly dug: number; heightAt(x: number, z: number): number; burn?(x: number, z: number, radius: number, power?: number): void; /** Knocks trees over, the way something goes, and says how many. */ fell?(x: number, z: number, radius: number, goesX: number, goesZ: number): number | void; /** The one thing that stands at a root. */ one?(x: number, z: number): LabStanding | null; /** Digs a hole, and burns what is round it. */ crater?(x: number, z: number, radius: number): void; /** The same of water, which when `hard` takes the houses too. */ wash?(x: number, z: number, radius: number, goesX: number, goesZ: number, hard: boolean): number | void }
 /** The land as a city stands on it: made from a plan, in the units of its parent. */
 export type LabLandMaker = (stage: LabStage, plan: LabLandPlan) => { mesh: Object3D; heightAt(x: number, z: number): number; burn(x: number, z: number, radius: number, power?: number, open?: (x: number, z: number) => boolean): void; reset(): void }
 /** The edge of a town or a village (lab/land/outline.ts). */
 export interface LabOutline { /** Height and turn of each wave. */ waves: [number, number][]; /** Which way each arm goes, and how far beyond the rest. */ arms: [number, number][]; /** How far it reaches towards a place, in times the usual. */ reach(x: number, z: number): number }
 
+/** A place on a road that is being built: its height, how much it rises to its side in metres a metre, and what it is on. */
+export interface LabRoadPoint { x: number; z: number; y: number; leans: number; /** How far over the ground it lies, in metres. */ over: number; on: 'land' | 'water' | 'bridge' | 'houses' | 'own' }
+
 /** A road as the places it goes through: x and z of each in turn. */
+export type LabStreetEnd = readonly [x: number, z: number, wayX?: number, wayZ?: number]
 export type LabRoadLine = readonly number[]
 /** What the roads of a land are planned from (land/road/routes.ts). */
 export interface LabRouteSpec {
@@ -206,11 +212,18 @@ export interface LabRouteSpec {
   /** Where no road goes: what the page built. */
   blocked(x: number, z: number): boolean
   villages: readonly { x: number; z: number; r: number }[]
-  /** Where streets that are already there end, as a city's. */
-  ends: readonly (readonly [number, number])[]
+  /** Where streets that are already there end, as a city's: each place, and which way the street runs there if that is known. Of those on one side of the town that
+   * say so, a road takes one. */
+  ends: readonly LabStreetEnd[]
+  /** Whether a house stands there, which no road leaves the town through. */
+  built?(x: number, z: number): boolean
   /** Whether a village needs lanes of its own: it has no streets otherwise. */
   lanes: boolean
 }
+/** A step of a road that lies on the ground, from one place to the next: how high its middle lies and how much it leans at each end, half its width, and how wide its bank is. */
+export interface LabRoadStep { ax: number; az: number; ay: number; aLeans: number; bx: number; bz: number; by: number; bLeans: number; half: number; bank: number }
+/** What the roads of a land are: what is drawn of them, their steps on the ground, and the triangles of it that are the decks of bridges. */
+export interface LabRoadsMade { geometry: BufferGeometry; steps: LabRoadStep[]; decks: Uint32Array }
 export type LabPlace = readonly [number, number]
 /** The picture of a land that its roads are planned on, in squares (land/road/ways.ts). */
 export interface LabRoadWays {
@@ -233,6 +246,10 @@ export interface LabRoadRules {
   closed(x: number, z: number): boolean
   /** What is the page's own, where neither is laid. */
   own(x: number, z: number): boolean
+  /** Whether a street ends there that the road goes on from: it comes down to it. */
+  street?(x: number, z: number): boolean
+  /** Whether a village's own street, drawn on the ground, runs through a place: a road that comes among the houses goes on until it meets one. */
+  meets?(x: number, z: number): boolean
 }
 
 /** One tree, rock or house of the library as something solid (land/roots.ts), the same one at every call. Places and sizes are the scene's. */

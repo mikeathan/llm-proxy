@@ -13,6 +13,9 @@ interface Basin { n: number; land: Float32Array; floor: Float32Array; sea: Float
 const FREEBOARD = 0.12
 /** A page draws its lake up to what holds it, or a little short: walls so many cells from it are its walls. */
 const NEAR = 3
+/** Where walls of that height do not close the hollow, the water would run off round their ends: the lake is lowered by such a share of its depth at a time until
+ * they do, and left as asked where so little of it would remain. */
+const [LOWERED, LEAST] = [0.05, 0.3]
 
 const beside = (n: number, i: number) => [i % n > 0 ? i - 1 : -1, i % n < n - 1 ? i + 1 : -1, i - n, i + n].filter((j) => j >= 0 && j < n * n)
 
@@ -62,8 +65,17 @@ function lower(basin: Basin, lake: Lake): void {
     lowest = Math.min(lowest, land[i]!)
     if (!held) lid = Math.max(lid, wallNear(n, i, solid, tops))
   }
-  const most = lid - FREEBOARD * (lid - lowest)
-  if (!(lid > lowest) || !(most < lake.level)) return
+  if (!(lid > lowest)) return
+  let most = Math.min(lake.level, lid - FREEBOARD * (lid - lowest))
+  if (!held) for (let part = 1; part >= LEAST; part -= LOWERED) {
+    const level = lowest + part * (most - lowest)
+    if (hollowOf(basin, { ...lake, level }) === null) continue
+    // The highest wall may be a tower on a dam: what holds the water is the lowest way over.
+    const rim = rimOf(basin, { ...lake, level })
+    most = Math.min(level, rim - FREEBOARD * (rim - lowest))
+    break
+  }
+  if (!(most < lake.level)) return
   lake.level = most
   for (const i of lake.cells) {
     start[i] = Math.max(sea[i]!, most - land[i]!)

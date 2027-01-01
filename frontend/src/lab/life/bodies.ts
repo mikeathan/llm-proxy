@@ -8,7 +8,9 @@ import type { LabBeing } from '../../types/lab/life'
 /** Whose colour a point has: its own, that of the copy (a coat, a fur), or one of those the shader picks for each person. */
 const PART = { own: 0, main: 1, legs: 2, skin: 3, hair: 4 } as const
 /** The joint a limb turns about, how far it swings, where in the step it begins, and how far it goes down as the head is lowered. */
-interface Joint { x: number; y: number; swing?: number; from?: number; bows?: number; flaps?: number }
+interface Joint { x: number; y: number; swing?: number; from?: number; bows?: number; flaps?: number; knee?: Knee }
+/** The second joint of a limb: how far what is below it folds while it is carried forward, and how far it is bent all the while; above 0 is forward. */
+interface Knee { x: number; y: number; folds?: number; keeps?: number }
 type Point = readonly [number, number, number]
 
 function limb(shape: BufferGeometry, color: string, part: number, joint: Joint = { x: 0, y: 0 }, shade: readonly [number, number] = [1, 1]): BufferGeometry {
@@ -17,16 +19,19 @@ function limb(shape: BufferGeometry, color: string, part: number, joint: Joint =
   g.computeBoundingBox()
   const { min, max } = g.boundingBox!
   const [at, c] = [g.attributes.position!, new Color(color)]
-  const [colors, joints, moves] = [new Float32Array(at.count * 4), new Float32Array(at.count * 4), new Float32Array(at.count * 2)]
+  const [colors, joints, moves, knees] = [new Float32Array(at.count * 4), new Float32Array(at.count * 4), new Float32Array(at.count * 2), new Float32Array(at.count * 4)]
+  const { knee } = joint
   for (let i = 0; i < at.count; i++) {
     const t = shade[0] + (shade[1] - shade[0]) * ((at.getY(i) - min.y) / (max.y - min.y || 1))
     colors.set([c.r * t, c.g * t, c.b * t, part], i * 4)
     joints.set([joint.x, joint.y, joint.swing ?? 0, joint.from ?? 0], i * 4)
     moves.set([joint.bows ?? 0, joint.flaps ?? 0], i * 2)
+    if (knee) knees.set([knee.x, knee.y, knee.folds ?? 0, knee.keeps ?? 0], i * 4)
   }
   g.setAttribute('paint', new BufferAttribute(colors, 4))
   g.setAttribute('joint', new BufferAttribute(joints, 4))
   g.setAttribute('moves', new BufferAttribute(moves, 2))
+  g.setAttribute('knee', new BufferAttribute(knees, 4))
   return g
 }
 const ball = (at: Point, size: Point, detail = 1) => new IcosahedronGeometry(1, detail).applyMatrix4(new Matrix4().makeScale(...size).setPosition(...at))
@@ -57,13 +62,17 @@ function person(): BufferGeometry {
   for (const side of [-1, 1]) {
     const hip = { x: 0, y: 0.92, swing: 0.4, from: side > 0 ? 0 : Math.PI }
     const arm = { x: 0, y: 1.41, swing: 0.42, from: side > 0 ? Math.PI : 0 }
+    const shin = { ...hip, knee: { x: 0, y: 0.5, folds: -0.9 } }
+    const hand = { ...arm, knee: { x: -0.01, y: 1.13, keeps: 0.4 } }
     parts.push(
       limb(rod([0, 0.94, side * 0.085], [0, 0.5, side * 0.09], 0.088, 0.062), white, PART.legs, hip, [0.75, 1]),
-      limb(rod([0, 0.5, side * 0.09], [-0.02, 0.06, side * 0.09], 0.062, 0.045), white, PART.legs, hip, [0.7, 0.8]),
-      limb(new BoxGeometry(0.25, 0.08, 0.09).translate(0.05, 0.04, side * 0.09), '#1f1c1a', PART.own, hip),
+      limb(rod([0, 0.5, side * 0.09], [-0.02, 0.06, side * 0.09], 0.062, 0.045), white, PART.legs, shin, [0.7, 0.8]),
+      limb(new BoxGeometry(0.25, 0.08, 0.09).translate(0.05, 0.04, side * 0.09), '#1f1c1a', PART.own, shin),
       limb(rod([0, 1.42, side * 0.205], [-0.01, 1.13, side * 0.245], 0.056, 0.045, 5), white, PART.main, arm, [0.8, 1]),
-      limb(rod([-0.01, 1.13, side * 0.245], [0.05, 0.87, side * 0.24], 0.043, 0.034, 5), white, PART.main, arm, [0.75, 0.85]),
-      limb(ball([0.06, 0.83, side * 0.24], [0.04, 0.055, 0.03], 0), white, PART.skin, arm),
+      limb(rod([-0.01, 1.13, side * 0.245], [0.05, 0.87, side * 0.24], 0.043, 0.034, 5), white, PART.main, hand, [0.75, 0.85]),
+      limb(ball([0.06, 0.83, side * 0.24], [0.04, 0.055, 0.03], 0), white, PART.skin, hand),
+      // What closes the bend of a knee.
+      limb(ball([0, 0.5, side * 0.09], [0.06, 0.06, 0.06], 0), white, PART.legs, hip, [0.75, 0.8]),
     )
   }
   return mergeGeometries(parts)
@@ -102,11 +111,16 @@ function beast(b: Beast): BufferGeometry {
     // A walk has four beats: each hind foot, then the fore foot of the same side.
     const hip = { x: x * half * 0.72, y: middle, swing: 0.36, from: (z > 0 ? 0 : Math.PI) + (x > 0 ? Math.PI / 2 : 0) }
     const [knee, foot] = [middle * 0.5, b.leg * 0.4]
+    // A fore leg folds back at its knee, a hind one forward at its hock.
+    const low = { ...hip, knee: { x: x * half * 0.72 + (x < 0 ? -b.leg * 0.8 : 0), y: knee, folds: x > 0 ? -0.8 : 0.5 } }
     const at = (y: number, bent = 0): Point => [x * half * 0.72 + bent, y, z * b.wide * 0.62]
     parts.push(
+      // The shoulder or the haunch: with a leg alone its flat top stood out of the side.
+      limb(ball(at(middle), [b.leg * 2, b.leg * 1.6, b.leg * 2]), b.legs ?? white, b.legs ? PART.own : PART.main, hip, [0.8, 0.95]),
       limb(rod(at(middle), at(knee, x < 0 ? -b.leg * 0.8 : 0), b.leg * 2, b.leg * 1.05), b.legs ?? white, b.legs ? PART.own : PART.main, hip, [0.62, 0.85]),
-      limb(rod(at(knee, x < 0 ? -b.leg * 0.8 : 0), at(foot), b.leg * 1.05, b.leg * 0.75), b.legs ?? white, b.legs ? PART.own : PART.main, hip, [0.5, 0.62]),
-      limb(new CylinderGeometry(b.leg, b.leg * 1.25, foot * 2, 6).translate(at(0)[0], foot, at(0)[2]), '#28211c', PART.own, hip),
+      limb(rod(at(knee, x < 0 ? -b.leg * 0.8 : 0), at(foot), b.leg * 1.05, b.leg * 0.75), b.legs ?? white, b.legs ? PART.own : PART.main, low, [0.5, 0.62]),
+      limb(new CylinderGeometry(b.leg, b.leg * 1.25, foot * 2, 6).translate(at(0)[0], foot, at(0)[2]), '#28211c', PART.own, low),
+      limb(ball(at(knee, x < 0 ? -b.leg * 0.8 : 0), [b.leg * 1.02, b.leg * 1.02, b.leg * 1.02], 0), b.legs ?? white, b.legs ? PART.own : PART.main, hip, [0.6, 0.64]),
     )
   }
   const root: Point = [half * 0.82, middle + b.deep * 0.4, 0]
@@ -158,6 +172,11 @@ export const isBeing = (v: unknown): v is LabBeing => BEINGS.includes(v as LabBe
 export function bodyOf(kind: LabBeing): BufferGeometry {
   if (kind === 'person') return person()
   return kind === 'bird' ? bird() : beast(BEASTS[kind])
+}
+/** How high the hips of each are, how far its legs swing, and how far fore and hind ones stand apart, in metres; one on two legs has them in one place. */
+export function hipsOf(kind: LabBeing): { high: number; swing: number; apart: number } {
+  if (kind === 'person') return { high: 0.92, swing: 0.4, apart: 0 }
+  return kind === 'bird' ? { high: 0, swing: 0, apart: 0 } : { high: BEASTS[kind].back - BEASTS[kind].deep, swing: 0.36, apart: BEASTS[kind].long * 0.72 }
 }
 /** How fast each walks and runs, in metres a second, and how long its step is, in metres. */
 export const GAIT: Record<LabBeing, { walks: number; runs: number; step: number }> = {

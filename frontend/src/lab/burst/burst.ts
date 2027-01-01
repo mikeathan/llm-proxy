@@ -1,4 +1,4 @@
-import { type ColorRepresentation, PointLight, Quaternion, Vector3 } from 'three'
+import { Color, PointLight, Quaternion, Vector3 } from 'three'
 import type { LabFrameClock, LabPuff, LabSceneShares, LabStage } from '../../types/lab'
 import type { LabBurst, LabBurstOptions } from '../../types/lab/burst'
 import type { LabPoint } from '../../types/lab/physics'
@@ -41,6 +41,8 @@ const SMOULDERS = 5
 const FIRST = 0.7
 const MOST = { full: { clots: 900, puffs: 1800 }, few: { clots: 450, puffs: 900 } } as const
 const STRONGEST = 2
+/** How far a colour darker than such a cloud is goes towards it. */
+const PALER = 0.8
 const RIGHT = Math.PI / 2
 
 interface Jet { way: Vector3; far: number }
@@ -48,6 +50,18 @@ interface Outburst { age: number; power: number; height: number; from: Vector3; 
 
 const sure = (v: unknown, usual: number, least = 0) => (typeof v === 'number' && Number.isFinite(v) && v >= least ? v : usual)
 const pick = <T>(list: readonly T[]) => list[Math.floor(Math.random() * list.length)]!
+
+/** The colours of the cloud. A page names what it is made of, such as dark rock: broken fine and hanging in the air that is paler, up to what the kind has, and as it
+ * varies there. Taken as it came, the ash of a volcano was one black shape. */
+export function cloudOf(asked: LabBurstOptions['color'], own: readonly string[]): Color[] {
+  return own.map((shade) => {
+    const usual = new Color(shade)
+    if (!asked) return usual
+    const colour = new Color(asked)
+    return bright(colour) < bright(usual) ? colour.lerp(usual, PALER) : colour
+  })
+}
+const bright = (c: Color) => 0.2126 * c.r + 0.7152 * c.g + 0.0722 * c.b
 
 export function burst(stage: LabStage, given: LabBurstOptions = {}, clock = (globalThis as { labClock?: LabFrameClock }).labClock): LabBurst {
   const options = given ?? {}
@@ -59,7 +73,7 @@ export function burst(stage: LabStage, given: LabBurstOptions = {}, clock = (glo
   else axis.set(0, 1, 0)
   const lean = new Quaternion().setFromUnitVectors(new Vector3(0, 1, 0), axis)
   const angle = Math.min(1, sure(options.spread, kind.spread)) * RIGHT
-  const colors: readonly ColorRepresentation[] = options.color ? [options.color] : kind.colors
+  const colors = cloudOf(options.color, kind.colors)
   const most = isSmall() ? MOST.few : MOST.full
   const usual = shares.land ? shares.land.size * OF_LAND : HEIGHT
 

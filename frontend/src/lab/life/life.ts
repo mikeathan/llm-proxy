@@ -21,6 +21,8 @@ const TURNS = 2.6
 /** The steepest they go up, as height over way. */
 const STEEP = 0.75
 const FEARS_S = 7
+/** Who runs already turns from a new danger only within about so many seconds: with fire on every side, one that ran from the nearest flame of the moment went to and fro. */
+const TURNS_FROM_S = 1.2
 /** How deep water and how deep a thick liquid they still walk through, in metres. */
 const [WADES, MIRE] = [0.25, 0.05]
 /** How far ahead they look, in seconds of their way and at the least in times their own room, and how often, in seconds. */
@@ -32,7 +34,11 @@ const [BOWLS, BULK, MAKES_ROOM_S] = [1.5, 0.02, 0.8]
 /** So many places are tried for each to begin at: about the place asked for, then ever farther round it, and at last standing close. */
 const [TRIES, CLOSE] = [24, 0.5]
 
-interface Mind { goalX: number; goalZ: number; rests: number; fear: number; fromX: number; fromZ: number; leg: number; way: number; aside: number; steer: LabSteered; heads: number; looks: number; nearest: number; stuck: number }
+/** Animals that graze keep together within so many times their own room, for the square root of how many they are; they go on to another place after so long, in
+ * seconds; and one that takes fright takes along those within so many times its room. */
+const [HERDS, STAYS_S, TELLS] = [3, [25, 55], 12] as const
+
+interface Mind { goalX: number; goalZ: number; rests: number; fear: number; fromX: number; fromZ: number; awayX: number; awayZ: number; leg: number; way: number; aside: number; steer: LabSteered; heads: number; looks: number; nearest: number; stuck: number }
 const amount = (v: unknown, usual: number) => (typeof v === 'number' && Number.isFinite(v) && v > 0 ? v : usual)
 const place = (v: unknown): v is readonly [number, number] => Array.isArray(v) && v.length >= 2 && Number.isFinite(v[0]) && Number.isFinite(v[1])
 
@@ -59,6 +65,10 @@ export function life(stage: LabStage, given: LabLifeOptions = {}) {
   const known = (v: unknown) => (typeof v === 'number' && Number.isFinite(v) ? v : 0)
   const groundAt = (x: number, z: number) => (options.ground ? known(options.ground(x, z)) : footing(x, z))
   let random = randomOf(seed)
+  const packs = grazes && goes && path.length < 2
+  const about = packs ? Math.min(spread, HERDS * room * Math.sqrt(count)) : spread
+  /** Where the herd is at present, and for how much longer. */
+  const pasture = { x: middleX, z: middleZ, stays: 0 }
 
   const dry = (x: number, z: number) => {
     const felt = shares.sea?.(x, z) ?? shares.water?.(x, z)
@@ -85,14 +95,48 @@ export function life(stage: LabStage, given: LabLifeOptions = {}) {
   const blocked = (x: number, z: number, from: number, wide = room) => solids.at(x, z, wide, solids.rise(x, z, groundAt(x, z), from), tall)
   /** Whether one may go there; one who is shut in by something that came may go anywhere out of it. */
   const free = (m: LabMember, i: number, x: number, z: number, within: boolean) => passable(m, x, z) && alone(m, i, x, z) && (within || !blocked(x, z, m.y))
-  const somewhere = (wider = 0) => { const [far, turn] = [(spread + wider) * Math.sqrt(random()), random() * Math.PI * 2]; return [middleX + Math.cos(turn) * far, middleZ + Math.sin(turn) * far] as const }
-  const minds = herd.members.map((): Mind => ({ goalX: 0, goalZ: 0, rests: 0, fear: 0, fromX: 0, fromZ: 0, leg: 0, way: 1, aside: 0, steer: steered(), heads: 0, looks: 0, nearest: Infinity, stuck: 0 }))
+  const somewhere = (wider = 0) => { const [far, turn] = [(about + wider) * Math.sqrt(random()), random() * Math.PI * 2]; return [pasture.x + Math.cos(turn) * far, pasture.z + Math.sin(turn) * far] as const }
+  const minds = herd.members.map((): Mind => ({ goalX: 0, goalZ: 0, rests: 0, fear: 0, fromX: 0, fromZ: 0, awayX: 0, awayZ: 0, leg: 0, way: 1, aside: 0, steer: steered(), heads: 0, looks: 0, nearest: Infinity, stuck: 0 }))
 
   /** Somewhere to go that is no water and no wall, as far as a few tries find it. */
   function goTo(mind: Mind) {
     let spot = somewhere()
     for (let k = 0; k < 6 && (!dry(...spot) || blocked(...spot, groundAt(...spot))); k++) spot = somewhere()
     Object.assign(mind, { goalX: spot[0], goalZ: spot[1], nearest: Infinity, stuck: 0 })
+  }
+  /** The herd goes on to another place, one after the other. */
+  function moveOn(first = false) {
+    pasture.stays = STAYS_S[0] + random() * (STAYS_S[1] - STAYS_S[0])
+    for (let k = 0; k < TRIES; k++) {
+      const [far, turn] = [(spread - about) * Math.sqrt(random()), random() * Math.PI * 2]
+      const [x, z] = [middleX + Math.cos(turn) * far, middleZ + Math.sin(turn) * far]
+      if (!dry(x, z) || blocked(x, z, groundAt(x, z))) continue
+      Object.assign(pasture, { x, z })
+      break
+    }
+    if (!first) for (const mind of minds) if (!mind.fear) { mind.rests = random() * 5; goTo(mind) }
+  }
+  /** One takes fright, and with it those of its herd that are near, and those near them. */
+  function scare(i: number, fromX: number, fromZ: number, dt = Infinity) {
+    const [mind, m] = [minds[i]!, herd.members[i]!]
+    const calm = mind.fear <= 0
+    const [dx, dz] = [m.x - fromX, m.z - fromZ]
+    const now = Math.hypot(dx, dz) || 1
+    const by = calm ? 1 : Math.min(1, dt / TURNS_FROM_S)
+    // Kept as it adds up and not made as long as one each time, or who ran straight at a danger would never turn round.
+    mind.awayX += (dx / now - mind.awayX) * by
+    mind.awayZ += (dz / now - mind.awayZ) * by
+    const far = Math.hypot(mind.awayX, mind.awayZ)
+    // As far off as the new one is, on the side that is run from.
+    if (far > 1e-3) [fromX, fromZ] = [m.x - (mind.awayX / far) * now, m.z - (mind.awayZ / far) * now]
+    Object.assign(mind, { fear: FEARS_S, fromX, fromZ })
+    if (calm && packs) herd.members.forEach((o, j) => { if (!o.gone && minds[j]!.fear <= 0 && Math.hypot(o.x - m.x, o.z - m.z) < TELLS * room) scare(j, fromX, fromZ) })
+  }
+  /** How steep the ground is under one, along where it looks and to its side. */
+  function lie(m: LabMember) {
+    const [c, s, by] = [Math.cos(m.turn), Math.sin(m.turn), room * 0.7]
+    const rise = (dx: number, dz: number) => Math.max(-STEEP, Math.min(STEEP, (groundAt(m.x + dx * by, m.z + dz * by) - groundAt(m.x - dx * by, m.z - dz * by)) / (2 * by)))
+    Object.assign(m, { rises: rise(c, -s), leans: rise(s, c) })
   }
   /** A place to begin at for one, where nothing stands and none of those before; null where there is no room left. */
   function begin(i: number, first: readonly [number, number]): readonly [number, number] | null {
@@ -120,6 +164,8 @@ export function life(stage: LabStage, given: LabLifeOptions = {}) {
   function settle() {
     settled = true
     random = randomOf(seed)
+    Object.assign(pasture, { x: middleX, z: middleZ })
+    if (packs) moveOn(true)
     herd.members.forEach((m, i) => {
       const mind = minds[i]!
       Object.assign(mind, { rests: random() * 5, fear: 0, way: 1, aside: (random() - 0.5) * 1.6 * metre, steer: steered(), looks: random() * LOOKS, nearest: Infinity, stuck: 0 })
@@ -137,6 +183,7 @@ export function life(stage: LabStage, given: LabLifeOptions = {}) {
       [m.x, m.z] = spot
       const ground = groundAt(m.x, m.z)
       m.y = solids.rise(m.x, m.z, ground, ground)
+      if (!flies) lie(m)
       mind.heads = m.turn
       goTo(mind)
     })
@@ -160,6 +207,7 @@ export function life(stage: LabStage, given: LabLifeOptions = {}) {
   }
   function walk(m: LabMember, i: number, mind: Mind, dt: number) {
     mind.fear = Math.max(0, mind.fear - dt)
+    if (!mind.fear) mind.awayX = mind.awayZ = 0
     mind.rests = mind.fear ? 0 : Math.max(0, mind.rests - dt)
     const still = !goes && !mind.fear
     m.bows += ((grazes && (mind.rests > 0.8 || still) ? 1 : 0) - m.bows) * Math.min(1, dt * 1.6)
@@ -186,7 +234,7 @@ export function life(stage: LabStage, given: LabLifeOptions = {}) {
     m.turn += Math.max(-1, Math.min(1, turn * 2)) * TURNS * dt * (mind.fear ? 2.5 : 1)
     m.speed = fast * Math.max(0.15, Math.cos(turn))
     const [x, z] = [m.x + Math.cos(m.turn) * m.speed * dt, m.z - Math.sin(m.turn) * m.speed * dt]
-    if (free(m, i, x, z, within)) { m.x = x; m.z = z; return }
+    if (free(m, i, x, z, within)) { m.x = x; m.z = z; lie(m); return }
     m.speed = 0
     mind.looks = 0
   }
@@ -213,6 +261,7 @@ export function life(stage: LabStage, given: LabLifeOptions = {}) {
     if (waits && !flies) shares.land?.planted?.(() => { settle(); herd.show(0) })
     waits = false
     if (!settled) settle()
+    if (packs && (pasture.stays -= dt) <= 0) moveOn()
     herd.members.forEach((m, i) => {
       if (m.gone) return
       const harm = shares.field?.alarm(m.x, m.z)
@@ -220,8 +269,8 @@ export function life(stage: LabStage, given: LabLifeOptions = {}) {
       if (harm?.gone || (harm && flies)) { m.gone = true; return }
       if (flies) return fly(m, i, time, dt)
       if (!m.lies || m.lies <= 0) met(m, minds[i]!)
-      if (knocked(m, harm ?? null, dt)) { if (harm) Object.assign(minds[i]!, { fear: FEARS_S, fromX: harm.x, fromZ: harm.z }); return }
-      if (harm) Object.assign(minds[i]!, { fear: FEARS_S, fromX: harm.x, fromZ: harm.z })
+      if (knocked(m, harm ?? null, dt)) { if (harm) scare(i, harm.x, harm.z, dt); return }
+      if (harm) scare(i, harm.x, harm.z, dt)
       // The ground moves under all of them: each makes off its own way.
       else if (shares.field?.shaking() && minds[i]!.fear <= 0) Object.assign(minds[i]!, { fear: FEARS_S, fromX: m.x - Math.cos(i * 2.4), fromZ: m.z - Math.sin(i * 2.4) })
       walk(m, i, minds[i]!, dt)
@@ -234,7 +283,7 @@ export function life(stage: LabStage, given: LabLifeOptions = {}) {
     mesh: herd.mesh, members: herd.members, metre,
     /** They run from a place, those within so far of it. */
     flee(x: number, z: number, radius = Infinity) {
-      herd.members.forEach((m, i) => { if (Math.hypot(m.x - x, m.z - z) < radius) Object.assign(minds[i]!, { fear: FEARS_S, fromX: x, fromZ: z }) })
+      herd.members.forEach((m, i) => { if (Math.hypot(m.x - x, m.z - z) < radius) scare(i, x, z) })
     },
     /** Takes away those within so far of a place, until the next start. Gives back how many. */
     remove(x: number, z: number, radius: number) {

@@ -43,12 +43,14 @@ describe('the houses of a land', () => {
     const { made, houses, road } = village(options)
     expect(houses.length).toBeGreaterThan(60)
     const paved = road.geometry.attributes.position!
+    const tint = road.geometry.attributes.color!
     let [hangs, sinks, near] = [-Infinity, -Infinity, Infinity]
     for (const { corners, floor, scale } of houses) for (const [x, z] of corners) {
       const y = made.heightAt(x, z)
       hangs = Math.max(hangs, (floor - y) / scale - FOUNDATION)
       sinks = Math.max(sinks, (y - floor) / scale)
-      for (let i = 0; i < paved.count; i += 5) near = Math.min(near, Math.hypot(paved.getX(i) - x, paved.getZ(i) - z) / scale)
+      // The bank of a raised road may end at a wall.
+      for (let i = 0; i < paved.count; i += 5) if (tint.getX(i) < 0.2) near = Math.min(near, Math.hypot(paved.getX(i) - x, paved.getZ(i) - z) / scale)
     }
     expect(hangs).toBeLessThan(0)
     expect(sinks).toBeLessThanOrEqual(0)

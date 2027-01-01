@@ -1,21 +1,36 @@
-import { BufferAttribute, Color, DynamicDrawUsage, InstancedBufferAttribute, InstancedMesh, MeshStandardMaterial } from 'three'
+import { BufferAttribute, Color, DynamicDrawUsage, InstancedBufferAttribute, InstancedMesh, MeshStandardMaterial, Vector3 } from 'three'
 import type { LabBeing, LabHerd, LabMember } from '../../types/lab/life'
 import { randomOf } from '../city/invent'
 import { noisePicture } from '../looks/noise'
-import { bodyOf, COATS, GAIT } from './bodies'
+import { bodyOf, COATS, GAIT, hipsOf } from './bodies'
 
 // Some of one kind (ADR-0196), drawn at once: for each the picture card is told its place, how far it is in its step and how hard it goes, and it moves the
 // limbs by that. A crowd is one call and a few numbers a head.
 
+/** By which power of the speed a step grows: a deer at twelve metres a second takes some six metres with each. */
+const LONGER = 0.6
+/** How fast a body takes on the slope it comes to, in shares of the way a second. */
+const SETTLES = 8
+
 const VERTEX = `
 #include <begin_vertex>
 { float hard = gait.y, phase = gait.x;
+  // What is below a knee turns about that first: it folds while the limb is carried forward, and is straight while one stands on it.
+  float fold1 = hard * knee.z * max(0.0, cos(phase + joint.w)) + min(1.6, hard) * knee.w, c0 = cos(fold1), s0 = sin(fold1);
+  vec2 from0 = transformed.xy - knee.xy;
+  if (knee.z != 0.0 || knee.w != 0.0) transformed.xy = knee.xy + vec2(c0 * from0.x - s0 * from0.y, s0 * from0.x + c0 * from0.y);
   float turn1 = joint.z * hard * sin(phase + joint.w) + moves.x * gait.w * 0.92 + moves.x * 0.02 * sin(time * 0.9 + gait.z * 40.0);
   float c1 = cos(turn1), s1 = sin(turn1);
   vec2 from1 = transformed.xy - joint.xy;
   transformed.xy = joint.xy + vec2(c1 * from1.x - s1 * from1.y, s1 * from1.x + c1 * from1.y);
   if (moves.y != 0.0) { float beat = (0.62 * sin(phase * 2.0) + 0.12) * hard + 0.1; transformed.y += abs(position.z) * beat; transformed.z *= 1.0 - 0.18 * abs(beat); }
-  transformed.y += 0.022 * hard * abs(sin(phase)) * step(0.001, position.y);
+  // With its legs apart a body is lower, by as much as keeps the foot it stands on at the ground; one that runs flies over that part of its step.
+  if (hips.x > 0.0) {
+    float hind1 = hips.x * (1.0 - cos(hips.y * hard * sin(phase))), fore1 = hips.x * (1.0 - cos(hips.y * hard * cos(phase)));
+    transformed.y -= (hips.z > 0.0 ? mix(hind1, fore1, clamp(position.x / hips.z + 0.5, 0.0, 1.0)) : hind1) * (1.0 - smoothstep(1.0, 1.45, hard));
+    // Its feet stand on the slope it is on. A body on four legs lies along it, one on two stays upright.
+    transformed.y += dot(slope, transformed.xz) * (hips.z > 0.0 ? 1.0 : 1.0 - smoothstep(0.0, hips.x, position.y));
+  }
   vBody = position; vPart = paint.a; vOne = gait.z; }`
 const COLOUR = `
 #include <color_vertex>
@@ -34,17 +49,21 @@ const SPOTS = `#include <color_fragment>
 export function herdOf(kind: LabBeing, count: number, metre: number, seed: number): LabHerd {
   const random = randomOf(seed + 77)
   const { colors, spots, spot } = COATS[kind]
-  const { step } = GAIT[kind]
+  const { step, walks } = GAIT[kind]
+  const { high, swing, apart } = hipsOf(kind)
   const geometry = bodyOf(kind)
   const gait = new InstancedBufferAttribute(new Float32Array(count * 4), 4)
   gait.setUsage(DynamicDrawUsage)
   geometry.setAttribute('gait', gait)
+  const slope = new InstancedBufferAttribute(new Float32Array(count * 2), 2)
+  slope.setUsage(DynamicDrawUsage)
+  geometry.setAttribute('slope', slope)
   geometry.setAttribute('color', new BufferAttribute(new Float32Array(geometry.attributes.position!.count * 3).fill(1), 3))
-  const uniforms = { time: { value: 0 }, grain: { value: noisePicture() }, spots: { value: spots }, spot: { value: new Color(spot) } }
+  const uniforms = { time: { value: 0 }, grain: { value: noisePicture() }, spots: { value: spots }, spot: { value: new Color(spot) }, hips: { value: new Vector3(high, swing, apart) } }
   const material = new MeshStandardMaterial({ vertexColors: true, roughness: 0.9 })
   material.onBeforeCompile = (s) => {
     Object.assign(s.uniforms, uniforms)
-    s.vertexShader = s.vertexShader.replace('#include <common>', '#include <common>\nattribute vec4 gait; attribute vec4 joint; attribute vec4 paint; attribute vec2 moves; uniform float time; varying vec3 vBody; varying float vPart; varying float vOne;')
+    s.vertexShader = s.vertexShader.replace('#include <common>', '#include <common>\nattribute vec4 gait; attribute vec4 joint; attribute vec4 paint; attribute vec2 moves; attribute vec4 knee; attribute vec2 slope; uniform vec3 hips; uniform float time; varying vec3 vBody; varying float vPart; varying float vOne;')
       .replace('#include <begin_vertex>', VERTEX).replace('#include <color_vertex>', COLOUR)
     s.fragmentShader = s.fragmentShader.replace('#include <common>', '#include <common>\nuniform sampler2D grain; uniform float spots; uniform vec3 spot; varying vec3 vBody; varying float vPart; varying float vOne;').replace('#include <color_fragment>', SPOTS)
   }
@@ -70,19 +89,24 @@ export function herdOf(kind: LabBeing, count: number, metre: number, seed: numbe
     members.forEach((m, i) => {
       const k = m.gone ? 0 : size[i]!
       any ||= !m.gone
-      phase[i] = (phase[i]! + (m.speed * dt * 2 * Math.PI) / (step * size[i]!)) % (2 * Math.PI)
+      // Who runs takes longer steps, not only quicker ones.
+      const pace = m.speed / (walks * metre)
+      phase[i] = (phase[i]! + (m.speed * dt * 2 * Math.PI) / (step * size[i]! * Math.max(1, pace) ** LONGER)) % (2 * Math.PI)
       gait.setX(i, phase[i]!)
       // The step grows with the speed, and stops with it.
-      const hard = Math.min(1.45, m.speed / (GAIT[kind].walks * metre))
+      const hard = Math.min(1.45, pace)
       gait.setY(i, gait.getY(i) + (hard - gait.getY(i)) * Math.min(1, dt * 6))
       gait.setW(i, m.bows)
+      const stands = 1 - (m.down ?? 0)
+      const eased = Math.min(1, dt * SETTLES || 1)
+      slope.setXY(i, slope.getX(i) + ((m.rises ?? 0) * stands - slope.getX(i)) * eased, slope.getY(i) + ((m.leans ?? 0) * stands - slope.getY(i)) * eased)
       const [c, s] = [Math.cos(m.turn) * k, Math.sin(m.turn) * k]
       // One who is down lies back, head away from the way they faced, a hand's breadth off the ground.
       const [up, over] = [Math.cos((m.down ?? 0) * Math.PI / 2), Math.sin((m.down ?? 0) * Math.PI / 2)]
       a.set([c * up, over * k, -s * up, 0, -c * over, up * k, s * over, 0, s, 0, c, 0, m.x, m.y + over * 0.15 * k, m.z, 1], i * 16)
     })
     mesh.visible = any
-    mesh.instanceMatrix.needsUpdate = gait.needsUpdate = true
+    mesh.instanceMatrix.needsUpdate = gait.needsUpdate = slope.needsUpdate = true
   }
   geometry.computeBoundingBox()
   const { min, max } = geometry.boundingBox!

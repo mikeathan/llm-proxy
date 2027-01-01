@@ -23,18 +23,23 @@ export const FAR_OFF = 60
 export function offShore(n: number, cell: number, film: number, depth: Float32Array, out: Float32Array): void {
   for (let i = 0; i < out.length; i++) out[i] = depth[i]! > film ? FAR_OFF : 0
   const across = cell * Math.SQRT2
-  const from = (i: number, x: number, z: number, step: number) => {
-    if (x >= 0 && x < n && z >= 0 && z < n) out[i] = Math.min(out[i]!, out[z * n + x]! + step)
-  }
   // Once down the square and once back up it: each cell takes the shortest way from those already done.
   for (const way of [1, -1]) {
-    for (let k = 0; k < out.length; k++) {
-      const i = way > 0 ? k : out.length - 1 - k
-      const [x, z] = [i % n, (i - (i % n)) / n]
-      from(i, x - way, z, cell)
-      from(i, x, z - way, cell)
-      from(i, x - way, z - way, across)
-      from(i, x + way, z - way, across)
+    for (let row = 0; row < n; row++) for (let column = 0; column < n; column++) {
+      const x = way > 0 ? column : n - 1 - column
+      const z = way > 0 ? row : n - 1 - row
+      const i = z * n + x
+      let least = out[i]!
+      if (least === 0) continue
+      const [before, after] = [column > 0, column < n - 1]
+      if (before) least = Math.min(least, out[i - way]! + cell)
+      if (row > 0) {
+        const line = i - way * n
+        least = Math.min(least, out[line]! + cell)
+        if (before) least = Math.min(least, out[line - way]! + across)
+        if (after) least = Math.min(least, out[line + way]! + across)
+      }
+      out[i] = least
     }
   }
 }

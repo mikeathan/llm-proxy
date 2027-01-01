@@ -59,7 +59,7 @@ export function cityFires(stage: LabStage, metre: number, city: { x: number; y: 
         }
         if (f.smoke <= 0) {
           f.smoke = SMOKE_S
-          clouds?.smoke.emit({ position: [city.x + b.x, city.y + b.stands * 0.6 + wide * 0.9, city.z + b.z], velocity: [wide * 0.4, wide * 1.7, wide * 0.15], count: 1, spread: wide * 0.25, scatter: wide * 0.12, size: wide * 0.6, grow: 3.4, life: 9, color: '#37332f', opacity: 0.55 * low })
+          clouds?.smoke.emit({ position: [city.x + b.x, city.y + b.stands * 0.6 + wide * 0.9, city.z + b.z], velocity: [wide * 0.4, wide * 1.7, wide * 0.15], count: 1, spread: wide * 0.25, scatter: wide * 0.12, size: wide * 0.6, grow: 3.4, life: 9, color: '#6b655f', opacity: 0.55 * low })
         }
       }
       burning = burning.filter((f) => f.left > 0)

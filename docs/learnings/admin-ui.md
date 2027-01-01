@@ -1,6 +1,6 @@
 ---
 subsystem: admin-ui
-last_updated: 2026-12-29
+last_updated: 2026-12-31
 ---
 
 # Learnings — Admin UI and chat rendering (SPEC-003)
@@ -470,3 +470,32 @@ eval, audit or merged phase teaches something (newest last within each section).
   them now (`offCliffs`, `runAshore` in `lab/water/surf.ts`). To look: run the saved scenes with their own button pressed (it is in the page, not the frame) and take many pictures over 45 s; shards come and go.
 - **2026-12-31, Lab, city heights** — two city tests timed out on CI only (5 s; 1.5 s here). It was no slow runner: cars that look at what stands ahead asked `city.topAt` so often that it took 4 ms a picture. The walls lie
   in 10 m squares with a box each now (`lab/city.ts`). When a test times out on CI, compare its time with the last green run before raising its limit.
+- **2026-12-31, Lab, faults found by a sweep and not by the owner** — with a page for every form, climate, place and weather (`stage3d`, `fx.land`, a wind), three faults showed that no saved scene had: a black sky (the rain looks at the scene from above
+  through `scene.onBeforeRender`, and `land.ts` took that for the first picture; compare `drawn[2]` with `stage.camera`), a town's paved square out over the sea, and squares of the ground cut across a ridge. **Lesson:** look at all kinds
+  of scene after an engine change, not only the reported one.
+- **2026-12-31, Lab, black smoke** — an ash colour of `#3f3a36` times the shade of each puff by itself came out black, and paler colours alone left a flat grey shape. What helped was light through the whole cloud (`looks/selfShade.ts`:
+  counted in slices from the sun, with a second, slower fall-off for scattered light) and light from the sky.
+- **2026-12-31, Lab, a law that measured wrong** — the last five failures of `laws/edge.test.ts` were dry hillsides beside water, not steps in it. Print the depth on both sides before changing the engine for a failing law.
+- **2026-12-31, Lab, coloured rings in a bomb scene** — the builder's page drew them as zones of harm; nothing in its prompt spoke against marks in a scene. It does now (`widgetsource/purpose.go`, scene aims).
+- **2026-12-31, Lab, a dam that spilled over before it broke** — the lake was held under the *highest* wall near it (a tower on the dam) where it also ran round the wall's ends. `water/lakes.ts` `lower()` now asks `rimOf` again at the
+  level that closes the hollow. Reading depth cell by cell across the wall in the running scene (`stage.scene.userData.water(x, z)`) showed it at once; the picture showed only foam.
+- **2026-12-31, Lab, white fire** — flames drawn by pure addition turn white in any deep front. They hide 85% of what is behind them (`looks/particles.ts`, `HIDES`) and are sorted like smoke; sparks still add up.
+- **2027-01-01, Lab, snow and rain were never drawn on a city** — `sky/weather.ts` writes itself in before `#include <roughnessmap_fragment>`, and `city/look.ts` had replaced that line. A `replace` that finds nothing says nothing. A material
+  that changes a three.js line keeps the `#include` in what it puts there; the weather now also looks for three later lines.
+- **2027-01-01, Lab, slopes by triangle** — puddles with straight edges and peaks snowed over in facets came from the normal of each triangle. The smooth normal alone made every tree white (leaves are lit as a round crown). It is trusted
+  only where it agrees with the face (`lies` in `sky/weather.ts`).
+- **2027-01-01, Lab, a flaky test that was a real fault** — people "lit by the page's house" sometimes burnt: ringed by flames they ran from the nearest one of each moment, to and fro. Now a running average (`life/life.ts`, `scare`). Dead end: making
+  that average as long as one at each step; who ran straight at a danger then never turned.
+- **2027-01-01, Lab, a uniform nobody declared** — `skyLight.ts` gave the sky's shader a new uniform that `effects.ts` did not declare: all unit tests passed and the sky was gone. Unit tests compile no shader; open a page after each change of one.
+- **2027-01-01, frontend type check** — `npx vue-tsc --noEmit -p tsconfig.json` checks nothing (the file holds only references). Use `npx vue-tsc -b`, as the build does.
+- **2027-01-01, visual tests, `expectTapArea`** — it failed now and then because it measured the control in one call and probed it in a second, while the panel was still making room. Measure and probe in one `evaluate`.
+- **2027-01-01, Lab, a fast ball flew through every loose wall** — Rapier skips a pair of bodies that *both* have CCD on, and `physics/world.ts` switched it on for every loose thing in a small scene. Now `hasten()` gives it only to what is fast in this step, with `setSoftCcdPrediction` of one step's
+  way for two that are both fast. A raw script against the engine (one flag at a time) told it in a minute. Test: `physics/real.test.ts`.
+- **2027-01-01, Lab, water in the shape of a star** — speed carried only straight on each axis gave 181 m along the grid and 125 m at 45°. Now a momentum-conserving staggered scheme (Stelling and Duinmeijer 2003) in `water/water.ts`, 5 to 8% off the exact radial solution at the same cost. Probes
+  against exact solutions find what reading the code does not: `laws/spread.test.ts`.
+- **2027-01-01, Lab, the road that was drawn was not the ground** — people and balls sank up to 2.5 m into its banks, as `heightAt` knew the soil alone. `land/road/surface.ts` is now asked by all. Measuring drawn road against ground over nine lands then showed what pictures had not: roads buried under others by 6 m,
+  steps of 2 m, hairpins narrower than the road, roads cut off after 2,000 steps (4 km).
+- **2027-01-01, Lab, a wall of 78 m along a ridge** — a rule that lifts the lower of two roads to the higher, gone over again and again, climbs on itself where several lie side by side. `LIFTS` in `road/join.ts` caps it. All unit tests passed; only the picture showed it, because the law asked whether road and
+  ground agree and not how high the road stands. A rule that raises something needs a limit and a test of that limit.
+- **2027-01-01, Lab, physics that stood still or sank wrongly** — the engine puts to sleep what goes slowly, so slow movers froze; a raft was floated by its radius and not its height; a page's push was an impulse for each picture and so went by the frame rate. See `physics/forces.ts`.
+- **2027-01-01, tests** — Vitest swallows `console.log` here: write probes to a file. The specs `netaudit-timeline` and `newsroom-briefs` fail shortly after midnight (pass with `TZ=Pacific/Auckland`). A browser run whose tests all fail in 5.1 s has lost its web server.

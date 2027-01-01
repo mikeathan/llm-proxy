@@ -1,5 +1,6 @@
-import { AdditiveBlending, BufferAttribute, BufferGeometry, Color, DynamicDrawUsage, NormalBlending, Points, ShaderMaterial, Vector2, Vector3 } from 'three'
+import { AdditiveBlending, BufferAttribute, BufferGeometry, Color, CustomBlending, DynamicDrawUsage, NormalBlending, OneFactor, OneMinusSrcAlphaFactor, Points, ShaderMaterial, Vector2, Vector3 } from 'three'
 import { noisePicture } from './noise'
+import { selfShade } from './selfShade'
 import type { LabParticleKind, LabParticleOptions, LabPuff, LabSceneShares, LabStage } from '../../types/lab'
 
 // Smoke, fire, spray and sparks for the Lab's stage: soft, lit puffs with noise in them. They are moved here, on the processor, up to a fixed number, and drawn
@@ -28,12 +29,18 @@ const GROUNDED = 40
 const NO_GROUND = 1e6
 /** How much lighter or darker one puff is than another, so that a cloud of them has folds. */
 const VARIED = 0.3
+/** How much of the light of the sky falls on a cloud, how often it is worked out how far the sun gets into it, in seconds, and how dark what floats may be: grains
+ * so fine throw light to each other, and even the soot of burning oil is not black (as a share of all light). */
+const [SKYLIT, SHADED_S, FLOATS] = [0.9, 0.1, 0.035]
+
+/** How much of what is behind it a flame hides: with nothing hidden, a front seen along its length added up to a sheet of white. */
+const HIDES = '0.85'
 
 const VERTEX = `
-attribute vec4 tint; attribute vec4 state; attribute float rise; uniform float tall; uniform float most; uniform float soft; uniform float melts;
-varying vec4 vTint; varying vec3 vState; varying vec3 vRise;
+attribute vec4 tint; attribute vec4 state; attribute vec2 rise; uniform float tall; uniform float most; uniform float soft; uniform float melts;
+varying vec4 vTint; varying vec3 vState; varying vec3 vRise; varying float vSun;
 void main() {
-  vTint = tint; vState = state.yzw;
+  vTint = tint; vSun = rise.y; vState = state.yzw;
   vec4 at = modelViewMatrix * vec4(position, 1.0);
   gl_Position = projectionMatrix * at;
   float asked = tall * state.x * projectionMatrix[1][1] / max(0.05, -at.z);
@@ -44,39 +51,57 @@ void main() {
   if (near <= 0.0) gl_PointSize = 0.0;
   // How high over the ground it is, in its own radius, how much a step up the puff is a step up the world, and whether that counts: seen from above it lies flat.
   // What is drawn of it: a computer draws no point larger than so many pixels.
-  float over = rise / max(1e-6, state.x * 0.5 * min(1.0, most / max(asked, 1e-6)));
+  float over = rise.x / max(1e-6, state.x * 0.5 * min(1.0, most / max(asked, 1e-6)));
   float upright = abs(viewMatrix[1][1]);
   vRise = vec3(over, upright, melts * smoothstep(0.0, 0.35, upright) * step(-1.0, over));
 }`
 const FRAGMENT = `
-uniform sampler2D grain; uniform vec3 light; uniform float soft; uniform float dim; uniform float speckle;
-varying vec4 vTint; varying vec3 vState; varying vec3 vRise;
+uniform sampler2D grain; uniform vec3 light; uniform float soft; uniform float dim; uniform float speckle; uniform vec3 sky; uniform float flame;
+varying vec4 vTint; varying vec3 vState; varying vec3 vRise; varying float vSun;
 void main() {
   vec2 p = gl_PointCoord * 2.0 - 1.0; p.y = -p.y;
   float r = dot(p, p);
   if (r > 1.0) discard;
+  // A tongue of flame is narrow, and more so towards its top.
+  float inside = 1.0 - r;
+  if (flame > 0.0) { float w = p.x * (1.45 + 0.75 * p.y); inside = max(0.0, 1.0 - w * w - p.y * p.y); }
   float turn = vState.x * 6.283;
   vec2 q = mat2(cos(turn), -sin(turn), sin(turn), cos(turn)) * p * 0.3 + vState.x * 7.0;
+  // What burns streams up through it.
+  if (flame > 0.0) q = p * vec2(0.34, 0.2) + vec2(vState.x * 7.0, vState.x * 3.0 - vState.y * 0.55);
   vec4 n = texture2D(grain, q + vState.y * 0.05);
   float body = mix(1.0 - r, smoothstep(0.08, 0.38, (1.0 - r) * (n.r * 2.6 - 0.75)), soft);
+  // It has no edge: thin outside it is a deep red, and yellow only where much of it burns.
+  if (flame > 0.0) body = inside * smoothstep(0.2, 0.75, n.r * 0.75 + inside * 0.45);
   // Water is drops and not a solid ball: what a finer grain leaves between them is let through, the more towards the edge.
   float fine = texture2D(grain, q * 4.3 - vState.y * 0.11).g;
   body *= mix(1.0, min(1.0, 1.6 * smoothstep(0.35 + 0.3 * r, 0.75, fine)), speckle);
   // Where it goes into the ground it thins away, or the ground would cut it off along a straight line.
   body *= mix(1.0, smoothstep(0.0, 0.4, vRise.x + p.y * vRise.y), vRise.z);
   vec3 normal = normalize(vec3(p + (n.ba - 0.5) * 2.6 * soft, sqrt(1.0 - r) + 0.25));
-  float lit = mix(1.0, (0.3 + 0.95 * max(0.0, dot(normal, light))) * (0.72 + 0.56 * n.g), soft) * dim;
+  // The sun reaches what the cloud before it lets through, and is scattered on inside it; the sky lights it from all sides.
+  float direct = (0.16 + 0.3 * vSun + 0.95 * vSun * max(0.0, dot(normal, light))) * dim;
+  vec3 lit = mix(vec3(dim), (direct + sky) * (0.72 + 0.56 * n.g), soft);
   float hot = vState.z * (0.4 + n.g);
-  vec3 colour = vTint.rgb * mix(lit, 1.0, min(1.0, hot)) + vec3(1.0, 0.36, 0.08) * hot;
+  vec3 colour = vTint.rgb * mix(lit, vec3(1.0), min(1.0, hot)) + mix(vec3(1.0, 0.36, 0.08), vec3(1.0, 0.2 + 0.42 * body, 0.02 + 0.2 * body * body), flame) * hot * mix(1.0, 0.35 + body, flame);
   gl_FragColor = vec4(colour, vTint.a * body);
   if (gl_FragColor.a < 0.004) discard;
   #include <tonemapping_fragment>
   #include <colorspace_fragment>
+  if (flame > 0.0) gl_FragColor = vec4(gl_FragColor.rgb * gl_FragColor.a, gl_FragColor.a * ${HIDES});
 }`
 
 /** How wide a puff is drawn a part of the way through its life. `grow` counts in the puff's own size, not in units a second: asked for a campfire, a model gave a
  * puff of 0.3 a growth of 1.8 and seven seconds, and in units a second its smoke hid the island. */
 export const widthOf = (radius: number, grow: number, part: number) => Math.max(0.001, 2 * radius * (1 + grow * part))
+
+/** The colour of a stuff as it hangs in the air: no darker than so much of all light, in its own hue. */
+export function paler(colour: Color, least: number): Color {
+  const bright = 0.2126 * colour.r + 0.7152 * colour.g + 0.0722 * colour.b
+  if (bright >= least) return colour
+  const by = least - bright
+  return colour.setRGB(colour.r + by, colour.g + by, colour.b + by)
+}
 
 const point = (v: LabPuff['position'] | undefined, into: Vector3) => (Array.isArray(v) ? into.fromArray(v) : v ? into.copy(v) : into.set(0, 0, 0))
 
@@ -90,7 +115,14 @@ export function particles(stage: LabStage, options: LabParticleOptions = {}) {
   const speckle = options.speckle ?? kind.speckle ?? 0
   /** Smoke and fire thin away where they go into the ground. Spray is single drops that start on the water, and would be gone. */
   const melts = kind.soft > 0 && !speckle
+  const flames = kind.shines && kind.soft > 0
   const depth = new Float32Array(max)
+  /** The share of the sun that reaches each through the others. */
+  const sunlit = new Float32Array(max).fill(1)
+  const shade = !kind.shines && kind.soft > 0 ? selfShade(max) : null
+  const widthNow = (i: number) => widthOf(wide[i]!, grow[i]!, Number.isFinite(life[i]!) ? age[i]! / life[i]! : 0)
+  const denseNow = (i: number) => dense[i]! * (Number.isFinite(life[i]!) ? 1 - (age[i]! / life[i]!) ** 2 : 1)
+  let shaded = Infinity
   /** The top of the ground or the water under each; not a number where none is known. */
   const under = new Float32Array(max).fill(NaN)
   let order: number[] = []
@@ -105,11 +137,11 @@ export function particles(stage: LabStage, options: LabParticleOptions = {}) {
     geometry.setAttribute(name, a)
     return a
   }
-  const [position, tint, state, rise] = [buffer('position', 3), buffer('tint', 4), buffer('state', 4), buffer('rise', 1)]
+  const [position, tint, state, rise] = [buffer('position', 3), buffer('tint', 4), buffer('state', 4), buffer('rise', 2)]
   geometry.setDrawRange(0, 0)
   const material = new ShaderMaterial({
-    vertexShader: VERTEX, fragmentShader: FRAGMENT, transparent: true, depthWrite: false, blending: kind.shines ? AdditiveBlending : NormalBlending,
-    uniforms: { grain: { value: noisePicture() }, tall: { value: 1 }, most: { value: MOST_WIDE }, light: { value: new Vector3(0.4, 0.8, 0.4) }, soft: { value: kind.soft }, melts: { value: melts ? 1 : 0 }, dim: { value: 1 }, speckle: { value: speckle } },
+    vertexShader: VERTEX, fragmentShader: FRAGMENT, transparent: true, depthWrite: false, blending: flames ? CustomBlending : kind.shines ? AdditiveBlending : NormalBlending, ...(flames ? { blendSrc: OneFactor, blendDst: OneMinusSrcAlphaFactor } : {}),
+    uniforms: { grain: { value: noisePicture() }, tall: { value: 1 }, most: { value: MOST_WIDE }, light: { value: new Vector3(0.4, 0.8, 0.4) }, soft: { value: kind.soft }, melts: { value: melts ? 1 : 0 }, dim: { value: 1 }, speckle: { value: speckle }, sky: { value: new Color(0, 0, 0) }, flame: { value: flames ? 1 : 0 } },
   })
   const points = new Points(geometry, material)
   points.frustumCulled = false
@@ -124,6 +156,8 @@ export function particles(stage: LabStage, options: LabParticleOptions = {}) {
       material.uniforms.most!.value = Math.min(MOST_WIDE, context.getParameter(context.ALIASED_POINT_SIZE_RANGE)?.[1] ?? MOST_WIDE)
     }
     material.uniforms.tall!.value = gl.getRenderTarget()?.height ?? gl.getDrawingBufferSize(buffered).y
+    const { air } = stage.scene.userData as LabSceneShares
+    if (air) (material.uniforms.sky!.value as Color).lerpColors(air.top, air.horizon, 0.5).multiplyScalar(SKYLIT)
     if (stage.sun) {
       material.uniforms.light!.value.copy(stage.sun.position).sub(stage.sun.target.position).transformDirection(stage.camera.matrixWorldInverse)
       // What does not shine of itself has only the light there is: by night it is dim, and in the colour of a low sun it is not white.
@@ -134,12 +168,13 @@ export function particles(stage: LabStage, options: LabParticleOptions = {}) {
   stage.scene.add(points)
 
   const shares = stage.scene.userData as LabSceneShares
-  const [from, going, shade] = [new Vector3(), new Vector3(), new Color()]
+  const [from, going, tinge] = [new Vector3(), new Vector3(), new Color()]
   function emit(puff: LabPuff) {
     const p = { ...kind.puff, count: 1, spread: 0, scatter: 0, ...puff }
     point(puff.position, from)
     point(puff.velocity, going)
-    shade.set(p.color)
+    tinge.set(p.color)
+    paler(tinge, FLOATS)
     const vary = kind.shines ? 0 : VARIED
     const top = still || !melts ? NaN : (shares.topAt?.(from.x, from.z) ?? NaN)
     const off = (by: number) => (Math.random() + Math.random() + Math.random() - 1.5) * by
@@ -149,7 +184,7 @@ export function particles(stage: LabStage, options: LabParticleOptions = {}) {
       at.set([from.x + off(p.spread), from.y + off(p.spread), from.z + off(p.spread)], i * 3)
       speed.set([going.x + off(p.scatter), going.y + off(p.scatter), going.z + off(p.scatter)], i * 3)
       const tone = 1 + (Math.random() * 2 - 1) * vary
-      colour.set([shade.r * tone, shade.g * tone, shade.b * tone], i * 3)
+      colour.set([tinge.r * tone, tinge.g * tone, tinge.b * tone], i * 3)
       life[i] = p.life * (0.7 + Math.random() * 0.6)
       // What is there before time passes belongs to the first picture, and is seen in it: it does not begin to appear only then.
       age[i] = still && Number.isFinite(life[i]!) ? life[i]! * FADE_IN : 0
@@ -159,6 +194,7 @@ export function particles(stage: LabStage, options: LabParticleOptions = {}) {
       seed[i] = Math.random()
       heat[i] = p.heat
       under[i] = top
+      sunlit[i] = NaN
     }
   }
   const [out, goes] = [new Vector3(), new Vector3()]
@@ -228,8 +264,13 @@ export function particles(stage: LabStage, options: LabParticleOptions = {}) {
     }
     around()
     ground()
-    // See-through puffs are drawn from the far one to the near one; what shines adds up in any order.
-    if (!kind.shines) order.sort((a, b) => depth[b]! - depth[a]!)
+    // See-through puffs and flames are drawn from the far one to the near one; sparks add up in any order.
+    if (!kind.shines || flames) order.sort((a, b) => depth[b]! - depth[a]!)
+    shaded += dt
+    if (shade && stage.sun && shaded >= SHADED_S) {
+      shaded = 0
+      shade(order, at, widthNow, denseNow, goes.copy(stage.sun.position).sub(stage.sun.target.position), sunlit)
+    }
     order.forEach((i, n) => {
       const part = Number.isFinite(life[i]!) ? age[i]! / life[i]! : FADE_IN
       const fade = Math.min(1, part / FADE_IN) * (Number.isFinite(life[i]!) ? (1 - part * part) : 1)
@@ -237,7 +278,7 @@ export function particles(stage: LabStage, options: LabParticleOptions = {}) {
       const [r, g, b] = tone ? tone(at[i * 3]!, at[i * 3 + 1]!, at[i * 3 + 2]!) : PLAIN
       tint.setXYZW(n, colour[i * 3]! * r, colour[i * 3 + 1]! * g, colour[i * 3 + 2]! * b, dense[i]! * fade)
       state.setXYZW(n, widthOf(wide[i]!, grow[i]!, Number.isFinite(life[i]!) ? part : 0), seed[i]!, age[i]!, heat[i]! * (1 - part) ** 2)
-      rise.setX(n, Number.isFinite(under[i]!) ? at[i * 3 + 1]! - under[i]! : NO_GROUND)
+      rise.setXY(n, Number.isFinite(under[i]!) ? at[i * 3 + 1]! - under[i]! : NO_GROUND, sunlit[i]! >= 0 ? sunlit[i]! : 1)
     })
     geometry.setDrawRange(0, order.length)
     for (const a of [position, tint, state, rise]) {
@@ -247,5 +288,5 @@ export function particles(stage: LabStage, options: LabParticleOptions = {}) {
     }
   }
   stage.onFrame(move)
-  return { emit, mesh: points, clear: () => { still = true; life.fill(0); order = []; geometry.setDrawRange(0, 0) }, get alive() { return order.length } }
+  return { emit, mesh: points, clear: () => { still = true; shaded = Infinity; life.fill(0); order = []; geometry.setDrawRange(0, 0) }, get alive() { return order.length } }
 }

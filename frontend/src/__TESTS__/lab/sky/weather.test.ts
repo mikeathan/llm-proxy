@@ -1,4 +1,5 @@
-import { Mesh, MeshStandardMaterial, BoxGeometry, PerspectiveCamera, Scene, Vector3 } from 'three'
+import { BoxGeometry, Color, Mesh, MeshStandardMaterial, PerspectiveCamera, Scene, ShaderLib, Vector3 } from 'three'
+import { lookOf, tableOf } from '../../../lab/city/look'
 import { describe, expect, it, vi } from 'vitest'
 import { lowPoly } from '../../../lab/looks/lowPoly'
 import { weather } from '../../../lab/sky/weather'
@@ -52,6 +53,21 @@ describe('fx.weather', () => {
     expect(w.lies).toBeGreaterThan(0)
     expect(w.lies).toBeLessThan(0.5)
   })
+  it('keeps apart the shaders of two surfaces that name none of their own, or one is drawn with that of the other', () => {
+    const { scene, run, wall } = sky({ rain: 1 })
+    const [bricks, glazed] = ['bricks', 'glazed'].map(() => new Mesh(new BoxGeometry(), new MeshStandardMaterial())) as [Mesh<BoxGeometry, MeshStandardMaterial>, Mesh<BoxGeometry, MeshStandardMaterial>]
+    bricks.material.onBeforeCompile = (s) => { s.fragmentShader += '// bricks' }
+    glazed.material.onBeforeCompile = (s) => { s.fragmentShader += '// glazed' }
+    scene.add(bricks, glazed)
+    run(0.1)
+    const keys = [wall, bricks, glazed].map((m) => (m.material as MeshStandardMaterial).customProgramCacheKey())
+    expect(new Set(keys).size).toBe(3)
+    // Two plain ones still share a shader: one is made for all of them.
+    const plain = new Mesh(new BoxGeometry(), new MeshStandardMaterial())
+    scene.add(plain)
+    run(0.5)
+    expect(plain.material.customProgramCacheKey()).toBe(keys[0])
+  })
   it('lays snow and water over what a surface paints itself, or the ground would cover them again', () => {
     const { scene, run } = sky({ snow: 1 })
     const own = new Mesh(new BoxGeometry(), new MeshStandardMaterial())
@@ -62,6 +78,20 @@ describe('fx.weather', () => {
     const shader = { uniforms: {}, vertexShader: 'void main() { #include <project_vertex> }', fragmentShader: 'void main() {\n#include <color_fragment>\n#include <roughnessmap_fragment>\n#include <metalnessmap_fragment>\n}' }
     own.material.onBeforeCompile(shader as never, {} as never)
     expect(shader.fragmentShader.indexOf('weatherSnow = smoothstep')).toBeGreaterThan(shader.fragmentShader.indexOf('diffuseColor.rgb = ground'))
+  })
+  it('lays them over a surface that works out for itself how rough it is, and over the houses of a city', () => {
+    const { scene, run } = sky({ snow: 1 })
+    const own = new Mesh(new BoxGeometry(), new MeshStandardMaterial())
+    own.material.onBeforeCompile = (s) => { s.fragmentShader = s.fragmentShader.replace('#include <roughnessmap_fragment>', 'float roughnessFactor = 0.3;') }
+    const { walls } = lookOf(tableOf(1), { top: new Color(), horizon: new Color() }, 1)
+    const house = new Mesh(new BoxGeometry(), walls)
+    scene.add(own, house)
+    run(1)
+    for (const { material } of [own, house]) {
+      const shader = { uniforms: {}, vertexShader: ShaderLib.standard.vertexShader, fragmentShader: ShaderLib.standard.fragmentShader }
+      material.onBeforeCompile(shader as never, {} as never)
+      expect(shader.fragmentShader.split('weatherSnow = smoothstep')).toHaveLength(2)
+    }
   })
   it('melts the snow where something burns or heat struck, until a restart', () => {
     const { w, run, scene, shares } = sky({ snow: 1 })

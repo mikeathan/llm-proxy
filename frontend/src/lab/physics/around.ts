@@ -75,9 +75,18 @@ export function aroundOf(R: Engine, world: RAPIER.World, stage: LabStage, metre:
     for (let a = 0; a < n; a++) for (let b = 0; b < n; b++) heights[a * n + b] = heightAt((i + a / CELLS) * side, (k + b / CELLS) * side)
     return world.createCollider(like(R.ColliderDesc.heightfield(CELLS, CELLS, heights, { x: side, y: 1, z: side })).setTranslation((i + 0.5) * side, 0, (k + 0.5) * side))
   }
+  /** The bridges of the land, laid as they are drawn once there is anything that may cross one. */
+  let bridges: { of: unknown; c: RAPIER.Collider | null } = { of: null, c: null }
+  function span() {
+    const made = shares.land?.decks?.() ?? null
+    if (made?.index === bridges.of) return
+    off(bridges.c)
+    bridges = { of: made?.index, c: made && world.createCollider(like(R.ColliderDesc.trimesh(made.geometry.attributes.position!.array as Float32Array, made.index, R.TriMeshFlags.FIX_INTERNAL_EDGES))) }
+  }
   function ground(things: readonly Thing[]) {
     const { land, city } = shares
     if (!land || city?.ground.open) return
+    if (things.length) span()
     const widest = things.reduce((most, t) => Math.max(most, t.radius), 0)
     if (land.dug !== dug || side < widest) {
       squares.forEach(off)

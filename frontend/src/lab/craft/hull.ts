@@ -1,4 +1,5 @@
 import { BufferGeometry, Float32BufferAttribute } from 'three'
+import { mergeGeometries } from 'three/examples/jsm/utils/BufferGeometryUtils.js'
 import type { LabHull } from '../../types/lab'
 
 // A ship's hull as ships have it: a keel, a rounded turn up into flaring sides, a sheer that rises to the bow, a square stern and a pointed stem. It is
@@ -12,8 +13,9 @@ const UNDER: readonly [number, number][] = [[-1, 0], [-0.97, 0.5], [-0.82, 0.78]
 /** Over it: how high as a share of the side there, and how wide. */
 const OVER: readonly [number, number][] = [[0, 0.95], [0.45, 0.985], [1, 1]]
 
-const geometryOf = (points: number[]) => {
+const geometryOf = (points: number[], index?: number[]) => {
   const geometry = new BufferGeometry()
+  if (index) geometry.setIndex(index)
   geometry.setAttribute('position', new Float32BufferAttribute(points, 3))
   geometry.computeVertexNormals()
   return geometry
@@ -30,7 +32,6 @@ export function hullOf(long: number, wide: number, side: number, draught: number
   const sheer = (t: number) => side * (1 + 0.45 * Math.max(0, (t - 0.68) / 0.32) ** 2 + 0.12 * Math.max(0, (0.2 - t) / 0.2) ** 2)
   /** A point of the skin: station, place in a section, side. */
   const skin = (section: readonly [number, number][], tall: (t: number) => number) => {
-    const points: number[] = []
     const point = (i: number, k: number, s: number): [number, number, number] => {
       const t = i / STATIONS
       const [h, w] = section[k]!
@@ -38,17 +39,26 @@ export function hullOf(long: number, wide: number, side: number, draught: number
       const rake = t > FORE ? ((t - FORE) / (1 - FORE)) ** 3 * long * 0.04 * Math.min(0, h < 0 ? h : h - 1) : 0
       return [at(t) + rake, h * tall(t), s * w * half(t)]
     }
-    for (let i = 0; i < STATIONS; i++) for (let k = 0; k + 1 < section.length; k++) for (const s of [1, -1]) {
-      const [a, b, c, d] = [point(i, k, s), point(i + 1, k, s), point(i + 1, k + 1, s), point(i, k + 1, s)]
-      // Outward on each side.
-      for (const p of s > 0 ? [a, b, c, a, c, d] : [a, c, b, a, d, c]) points.push(...p)
-    }
+    // Each side is one net of points, so that it is lit as the round skin it is; the two meet in an edge, at the keel and at the stem.
+    const sides = [1, -1].map((s) => {
+      const points: number[] = []
+      const index: number[] = []
+      for (let i = 0; i <= STATIONS; i++) for (let k = 0; k < section.length; k++) points.push(...point(i, k, s))
+      for (let i = 0; i < STATIONS; i++) for (let k = 0; k + 1 < section.length; k++) {
+        const a = i * section.length + k
+        const [b, c, d] = [a + section.length, a + section.length + 1, a + 1]
+        // Outward on each side.
+        index.push(...(s > 0 ? [a, b, c, a, c, d] : [a, c, b, a, d, c]))
+      }
+      return geometryOf(points, index).toNonIndexed()
+    })
+    const stern: number[] = []
     // The stern is closed; the stem closes by itself.
     for (let k = 0; k + 1 < section.length; k++) {
       const [a, b, c, d] = [point(0, k, 1), point(0, k + 1, 1), point(0, k + 1, -1), point(0, k, -1)]
-      for (const p of [a, b, c, a, c, d]) points.push(...p)
+      for (const p of [a, b, c, a, c, d]) stern.push(...p)
     }
-    return geometryOf(points)
+    return mergeGeometries([...sides, geometryOf(stern)])
   }
   const floor: number[] = []
   for (let i = 0; i < STATIONS; i++) {

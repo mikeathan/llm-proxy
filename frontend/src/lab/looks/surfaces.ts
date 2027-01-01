@@ -1,7 +1,7 @@
-import { BufferAttribute, type BufferGeometry, Color, DataTexture, LinearFilter, LinearMipmapLinearFilter, MeshStandardMaterial, type MeshStandardMaterialParameters, RepeatWrapping, RGBAFormat, SRGBColorSpace, type Texture } from 'three'
+import { BufferAttribute, type BufferGeometry, Color, DataTexture, LinearFilter, LinearMipmapLinearFilter, type Mesh, MeshStandardMaterial, type MeshStandardMaterialParameters, type Object3D, RepeatWrapping, RGBAFormat, SRGBColorSpace, type Texture, Vector3 } from 'three'
 import { RoundedBoxGeometry } from 'three/examples/jsm/geometries/RoundedBoxGeometry.js'
 import { tiled } from './noise'
-import type { LabPhoto, LabPhotos, LabSurface, LabSurfaceOptions } from '../../types/lab'
+import type { LabPhoto, LabPhotos, LabSceneShares, LabSurface, LabSurfaceOptions } from '../../types/lab'
 
 // Ready surfaces and parts for the shapes of an experiment (fx.surface, fx.box, fx.fit): what a wall, a plank or a hull looks like from near, worked out here,
 // since the frame can load no picture. Each is one square that repeats without a seam, with its colour, its relief and how rough it is. Over what is worked out lies the
@@ -121,6 +121,25 @@ function picture(data: Uint8Array): DataTexture {
   t.needsUpdate = true
   return t
 }
+/** A wide flat ground on which one picture would be drawn out over more than the first, in metres, has it laid again and again, each so wide. */
+const [DRAWN_OUT, LAID] = [14, 5]
+/** How often the pictures of a ground repeat along its two sides, or null where they lie well as they are: only for a sheet that lies flat, with one picture over all of it. */
+export function laidOn(shape: BufferGeometry, scale: Vector3, metre: number): readonly [number, number] | null {
+  const uv = shape.attributes.uv
+  if (!uv || uv.count > 70_000) return null
+  if (!shape.boundingBox) shape.computeBoundingBox()
+  const size = shape.boundingBox!.getSize(new Vector3()).multiply(scale).divideScalar(metre)
+  const sides = [size.x, size.y, size.z].sort((a, b) => b - a) as [number, number, number]
+  // A sheet may have hills in it, which its page has made.
+  if (sides[0] < DRAWN_OUT || sides[2] > (shape.type === 'PlaneGeometry' ? 0.7 : 0.1) * sides[1]) return null
+  let [u, v] = [0, 0]
+  for (let i = 0; i < uv.count; i++) { u = Math.max(u, uv.getX(i)); v = Math.max(v, uv.getY(i)) }
+  if (u > 1.001 || v > 1.001) return null
+  // A plane has its u along x, and its v along y, or along z once it has been laid down.
+  const along = (long: number) => Math.max(1, Math.round(long / LAID))
+  return [along(size.x), along(Math.max(size.y, size.z))]
+}
+
 const byte = (n: number) => clamp(n) * 255
 
 type Maps = Required<Pick<MeshStandardMaterialParameters, 'map' | 'normalMap' | 'roughnessMap'>>
@@ -230,6 +249,28 @@ export function surface(asked: LabSurface, options: LabSurfaceOptions = {}): Mes
   const material = new MeshStandardMaterial({ ...maps, metalness: kind.metal ?? 0, roughness: 1, ...more })
   // Its colour without the picture (lowPoly.ts).
   material.userData.plain = new Color(color)
+  if (options.repeat === undefined) {
+    // Known only when it is first drawn: what it lies on, and how large that is.
+    material.onBeforeRender = (_gl, scene, _camera, shape, on) => {
+      material.onBeforeRender = () => {}
+      const { metre, land } = scene.userData as LabSceneShares
+      const laid = (by: BufferGeometry, one: Object3D) => laidOn(by, one.getWorldScale(new Vector3()), metre ?? land?.metre ?? 1)
+      if (!laid(shape, on)) return
+      // A wall of the same material would be covered in crumbs: then it stays as it is, and whichever of them is drawn first makes no difference.
+      const all: (ReturnType<typeof laidOn>)[] = []
+      scene.traverse((o) => { const m = o as Mesh; if (m.isMesh && (Array.isArray(m.material) ? m.material.includes(material) : m.material === material)) all.push(laid(m.geometry, m)) })
+      const often = all.every(Boolean) ? all[0] : null
+      if (!often) return
+      for (const name of ['map', 'normalMap', 'roughnessMap'] as const) {
+        const shared = material[name]
+        if (!shared || shared !== maps[name]) continue
+        const own = shared.clone()
+        own.repeat.set(...often)
+        material[name] = own
+        formOf(kind, found ?? UNKNOWN).later(() => { own.needsUpdate = true })
+      }
+    }
+  }
   return material
 }
 

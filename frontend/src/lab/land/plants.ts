@@ -40,11 +40,13 @@ const [NARROW, BY_A_WALL] = [0.85, 0.2]
 /** How thick a trunk is against its tree's height and half a rock against its own; how high the lowest rock is that one goes round, in metres; and by squares
  * how wide they are looked up, in tree heights. */
 const [TRUNK, ROCK, LOW_ROCK, TRUNKS] = [0.035, 0.6, 0.8, 1]
+/** Land that rises by more than so many metres has a tree line, at such a share of its rise; its heights are looked at in so many places a side. */
+const [HIGH, TREELINE, LOOKED] = [90, { cold: 0.5, mild: 0.68 }, 25] as const
 const UP = new Vector3(0, 1, 0)
 
 type Kind = LabPlant | LabHouse
 const HOUSES: readonly Kind[] = ['cottage', 'house', 'flats', 'church', 'adobe']
-interface Land { heightAt(x: number, z: number): number; slopeAt(x: number, z: number): number }
+interface Land { heightAt(x: number, z: number): number; slopeAt(x: number, z: number): number; /** Whether a road or its bank lies there. */ banked?(x: number, z: number): boolean }
 
 export function plantsOf(plan: LabLandPlan, few: boolean, woods: (x: number, z: number) => number, settled: ReturnType<typeof settleOf>, use?: LabLandUse) {
   const { size, level, treeHeight, metre } = plan
@@ -110,7 +112,7 @@ export function plantsOf(plan: LabLandPlan, few: boolean, woods: (x: number, z: 
       if (!shape.far.boundingBox) shape.far.computeBoundingBox()
       return shape
     }
-    sites = sitesOf({ metre, heightAt: land.heightAt, onWay: (x, z) => settled.onStreet(x, z) || settled.onRoad(x, z, ROAD_CLEAR * metre) })
+    sites = sitesOf({ metre, heightAt: land.heightAt, onWay: (x, z) => settled.onStreet(x, z) || settled.onRoad(x, z, ROAD_CLEAR * metre) || !!land.banked?.(x, z) })
     // The churches choose first: there is one to a village.
     const stood = [...houses].sort((a, b) => Number(!!b.church) - Number(!!a.church)).flatMap((h) => {
       const scale = metre * (0.92 + 0.2 * random())
@@ -134,14 +136,29 @@ export function plantsOf(plan: LabLandPlan, few: boolean, woods: (x: number, z: 
       }
     }
   }
+  /** Where trees end on high mountains, from the last full wood to the last single tree: by how high the land rises, lower where it is cold. Null where it is not high
+   * enough, or too warm for it. */
+  function treeline(land: Land): readonly [number, number] | null {
+    if (climate.snowline >= 1) return null
+    let [low, top] = [Infinity, -Infinity]
+    for (let i = 0; i < LOOKED ** 2; i++) {
+      const y = land.heightAt(((i % LOOKED) / (LOOKED - 1) - 0.5) * size, (Math.floor(i / LOOKED) / (LOOKED - 1) - 0.5) * size)
+      ;[low, top] = [Math.min(low, y), Math.max(top, y)]
+    }
+    const rise = top - low
+    const line = climate.snowline < 0.1 ? TREELINE.cold : TREELINE.mild
+    return rise > HIGH * metre ? [low + (line - 0.12) * rise, low + (line + 0.1) * rise] : null
+  }
   /** Stands all of it on the land; `taken` says where something of the page is. */
   function plant(land: Land, taken: (x: number, z: number, wide: number) => boolean) {
     if (settled.any) build(land, taken)
     const random = randomOf(plan.seed + 31)
     const widths: Partial<Record<Kind, number>> = { tuft: 0.02, rock: 0.1 }
+    const line = treeline(land)
     const suits = (kind: Kind, x: number, z: number, y: number) => {
       if (level !== null && y <= level + (plan.wild ? 0.012 : 0.022) * size) return false
       if (!plan.allows(x, z) || taken(x, z, (widths[kind] ?? 0.34) * treeHeight) || settled.busy(x, z) || sites?.covers(x, z, BY_A_WALL * treeHeight) || use?.wetAt(x, z, 5)) return false
+      if (line && kind !== 'rock' && kind !== 'tuft' && y > line[0] && random() < (y - line[0]) / (line[1] - line[0])) return false
       const steep = plan.wild ? STEEP * 1.6 : STEEP
       return kind === 'rock' || (land.slopeAt(x, z) < (lush && kind !== 'tuft' ? Math.max(steep, JUNGLE_STEEP * lush) : steep) && y / size < (plan.snowline ?? climate.snowline) + (plan.climate === 'snow' ? 1 : 0.02))
     }

@@ -185,7 +185,7 @@ function palm(): LabPlantShapes {
     const points: number[] = []
     for (let i = 0; i < parts; i++) for (const s of [1, -1]) {
       const [a, b] = [i / parts, (i + 1) / parts]
-      const wide = (t: number) => 0.055 * Math.sin(Math.min(1, t * 1.15 + 0.12) * Math.PI)
+      const wide = (t: number) => 0.055 * Math.sin((0.12 + 0.88 * t) * Math.PI)
       const [p, q] = [spine(a), spine(b)]
       const out = (at: Vector3, t: number) => at.clone().addScaledVector(side, s * wide(t)).setY(at.y - wide(t) * 0.7)
       const [r, u] = [out(p, a), out(q, b)]

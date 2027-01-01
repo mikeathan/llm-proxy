@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { routesOf } from '../../../../lab/land/road/routes'
+import { leadsOf, routesOf } from '../../../../lab/land/road/routes'
 import type { LabRouteSpec } from '../../../../types/lab/land'
 
 const spec = (more: Partial<LabRouteSpec> = {}): LabRouteSpec => ({ metre: 1, level: null, heightAt: () => 5, blocked: () => false, villages: [{ x: -300, z: 0, r: 60 }, { x: 300, z: 0, r: 60 }], ends: [], lanes: false, ...more })
@@ -28,6 +28,17 @@ describe('the roads of a land', () => {
     const lines = routesOf(spec({ heightAt: hill }))
     expect(joined(lines, { x: -300, z: 0 }, { x: 300, z: 0 })).toBe(true)
     for (const p of points(lines)) expect(hill(p.x, p.z)).toBeLessThan(45)
+  })
+
+  it('never climb a cliff, neither on the way nor from a street that ends at its foot', () => {
+    // A wall 80 m high that runs across all of it, and a town whose own ground reaches up to it.
+    const cliff = (_x: number, z: number) => 5 + 80 * Math.max(0, Math.min(1, (z - 100) / 40))
+    const lines = routesOf(spec({ heightAt: cliff, villages: [{ x: 0, z: -300, r: 60 }, { x: 0, z: 400, r: 60 }], ends: [[0, 90], [-90, 0]], blocked: (x, z) => Math.max(Math.abs(x), Math.abs(z)) < 110 }))
+    expect(joined(lines, { x: 0, z: -300 }, { x: -90, z: 0 })).toBe(true)
+    for (const l of lines) for (let k = 0; k + 3 < l.length; k += 2) {
+      const long = Math.hypot(l[k + 2]! - l[k]!, l[k + 3]! - l[k + 1]!)
+      expect(Math.abs(cliff(0, l[k + 3]!) - cliff(0, l[k + 1]!))).toBeLessThanOrEqual(0.75 * long + 1)
+    }
   })
 
   it('go round what the page built, and round water too wide to bridge', () => {
@@ -143,5 +154,35 @@ describe('the work of planning', () => {
     expect(heights).toBeLessThan(45_000)
     // 4 for each of its 36,864 squares, had it asked of all.
     expect(blocks).toBeLessThan(80_000)
+  })
+
+  it('leave a town straight on from a street, by the next street where the farthest leads to a wall, and through no house', () => {
+    const wall = (x: number, _z: number) => (x > 120 ? 5 + 2 * (x - 120) : 5)
+    const inTown = (x: number, z: number) => Math.max(Math.abs(x), Math.abs(z)) < 110
+    const from = (more: Partial<LabRouteSpec>) => leadsOf(spec({ blocked: inTown, heightAt: wall, ...more })).map(({ end }) => end.join())
+    expect(from({ ends: [[0, 100, 0, 1], [30, 90, 0, 1], [100, 0, 1, 0]] })).toEqual(['0,100'])
+    expect(from({ ends: [[0, 100, 0, 1], [30, 90, 0, 1]], built: (x, z) => Math.abs(x) < 8 && z > 100 && z < 108 })).toEqual(['30,90'])
+  })
+  it('bend no tighter than a road can, where they zigzag too', () => {
+    const fence = (x: number, z: number) => ([-120, -40, 40, 120].some((at, i) => Math.abs(x - at) < 8 && (i % 2 ? z > -150 : z < 150)) ? 60 : 5)
+    for (const line of routesOf(spec({ heightAt: fence }))) for (let i = 2; i + 3 < line.length; i += 2) {
+      const [ax, az, bx, bz, cx, cz] = line.slice(i - 2, i + 4) as [number, number, number, number, number, number]
+      const turn = Math.abs(Math.atan2((bx - ax) * (cz - bz) - (bz - az) * (cx - bx), (bx - ax) * (cx - bx) + (bz - az) * (cz - bz)))
+      const long = (Math.hypot(bx - ax, bz - az) + Math.hypot(cx - bx, cz - bz)) / 2
+      expect(turn / Math.max(long, 1.2)).toBeLessThan(1 / 6)
+    }
+  })
+
+  it('go round the corner of what the page built and not over it', () => {
+    const built = (x: number, z: number) => Math.max(Math.abs(x), Math.abs(z)) < 150
+    for (const line of routesOf(spec({ blocked: built, villages: [{ x: -300, z: 40, r: 40 }, { x: 60, z: 320, r: 40 }, { x: 290, z: -110, r: 40 }] }))) for (let i = 0; i + 3 < line.length; i += 2) {
+      for (let t = 0; t <= 1; t += 0.1) expect(built(line[i]! + (line[i + 2]! - line[i]!) * t, line[i + 1]! + (line[i + 3]! - line[i + 1]!) * t)).toBe(false)
+    }
+  })
+
+  it('lead to the middle of a town that the land goes round', () => {
+    const lines = routesOf(spec({ ends: [[0, 0]], villages: [{ x: -300, z: 120, r: 60 }] }))
+    expect(offRoad(lines, 0, 0)).toBeLessThan(1)
+    expect(offRoad(lines, -300, 120)).toBeLessThan(1)
   })
 })
