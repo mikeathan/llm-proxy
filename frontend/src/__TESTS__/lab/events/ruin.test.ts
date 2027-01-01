@@ -43,6 +43,25 @@ describe('what breaks a house that a page built', () => {
     expect(s.rubble()).toBeGreaterThan(5)
     expect([s.rock.visible, s.tower.visible, s.boat.visible]).toEqual([true, true, true])
   })
+  it('raises dust round its foot as it comes down on dry ground, and none in water or without air', () => {
+    const emit = vi.fn()
+    vi.stubGlobal('fx', { particles: () => ({ emit, clear: vi.fn() }) })
+    const dusts = (make: (shares: LabSceneShares) => void) => {
+      const s = scene()
+      make(s.shares)
+      emit.mockClear()
+      s.ruins.blast(0, 0, 10)
+      expect(s.house.visible).toBe(false)
+      s.run(4)
+      return emit.mock.calls.map(([puff]) => puff.position as number[])
+    }
+    const dry = dusts(() => {})
+    expect(dry.length).toBeGreaterThan(3)
+    for (const [x, y, z] of dry) expect([Math.hypot(x!, z!) < 12, y! < 3]).toEqual([true, true])
+    expect(dusts((shares) => { shares.water = () => ({ top: 2, depth: 2, land: 0, runX: 0, runZ: 0, flood: true }) })).toEqual([])
+    expect(dusts((shares) => { shares.vacuum = true })).toEqual([])
+    vi.unstubAllGlobals()
+  })
   it('wears it down by water that comes again and again, and not by a shallow stream', () => {
     const s = scene()
     s.flood(0.8, 60)

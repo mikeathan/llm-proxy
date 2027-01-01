@@ -18,7 +18,7 @@ function pool() {
   const standing = standingIn(scene, block)
   let time = 0
   const run = (seconds: number) => { for (let t = 0; t < seconds; t += 0.1) standing.step(0.1, (time += 0.1)) }
-  return { put, block, removed, run }
+  return { put, block, removed, run, shares: scene.userData as LabSceneShares }
 }
 
 describe('what a page stands in the water', () => {
@@ -45,5 +45,21 @@ describe('what a page stands in the water', () => {
     house.visible = false
     run(1)
     expect(removed).toEqual([5])
+  })
+  it('goes round the houses of a city until each is down, and round it again when it is whole', () => {
+    const { block, removed, run, shares } = pool()
+    const house = (x: number, width: number) => ({ x, z: 0, width, depth: 6, turn: 0, height: 8 })
+    const standing = [house(-10, 6), house(10, 6), house(0, 1)]
+    Object.assign(shares, { city: { standing } })
+    run(1)
+    // The one that is narrower than the cells of the water is left out.
+    expect(block.mock.calls.map((c) => [c[0], c[5]])).toEqual([[-10, 6], [10, 6]])
+    standing[0]!.height = 1
+    run(1)
+    expect(removed).toEqual([-10])
+    expect(block).toHaveBeenCalledTimes(2)
+    standing[0]!.height = 8
+    run(1)
+    expect(block).toHaveBeenCalledTimes(3)
   })
 })

@@ -1,4 +1,5 @@
-import { Mesh, MeshStandardMaterial, BoxGeometry, PerspectiveCamera, Scene, Vector3 } from 'three'
+import { BoxGeometry, Color, Mesh, MeshStandardMaterial, PerspectiveCamera, Scene, ShaderLib, Vector3 } from 'three'
+import { lookOf, tableOf } from '../../../lab/city/look'
 import { describe, expect, it, vi } from 'vitest'
 import { lowPoly } from '../../../lab/looks/lowPoly'
 import { weather } from '../../../lab/sky/weather'
@@ -77,6 +78,20 @@ describe('fx.weather', () => {
     const shader = { uniforms: {}, vertexShader: 'void main() { #include <project_vertex> }', fragmentShader: 'void main() {\n#include <color_fragment>\n#include <roughnessmap_fragment>\n#include <metalnessmap_fragment>\n}' }
     own.material.onBeforeCompile(shader as never, {} as never)
     expect(shader.fragmentShader.indexOf('weatherSnow = smoothstep')).toBeGreaterThan(shader.fragmentShader.indexOf('diffuseColor.rgb = ground'))
+  })
+  it('lays them over a surface that works out for itself how rough it is, and over the houses of a city', () => {
+    const { scene, run } = sky({ snow: 1 })
+    const own = new Mesh(new BoxGeometry(), new MeshStandardMaterial())
+    own.material.onBeforeCompile = (s) => { s.fragmentShader = s.fragmentShader.replace('#include <roughnessmap_fragment>', 'float roughnessFactor = 0.3;') }
+    const { walls } = lookOf(tableOf(1), { top: new Color(), horizon: new Color() }, 1)
+    const house = new Mesh(new BoxGeometry(), walls)
+    scene.add(own, house)
+    run(1)
+    for (const { material } of [own, house]) {
+      const shader = { uniforms: {}, vertexShader: ShaderLib.standard.vertexShader, fragmentShader: ShaderLib.standard.fragmentShader }
+      material.onBeforeCompile(shader as never, {} as never)
+      expect(shader.fragmentShader.split('weatherSnow = smoothstep')).toHaveLength(2)
+    }
   })
   it('melts the snow where something burns or heat struck, until a restart', () => {
     const { w, run, scene, shares } = sky({ snow: 1 })

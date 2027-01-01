@@ -99,15 +99,16 @@ export async function lookAt(target: Page | Locator, testInfo: TestInfo, name: s
  * under a point 22 px above, below, left and right of the control's centre (a 44 px target), and expects the control itself.
  */
 export async function expectTapArea(target: Locator, size = 44) {
-  const box = await target.boundingBox()
-  expect(box).not.toBeNull()
-  const half = size / 2 - 1
-  const cx = box!.x + box!.width / 2
-  const cy = box!.y + box!.height / 2
-  const hit = await target.evaluate((el, pts) => pts.map(([x, y]) => {
-    const found = document.elementFromPoint(x, y)
-    return !!found && (found === el || el.contains(found))
-  }), [[cx, cy - half], [cx, cy + half], [cx - Math.min(half, box!.width / 2 - 1), cy], [cx + Math.min(half, box!.width / 2 - 1), cy]] as [number, number][])
+  await expect(target).toBeVisible()
+  // Measured and asked in one go: between two calls what stands over it may still be making room, and the points then lie beside it.
+  const hit = await target.evaluate((el, half) => {
+    const box = el.getBoundingClientRect()
+    const [cx, cy, side] = [box.x + box.width / 2, box.y + box.height / 2, Math.min(half, box.width / 2 - 1)]
+    return [[cx, cy - half], [cx, cy + half], [cx - side, cy], [cx + side, cy]].map(([x, y]) => {
+      const found = document.elementFromPoint(x!, y!)
+      return !!found && (found === el || el.contains(found))
+    })
+  }, size / 2 - 1)
   expect(hit, 'the area around the control answers for it').toEqual([true, true, true, true])
 }
 

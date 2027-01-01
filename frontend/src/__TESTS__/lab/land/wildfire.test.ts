@@ -67,6 +67,31 @@ describe('a fire on the land', () => {
       }
     }
   })
+  it('flames at its front and dies down behind it', () => {
+    const flames: { far: number; size: number }[] = []
+    let late = false
+    const particles = (_stage: unknown, { kind }: { kind: string }) => ({ emit: ({ position, size }: { position: Vector3; size: number }) => { if (late && kind === 'fire') flames.push({ far: Math.hypot(position.x, position.z), size }) }, clear() {} })
+    vi.stubGlobal('fx', { particles })
+    const f = forest()
+    f.fire.ignite(0, 0)
+    f.run(8.5)
+    late = true
+    f.run(1)
+    vi.unstubAllGlobals()
+    const reach = Math.max(...flames.map((p) => p.far))
+    const [front, heart] = [flames.filter((p) => p.far > reach * 0.6), flames.filter((p) => p.far < reach * 0.25)]
+    const mean = (all: typeof flames) => all.reduce((sum, p) => sum + p.size, 0) / all.length
+    expect(front.length).toBeGreaterThan(10 * heart.length)
+    expect(mean(front)).toBeGreaterThan(heart.length ? 1.5 * mean(heart) : 0)
+  })
+  it('runs faster through grass than through a wood, and is over sooner there', () => {
+    const far = (f: ReturnType<typeof forest>) => { let to = 0; for (let x = 0; x < 100; x += 2) if (f.burnt(x, 0)) to = x; return to }
+    const [wood, grass] = [forest(), forest({ eachTree: () => {} })]
+    for (const f of [wood, grass]) { f.fire.ignite(0, 0); f.run(20) }
+    expect(far(grass)).toBeGreaterThan(far(wood))
+    grass.run(60)
+    expect(grass.fire.burning).toBe(0)
+  })
   it('is put out by rain', () => {
     const f = forest()
     f.fire.ignite(0, 0)

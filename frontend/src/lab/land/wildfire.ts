@@ -12,8 +12,8 @@ const EVERY = 0.2
 /** A square of the ground is this many trees wide, and there are no more than this many a side. */
 const WIDE = 1.2
 const MOST_CELLS = 110
-/** How fast a square of forest and one of grass heat their neighbour, a second, and how long each burns. */
-const SPREADS = { wood: 0.55, grass: 0.3 }
+/** How fast a square of forest and one of grass heat their neighbour, a second, and how long each burns: grass is soon gone, and its fire outruns that of a wood. */
+const SPREADS = { wood: 0.55, grass: 0.7 }
 const BURNS = { wood: 10, grass: 3.5 }
 /** Rain harder than this stops it spreading, and puts out what burns in a few seconds. */
 const DOUSES = 0.25
@@ -21,6 +21,9 @@ const DOUSES = 0.25
 const MOST = { fire: [2600, 900], smoke: [1000, 400] } as const
 const [FLAMES, SMOKES] = [20, 2.8]
 const [FLAME_S, SMOKE_S] = [1.3, 9]
+/** A square flames up in the first part of its time, is at its height up to the second, and then dies down to so little: what goes forward is a front with embers
+ * and smoke behind it. With all of it in full flame until it was spent, a wood was one orange sheet. */
+const [FLARES, DIES, EMBERS] = [0.1, 0.35, 0.12]
 /** Where there is no room for all, each is larger, up to so many times, so that the front has no gaps. */
 const LARGER = 1.5
 /** Wood and leaves burn with a pale smoke, brown where it is thick. */
@@ -73,25 +76,38 @@ export function wildfireOf(stage: LabStage, ground: LabWildfireGround): LabWildf
     burning.push(i)
     return true
   }
+  /** How high a square flames just now, 0 to 1. */
+  function flaming(i: number) {
+    const t = age[i]! / BURNS[fuel(i) ?? 'grass']
+    return t < FLARES ? 0.3 + 0.7 * (t / FLARES) : Math.max(EMBERS, 1 - Math.max(0, t - DIES) / (0.75 - DIES))
+  }
   function draw(dt: number) {
     const { particles } = (globalThis as { fx?: { particles?: Particles } }).fx ?? {}
     if (!particles) return
     clouds ??= { fire: particles(stage, { kind: 'fire', max: most('fire') }), smoke: particles(stage, { kind: 'smoke', max: most('smoke') }) }
+    const any = () => burning[Math.floor(Math.random() * burning.length)]!
+    /** One that burns, the sooner the more it flames. */
+    const aflame = () => {
+      let i = any()
+      for (let tries = 0; tries < 12 && Math.random() > flaming(i); tries++) i = any()
+      return i
+    }
     // Evenly over time, and no more than there is room for: in one handful at each look the whole front flared up and went out in step, and the smoke was cut short.
-    const each = (a: number, of: keyof typeof MOST, lasts: number, puff: (x: number, z: number, tall: number, larger: number) => void) => {
-      const [wanted, room] = [a * burning.length, (most(of) * 0.85) / lasts]
+    const each = (all: number, of: keyof typeof MOST, lasts: number, puff: (x: number, z: number, tall: number, larger: number, i: number) => void) => {
+      const [wanted, room] = [all, (most(of) * 0.85) / lasts]
       const larger = Math.min(LARGER, Math.sqrt(Math.max(1, wanted / room)))
       for (let k = Math.floor(Math.min(wanted, room) * dt + Math.random()); k > 0; k--) {
-        const i = burning[Math.floor(Math.random() * burning.length)]!
+        const i = of === 'fire' ? aflame() : any()
         const [x, z] = [xOf(i) + (Math.random() - 0.5) * cell, zOf(i) + (Math.random() - 0.5) * cell]
-        puff(x, z, fuel(i) === 'grass' ? ground.treeHeight * 0.25 : ground.treeHeight, larger)
+        puff(x, z, fuel(i) === 'grass' ? ground.treeHeight * 0.25 : ground.treeHeight, larger, i)
       }
     }
-    each(FLAMES, 'fire', FLAME_S, (x, z, tall, larger) => {
+    each(FLAMES * burning.reduce((sum, i) => sum + flaming(i), 0), 'fire', FLAME_S, (x, z, high, larger, i) => {
+      const tall = high * (0.35 + 0.65 * flaming(i))
       at.set(x, ground.heightAt(x, z) + tall * 0.35, z)
       clouds!.fire.emit({ position: at, spread: tall * 0.15, size: tall * 0.6 * larger, grow: -0.3, velocity: [0, tall * 0.9, 0], scatter: tall * 0.25, life: FLAME_S, color: Math.random() < 0.6 ? '#ff5a10' : '#ff9a20', opacity: 0.42, heat: 1.2 })
     })
-    each(SMOKES, 'smoke', SMOKE_S, (x, z, tall, larger) => {
+    each(SMOKES * burning.length, 'smoke', SMOKE_S, (x, z, tall, larger) => {
       at.set(x, ground.heightAt(x, z) + tall * 1.15, z)
       clouds!.smoke.emit({ position: at, spread: cell * 0.3, size: tall * 0.55 * larger, grow: 3.5, velocity: [0, tall * 0.9, 0], life: SMOKE_S, color: SMOKE[Math.floor(Math.random() * SMOKE.length)]!, opacity: 0.32 })
     })

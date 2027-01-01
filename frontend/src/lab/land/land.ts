@@ -46,6 +46,8 @@ const AIR = { clear: 1.4, fades: 7 }
 const MARKS = 96
 /** The shore of an island is looked for this many ways round, in so many steps out from the middle; after so many of them in water it has ended. */
 const [SHORE_WAYS, SHORE_STEPS, SHORE_GAP] = [72, 50, 9]
+/** What stands so high over a city's ground is a house and no kerb, in metres. */
+const HOUSE = 1
 /** In metres: a road keeps so far from water the page filled. */
 const SHORE_CLEAR = 30
 const MARKED = 1.4
@@ -74,6 +76,25 @@ function stonyPaint(paint: LabLandOptions['paint'], outcrops: readonly LabLandPa
 
 /** Where snow lies, in sizes: as said, or as low as the mountains of a form have it where the climate has snow at all. */
 const snowlineOf = (climate: number, said?: number, form?: number) => said ?? (form !== undefined && climate < NEVER ? Math.min(climate, form) : climate)
+
+/** The opening view is kept free of trees: up to what the camera looks at, but no farther than so many tree heights, and so wide, as a share of a
+ * tree's height and of how far off it is. */
+const [OPEN_FAR, OPEN_CROWN, OPEN_WIDE] = [5, 0.4, 0.12]
+/** Whether something as high as a tree would stand between the camera and what it looks at, as the scene opens. It is asked where things are planted, and not as the
+ * camera moves: a tree that is there stays. */
+function beforeView(camera: Object3D, target: Vector3, root: Object3D, tall: number, heightAt: (x: number, z: number) => number) {
+  const from = root.worldToLocal(new Vector3().setFromMatrixPosition(camera.matrixWorld))
+  const to = root.worldToLocal(target.clone()).sub(from)
+  const long = Math.hypot(to.x, to.z)
+  const far = Math.min(OPEN_FAR * tall, long)
+  return (x: number, z: number) => {
+    if (!(long > 0)) return false
+    const along = ((x - from.x) * to.x + (z - from.z) * to.z) / long
+    if (along < -OPEN_CROWN * tall || along > far) return false
+    const off = Math.abs((x - from.x) * to.z - (z - from.z) * to.x) / long
+    return off < OPEN_CROWN * tall + OPEN_WIDE * Math.max(0, along) && from.y + (to.y * along) / long < heightAt(x, z) + tall * 1.2
+  }
+}
 
 /** Marks where the page's own things stand, so that nothing grows through them. */
 function marksOf(scene: Object3D, root: Object3D, size: number) {
@@ -180,6 +201,9 @@ export function landOf(stage: LabStage, plan: LabLandPlan) {
     stands = plants.stands
     plan.parent.add(stands.group)
   }
+  /** The triangles of its bridges, and a count for those who keep a picture of the ground: it is another once its roads lie on it. */
+  let decks: Uint32Array = new Uint32Array(0)
+  let paved = 0
   /** Laid with the first picture, as the planting is: only then is it known what the page built, and where a city's streets end. */
   function pave(taken: (x: number, z: number, room: number) => boolean) {
     // Nor through water the page filled: a lake behind a dam, a tank. Nor close by it: a lake spreads through its hollow a picture or two from now.
@@ -188,11 +212,15 @@ export function landOf(stage: LabStage, plan: LabLandPlan) {
     const under = (x: number, z: number) => (water!(x, z)?.depth ?? 0) > 0 && soil.heightAt(x, z) > (plan.level ?? -Infinity)
     const clear = SHORE_CLEAR * (shares.metre ?? plan.metre)
     const flooded = (x: number, z: number) => [-clear, 0, clear].some((dx) => [-clear, 0, clear].some((dz) => under(x + dx, z + dz)))
-    const roads = settled.roads(soil, water ? (x, z, room) => taken(x, z, room) || flooded(x, z) : taken, shares.city?.streetEnds() ?? [])
+    const { city } = shares
+    const built = city ? (x: number, z: number) => city.topAt(x, z) - city.ground.heightAt(x, z) > HOUSE * plan.metre : undefined
+    const roads = settled.roads(soil, water ? (x, z, room) => taken(x, z, room) || flooded(x, z) : taken, city?.streetEnds() ?? [], built)
     if (!roads) return
     road.geometry.dispose()
-    road.geometry = roads
+    road.geometry = roads.geometry
     bed.lay(roads)
+    decks = roads.decks
+    paved = 1
   }
   let planted = false
   /** Where the page's things stand as something asks first, such as a herd that begins among them: kept, so that it begins there again. */
@@ -220,7 +248,8 @@ export function landOf(stage: LabStage, plan: LabLandPlan) {
       // Marked anew: a page may put its things in place with its first step.
       const marks = marksOf(scene, plan.parent, plan.size)
       pave(marks)
-      plants.plant(soil, marks)
+      const hides = beforeView(drawn[2] as unknown as Object3D, stage.controls.target, plan.parent, plan.treeHeight, soil.heightAt)
+      plants.plant({ ...soil, banked: (x, z) => bed.heightAt(x, z) > soil.heightAt(x, z) }, (x, z, room) => marks(x, z, room) || hides(x, z))
       for (const where of early) plants.burn(...where)
       early = []
       for (const run of waiting.splice(0)) run()
@@ -232,10 +261,12 @@ export function landOf(stage: LabStage, plan: LabLandPlan) {
   if (stands.group.children.length || settled.any || plan.guessed) stage.onFrame((dt, time) => { stands.blow(time, shares.wind, quake); quake = quake > 0.01 ? quake * Math.exp(-4 * dt) : 0 })
   return {
     mesh: soil.mesh,
-    heightAt: soil.heightAt,
+    heightAt: bed.heightAt,
+    decks: () => (decks.length ? { geometry: road.geometry, index: decks } : null),
     taken: (x: number, z: number, room: number) => marked()(x, z, room),
-    get dug() { return soil.dug },
+    get dug() { return soil.dug + paved },
     grade: soil.grade,
+    cover: (x: number, z: number) => (bed.on(x, z) ? 'paved' as const : soil.cover(x, z)),
     get plants() { return stands.count },
     burn(x: number, z: number, radius: number, power = 1, open?: (x: number, z: number) => boolean) {
       if (!(radius > 0) || !Number.isFinite(x + z + radius + power)) return
@@ -311,7 +342,7 @@ export function land(stage: LabStage, sky: Sky, given: LabLandOptions = {}) {
   const flooded = floodedLand(shares, { wash: made.wash, get metre() { return treeHeight / TREE } })
   /** As it was made: what grows stands again, as open to a flood that still runs as before. */
   const reset = () => { fire.reset(); made.reset(); flooded.dry!() }
-  shares.land = { reset, grade: made.grade, stands: made.stands, roots: made.roots, lake: made.lake, planted: made.planted, ignite: (x, z) => fire.ignite(x, z), current: form === 'river' ? riverCurrent(size, seed, treeHeight / TREE) : undefined, size, level, get metre() { return treeHeight / TREE }, scaled, taken: made.taken, get dug() { return made.dug }, heightAt: made.heightAt, burn, crater: (x, z, radius) => { dig(x, z, radius, radius * 0.32) }, fell: made.fell, wash: made.wash, one: made.one }
+  shares.land = { cover: made.cover, decks: made.decks, reset, grade: made.grade, stands: made.stands, roots: made.roots, lake: made.lake, planted: made.planted, ignite: (x, z) => fire.ignite(x, z), current: form === 'river' ? riverCurrent(size, seed, treeHeight / TREE) : undefined, size, level, get metre() { return treeHeight / TREE }, scaled, taken: made.taken, get dug() { return made.dug }, heightAt: made.heightAt, burn, crater: (x, z, radius) => { dig(x, z, radius, radius * 0.32) }, fell: made.fell, wash: made.wash, one: made.one }
   // The page's own houses on this ground are part of the world too: what burns beside them takes them.
   ruinsOf(stage)
   fieldOf(stage).add(flooded)

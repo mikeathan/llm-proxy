@@ -33,12 +33,13 @@ const LIGHTS = 0.3
 const MOST_LOOSE = 1000
 /** Points of soft things count for so many loose ones each. */
 const POINTS_A_THING = 6
-/** With more loose things than this, only small ones, and those that go farther in a step than this share of half their thickness, are kept from flying through
- * others. */
-const FEW = 150
-const FAR = 0.8
+/** What goes further than this share of its thinnest half in one step is fast: it is stopped on its way, and not only where a step ends. */
+const FAR = 0.4
 /** Things at rest are looked at once in so many steps, each at its turn. */
 const TURNS = 8
+/** What has gone farther than this, in metres, since it was looked at so many steps ago has not come to rest: the engine lays to sleep what is slow for half a second, and so
+ * what set off slowly down a slope stopped there, and what rose slowly in water hung in it. */
+const [CREEPS, SINCE] = [0.0015, 12]
 /** Squares along each side of the ground of a city once there is a crater in it, and how far that ground reaches, in halves of the city. */
 const DUG_CELLS = 160
 const DUG_REACH = 1.4
@@ -202,6 +203,7 @@ export function worldOf(starting: Promise<Engine>, stage: LabStage, options: Lab
     thing.start ??= { p: thing.p.clone(), q: thing.q.clone(), lin: thing.lin.clone(), ang: thing.ang.clone(), fixed: thing.fixed, pushes: thing.pushes }
     thing.fresh = true
     thing.drawn = thing.asleep = false
+    thing.seen.p.setScalar(Infinity)
     thing.measure()
     if (thing.soft) buildSoft(thing)
     else buildSolid(thing)
@@ -247,9 +249,21 @@ export function worldOf(starting: Promise<Engine>, stage: LabStage, options: Lab
     rigid.userData = thing
     thing.slip = slipOf(thing.solids)
     weigh(thing)
-    // What is thinner than its way in a step would fly through what it hits.
-    thing.swift = !fixed && (things.length < FEW || thing.radius < 0.1 * metre)
-    if (thing.swift) rigid.enableCcd(true)
+    hasten(thing)
+  }
+  /** What is thinner than its way in a step would fly through what it hits. Only while it is fast: two things that are both looked after so do not stop each other, and with all of them so
+   * from the first, a ball flew through every loose wall. The look ahead is for two that are both fast. */
+  function hasten(thing: Thing) {
+    const { rigid, half } = thing
+    if (!rigid || thing.fixed) return
+    const { x, y, z } = rigid.linvel()
+    const way = Math.hypot(x, y, z) * STEP
+    const swift = way > FAR * Math.min(half.x, half.y, half.z)
+    if (swift) rigid.setSoftCcdPrediction(way)
+    if (swift === thing.swift) return
+    thing.swift = swift
+    rigid.enableCcd(swift)
+    if (!swift) rigid.setSoftCcdPrediction(0)
   }
   function weigh(thing: Thing) {
     const rigid = thing.rigid!
@@ -440,10 +454,10 @@ export function worldOf(starting: Promise<Engine>, stage: LabStage, options: Lab
     things.forEach((t, i) => {
       if ((steps + i) % TURNS === 0) scorch(t)
       if (!t.moves) return
-      if (!t.swift && t.rigid && !t.asleep && t.lin.length() * STEP > FAR * Math.min(t.half.x, t.half.y, t.half.z)) { t.swift = true; t.rigid.enableCcd(true) }
       const was = t.wet
       if (t.gel) actSoft(t, around, pulls, STEP, steps + i)
       else act(t, around, pulls, STEP, (steps + i) % TURNS === 0)
+      if (!t.asleep) hasten(t)
       // It has just come into the water, and fast enough to throw it up: the speed is still the one it came with.
       if (!was && t.wet && t.lin.y < -SPLASHES * metre) shares.splash?.({ x: t.p.x, y: Number.isFinite(t.waterline) ? t.waterline : t.p.y, z: t.p.z, speed: -t.lin.y, radius: (t.half.x + t.half.z) / 2 })
     })
@@ -508,6 +522,12 @@ export function worldOf(starting: Promise<Engine>, stage: LabStage, options: Lab
     t.felt()
     t.asleep = sleeps
     t.drawn = false
+    // What acted on it last would meet it once more as it wakes.
+    if (sleeps) t.rigid.resetForces(false)
+    if ((steps + t.id) % SINCE) return
+    if (!sleeps && t.seen.p.distanceTo(t.p) + t.seen.q.angleTo(t.q) * t.radius > CREEPS * metre) t.rigid.wakeUp()
+    t.seen.p.copy(t.p)
+    t.seen.q.copy(t.q)
   }
 
   const [push, spot, one, two, arm] = [new Vector3(), new Vector3(), new Vector3(), new Vector3(), new Vector3()]
@@ -628,6 +648,13 @@ export function worldOf(starting: Promise<Engine>, stage: LabStage, options: Lab
     thing.part.show(false)
     things.push(...pieces)
     for (const piece of pieces) build(piece)
+    // One that is hollow, or was given a weight, has pieces that weigh as much as it did, and not as much as solid ones.
+    const given = thing.options.weight ?? thing.loose?.weight
+    const solid = given === undefined ? 0 : pieces.reduce((sum, p) => sum + p.kilos, 0)
+    if (solid > 0) for (const piece of pieces) {
+      piece.options.weight = (piece.kilos * given!) / solid
+      if (piece.rigid) weigh(piece)
+    }
     if (plan) {
       const parts = pieces.map((piece, i): LabWallPart => ({ thing: piece, founded: plan[i]!.founded, beside: new Set() }))
       plan.forEach(({ beside }, i) => { for (const k of beside) parts[i]!.beside.add(parts[k]!) })

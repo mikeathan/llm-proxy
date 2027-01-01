@@ -28,7 +28,7 @@ function setting(options: LabLandOptions = {}, before: (scene: Scene) => void = 
   const copies = () => (made.group.children.flatMap((o) => o.children) as InstancedMesh[]).filter((o) => o.isInstancedMesh)
   /** Where each plant stands, and how high it is. */
   const places = () => copies().flatMap((mesh) => Array.from({ length: mesh.count }, (_v, i) => { const a = mesh.instanceMatrix.array; return { x: a[i * 16 + 12]!, y: a[i * 16 + 13]!, z: a[i * 16 + 14]!, high: a[i * 16 + 5]!, geometry: mesh.geometry } }))
-  return { made, scene, shares, draw, sky, copies, places, steps, ground: made.group.children.find((o) => (o as Mesh).isMesh) as Mesh }
+  return { made, scene, camera, shares, draw, sky, copies, places, steps, ground: made.group.children.find((o) => (o as Mesh).isMesh) as Mesh }
 }
 const flat = { size: 40, level: null, around: 'hills', seed: 5 } as const
 
@@ -40,6 +40,24 @@ describe('how large an island of the sea is read', () => {
     expect(metre({ size: 40, form: 'island' })).toBeCloseTo(5.2)
     expect(metre({ size: 520, form: 'mountains' })).toBeCloseTo(8)
     expect(metre({ size: 520 })).toBeCloseTo(8)
+  })
+})
+
+describe('the view a scene opens with', () => {
+  it('has no tree of a wood right before the camera, and the wood stands on both sides of it', () => {
+    const wood = setting({ size: 200, climate: 'meadow', trees: 1, villages: 0, woods: [{ x: 0, z: 20, radius: 60, density: 1 }] })
+    wood.draw()
+    // The camera stands at 0, 12, 40 and looks at the middle.
+    const trees = wood.places().filter((p) => p.high > 4)
+    const before = trees.filter((p) => p.z > 0 && p.z < 40 && p.y + p.high > 12 * (p.z / 40))
+    expect(before.length).toBeGreaterThan(20)
+    for (const p of before) expect(Math.abs(p.x)).toBeGreaterThan(0.35 * p.high)
+    // What is looked at from above its tops keeps its trees.
+    const above = setting({ size: 200, climate: 'meadow', trees: 1, villages: 0, woods: [{ x: 0, z: 20, radius: 60, density: 1 }] })
+    above.camera.position.y = 90
+    above.camera.updateMatrixWorld()
+    above.draw()
+    expect(above.places().some((p) => p.high > 4 && p.z > 25 && p.z < 40 && Math.abs(p.x) < 3)).toBe(true)
   })
 })
 
@@ -370,6 +388,17 @@ describe('forests and rocks where a page asks for them', () => {
   })
   it('strews outcrops of rock there', () => {
     expect(within(trees({ trees: 0, outcrops: [{ x: -40, z: 20, radius: 25 }] }), -40, 20, 25)).toBeGreaterThan(40)
+  })
+  it('ends its woods below the tops of high mountains, sooner where it is cold, and not on hills', () => {
+    const rises = (climate: 'snow' | 'meadow', high: number) => {
+      const height = (x: number, z: number) => high * Math.max(0, 1 - Math.hypot(x, z) / 200)
+      const s = setting({ size: 400, trees: 1, rocks: 0, grass: 0, climate, height, treeHeight: 8 })
+      s.draw()
+      return s.places().filter((p) => Math.hypot(p.x, p.z) < 200).map((p) => height(p.x, p.z) / high)
+    }
+    expect(Math.max(...rises('snow', 200))).toBeLessThan(0.62)
+    expect(Math.max(...rises('meadow', 200))).toBeLessThan(0.8)
+    expect(Math.max(...rises('meadow', 60))).toBeGreaterThan(0.85)
   })
   it('gives more trees for more, right up to 1', () => {
     expect(trees({ trees: 1 }).length).toBeGreaterThan(trees({ trees: 0.65 }).length * 1.2)

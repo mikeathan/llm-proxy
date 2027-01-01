@@ -3,7 +3,7 @@ import type { BufferGeometry, InstancedMesh, Material, Mesh, Object3D, Quaternio
 import type RAPIER from '@dimforge/rapier3d-compat'
 import type { Thing } from '../../lab/physics/thing'
 import type { LabWaterFelt } from '.'
-import type { LabRoots } from './land'
+import type { LabRoots, LabStreetEnd } from './land'
 import type { LabThickFelt } from './liquid'
 
 // The physics of the Lab's scenes (ADR-0193): what a page writes with fx.world, and what the parts of the library hand each other for it.
@@ -180,7 +180,7 @@ export interface LabCityShare {
   /** The height of what stands there, or else of the ground. */
   topAt(x: number, z: number): number
   /** Where its main streets leave it, x and z in the scene: the land's roads lead there. */
-  streetEnds(): [number, number][]
+  streetEnds(): LabStreetEnd[]
   standing: readonly LabStanding[]
   /** Those that have another height since the world last asked; one that comes down is in it when it lies. */
   changed: Set<number>

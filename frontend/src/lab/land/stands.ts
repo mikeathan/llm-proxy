@@ -52,7 +52,11 @@ const FRAGMENT = `#include <color_fragment>
       float kind = floor(vCard.x * 0.5);
       vec2 c = vec2(vCard.x - 2.0 * kind, vCard.y) * 2.0 - 1.0;
       float tear = texture2D(grain, c * 0.6 + kind * vec2(0.37, 0.61)).g;
-      if (length(c) + (tear - 0.5) * 2.6 > 0.82) discard;
+      // Seen along its own plane a cluster is a smear of streaks: the more it is turned away, the less of it is drawn.
+      float faces = abs(dot(normalize(cross(dFdx(vViewPosition), dFdy(vViewPosition))), normalize(vViewPosition)));
+      if (length(c) + (tear - 0.5) * 2.6 > 0.82 - 1.6 * (1.0 - smoothstep(0.12, 0.5, faces))) discard;
+      l = texture2D(grain, c * 0.55 + kind * vec2(0.21, 0.43));
+      k = texture2D(grain, c * 1.3 + kind * vec2(0.11, 0.83));
     }
     // Fire leaves a crown thin: most of its leaves are gone, and the sky is seen through.
     if (vBurnt > 0.5 && l.g + k.g < 1.08) discard;

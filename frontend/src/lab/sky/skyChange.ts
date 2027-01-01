@@ -16,6 +16,9 @@ interface Look { top: Color; horizon: Color; sunColor: Color; sun: Vector3; clou
 interface Sky { air: LabAir; clouds: { value: number }; stars: { value: number }; follow?: (dt: number, last: boolean) => void }
 interface Lit { scene: Scene; sun: DirectionalLight | null; onFrame(step: LabStep): void }
 
+/** What an overcast sky takes of the sun's own light, and how dark its top and its edge are next to the grey they come to. */
+const [HIDES_SUN, DULL_TOP, DULL_EDGE] = [0.35, 0.9, 1.02]
+
 const amount = (v: unknown, usual: number) => (typeof v === 'number' && Number.isFinite(v) ? Math.max(0, v) : usual)
 
 export function changingSky(stage: Lit, { air, clouds, stars, follow }: Sky) {
@@ -24,15 +27,51 @@ export function changingSky(stage: Lit, { air, clouds, stars, follow }: Sky) {
   let light = 1
   const look = (): Look => ({ top: air.top.clone(), horizon: air.horizon.clone(), sunColor: air.sunColor.clone(), sun: air.sun.clone(), clouds: clouds.value, stars: stars.value, light })
   const opened = look()
+  /** The sky the page asked for, and how far cloud is drawn over it: what is seen is the one under the other. */
+  let clear = opened
+  let over = 0
+  let dims = 1
+  let [bare, dimmed] = [lights.sun, lights.sun]
+  const grey = new Color()
+  function draw() {
+    for (const name of COLOURS) air[name].copy(clear[name])
+    clouds.value = clear.clouds
+    stars.value = clear.stars
+    // Only as far as it is blue: a page that made its sky grey for the rain has done it already.
+    const { top, horizon } = air
+    const [most, least] = [Math.max(top.r, top.g, top.b), Math.min(top.r, top.g, top.b)]
+    const by = most > 0 ? over * Math.min(1, (1.6 * (most - least)) / most) : 0
+    const { sun } = stage
+    if (by > 0) {
+      const bright = (c: Color) => 0.3 * c.r + 0.6 * c.g + 0.1 * c.b
+      const tone = 0.6 * bright(horizon) + 0.4 * bright(top)
+      top.lerp(grey.setRGB(0.93, 1, 1.09).multiplyScalar(tone * DULL_TOP), by)
+      horizon.lerp(grey.setRGB(0.96, 1, 1.05).multiplyScalar(tone * DULL_EDGE), by)
+      air.sunColor.lerp(grey.setScalar(bright(air.sunColor) * 0.35), by)
+      clouds.value = Math.max(clear.clouds, MathUtils.lerp(clear.clouds, 0.95, by))
+      stars.value *= 1 - by
+    }
+    if (sun) {
+      const next = 1 - HIDES_SUN * by
+      // From the light as it is without cloud, or each change would leave a little of the one before. What the page set meanwhile is dimmed as it was then.
+      if (sun.intensity !== dimmed) bare = sun.intensity / dims
+      dimmed = sun.intensity = bare * next
+      dims = next
+      // The light keeps the colour of the sun: it is its strength that the cloud takes.
+      sun.color.copy(seenBy(clear.sunColor))
+    }
+  }
   let way: { from: Look; to: Look; takes: number; age: number } | null = null
   let follows = false
 
+  /** The clear sky as it is now. */
+  const now = (): Look => ({ ...clear, top: clear.top.clone(), horizon: clear.horizon.clone(), sunColor: clear.sunColor.clone(), sun: air.sun.clone(), light })
+
   function show(from: Look, to: Look, t: number) {
-    for (const name of COLOURS) air[name].lerpColors(from[name], to[name], t)
-    clouds.value = MathUtils.lerp(from.clouds, to.clouds, t)
-    stars.value = MathUtils.lerp(from.stars, to.stars, t)
+    clear = { ...to, clouds: MathUtils.lerp(from.clouds, to.clouds, t), stars: MathUtils.lerp(from.stars, to.stars, t) }
+    for (const name of COLOURS) clear[name] = from[name].clone().lerp(to[name], t)
+    draw()
     const { sun } = stage
-    sun?.color.copy(seenBy(air.sunColor))
     if (!from.sun.equals(to.sun)) {
       air.sun.lerpVectors(from.sun, to.sun, t)
       // From one side of the sky to the very opposite there is no way between.
@@ -47,7 +86,7 @@ export function changingSky(stage: Lit, { air, clouds, stars, follow }: Sky) {
     // What the page has set of the light itself stays, unless it asks for a change of it here.
     if (from.light === to.light) return
     light = MathUtils.lerp(from.light, to.light, t)
-    if (sun) sun.intensity = lights.sun * light
+    if (sun) sun.intensity = lights.sun * light * dims
     if (fill) fill.intensity = lights.fill * light
     stage.scene.environmentIntensity = lights.room * light
   }
@@ -62,8 +101,8 @@ export function changingSky(stage: Lit, { air, clouds, stars, follow }: Sky) {
   return {
     /** Goes from the sky as it is to another in so many seconds, at once with none; what is not named stays. */
     change(asked: LabSkyChange = {}, seconds = 0) {
-      const from = look()
-      const to = look()
+      const from = now()
+      const to = now()
       for (const name of COLOURS) if (asked[name] !== undefined) to[name] = new Color(asked[name])
       for (const name of AMOUNTS) to[name] = amount(asked[name], to[name])
       if (asked.sun) {
@@ -78,10 +117,18 @@ export function changingSky(stage: Lit, { air, clouds, stars, follow }: Sky) {
       if (!follows) stage.onFrame(step)
       follows = true
     },
+    /** Draws it over with cloud, 0 to 1, in so many seconds from none to all: for rain and snow, which fall from no blue sky. */
+    overcast(share: number, dt: number, seconds = 0) {
+      const to = Math.min(1, amount(share, 0))
+      if (to === over) return
+      over = seconds > 0 ? over + Math.sign(to - over) * Math.min(Math.abs(to - over), dt / seconds) : to
+      draw()
+      follow?.(dt, over === to)
+    },
     /** As it was opened. */
     reset() {
       way = null
-      show(look(), opened, 1)
+      show(now(), opened, 1)
       follow?.(0, true)
     },
   }

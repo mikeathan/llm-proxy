@@ -2,6 +2,8 @@ import { Box3, BoxGeometry, BufferAttribute, type BufferGeometry, Color, Group, 
 import type { LabFrameClock, LabRuins, LabSceneShares, LabStage, LabSturdy, LabWaterForce } from '../../types/lab'
 import { blazeOf } from './blaze'
 import { tumbleOf } from './tumble'
+import { cityDust } from '../city/dust'
+import { DUST_S } from '../city/collapse'
 import { footingOf } from '../field/footing'
 import { isSmall } from '../small'
 import { fieldOf, wrecksTo } from '../field/field'
@@ -24,6 +26,8 @@ const [THIN, LEAST_WAIT] = [0.05, 0.02]
 const MOST = { full: 500, few: 180 }
 /** A house comes apart from the top down over so many seconds: all of it in one picture, it was as if it had been swapped for a heap. */
 const PEELS_S = 0.9
+/** For so long, in seconds, it raises dust round its foot: until the last of it is down. */
+const DUSTS_S = 1.8
 /** A swing below this, in metres at 100 m, leaves a house standing; what is above it adds up until this much has brought down one of the plain height. */
 const [SWAYS, SHAKEN] = [1, 6]
 interface Standing { root: Object3D; centre: Vector3; size: Vector3; harm: number; shaken: { harm: number } }
@@ -49,6 +53,9 @@ export function ruinsOf(stage: LabStage): LabRuins {
   const shakenHarm = new Map<number, number>()
   /** How many fixed things of the world have come apart into pieces: they keep their share of the room. */
   let taken = 0
+  /** The houses that are coming down, and the dust they raise: the cloud is made with the first. */
+  let dusty: { house: { index: number; x: number; z: number; width: number; depth: number }; foot: number; age: number; owed: number }[] = []
+  let dust: ReturnType<typeof cityDust> | null = null
   const [box, size, centre] = [new Box3(), new Vector3(), new Vector3()]
   const ground = footingOf(stage.scene)
 
@@ -199,11 +206,30 @@ export function ruinsOf(stage: LabStage): LabRuins {
     parts.sort((a, b) => bulk(b) - bulk(a))
     box.setFromObject(root)
     Object.assign(tallest, { min: box.min.y, max: box.max.y })
+    box.getSize(size)
+    box.getCenter(centre)
+    // Only what is of a house's size: a chair that is knocked over raises none.
+    if (size.y >= LOW * metre()) dusty.push({ house: { index: gone.length, x: centre.x, z: centre.z, width: size.x, depth: size.z }, foot: box.min.y, age: 0, owed: 0 })
     for (let i = 0; i < parts.length && room > 0; i++) room -= loosen(parts[i]!, run, Math.max(1, room - (parts.length - 1 - i)))
     for (const l of lights) l.visible = false
     root.visible = false
     gone.push({ root, lights })
     return true
+  }
+
+  /** Past what there is dust for the houses take turns, as those of a city do. */
+  function raise(dt: number) {
+    if (!dusty.length) return
+    dust ??= cityDust(stage, metre(), { x: 0, y: 0, z: 0 })
+    const many = Math.max(1, dusty.length / dust.crowd)
+    for (const d of dusty) {
+      d.age += dt
+      d.owed -= dt
+      if (d.owed > 0) continue
+      d.owed = DUST_S * many
+      dust.at(d.house, Math.min(1, d.age / DUSTS_S), many, d.foot)
+    }
+    dusty = dusty.filter((d) => d.age < DUSTS_S)
   }
 
   const run = new Vector3()
@@ -289,6 +315,8 @@ export function ruinsOf(stage: LabStage): LabRuins {
         for (const l of lights) l.visible = true
       }
       gone = []
+      dusty = []
+      dust?.reset()
       pieces.clear()
       rubble.clear()
       for (const g of cut.splice(0)) g.dispose()
@@ -313,7 +341,7 @@ export function ruinsOf(stage: LabStage): LabRuins {
     dry: () => ruins.reset(),
     shake: (metres, seconds) => ruins.shake(metres, seconds),
   }
-  stage.onFrame((dt, time) => { if (dt > 0) pieces.step(dt, time); blaze.step(dt) })
+  stage.onFrame((dt, time) => { if (dt > 0) { pieces.step(dt, time); raise(dt) }; blaze.step(dt) })
   field.add(reactor)
   shares.ruins = ruins
   return ruins

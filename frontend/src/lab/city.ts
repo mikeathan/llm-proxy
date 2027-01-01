@@ -549,7 +549,7 @@ function city(stage: LabStage, options: LabCityOptions = {}) {
   const highest = (x: number, z: number) => lift + (topAt(x / metre, z / metre) || soil.heightAt(x / metre, z / metre)) * metre
   shares.city = {
     ground: surface, roots: trees.roots, trunk: (x, z, room) => trees.trunk((x - root.position.x) / metre, (z - root.position.z) / metre, room / metre), topAt: highest, standing, changed, hit, wash, crater, tap, reset: () => made.reset(),
-    streetEnds: () => streetEndsOf(plan.roads).map(([x, z]) => [x * metre + root.position.x, z * metre + root.position.z]),
+    streetEnds: () => streetEndsOf(plan.roads).map(([x, z, wayX, wayZ]) => [x * metre + root.position.x, z * metre + root.position.z, wayX, wayZ]),
     burn: (some, seconds) => burnt((some as LabCityBuilding[]).filter((b) => known.has(b.index)), seconds),
   }
 

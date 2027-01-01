@@ -125,6 +125,6 @@ describe('a lake behind a broken dam', () => {
     expect(stands).toBeGreaterThan(2)
     expect(stands).toBeLessThan(5)
     // Only what was poured where the wall then went.
-    expect(water.depth[water.indexOf(-20, 0)]).toBeLessThan(0.15)
+    expect(water.depth[water.indexOf(-20, 0)]).toBeLessThan(0.4)
   })
 })

@@ -15,8 +15,10 @@ const DRAG = 0.5
 const LEAST_PULL = 1e-6
 /** What water has to be pushed out of the way by a thing that speeds up in it, as a share of what it holds. */
 const ADDED = 0.5
-/** Even slow water holds a thing back, by this much of its speed in a second. */
-const THICK = 0.8
+/** Even slow water holds a thing back, by this much of its speed in a second; a light thing by more, as it has to move the more water for its weight, up to so many times. */
+const [THICK, LIGHTEST] = [0.8, 30]
+/** What rolls is slowed by this share of its weight, and it rolls where its turning and its going agree to this share. */
+const [ROLLS, AGREE] = [0.015, 0.12]
 /** A wind this strong for the weight of a thing, as a share of its fall, wakes it. */
 const STIRS = 0.15
 
@@ -54,7 +56,9 @@ const corners = Array.from({ length: 8 }, () => new Vector3())
 function wetted(thing: Thing, around: Around, dt: number) {
   const { half, middle, kilos, volume } = thing
   const { metre, gravity } = around
-  const high = Math.max(1e-6, thing.radius * 0.5)
+  // Each corner stands for a part half as high as the thing is, as it lies: by how wide it is, a flat raft hung in the air over the water.
+  back.set(0, 1, 0).applyQuaternion(inverse.copy(thing.q).invert())
+  const high = Math.max(1e-6, Math.abs(back.x) * half.x + Math.abs(back.y) * half.y + Math.abs(back.z) * half.z)
   let wet = 0
   let line = -Infinity
   for (let c = 0; c < 8; c++) {
@@ -77,12 +81,13 @@ function wetted(thing: Thing, around: Around, dt: number) {
   // It is lifted by the weight of the water it pushes aside, and has to take some of that water along: a cork does not shoot out.
   const light = (WATER_DENSE * volume) / metre ** 3 / kilos
   const lifts = (gravity * dt * (1 + ADDED) * light) / (1 + ADDED * light * wet)
+  const holds = THICK * dt * Math.max(1, Math.min(LIGHTEST, light))
   for (let c = 0; c < 8; c++) {
     const share = shares[c]!
     if (!share) continue
     const away = corners[c]!
     rel.copy(streams[c]!).sub(arm.crossVectors(thing.ang, away)).sub(thing.lin)
-    carriedBy(thing, rel, WATER_DENSE * share, metre, dt, felt).addScaledVector(rel, THICK * dt * share)
+    carriedBy(thing, rel, WATER_DENSE * share, metre, dt, felt).addScaledVector(rel, holds * share)
     felt.y += lifts * share
     sum.addScaledVector(felt, 1 / 8)
     turn.add(arm.crossVectors(away, felt).multiplyScalar(kilos / 8))
@@ -154,6 +159,21 @@ function drawnAway(thing: Thing, pulls: readonly Pull[], gravity: number): boole
   return pullOn(thing, pulls, felt).distanceTo(thing.pulledBy) > Math.max(STIRS * gravity, LEAST_PULL)
 }
 
+/** What rolls over something is held back a little by it: on the best of floors a ball went on for ever. */
+function rolled(thing: Thing, gravity: number, metre: number, dt: number) {
+  const [fast, turns] = [thing.lin.length(), thing.ang.length()]
+  const slows = ROLLS * gravity * dt
+  if (fast < 1e-3 * metre || !turns || thing.wet) return
+  // Its way lies square to what it turns about, and the two speeds fit its size: nothing that flies or slides does so for long.
+  const size = Math.min(thing.half.x, thing.half.y, thing.half.z)
+  const widest = thing.radius
+  if (fast < turns * size * (1 - AGREE) || fast > turns * widest * (1 + AGREE) || Math.abs(thing.lin.dot(thing.ang)) > AGREE * fast * turns) return
+  const less = Math.min(1, slows / fast)
+  sum.addScaledVector(thing.lin, -less)
+  const r = fast / turns
+  turn.addScaledVector(thing.ang, -less * 0.4 * thing.kilos * r * r)
+}
+
 /** All that acts on one solid thing in a step. `look` says when a thing at rest is looked at: not each of them at every step. */
 export function act(thing: Thing, around: Around, pulls: readonly Pull[], dt: number, look: boolean) {
   const { rigid } = thing
@@ -169,9 +189,12 @@ export function act(thing: Thing, around: Around, pulls: readonly Pull[], dt: nu
   if (around.air > 0 && !around.submerged) blown(thing, around, dt)
   // The engine keeps what is given to a body at rest, and lets it all go when it wakes: what lies in balance is left alone.
   if (thing.asleep) return
+  rolled(thing, around.gravity, around.metre, dt)
   pulled(thing, pulls, dt)
-  if (thing.pushes) sum.addScaledVector(thing.pushes, (around.metre * dt) / thing.kilos)
   thing.fresh = false
+  // Spread over the step as its weight is: all at once at its beginning, what was held up in the air rose by some centimetres a second.
+  rigid.resetForces(false)
+  if (thing.pushes) rigid.addForce(felt.copy(thing.pushes).multiplyScalar(around.metre), false)
   if (sum.lengthSq() > 0) rigid.applyImpulse(sum.multiplyScalar(thing.kilos), false)
   if (turn.lengthSq() > 0) rigid.applyTorqueImpulse(turn, false)
 }

@@ -41,6 +41,79 @@ describe('how four legs walk', () => {
   })
 })
 
+describe('who runs from a fire that is on more than one side', () => {
+  it('keeps going one way, and does not run to and fro between the flames', () => {
+    let time = 0
+    // The nearest flame of the moment is now on one side, now on the other, as in a ring that closes.
+    const alarm = (x: number) => ({ x: x + (Math.floor(time * 2) % 2 ? 6 : -6), z: 8, gone: false })
+    const h = herd({ count: 1, spread: 0.1 }, { field: { alarm, shaking: () => false, scorched: () => false } } as unknown as Partial<LabSceneShares>)
+    h.run(0.05)
+    const from = { ...h.members[0]! }
+    for (; time < 6; time += 0.05) h.run(0.05)
+    expect(Math.hypot(h.members[0]!.x - from.x, h.members[0]!.z - from.z)).toBeGreaterThan(20)
+  })
+  it('still turns from a danger that comes to stand in its way', () => {
+    let ahead = -10
+    const h = herd({ count: 1, spread: 0.1 }, { field: { alarm: (x: number, z: number) => ({ x: x + ahead, z, gone: false }), shaking: () => false, scorched: () => false } } as unknown as Partial<LabSceneShares>)
+    h.run(3)
+    const far = h.members[0]!.x
+    ahead = 10
+    h.run(4)
+    expect(h.members[0]!.x).toBeLessThan(far - 5)
+  })
+})
+
+describe('knees', () => {
+  it.each(BEINGS.filter((k) => k !== 'bird'))('%s folds each of its legs once, half way up, in step with its hip', (kind) => {
+    const { joint, knee, position } = bodyOf(kind).attributes
+    const legs = new Map<number, Set<number>>()
+    for (let i = 0; i < knee!.count; i++) {
+      if (!knee!.getZ(i)) continue
+      expect(position!.getY(i)).toBeLessThan(knee!.getY(i) + 0.3 * joint!.getY(i))
+      expect(knee!.getY(i) / joint!.getY(i)).toBeCloseTo(0.52, 1)
+      legs.set(joint!.getW(i), (legs.get(joint!.getW(i)) ?? new Set()).add(Math.sign(knee!.getZ(i))))
+    }
+    expect(legs.size).toBe(kind === 'person' ? 2 : 4)
+    for (const ways of legs.values()) expect(ways.size).toBe(1)
+  })
+  it('lies along the slope it stands on, whichever way it looks', () => {
+    const h = herd({ kind: 'cow', count: 6, spread: 20, ground: (x, z) => 0.3 * x - 0.1 * z })
+    h.run(12)
+    for (const m of h.members) {
+      expect(m.rises).toBeCloseTo(0.3 * Math.cos(m.turn) + 0.1 * Math.sin(m.turn), 1)
+      expect(m.leans).toBeCloseTo(0.3 * Math.sin(m.turn) - 0.1 * Math.cos(m.turn), 1)
+    }
+  })
+})
+
+describe('a herd', () => {
+  const middle = (h: ReturnType<typeof herd>) => [0, 1].map((k) => where(h).reduce((sum, at) => sum + at[k]!, 0) / h.members.length) as [number, number]
+  const far = (h: ReturnType<typeof herd>) => { const [x, z] = middle(h); return h.members.reduce((sum, m) => sum + Math.hypot(m.x - x, m.z - z), 0) / h.members.length }
+  it('grazes together, and goes on together to another place within its own', () => {
+    const h = herd({ kind: 'deer', count: 12, spread: 80 })
+    h.run(1)
+    const first = middle(h)
+    let went = 0
+    for (let t = 0; t < 60; t++) {
+      h.run(5)
+      const at = middle(h)
+      went = Math.max(went, Math.hypot(at[0] - first[0], at[1] - first[1]))
+      expect(far(h)).toBeLessThan(30)
+      for (const m of h.members) expect(Math.hypot(m.x, m.z)).toBeLessThan(90)
+    }
+    expect(went).toBeGreaterThan(20)
+  })
+  it('takes fright together', () => {
+    const h = herd({ kind: 'sheep', count: 12, spread: 60 })
+    h.run(1)
+    const { x, z } = h.members[0]!
+    const before = where(h)
+    h.flee(x, z, 0.01)
+    h.run(3)
+    expect(h.members.filter((m, i) => Math.hypot(m.x - before[i]![0]!, m.z - before[i]![1]!) > 4).length).toBeGreaterThan(9)
+  })
+})
+
 describe('fx.life', () => {
   it('goes about its place, on the ground, and not far from it', () => {
     const h = herd({ kind: 'person', count: 20, at: [10, 5], spread: 8, ground: (x) => x * 0.1 })

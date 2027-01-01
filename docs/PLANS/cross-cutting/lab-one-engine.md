@@ -205,12 +205,17 @@ the law holds for all of them; no number is tuned to one picture. As in the gene
 **Looked at in the browser:** all 11 forms, 9 climates and 5 places, a coast city in rain with a wave, storm, blizzard and dust: no errors, 60 pictures a second on the desktop chip; seven of them at phone size, the same. Script for
 the water per frame, before and after: a wave 6.0 to 3.0 ms, at phone size 4.5 to 2.5, a dam 6.1 to 3.5 (Node on the desktop, three runs each, the same within 0.1).
 
+## The known limits taken away (2027-01-01)
+
+What the handoff listed as known limits, and what a second sweep found beside it; the contract is SPEC-003 2.205. Each is a rule of the engine with a test where it can be told without a picture. Looked at in the browser: 29 pages on the desktop
+chip (60 pictures a second, no errors, before the last three changes: opening view, light of the moon's ground, fire front) and nine at phone size (59 to 60); with the processor slowed four times a volcano, a tsunami, a flood, a snowed-in town and a forest fire kept 60.
+
 ## Remaining Work
 
 0. Laws still without a test: how high a flood may run up, that water is neither made nor lost beside its edges, the extent of the water, and the looks (smoke, sky, relief), which were judged by eye.
 
 1. A look on a real phone and in Safari, and a build by a real model with the new prompt. Only the owner can.
-2. Seen in pictures and left: the forest fire page's smoke is one dark ball (the page sets it); a small patch of sea colour on a steep bank of the
+2. Known limits of 2.206 (contract: SPEC-003 2.206; laws `laws/spread.test.ts`, `laws/roads.test.ts`, `physics/real.test.ts`): see [the handoff](lab-owner-fixes-handoff-2026-12-31.md). Seen in pictures and left: a small patch of sea colour on a steep bank of the
    tsunami scene after its wave.
 3. Older reports, not built: a camera can enter a building, flames look small from far off, a meteor ruin is dim, snow has no depth on roofs.
 4. `stage.onPress` and grabbing and throwing: ask first.

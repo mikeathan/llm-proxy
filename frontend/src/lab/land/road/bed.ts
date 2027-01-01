@@ -1,4 +1,6 @@
 import type { BufferGeometry } from 'three'
+import type { LabRoadsMade } from '../../../types/lab/land'
+import { surfaceOf } from './surface'
 
 // A road goes with the ground it lies on (ADR-0195): where a crater is dug the road is torn away in it and bends over its rim, and does not hang over the hole.
 
@@ -9,12 +11,18 @@ export function bedOf(heightAt: (x: number, z: number) => number, metreOf: () =>
   let road: BufferGeometry | null = null
   let first: Float32Array | null = null
   let moved = false
+  let surface: ReturnType<typeof surfaceOf> | null = null
   const write = () => {
     road!.attributes.position!.needsUpdate = true
     road!.computeVertexNormals()
   }
   return {
-    lay(geometry: BufferGeometry) {
+    /** The ground with the roads on it. */
+    heightAt: (x: number, z: number) => (surface ? surface.heightAt(x, z) : heightAt(x, z)),
+    /** Whether a place is on a road, or within so far of its edge. */
+    on: (x: number, z: number, room?: number) => surface?.on(x, z, room) ?? false,
+    lay({ geometry, steps }: LabRoadsMade) {
+      surface = surfaceOf(steps, heightAt)
       road = geometry
       first = (geometry.attributes.position!.array as Float32Array).slice()
       moved = false
@@ -27,7 +35,8 @@ export function bedOf(heightAt: (x: number, z: number) => number, metreOf: () =>
         const far = Math.hypot(at.getX(i) - x, at.getZ(i) - z) / radius
         if (far < THROWN) met.push([i, far, heightAt(at.getX(i), at.getZ(i))])
       }
-      dig()
+      if (surface) surface.dug(x, z, TORN * radius, THROWN * radius, dig)
+      else dig()
       if (!at || !met.length) return
       for (const [i, far, before] of met) {
         const now = heightAt(at.getX(i), at.getZ(i))
@@ -39,6 +48,7 @@ export function bedOf(heightAt: (x: number, z: number) => number, metreOf: () =>
     reset() {
       if (!road || !first || !moved) return
       moved = false
+      surface?.reset()
       ;(road.attributes.position!.array as Float32Array).set(first)
       write()
     },

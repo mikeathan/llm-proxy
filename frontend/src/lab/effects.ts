@@ -23,6 +23,7 @@ import { shade } from './stage/shade'
 import { vec } from './vec'
 import { seenBy } from './stage/tones'
 import { ruinsOf } from './events/ruin'
+import { coverOf } from './water/cover'
 import { standingIn } from './water/standing'
 import { washOf } from './water/washaway'
 import { DRY, filmOf, shallowWater } from './water/water'
@@ -40,7 +41,7 @@ const SKY_VERTEX = `
 varying vec3 way;
 void main() { way = position; vec4 at = projectionMatrix * vec4(mat3(viewMatrix) * position, 1.0); gl_Position = at.xyww; }`
 const SKY_FRAGMENT = `
-uniform sampler2D grain; uniform vec3 top; uniform vec3 horizon; uniform vec3 sun; uniform vec3 sunColor; uniform float clouds; uniform float stars; uniform float time; uniform float disc; uniform float flash; uniform vec3 flashFrom; uniform float below;
+uniform sampler2D grain; uniform vec3 top; uniform vec3 horizon; uniform vec3 sun; uniform vec3 sunColor; uniform float clouds; uniform float stars; uniform float time; uniform float disc; uniform vec3 ground; uniform float flash; uniform vec3 flashFrom; uniform float below;
 varying vec3 way;
 // How thick the cloud is over a place of its sheet: great heaps, broken into smaller ones, with a ragged edge.
 float cloudAt(vec2 p) {
@@ -75,7 +76,7 @@ void main() {
   }
   colour += vec3(0.5, 0.56, 0.8) * flash * 0.05;
   // As a light it is paler than it looks, and the ground throws some of it back (skyLight.ts).
-  if (disc < 0.5) { colour = mix(vec3(dot(colour, vec3(0.3, 0.5, 0.2))), colour, 0.3); if (d.y < 0.0) colour = mix(colour, vec3(dot(horizon, vec3(0.33))) * vec3(0.62, 0.56, 0.46), min(1.0, -d.y * 5.0)); }
+  if (disc < 0.5) { colour = mix(vec3(dot(colour, vec3(0.3, 0.5, 0.2))), colour, 0.3); if (d.y < 0.0) colour = mix(colour, max(ground, vec3(dot(horizon, vec3(0.33))) * vec3(0.62, 0.56, 0.46)), min(1.0, -d.y * 5.0)); }
   gl_FragColor = vec4(colour, 1.0);${FINISH}
 }`
 
@@ -99,7 +100,7 @@ function sky(stage: LabStage, options: LabSkyOptions = {}) {
   }
   const material = new ShaderMaterial({
     vertexShader: SKY_VERTEX, fragmentShader: SKY_FRAGMENT, side: BackSide, depthWrite: false,
-    uniforms: { grain: { value: noisePicture() }, top: { value: air.top }, horizon: { value: air.horizon }, sun: { value: air.sun }, sunColor: { value: air.sunColor }, clouds: { value: clouds }, stars: { value: stars }, time: { value: 0 }, disc: { value: 1 }, flash: { value: 0 }, flashFrom: { value: new Vector3(0, 1, 0) }, below: { value: 1 } },
+    uniforms: { grain: { value: noisePicture() }, top: { value: air.top }, horizon: { value: air.horizon }, sun: { value: air.sun }, sunColor: { value: air.sunColor }, clouds: { value: clouds }, stars: { value: stars }, time: { value: 0 }, disc: { value: 1 }, flash: { value: 0 }, flashFrom: { value: new Vector3(0, 1, 0) }, below: { value: 1 }, ground: { value: new Color(0, 0, 0) } },
   })
   const mesh = new Mesh(new SphereGeometry(1, 32, 20), material)
   mesh.frustumCulled = false
@@ -124,7 +125,7 @@ function sky(stage: LabStage, options: LabSkyOptions = {}) {
   const lit = lightBySky(stage, material, mesh.geometry)
   const changing = changingSky(stage, { follow: lit.follow, air, clouds: uniforms.clouds as { value: number }, stars: uniforms.stars as { value: number } })
   ;(stage.scene.userData as LabSceneShares).sky = changing
-  return { mesh, uniforms, ...changing }
+  return { mesh, uniforms, change: changing.change, reset: changing.reset }
 }
 
 const WATER_VERTEX = `
@@ -234,6 +235,12 @@ void main() {
   float light = 0.35 + 0.65 * max(dot(n, sun), 0.0);
   float through = pow(max(0.0, dot(view, -sun) * 0.5 + 0.5), 3.0) * smoothstep(0.1, 0.8, 1.0 - n.y) + max(0.0, 1.0 - n.y) * 0.5;
   vec3 body = mix(shallow, deep, thick) * light + shallow * through * 0.7;
+  // The face of a great wave stands before the eye like a wall: it mirrors the dark sea before it and no sky, and one looks into the water. Under a grey sky
+  // nothing else told a wave of twelve metres from a flat sea.
+  float lean = length(up.xz) / max(up.y, 0.05);
+  float wall = smoothstep(0.06, 0.3, lean) * smoothstep(0.6, 2.5, depth) * (1.0 - flooding);
+  body *= 1.0 - 0.5 * wall;
+  mirror = mix(mirror, deep * (0.4 + 0.6 * light), 0.85 * wall);
   // Its edge is as ragged as the water is.
   float dirt = clamp(vMud * 1.25 + (lace - 0.55) * 1.6 * (1.0 - vMud) * step(0.02, vMud), 0.0, 1.0);
   // Muddy water is no flat paint: it swirls in clouds of soil, and is darker where it is deep.
@@ -309,7 +316,7 @@ function water(stage: LabStage, options: LabWaterOptions = {}) {
   const shares = stage.scene.userData as LabSceneShares
   const wreckage = flow && wreckageOn(stage.scene)
   const wash = flow && washOf(stage, wreckage!.spill)
-  const standing = flow && standingIn(stage.scene, flow.block)
+  const standing = flow && standingIn(stage.scene, flow.block, () => coverOf(flow, size, n, shares))
   const breaks = flow && frontSpray(stage)
   if (flow) ruinsOf(stage)
   // What stands in the water asks here: the cars of fx.city, which is a part of its own.
@@ -382,6 +389,7 @@ function water(stage: LabStage, options: LabWaterOptions = {}) {
   let now = 0
   let drawn = false
   let boiled = 0
+  let dug = 0
   /** Whether there is none left. Where there is no air it spits as it boils, and then it is gone: nothing floats or wades in it. */
   function boils(dt: number): boolean {
     const was = boiled
@@ -411,6 +419,9 @@ function water(stage: LabStage, options: LabWaterOptions = {}) {
       if (shares.gravity) flow.gravity = shares.gravity
     }
     if (drawn) standing?.step(dt, time)
+    // Water runs into a crater, and off what was thrown up.
+    const holes = (shares.land?.dug ?? 0) + (shares.city?.ground.dug ?? 0)
+    if (holes !== dug) { dug = holes; flow?.redig() }
     flow?.advance(dt)
     wash?.step(dt)
     // A calm sea is as it was drawn: it is not worked out again, nor sent to the card.

@@ -1,9 +1,9 @@
 ---
 id: SPEC-003
 title: Admin UI (formerly Discovery Panel)
-version: "2.204"
+version: "2.206"
 status: stable
-last_updated: 2026-12-31
+last_updated: 2027-01-01
 constitution_references: []
 related_specs: [SPEC-006, SPEC-007, SPEC-008]
 supersedes:
@@ -13,6 +13,18 @@ supersedes:
 
 ## Changelog
 
+- **2.206 (2027-01-01)** — **The Lab: water that spreads evenly, roads that are ground, and nothing that flies through a loose thing (amends 2.205; plan `lab-one-engine`).** (a) *Water.* It carries its momentum both along and across its way, so it spreads in a circle and not a star. What it runs over
+  counts: pavement, sand, grass, rock, snow, wood and houses each hold it back, and sand drinks it. A crater dug under it while it runs is filled by it. The white of a flood is at its front only. (b) *Roads.* A road is built level on banks and is the ground for what walks, rolls, lies or flows there; a bridge
+  is solid. Where roads meet or lie over each other they have one height. No road is cut off for its length, turns tighter than it is wide, climbs in steps, cuts the corner of what the page built, or stands higher over its ground than a bank can be. (c) *Towns.* A road leaves a city straight on from a street, on
+  each side by the farthest that leads to gentle ground. The streets of a village are drawn in one piece, and a road that comes in goes on to the first of them and down to its level. No house stands in a road's bank. (d) *Physics.* Nothing loose is flown through, however fast, also where both are fast.
+  What moves slowly goes on moving; what floats lies as deep as it weighs, by its real height; what rolls comes to rest; pieces weigh together what the whole weighed. (e) *Land and models.* Ground goes on beyond the square without bars; a volcano's shore is no wall; the hull of a ship is smooth and the fronds of a palm
+  reach their tips.
+- **2.205 (2027-01-01)** — **The Lab: the known limits of 2.204 taken away (amends 2.204; plan `lab-one-engine`).** (a) *Life.* People and animals bend their knees, stand on the slope they are on, and take longer steps as
+  they run. Grazing animals keep together as a herd, go on to another place together, and take fright together. Who is ringed by fire keeps going one way. (b) *Weather.* Rain and snow draw a blue sky over with cloud, and give it back.
+  Snow and wet lie on the houses of a city too, by the smooth slope of what they lie on; puddles stand only on near-level ground. (c) *Water* goes round the houses of a city and of a land, where they are at least two of its squares
+  wide, until each is down. The face of a great wave is dark. (d) *Land.* High mountains have a tree line. No road climbs a cliff: a street that ends at one is a blind end. Nothing as high as a tree is planted in the line of sight of the
+  opening view; what is planted stays. Ground, rock and leaves are fine from near. A wildfire is a bright front with embers and smoke behind it, and runs faster over grass than through a wood. (e) *Ruin.* Houses a page built raise dust as
+  they fall; no house does in water or without air. (f) *Light.* Sunlit ground throws light back, so metal on the moon is not black. The picture of an `fx.surface` is laid again and again over a wide flat ground, unless the page says how often.
 - **2.204 (2026-12-31)** — **The Lab: rules in metres and proportions, held by laws over generated scenes (amends 2.203; plan `lab-one-engine`).** (a) *Water.* It loses speed on dry land by the depth and the
   scene's metre, soaks only where it nearly stands, and a wave breaks white by its slope against its own speed, not by a size in units. A flood goes on over the land beyond the water's square. A lake never stands above the lowest way over its dam, whatever tower is on it. A lake that its hills do not
   close in is lowered until they do. Water made before a city or a sky takes both on. (b) *City on a land* (`ground: false`): the order of the calls makes no difference; ground is made where the land bears less than a third of it;

@@ -7,6 +7,8 @@ import type { LabPlace as Place, LabRoadWays, LabRouteSpec } from '../../../type
 const GRID = 192
 /** A road that climbs so steeply costs twice as much as a level one, and one that climbs steeper than the second is taken only where there is no other way. */
 const [EASY, STEEPEST, NO_OTHER] = [0.07, 0.32, 40]
+/** Steeper than this, as height over way, is a cliff, and no road climbs it at all. */
+export const CLIFF = 0.6
 /** The widest water a road is taken over, in metres, and what going over it costs against land. */
 const [BRIDGED, WET_COST] = [100, 12]
 /** Where so few squares or fewer span the widest water, they are too coarse to tell its width by: it is measured at the shore, so many times over that width. */
@@ -82,6 +84,7 @@ export function waysOf({ metre, level, heightAt, blocked }: LabRouteSpec, half: 
     // A bridge goes from bank to bank, whatever the bed under it does.
     if (wet[from] || wet[to]) return long * WET_COST * share
     const grade = Math.abs(height[to]! - height[from]!) / long
+    if (grade > CLIFF) return Infinity
     return long * (1 + (grade / EASY) ** 2) * (grade > STEEPEST ? NO_OTHER : 1) * share
   }
 
@@ -128,8 +131,10 @@ export function waysOf({ metre, level, heightAt, blocked }: LabRouteSpec, half: 
           if (a < 0 || b < 0 || a >= n || b >= n) continue
           const next = b * n + a
           if (done[next] === search || (next !== to && !passable(next))) continue
+          // Aslant only where nothing stands on either side, or the way cuts the corner of what is built there.
+          if (k > 3 && next !== to && at !== from && !(passable(z * n + a) && passable(b * n + x))) continue
           const sum = here + cost(at, next, k < 4 ? 1 : Math.SQRT2)
-          if (seen[next] === search && sum >= best[next]!) continue
+          if (sum === Infinity || (seen[next] === search && sum >= best[next]!)) continue
           best[next] = sum
           before[next] = at
           seen[next] = search

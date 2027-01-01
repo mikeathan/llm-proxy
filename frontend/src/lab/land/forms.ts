@@ -162,6 +162,9 @@ function oldAt(u: number, v: number, seed: number) {
   return OLD.high * Math.max(0, up ** 1.1 - fallen) * (1 - 0.6 * valleys(x, z, seed + 4, 3.5) * smooth(0.03, 0.09, off))
 }
 
+/** How far out the shore of a volcanic island may lie along its square's sides, and over how much it is drawn in to that. */
+const [ENDS, EASES] = [0.457, 0.022]
+
 function volcanoOf(peak: number, seed: number, by: Shaped): Height {
   const turn = 0.25 * noise(seed, 0.5, 2.5, 2)
   return (u, v) => {
@@ -173,7 +176,10 @@ function volcanoOf(peak: number, seed: number, by: Shaped): Height {
     const long = 0.47 * 0.38 / Math.hypot(0.38 * Math.cos(way - turn * 0.5), 0.47 * Math.sin(way - turn * 0.5))
     const bays = noise(Math.cos(way) * 2.6 + seed, Math.sin(way) * 2.6, seed * 0.37, 3) * 0.24 * by.rough
     const reach = (long + 0.04 * Math.max(...spurs.map((a) => Math.exp(-((a / 0.3) ** 2)))) + 0.04 * fan) * (1 + bays)
-    const d = Math.min(0.485 - Math.max(Math.abs(u), Math.abs(v)), reach + wander(u, v, seed + 3, 8) * 0.07 * by.rough - off)
+    // Drawn in before the edge of the square, by more the farther it would go beyond, and wandering all the same: cut off there, every third side was a straight wall.
+    const most = ENDS / Math.hypot(Math.cos(way) ** 2, Math.sin(way) ** 2) ** 0.5
+    const drawn = -EASES * Math.log(Math.exp(-reach / EASES) + Math.exp(-most / EASES))
+    const d = Math.min(0.49 - Math.max(Math.abs(u), Math.abs(v)), drawn + wander(u, v, seed + 3, 8) * 0.07 * by.rough - off)
     const clear = smooth(MOUTH * 1.5, 0.15, off)
     const worn = 1 - 0.3 * valleys(u, v, seed, 6) * clear
     const cone = 0.85 * Math.max(0, 1 - off / CONE) ** 1.6
@@ -301,7 +307,7 @@ export function formShape(form: LabLandForm, size: number, level: number, seed: 
     beyond: horizon ? (x, z) => size * horizon(x / size, z / size) : undefined,
     around,
     // A height that is said everywhere goes on as it says: an edge that is high was drawn out into bars.
-    endless: form === 'coast' || dry,
+    endless: form === 'coast' || form === 'lake' || form === 'river' || dry,
     dry,
     inner: form === 'lake' ? [0, 0] : form === 'river' ? [0, course(0, seed) * size] : undefined,
     snow: form === 'mountains' ? high * SNOWY : undefined,

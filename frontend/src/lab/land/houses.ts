@@ -37,9 +37,9 @@ function windows(w: number, d: number, storeys: number, across: number, shutters
       continue
     }
     out.push(box(x, y, z, 1.25, 1.4, 0.1, FRAME), box(x, y + 0.1, z, 1.05, 1.2, 0.16, WINDOW))
-    out.push(box(x, y + 0.1, z, 0.07, 1.2, 0.2, FRAME), box(x, y + 0.7, z, 1.05, 0.07, 0.2, FRAME))
+    out.push(box(x, y + 0.08, z, 0.07, 1.24, 0.2, FRAME), box(x, y + 0.7, z, 1.09, 0.07, 0.19, FRAME))
     out.push(box(x, y - 0.12, z, 1.45, 0.12, 0.36, STONE), box(x, y + 1.4, z, 1.4, 0.18, 0.2, STONE))
-    if (shutters >= 0) for (const hand of [-1, 1]) out.push(box(x + hand * 0.87, y, z, 0.42, 1.4, 0.22, SHUTTERS[shutters % SHUTTERS.length]!))
+    if (shutters >= 0) for (const hand of [-1, 1]) out.push(box(x + hand * 0.83, y, z, 0.38, 1.4, 0.22, SHUTTERS[shutters % SHUTTERS.length]!))
   }
   return out
 }

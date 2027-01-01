@@ -1,8 +1,9 @@
-import type { Scene } from 'three'
+import { Matrix4, type Scene } from 'three'
 import type { LabSceneShares, LabWaterWall } from '../../types/lab'
 import type { LabSolid } from '../../types/lab/solids'
 import { holds } from '../physics/dams'
 import { solidsOf } from '../field/solids'
+import { GONE } from '../land/stand/states'
 
 // What a page stands in flowing water holds it back and is gone round, though the page says nothing of it: a house, a wall, a rock. What it gave to a world does
 // so already (physics/dams.ts), and what moves or floats does not.
@@ -16,18 +17,63 @@ const THICK = 1
 /** A post narrower than this share of a cell is gone round unseen: the water is worked out so coarsely that it would stand there as a tower. */
 const POST = 0.5
 
+/** A house of the library's own is gone round where it is so many cells wide both ways: a smaller one would close the street beside it too. */
+const HOUSE = 2
+/** With less than this share of its height left it is a heap, which water runs through. */
+const HEAP = 0.4
+
+const place = new Matrix4()
 const given = (s: LabSolid) => { for (let o = s.of ?? null; o; o = o.parent) if (o.userData.inWorld) return true; return false }
 
-export function standingIn(scene: Scene, block: NonNullable<LabSceneShares['barrier']>) {
+/** `lie` is called when it is known what lies and grows on the land, and when that has changed. */
+export function standingIn(scene: Scene, block: NonNullable<LabSceneShares['barrier']>, lie: () => void = () => {}) {
   const shares = scene.userData as LabSceneShares
   const solids = solidsOf(scene)
   let held = new Map<LabSolid, LabWaterWall>()
   let [since, seen] = [Infinity, -1]
+  /** The houses of the city and of the land, which speak for themselves (field/solids.ts): each lets the water through once it is down, and stops it again when
+   *  it stands anew. */
+  let houses: { stands: () => boolean; make: () => LabWaterWall; wall: LabWaterWall | null }[] | null = null
+  let [ofCity, ofLand] = [shares.city, shares.land]
+  function found(): NonNullable<typeof houses> {
+    const { size, cells, land } = shares.bed!
+    const cell = size / (cells - 1)
+    const at = (v: number) => Math.max(0, Math.min(cells - 1, Math.round((v + size / 2) / cell)))
+    const out: NonNullable<typeof houses> = []
+    const add = (x: number, z: number, width: number, deep: number, turn: number, high: () => number) => {
+      const tall = high()
+      if (out.length >= MOST || Math.min(width, deep) < HOUSE * cell || Math.max(Math.abs(x), Math.abs(z)) > size / 2 || !(tall > 0)) return
+      out.push({ stands: () => high() > HEAP * tall, wall: null, make: () => block(x, z, width, deep, turn, land[at(z) * cells + at(x)]! + tall, false) })
+    }
+    for (const b of shares.city?.standing ?? []) add(b.x, b.z, b.width, b.depth, b.turn, () => b.height)
+    shares.land?.roots?.(0, 0, size, (root) => {
+      if (root.what !== 'house') return
+      const e = root.place(place).elements
+      const { min, max } = root.shape.boundingBox!
+      add(root.x, root.z, (max.x - min.x) * Math.hypot(e[0]!, e[2]!), (max.z - min.z) * Math.hypot(e[8]!, e[10]!), Math.atan2(-e[2]!, e[0]!), () => (root.state === GONE ? 0 : root.high))
+    })
+    return out
+  }
+  function ownHouses() {
+    if (!houses || ofCity !== shares.city || ofLand !== shares.land) {
+      for (const h of houses ?? []) h.wall?.remove()
+      ;[ofCity, ofLand] = [shares.city, shares.land]
+      houses = found()
+      lie()
+      // What the land plants with the first picture is not there yet.
+      shares.land?.planted?.(() => { ofLand = undefined })
+    }
+    for (const h of houses) {
+      if (h.stands()) h.wall ??= h.make()
+      else if (h.wall) { h.wall.remove(); h.wall = null }
+    }
+  }
   return {
     step(dt: number, time: number) {
       since += dt
       if (since < LOOKS || !shares.bed) return
       since = 0
+      ownHouses()
       solids.fresh(time)
       if (solids.changed === seen) return
       const metre = shares.metre ?? shares.land?.metre ?? 1

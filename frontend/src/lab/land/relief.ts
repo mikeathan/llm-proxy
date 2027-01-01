@@ -24,6 +24,45 @@ const BESIDE = 0.01
 const LEVEL = 0.18
 const UNEVEN = 0.018
 
+/** The edge of the square is known by so many heights a side. What lies beyond it has the mean of a piece of it that grows by this share of the way out, up to half a
+ * side to each hand, and wholly so from here on, in sizes. */
+const [KNOWN, WIDENS, WHOLLY] = [128, 0.7, 0.06]
+/** The heights along the edge, all round, each evened out over a piece of it: drawn out as they are, every bump of the edge became a bar that ran straight to the
+ * horizon. What is land and what is sea are evened out each by itself, and which of them it is goes by how much of the piece is sea. `half` is how far to each hand,
+ * in sides. Worked out when the first is asked for. */
+function rimOf(inside: (x: number, z: number) => number, e: number, level: number) {
+  const all = 4 * KNOWN
+  let sums: { land: Float64Array; sea: Float64Array; wet: Float64Array } | null = null
+  const heightAt = (s: number) => {
+    const t = (s % 1) * 2 * e - e
+    return inside(...([[e, t], [-t, e], [-e, -t], [t, -e]] as const)[Math.floor(s) % 4]!)
+  }
+  const known = () => {
+    const made = { land: new Float64Array(all + 1), sea: new Float64Array(all + 1), wet: new Float64Array(all + 1) }
+    for (let i = 0; i < all; i++) {
+      const y = heightAt(i / KNOWN)
+      made.land[i + 1] = made.land[i]! + Math.max(y, level)
+      made.sea[i + 1] = made.sea[i]! + Math.min(y, level)
+      made.wet[i + 1] = made.wet[i]! + (y < level ? 1 : 0)
+    }
+    return made
+  }
+  const upTo = (of: Float64Array, s: number) => {
+    const [i, turns] = [((s % all) + all) % all, Math.floor(s / all)]
+    const k = Math.floor(i)
+    return turns * of[all]! + of[k]! + (of[k + 1]! - of[k]!) * (i - k)
+  }
+  return (x: number, z: number, half: number) => {
+    sums ??= known()
+    // Each height stands for the piece round it.
+    const s = (x >= e ? (z + e) / (2 * e) : z >= e ? 1 + (e - x) / (2 * e) : x <= -e ? 2 + (e - z) / (2 * e) : 3 + (x + e) / (2 * e)) * KNOWN + 0.5
+    const wide = Math.max(1, half * KNOWN)
+    const mean = (of: Float64Array) => (upTo(of, s + wide) - upTo(of, s - wide)) / (2 * wide)
+    const wet = smooth(0.35, 0.65, mean(sums.wet))
+    return { y: wet === 1 ? mean(sums.sea) : wet === 0 && level === -Infinity ? mean(sums.land) : mean(sums.land) * (1 - wet) + mean(sums.sea) * wet, wet }
+  }
+}
+
 interface ReliefOptions { size: number; height?: ((x: number, z: number) => number) | undefined; level: number | null; around: LabAround; seed: number; /** 0 to 1. */ pits?: number; /** How high the dunes stand, in sizes, where the page gave no height. */ dunes?: number | undefined; /** What stands beyond the square on top of the land that goes on. */ beyond?: ((x: number, z: number) => number) | undefined; /** The height is said everywhere, and goes on as it says. */ endless?: boolean | undefined }
 
 const known = (v: unknown) => (typeof v === 'number' && Number.isFinite(v) ? v : 0)
@@ -68,6 +107,7 @@ export function reliefOf(options: ReliefOptions): (x: number, z: number) => numb
   const { size, height, level, around, seed, pits = 0, dunes = 0, beyond, endless } = options
   const inside = height ? (x: number, z: number) => known(height(x, z)) : ownHeight(options)
   const e = size / 2
+  const rim = rimOf(inside, e, level ?? -Infinity)
   const { rolls, peaks } = RISES[around]
   const atLevel = (h: number) => level !== null && Math.abs(h - level) < AT_LEVEL * size
   /** A floor drawn flat at the sea's level, and not a beach that passes it here. */
@@ -85,9 +125,13 @@ export function reliefOf(options: ReliefOptions): (x: number, z: number) => numb
     if (endless) return inside(x, z)
     const off = Math.hypot(x - ex, z - ez) / size
     if (!off) return edge
-    const dry = level === null ? 1 : smooth(level, level + 0.02 * size, edge)
+    const evened = rim(ex, ez, Math.min(0.5, off * WIDENS))
+    const far = smooth(0, WHOLLY, off)
+    const goes = edge + (evened.y - edge) * far
+    const dry = level === null ? 1 : smooth(level, level + 0.02 * size, goes)
     // A floor drawn at the very level of the sea is its floor (water.ts holds it for one as well): left there, it showed as a sandbar out to the horizon.
-    const sinks = around === 'sea' || (level !== null && edge < level + AT_LEVEL * size) ? (off * SINKS + (drawnFlat(ex, ez, edge) ? SHELF : 0)) * size : 0
+    const wet = around === 'sea' ? 1 : level === null ? 0 : atLevel(edge) ? 1 : (edge < level ? 1 : 0) * (1 - far) + evened.wet * far
+    const sinks = wet * (off * SINKS + (drawnFlat(ex, ez, edge) ? SHELF : 0)) * size
     const [u, v] = [x / size, z / size]
     const roll = 0.5 + 0.5 * noise(u * 0.8 + seed * 1.7, 2.5, v * 0.8, 4)
     let up = rolls * roll * smooth(FROM, FULL, off)
@@ -96,7 +140,7 @@ export function reliefOf(options: ReliefOptions): (x: number, z: number) => numb
       const ridge = 1 - Math.abs(noise(u * 0.42 + seed, 7.5, v * 0.42, 5))
       up += peaks * ridge ** 3 * (0.45 + 0.55 * roll) * smooth(0.7, 3.4, off)
     }
-    return edge - sinks + dry * up * size + (beyond ? beyond(x, z) * smooth(0.2, 0.7, off) : 0)
+    return goes - sinks + dry * up * size + (beyond ? beyond(x, z) * smooth(0.2, 0.7, off) : 0)
   }
   return (x, z) => land(x, z) + drifts(x, z)
 }

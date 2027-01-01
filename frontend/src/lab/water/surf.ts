@@ -33,6 +33,8 @@ const SHOAL = 0.2
 /** A thin sheet that pours down ground steeper than this is not drawn white: it showed as stripes down every hill. */
 const HILL = [0.2, 0.45] as const
 const SHEET = 25
+/** Its front is so many cells deep: farther behind it a flood is brown, and white only where it breaks. All of it was white, as a field of snow. */
+const FRONT = 3
 /** So many cells each way are looked at to tell how far ashore a place lies. */
 const ROUND = 2
 
@@ -67,6 +69,17 @@ export function carriedBy(flow: LabFlowingWater, n: number, tops: Float32Array, 
   }
   const shoal = SHOAL * rest.reduce((most, d) => Math.max(most, d), DRY)
   const sea = rest.some((d) => d > DRY)
+  /** How near the front of the water a cell is: 1 beside dry ground, and nothing FRONT cells in from it. */
+  const fronts = new Float32Array(n * n)
+  function findFronts(film: number) {
+    for (let i = 0; i < fronts.length; i++) fronts[i] = depth[i]! > film ? 0 : 1
+    for (let way = 0; way < 2; way++) {
+      const step = way ? n : 1
+      const less = 1 / FRONT
+      for (let i = step; i < fronts.length; i++) fronts[i] = Math.max(fronts[i]!, fronts[i - step]! - less)
+      for (let i = fronts.length - 1 - step; i >= 0; i--) fronts[i] = Math.max(fronts[i]!, fronts[i + step]! - less)
+    }
+  }
   /** Each cell takes the foam and the mud that were where its water came from. Written out number by number, like all that goes over every cell of every picture. */
   function along(dt: number) {
     wasFoam.set(foam)
@@ -106,6 +119,7 @@ export function carriedBy(flow: LabFlowingWater, n: number, tops: Float32Array, 
       // poured onto a dry floor, or let out of a tank, stays clear.
       const waters = sea || (natural() && flow.start.some((d) => d > DRY))
       const { film, gravity, land, start, level } = flow
+      if (waters) findFronts(film)
       for (let i = 0; i < depth.length; i++) {
         const d = depth[i]!
         stain[i] = rest[i] === 0 && d > film ? Math.min(1, stain[i]! + d / film * dt * inland) : stain[i]! * stained
@@ -144,7 +158,7 @@ export function carriedBy(flow: LabFlowingWater, n: number, tops: Float32Array, 
         const body = Math.min(1, d / (3 * film)) * (1 - sheet)
         const scour = Math.max(0, 1 - rest[i]! / shoal) * Math.min(1, Math.max(0, speed / flow.metre - SCOURS) / 3) * body
         const flooded = waters && rest[i] === 0 && start[i]! <= DRY
-        const lead = flooded && inside ? share(pace - LEADS, LEADING) * LEAD * ashore[i]! : 0
+        const lead = flooded && inside ? share(pace - LEADS, LEADING) * LEAD * ashore[i]! * fronts[i]! : 0
         foam[i] = Math.min(MOST_FOAM, Math.max(foam[i]! * foamKept * (1 - sheet), Math.min(MOST_FOAM, breaks + races + lead) * body))
         const soil = flooded ? Math.max(share((land[i]! - level) / film - SAND, SOIL), share(d / film - DEEP, DEEPER)) : 0
         const silted = soil * SILTED * Math.min(1, d / (SILTS * film)) * (1 - sheet)
