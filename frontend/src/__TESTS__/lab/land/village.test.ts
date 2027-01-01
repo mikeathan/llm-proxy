@@ -1,10 +1,13 @@
 import { type InstancedMesh, type Mesh, PerspectiveCamera, Scene, Vector3 } from 'three'
-import { describe, expect, it } from 'vitest'
+import { describe, expect, it, vi } from 'vitest'
 import { land } from '../../../lab/land/land'
 import { FOUNDATION } from '../../../lab/land/sites'
 import { houseOf } from '../../../lab/land/houses'
 import type { LabStage } from '../../../types/lab'
 import type { LabHouse, LabLandOptions } from '../../../types/lab/land'
+
+// A computer that runs all tests at once and counts what they cover takes several times as long.
+vi.setConfig({ testTimeout: 30_000 })
 
 const KINDS: readonly LabHouse[] = ['cottage', 'house', 'church']
 

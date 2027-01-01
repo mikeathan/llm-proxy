@@ -8,6 +8,9 @@ import { worldOf } from '../../lab/physics/world'
 import type { LabStage, LabStep, LabWaterFelt } from '../../types/lab'
 import type { CityPart, CityPlan, CityStyle } from '../../types/lab/city'
 
+// A computer that runs all tests at once and counts what they cover takes several times as long.
+vi.setConfig({ testTimeout: 30_000 })
+
 const options = { park: 0.07, river: false, seed: 7 }
 const box = (x: number, z: number, w: number, d = w) => [x, z, x + w, z, x + w, z + d, x, z + d]
 const part = (rings: number[][], more: Partial<CityPart> = {}): CityPart => ({ rings, base: 0, height: 20, color: -1, ...more })

@@ -11,6 +11,9 @@ import { shapesOf } from '../../../lab/land/shapes'
 import type { LabSceneShares, LabStage, LabStep } from '../../../types/lab'
 import type { LabLandOptions, LabPlant } from '../../../types/lab/land'
 
+// A computer that runs all tests at once and counts what they cover takes several times as long.
+vi.setConfig({ testTimeout: 30_000 })
+
 function setting(options: LabLandOptions = {}, before: (scene: Scene) => void = () => {}) {
   const steps: LabStep[] = []
   const scene = new Scene()
