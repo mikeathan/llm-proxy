@@ -1,6 +1,7 @@
 import { AdditiveBlending, BufferAttribute, BufferGeometry, Color, CustomBlending, DynamicDrawUsage, NormalBlending, OneFactor, OneMinusSrcAlphaFactor, Points, ShaderMaterial, Vector2, Vector3 } from 'three'
 import { noisePicture } from './noise'
 import { selfShade } from './selfShade'
+import { lightOf } from '../sky/daylight'
 import type { LabParticleKind, LabParticleOptions, LabPuff, LabSceneShares, LabStage } from '../../types/lab'
 
 // Smoke, fire, spray and sparks for the Lab's stage: soft, lit puffs with noise in them. They are moved here, on the processor, up to a fixed number, and drawn
@@ -161,8 +162,8 @@ export function particles(stage: LabStage, options: LabParticleOptions = {}) {
     if (stage.sun) {
       material.uniforms.light!.value.copy(stage.sun.position).sub(stage.sun.target.position).transformDirection(stage.camera.matrixWorldInverse)
       // What does not shine of itself has only the light there is: by night it is dim, and in the colour of a low sun it is not white.
-      const { intensity, color } = stage.sun
-      material.uniforms.dim!.value = Math.max(lit, kind.shines ? Math.min(1.1, 0.35 + intensity * 0.3) : Math.min(1.1, 0.1 + intensity * 0.36 * (0.3 * color.r + 0.6 * color.g + 0.1 * color.b)))
+      const { intensity } = stage.sun
+      material.uniforms.dim!.value = Math.max(lit, kind.shines ? Math.min(1.1, 0.35 + intensity * 0.3) : Math.min(1.1, lightOf(stage.sun)))
     }
   }
   stage.scene.add(points)

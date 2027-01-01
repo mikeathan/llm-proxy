@@ -221,11 +221,11 @@ void main() {
     lace = mix(lace, laceAt(q) * 0.65 + laceAt(q * 2.7 + 0.19) * 0.45, 0.75);
   }
   float foam = max(vFoam, ringsAt(place.xz, slope) * 0.9);
-  // Surf rolls up the shore of a sea, and a flood that runs hard over land is white with it.
+  // Surf rolls up the shore of a sea. A flood that runs hard over land is brown with what it carries, and streaked with white: white all over, it lay on a town as snow.
   if (surf > 0.0) foam = max(foam, surf * surfAt(at, ${FAR_OFF.toFixed(1)} - vShore, depth, dot1) * 0.85);
   float flooding = smoothstep(0.05, 0.3, vStain);
   float torrent = flooding * smoothstep(1.0, 6.0, race);
-  if (torrent > 0.0) foam = max(foam, torrent * (0.2 + 0.5 * smoothstep(0.52, 0.75, mix(laceIn(pa * 0.6, dx * 0.6, dy * 0.6), laceIn(pb * 0.6, dx * 0.6, dy * 0.6), turn))));
+  if (torrent > 0.0) foam = max(foam, torrent * (0.55 * smoothstep(0.58, 0.8, mix(laceIn(pa * 0.6, dx * 0.6, dy * 0.6), laceIn(pb * 0.6, dx * 0.6, dy * 0.6), turn))));
   vec2 beyond = side > 0.0 ? swellBeyond(place, far) : vec2(0.0);
   vec3 n = normalize(up - vec3(beyond.x, 0.0, beyond.y) + vec3(slope.x, 0.0, slope.y) + vec3(slope.x, 0.0, slope.y) * vFoam * 2.0);
   float fresnel = 0.02 + 0.98 * pow(1.0 - max(dot(n, view), 0.0), 5.0);
@@ -257,7 +257,7 @@ void main() {
   // Its threads show well before it closes over, while they are wider than a dot of the picture.
   float threaded = smoothstep(0.06, 0.45, foam) * (1.0 - smoothstep(0.004, 0.02, max(abs(dx.x) + abs(dy.x), abs(dx.y) + abs(dy.y))));
   if (threaded > 0.0) white = max(white, mix(laceThreads(pa, dx, dy), laceThreads(pb, dx, dy), turn) * threaded * 0.85);
-  vec3 froth = mix(mix(vec3(0.95), sunColor, 0.35), silt * 1.5, dirt * 0.45) * (0.4 + 0.5 * max(dot(n, sun), 0.0)) * (0.55 + 0.6 * torn);
+  vec3 froth = mix(mix(vec3(0.95), sunColor, 0.35), silt * 1.5, dirt * (0.45 + 0.25 * flooding)) * (0.4 + 0.5 * max(dot(n, sun), 0.0)) * (0.55 + 0.6 * torn);
   colour = mix(colour, froth, white * 0.94);
   colour = mix(colour, horizon, smoothstep(unit * 2.0, unit * 9.0, far) * 0.92);
   // Shallow clean water shows its bed, and so does the thin sheet at the edge of a muddy one.
@@ -316,7 +316,7 @@ function water(stage: LabStage, options: LabWaterOptions = {}) {
   const shares = stage.scene.userData as LabSceneShares
   const wreckage = flow && wreckageOn(stage.scene)
   const wash = flow && washOf(stage, wreckage!.spill)
-  const standing = flow && standingIn(stage.scene, flow.block, () => coverOf(flow, size, n, shares))
+  const standing = flow && standingIn(stage.scene, flow.block, () => coverOf(flow, size, n, shares), flow.narrow)
   const breaks = flow && frontSpray(stage)
   if (flow) ruinsOf(stage)
   // What stands in the water asks here: the cars of fx.city, which is a part of its own.
@@ -442,9 +442,9 @@ function water(stage: LabStage, options: LabWaterOptions = {}) {
     carried?.update(dt)
     if (carried) drift()
     // The front of a flood breaks, and what it brought down floats on it (ADR-0210).
-    if (carried) churn({ n, cell, film: flow!.film, depth: flow!.depth, rest: flow!.rest, runs: carried.runs, tops, gravity: flow!.gravity, foam: carried.foam }, time)
+    if (carried) churn({ n, cell, film: flow!.film, depth: flow!.depth, rest: flow!.rest, runs: carried.runs, tops, gravity: flow!.gravity, foam: carried.foam })
     wreckage?.step(dt)
-    if (carried && dt > 0) breaks?.step(dt, { n, size, cell, film: flow!.film, gravity: flow!.gravity, foam: carried.foam, depth: flow!.depth, runs: carried.runs, tops })
+    if (carried && dt > 0) breaks?.step(dt, { n, size, cell, rest: flow!.rest, film: flow!.film, gravity: flow!.gravity, foam: carried.foam, depth: flow!.depth, runs: carried.runs, tops })
     if (flow) { offCliffs(n, cell, flow.film, flow.depth, tops, hung); ashore(flow.depth) }
     const [places, normals, stains, foams] = [at.array, normal.array, own.stain.array, own.foam.array]
     const [depths, land, floor, film] = flow ? [flow.depth, flow.land, flow.floor, flow.film] : [null, null, null, 0]
@@ -474,7 +474,8 @@ function water(stage: LabStage, options: LabWaterOptions = {}) {
       const wet = !hung[i] && stain > 0 && (deep > DRY ? deep < film && floor[i] === land[i] : onLand(top, land[i]!, cell))
       // Where it is drawn under the land its stain is not: between the two it stood off the ground as a brown sheet.
       stains[i] = wet || deep > DRY ? stain : 0
-      places[3 * i + 1] = wet ? Math.max(top, land[i]!) + cell * STAIN_LIFT : top
+      // Less the deeper it is, or the water jumped by all of that as it grew past a film.
+      places[3 * i + 1] = wet ? Math.max(top, land[i]!) + cell * STAIN_LIFT * (1 - Math.min(1, deep / film)) : top
     }
     // Without a ground that it flows over, nothing but the surface and its foam ever changes: the rest is not sent to the card again.
     for (const a of flow ? [at, normal, ...Object.values(own)] : [at, normal, own.foam]) a.needsUpdate = true

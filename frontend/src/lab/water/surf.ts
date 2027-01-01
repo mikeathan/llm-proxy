@@ -15,6 +15,8 @@ export const FOAM_KEPT = 0.75
 export const MOST_FOAM = 0.85
 /** A flood whose speed is so much of that of its own waves is white at its front, and by so much more it is as white as that gets. */
 const [LEADS, LEADING, LEAD] = [0.35, 0.8, 0.7]
+/** Water on land is thick with soil, and shows so much less white than clean water does: where it only runs fast, and where it breaks. Its front is white all the same. */
+const [MURKY, CLOUDY] = [0.3, 0.55]
 /** Water that runs over dry land faster than this, in metres a second, takes up soil, and lets it settle again slowly. */
 const SCOURS = 1
 const MUD_KEPT = 0.93
@@ -133,6 +135,7 @@ export function carriedBy(flow: LabFlowingWater, n: number, tops: Float32Array, 
         const [runX, runZ] = [runs[2 * i]!, runs[2 * i + 1]!]
         const speed = Math.sqrt(runX * runX + runZ * runZ)
         const pace = speed / Math.sqrt(gravity * d)
+        const flooded = waters && rest[i] === 0 && start[i]! <= DRY
         // Water that runs together breaks; the back of a wave, which runs apart, is as steep at times and smooth.
         const together = -(runs[2 * r]! - runs[2 * l]! + runs[2 * f + 1]! - runs[2 * b + 1]!) / (2 * cell)
         // The outer cells are pushed from outside, which is no breaking.
@@ -145,9 +148,9 @@ export function carriedBy(flow: LabFlowingWater, n: number, tops: Float32Array, 
           const dz = (depth[f]! > DRY ? tops[f]! : top) - (depth[b]! > DRY ? tops[b]! : top)
           const steep = Math.sqrt(dx * dx + dz * dz) / (2 * cell)
           // What only runs together and is flat, such as two streams that meet, does not break.
-          breaks = share(rises - RISES, RISING) * Math.min(1, steep / RISES)
+          breaks = (flooded ? CLOUDY : 1) * share(rises - RISES, RISING) * Math.min(1, steep / RISES)
         }
-        const races = 0.5 * Math.max(0, pace - 1.1)
+        const races = (flooded ? MURKY : 1) * 0.5 * Math.max(0, pace - 1.1)
         // A film that runs off a hill is as steep and as fast, and is no breaking wave.
         let sheet = 0
         if (d < SHEET * film) {
@@ -157,7 +160,6 @@ export function carriedBy(flow: LabFlowingWater, n: number, tops: Float32Array, 
         }
         const body = Math.min(1, d / (3 * film)) * (1 - sheet)
         const scour = Math.max(0, 1 - rest[i]! / shoal) * Math.min(1, Math.max(0, speed / flow.metre - SCOURS) / 3) * body
-        const flooded = waters && rest[i] === 0 && start[i]! <= DRY
         const lead = flooded && inside ? share(pace - LEADS, LEADING) * LEAD * ashore[i]! * fronts[i]! : 0
         foam[i] = Math.min(MOST_FOAM, Math.max(foam[i]! * foamKept * (1 - sheet), Math.min(MOST_FOAM, breaks + races + lead) * body))
         const soil = flooded ? Math.max(share((land[i]! - level) / film - SAND, SOIL), share(d / film - DEEP, DEEPER)) : 0

@@ -1,5 +1,6 @@
 import { particles } from '../looks/particles'
 import { isSmall } from '../small'
+import { boreAt } from './bore'
 import type { LabStage } from '../../types/lab'
 
 // The spray and mist of water that breaks: the front of a tsunami, the rush below a dam, surf on a shore (ADR-0210). The surface alone is a smooth sheet with
@@ -10,15 +11,20 @@ const [WHITE, DEEP, FAST] = [0.3, 4, 0.12]
 /** Places looked at in a step, and the most puffs a second. */
 const [LOOKS, MOST] = [1100, 1100]
 const PUFFS = 2600
+/** What a flood throws up is as brown as it is. */
+const MUDDY = '#a89a84'
 
-interface Flowing { n: number; film: number; foam: Float32Array; depth: Float32Array; runs: Float32Array; gravity: number }
+interface Flowing { n: number; cell: number; film: number; rest: Float32Array; foam: Float32Array; depth: Float32Array; runs: Float32Array; gravity: number }
 
-/** How hard the water breaks at a cell, 0 to 1; 0 where it throws nothing. */
-export function breakingAt({ film, foam, depth, runs, gravity }: Flowing, i: number): number {
+/** How hard the water breaks at a cell, 0 to 1; 0 where it throws nothing. Over land only the front of a flood does: thrown up wherever it ran hard, the spray lay on a flooded
+ * town as a bank of cotton. */
+export function breakingAt(water: Flowing, i: number): number {
+  const { film, foam, depth, rest, runs, gravity } = water
   if (foam[i]! < WHITE || depth[i]! < DEEP * film) return 0
   const speed = Math.hypot(runs[2 * i]!, runs[2 * i + 1]!) / Math.sqrt(gravity * depth[i]!)
   if (speed < FAST) return 0
-  return Math.min(1, ((foam[i]! - WHITE) / 0.4) * (speed / (FAST * 4)) + 0.15)
+  const hard = Math.min(1, ((foam[i]! - WHITE) / 0.4) * (speed / (FAST * 4)) + 0.15)
+  return rest[i]! > 0 ? hard : hard * boreAt(water, i)
 }
 
 export function frontSpray(stage: LabStage) {
@@ -26,7 +32,7 @@ export function frontSpray(stage: LabStage) {
   let puffs: ReturnType<typeof particles> | null = null
   let owed = 0
   return {
-    step(dt: number, water: Flowing & { cell: number; tops: Float32Array; size: number }) {
+    step(dt: number, water: Flowing & { tops: Float32Array; size: number }) {
       const { n, cell, size, depth, runs, tops, gravity } = water
       owed = Math.min(owed + MOST * share * dt, MOST * share * 0.2)
       for (let k = 0; k < LOOKS * share && owed >= 1; k++) {
@@ -41,7 +47,7 @@ export function frontSpray(stage: LabStage) {
         puffs.emit({
           position: [(i % n) * cell - size / 2 + (Math.random() - 0.5) * cell, tops[i]!, Math.floor(i / n) * cell - size / 2 + (Math.random() - 0.5) * cell],
           velocity: [runs[2 * i]! * 0.8, mist ? up * 0.35 : up, runs[2 * i + 1]! * 0.8],
-          scatter: up * 0.3, size: cell * (mist ? 0.45 : 0.18), grow: mist ? 2 : 1.2, life: mist ? 1.6 : 1, opacity: mist ? 0.2 : 0.65,
+          scatter: up * 0.3, size: cell * (mist ? 0.45 : 0.18), grow: mist ? 2 : 1.2, life: mist ? 1.6 : 1, opacity: mist ? 0.2 : 0.65, ...(water.rest[i]! > 0 ? {} : { color: MUDDY }),
         })
       }
     },

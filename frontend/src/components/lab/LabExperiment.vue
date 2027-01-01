@@ -92,13 +92,13 @@ async function change() {
       <div v-if="shown && code" :class="['grid min-w-0 gap-3', compared ? 'lg:grid-cols-2' : '']">
         <div class="flex min-w-0 flex-col gap-1">
           <p v-if="compared" class="m-0 flex min-h-9 items-center text-[length:var(--text-small)] text-muted max-sm:px-3">{{ labVersionName(shown.n) }}</p>
-          <LabFrame ref="frame" :key="`${experiment.id}/${shown.n}`" keys :seed="labSeedOf(experiment.id)" :code="code" :title="experiment.title" :pictured="shown.picture" @fault="stopped" @picture="emit('picture', shown.n, $event)" />
+          <LabFrame ref="frame" :key="`${experiment.id}/${shown.n}`" keys :seed="labSeedOf(experiment.id)" :explains="experiment.purpose === 'explain'" :code="code" :title="experiment.title" :pictured="shown.picture" @fault="stopped" @picture="emit('picture', shown.n, $event)" />
         </div>
         <div v-if="compared" class="flex min-w-0 flex-col gap-1" data-test="lab-compared">
           <p class="m-0 flex min-h-9 items-center justify-between text-[length:var(--text-small)] text-muted max-sm:px-3">{{ labVersionName(compared) }}
             <BaseButton variant="ghost" size="sm" data-test="lab-compare-end" @click="emit('compare', 0)">{{ LAB_COMPARE_END }}</BaseButton>
           </p>
-          <LabFrame v-if="comparedCode" :key="`${experiment.id}/${compared}`" :seed="labSeedOf(experiment.id)" :code="comparedCode" :title="`${experiment.title}, ${labVersionName(compared)}`" pictured />
+          <LabFrame v-if="comparedCode" :key="`${experiment.id}/${compared}`" :seed="labSeedOf(experiment.id)" :explains="experiment.purpose === 'explain'" :code="comparedCode" :title="`${experiment.title}, ${labVersionName(compared)}`" pictured />
         </div>
       </div>
       <LabBuildProgress v-if="building" :key="experiment.id" :experiment="experiment.id" :build="experiment.build" :busy="busy" @stop="emit('stop')" />

@@ -25,7 +25,8 @@ import type { WidgetFault } from "../../types/widgets"
 // until the owner presses Play. One that does not move by itself, or is code with a Start of its own, has no player and only starts again.
 // `seed` shapes its land, city and life wherever its code says none.
 // `pictured` says that the list has a picture of it; one that has none hands its first picture over by itself, once. `keys` says that Space plays and pauses it.
-const props = defineProps<{ code: string; title: string; pictured?: boolean; keys?: boolean; seed?: number }>()
+// `explains`: it is an explanation, whose marks are what it shows, and no scene that is seen as it would be.
+const props = defineProps<{ code: string; title: string; pictured?: boolean; keys?: boolean; seed?: number; explains?: boolean }>()
 const emit = defineEmits<{ fault: [WidgetFault | null]; picture: [Blob] }>()
 
 const library = ref("")
@@ -47,11 +48,14 @@ const inputs = ref<LabInput[]>([])
 /** Whether the experiment would move the camera, and whether the owner lets it. */
 const moving = ref(false)
 const follow = ref(false)
+/** Whether the experiment draws marks over its scene, and whether they are shown. */
+const marked = ref(false)
+const marks = ref(props.explains)
 /** What the experiment writes of itself, shown under the controls and as text. */
 const notes = ref<string[]>([])
 /** What a grown picture hid of the experiment's own words and figures (lab/page/phoneRoom.ts). */
 const figures = ref<string[]>([])
-const hasInputs = computed(() => !!inputs.value.length || moving.value)
+const hasInputs = computed(() => !!inputs.value.length || moving.value || marked.value)
 const beside = ref<InstanceType<typeof LabInputs> | null>(null)
 const playerBar = ref<InstanceType<typeof LabPlayer> | null>(null)
 /** Whether the inputs are shown where they can be put away: over the picture, or on a phone. */
@@ -59,7 +63,7 @@ const unfolded = ref(false)
 const stageful = computed(() => hasStage(props.code))
 /** Whether the frame has told its time, and with it whether it moves. */
 const spoke = ref(false)
-const { most, grow, wide } = usePictureMost(() => [beside.value?.$el, playerBar.value?.$el], () => `${inputs.value.length} ${moving.value} ${unfolded.value} ${spoke.value}`, () => stageful.value && !spoke.value)
+const { most, grow, wide } = usePictureMost(() => [beside.value?.$el, playerBar.value?.$el], () => `${inputs.value.length} ${moving.value} ${marked.value} ${unfolded.value} ${spoke.value}`, () => stageful.value && !spoke.value)
 // A stage is given its room before it is there and shown once it has its size: nothing of the picture or the page moves in front of the owner.
 const room = computed(() => (stageful.value && grow.value && most.value ? most.value + (moves.value || !spoke.value ? LAB_PLAYER_ROOM : 0) : 0))
 const revealed = ref(false)
@@ -91,6 +95,7 @@ function heard(said: LabClock) {
   if (said.fresh) {
     moves.value = said.moves
     if (follow.value) letFollow(true)
+    if (marks.value) showMarks(true)
     spoke.value = true
     revealAfter(LAB_REVEAL_MS)
     if (!props.pictured && !first) first = setTimeout(sendFirst, LAB_PICTURE_AFTER_MS)
@@ -121,11 +126,16 @@ function said(message: LabFrameMessage) {
   else if (message.type === "notes") notes.value = message.notes
   else if (message.type === "figures") figures.value = message.lines
   else if (message.type === "camera") moving.value = true
+  else if (message.type === "marks") marked.value = true
   else picture.heard(message.ask, message.url)
 }
 function letFollow(on: boolean) {
   follow.value = on
   frame.value?.tell({ type: "lab-camera", follow: on })
+}
+function showMarks(on: boolean) {
+  marks.value = on
+  frame.value?.tell({ type: "lab-marks", show: on })
 }
 /** Shown moved at once: the experiment tells its values back a picture later. */
 function setInput(id: string, value: number | string | boolean) {
@@ -153,7 +163,7 @@ onMounted(async () => {
       <LoadingState v-if="!library || !shown" :label="LAB_LOADING" :class="library ? 'absolute inset-x-0 top-1/3' : ''" />
       <WidgetFrame v-if="library" ref="frame" :class="shown ? '' : 'opacity-0'" :code="code" :title="title" :library="runs" :fills="hasStage(code)" :city="city?.plan ?? null" :most="most" :grow="grow" :wide="wide" @lab="said" @fault="faulted" @clock="heard">
           <template v-if="hasInputs" #beside="{ full }">
-            <LabInputs ref="beside" :inputs="inputs" :camera="moving ? follow : undefined" @camera="letFollow" :full="full" :shown="unfolded" :in-player="moves" @fold="unfolded = $event" @set="setInput" @press="frame?.tell({ type: 'lab-input', id: $event })" @reset="frame?.tell({ type: 'lab-inputs-reset' })" />
+            <LabInputs ref="beside" :inputs="inputs" :camera="moving ? follow : undefined" @camera="letFollow" :marks="marked ? marks : undefined" @marks="showMarks" :full="full" :shown="unfolded" :in-player="moves" @fold="unfolded = $event" @set="setInput" @press="frame?.tell({ type: 'lab-input', id: $event })" @reset="frame?.tell({ type: 'lab-inputs-reset' })" />
           </template>
           <template v-if="moves" #player="{ canFill, fill, full }">
             <LabPlayer

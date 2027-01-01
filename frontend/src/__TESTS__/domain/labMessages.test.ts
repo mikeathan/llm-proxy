@@ -49,5 +49,6 @@ describe('what an experiment says to the page', () => {
 describe('a scene that would move the camera', () => {
   it('is told of with nothing else taken from what it says', () => {
     expect(parseLabMessage({ type: 'lab-camera', follow: true, html: '<b>' })).toEqual({ type: 'camera' })
+    expect(parseLabMessage({ type: 'lab-marks', show: true, html: '<b>' })).toEqual({ type: 'marks' })
   })
 })

@@ -1,6 +1,7 @@
 import { drainage } from './hollows'
 import { LinearFilter, DataTexture, BufferAttribute, BufferGeometry, Color, DepthTexture, LineSegments, type Material, Mesh, MeshStandardMaterial, type Object3D, OrthographicCamera, Points, ShaderMaterial, UnsignedIntType, Vector2, Vector3, Vector4, WebGLRenderTarget } from 'three'
 import { fieldOf } from '../field/field'
+import { shareOfDay } from './daylight'
 import { lightning } from './lightning'
 import { ruinsOf } from '../events/ruin'
 import { isSmall } from '../small'
@@ -37,6 +38,8 @@ const WETS = 6
 const MELTS = 10
 const DRIES = 40
 const CALM_DUST = 4
+/** How thick a cloud of dust is where it blows as hard as it can. */
+const DUSTY = 0.09
 /** The widest a flake or a cloud of dust is drawn, as a share of the picture's height. */
 const MOST_SHARE = { snow: 0.018, dust: 0.16 }
 
@@ -51,8 +54,8 @@ attribute float end; varying float vEnd;
 void main() { vEnd = end; vec3 p = placed(seed.xyz); vec3 tail = p - normalize(going) * wide * 0.022 * end;
   gl_Position = hidden(p) > 0.5 ? vec4(2.0, 2.0, 2.0, 1.0) : projectionMatrix * viewMatrix * vec4(tail, 1.0); }`
 const LINE_FRAGMENT = `
-uniform vec3 tint; varying float vEnd;
-void main() { gl_FragColor = vec4(tint, 0.42 * (1.0 - vEnd));
+uniform vec3 tint; uniform float day; varying float vEnd;
+void main() { gl_FragColor = vec4(tint * day, 0.42 * (1.0 - vEnd));
   #include <colorspace_fragment>
 }`
 const DOT_VERTEX = `${PLACE}
@@ -64,8 +67,8 @@ void main() { vSeed = seed.w / max(0.01, amount); vec3 p = placed(seed.xyz);
   vNear = smoothstep(0.03 * wide, 0.16 * wide, -at.z);
   gl_PointSize = clamp(tall * wide * size * (0.6 + 0.8 * seed.x) * projectionMatrix[1][1] / max(0.01, -at.z), 1.0, max(1.0, tall * most)); }`
 const DOT_FRAGMENT = `
-uniform vec3 tint; uniform float dense; varying float vSeed; varying float vNear;
-void main() { float r = length(gl_PointCoord * 2.0 - 1.0); if (r > 1.0) discard; gl_FragColor = vec4(tint, dense * vNear * smoothstep(1.0, 0.2, r));
+uniform vec3 tint; uniform float day; uniform float dense; varying float vSeed; varying float vNear;
+void main() { float r = length(gl_PointCoord * 2.0 - 1.0); if (r > 1.0) discard; gl_FragColor = vec4(tint * day, dense * vNear * smoothstep(1.0, 0.2, r));
   #include <colorspace_fragment>
 }`
 
@@ -167,7 +170,8 @@ export function weather(stage: LabStage, options: LabWeatherOptions = {}) {
   const seen = { x: 0, y: 0, z: 1, w: 1 }
   const middle = new Vector3()
   const seenMiddle = { value: 0 }
-  const shared = { time: { value: 0 }, wide: { value: 1 }, middle: { value: middle }, above, seen: { value: seen }, ground: seenMiddle, tall: { value: 1 } }
+  /** `day` is how much light falls on what falls: unlit, dust hung before the eye by night as bright discs. */
+  const shared = { time: { value: 0 }, wide: { value: 1 }, middle: { value: middle }, above, seen: { value: seen }, ground: seenMiddle, tall: { value: 1 }, day: { value: 1 } }
 
   const seeds = (n: number, ends = 1) => {
     const geometry = new BufferGeometry()
@@ -188,7 +192,7 @@ export function weather(stage: LabStage, options: LabWeatherOptions = {}) {
   const falls = {
     rain: new LineSegments(seeds(DROPS, 2), made(false, '#b8c8d8', {})),
     snow: new Points(seeds(isSmall() ? FLAKES.few : FLAKES.full), made(true, '#ffffff', { size: { value: 0.0055 }, most: { value: MOST_SHARE.snow }, sways: { value: 0.006 }, dense: { value: 0.9 } })),
-    dust: new Points(seeds(GRAINS), made(true, '#b89468', { size: { value: 0.075 }, most: { value: MOST_SHARE.dust }, sways: { value: 0.02 }, dense: { value: 0.09 } })),
+    dust: new Points(seeds(GRAINS), made(true, '#b89468', { size: { value: 0.075 }, most: { value: MOST_SHARE.dust }, sways: { value: 0.02 }, dense: { value: DUSTY } })),
   }
   const kinds = ['rain', 'snow', 'dust'] as const
   for (const kind of kinds) {
@@ -351,7 +355,9 @@ export function weather(stage: LabStage, options: LabWeatherOptions = {}) {
     const o = falls[kind]
     o.visible = amount > 0
     const { amount: many, going } = (o.material as ShaderMaterial).uniforms as { amount: { value: number }; going: { value: Vector3 } }
-    many.value = amount
+    // A little dust is a thin veil and not a few thick clouds of it, which hung before the eye as single discs: both how many there are and how thick each is go by its root.
+    many.value = kind === 'dust' ? Math.sqrt(amount) : amount
+    if (kind === 'dust') (o.material as ShaderMaterial).uniforms.dense!.value = DUSTY * Math.sqrt(amount)
     const { wide } = shared
     if (kind === 'dust') {
       const fast = Math.hypot(wind.x, wind.z)
@@ -371,6 +377,7 @@ export function weather(stage: LabStage, options: LabWeatherOptions = {}) {
   function step(dt: number) {
     time += dt
     shared.time.value = time
+    shared.day.value = shareOfDay(stage.sun)
     shared.tall.value = renderer.getDrawingBufferSize(buffered).y
     shares.rain = now.rain
     falling.value = now.rain
