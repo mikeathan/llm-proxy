@@ -223,7 +223,9 @@ export function shallowWater(size: number, n: number, level: number, ground: Non
           flow[i + at] = pace[i + at]! * depth[i]! * cell
         } else {
           // A river under a flood goes on under it beyond the edge, and so goes out as the flood does.
-          const out = Math.max(2 * (Math.sqrt(gravity * depth[i]!) - still), -way * pace[i + at]! * channels.drowned(i))
+          const [own, drowned] = [2 * (Math.sqrt(gravity * depth[i]!) - still), channels.drowned(i)]
+          // Only there: below nought it is the sea that comes in again where it has drawn back.
+          const out = drowned > 0 ? Math.max(own, -way * pace[i + at]! * drowned) : own
           depth[i] = Math.max(0, depth[i]! - (gives[side] * h * out * depth[i]!) / cell)
         }
       }

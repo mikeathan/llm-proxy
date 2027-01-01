@@ -104,3 +104,15 @@ describe('still water', () => {
     expect(under((_x, z) => Math.abs(z - 40) < 12, 9)(50, 40)).toBe(0)
   })
 })
+
+describe('an open sea at the edge of its square', () => {
+  it('comes in again at full speed where it has drawn back', () => {
+    const n = 48
+    const water = shallowWater(480, n, 0, () => -10)
+    water.push(0, 0, 1, 0.001)
+    water.depth.fill(7)
+    for (let k = 0; k < 10; k++) water.advance(1 / 30)
+    // Held to what runs out alone, as a river under a flood is, the edge came to 9.13.
+    expect(water.depth[water.indexOf(-240, 0)]).toBeGreaterThan(9.3)
+  })
+})

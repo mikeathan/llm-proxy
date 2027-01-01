@@ -110,12 +110,17 @@ func statementOf(script string, at int) string {
 	return script[:at]
 }
 
-// isUse says whether the name at this place reads the variable: not a member, a key or a method's name, and not in an arrow that runs later.
+// isUse says whether the name at this place reads the variable where it stands, and not in an arrow that runs later.
 func isUse(script string, at, end int) bool {
+	return isRead(script, at, end) && !strings.Contains(statementOf(script, at), "=>")
+}
+
+// isRead says whether the name at this place is the variable: not a member, a key or a method's name.
+func isRead(script string, at, end int) bool {
 	before, after := strings.TrimRight(script[:at], " \t\r\n"), strings.TrimLeft(script[end:], " \t\r\n")
 	member := strings.HasSuffix(before, ".") && !strings.HasSuffix(before, "...")
 	key := strings.HasPrefix(after, ":") && (strings.HasSuffix(before, "{") || strings.HasSuffix(before, ","))
-	return !member && !key && !strings.Contains(statementOf(script, at), "=>")
+	return !member && !key
 }
 
 // early is a use of a name before the line that declares it, by their places in the script.

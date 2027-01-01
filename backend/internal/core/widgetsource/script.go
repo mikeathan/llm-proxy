@@ -8,6 +8,8 @@ import (
 	"strings"
 
 	"github.com/evanw/esbuild/pkg/api"
+
+	"llm-proxy/internal/core/widgetsource/names"
 )
 
 // A script with one slip that no parser accepts runs not at all, and a check that looks for known words does not see it (conv_20261225073336: `{ dragRx = 0 }`,
@@ -18,6 +20,7 @@ const (
 	// alwaysThrows and neverRight are of code that parses, so the rest of the script does run.
 	alwaysThrows = "its script has a line that fails whenever it runs"
 	neverRight   = "its script has a line that never does what it says"
+	isUndeclared = "its script uses a name that is declared nowhere, so it stops there"
 )
 
 // maxFaults is the most faults told of one script: there is one repair, so it is told more than the first, and a small window has no room for hundreds.
@@ -40,6 +43,7 @@ var sureFaults = map[string]string{
 var (
 	// scriptBody is a script and what is in it; one that is not closed goes on to the end, as in a browser.
 	scriptBody = regexp.MustCompile(`(?is)<script\b([^>]*)>(.*?)(?:</script|\z)`)
+	identifier = regexp.MustCompile(`[A-Za-z_$][\w$]*`)
 	scriptType = regexp.MustCompile(`(?i)\btype\s*=`)
 	runnable   = regexp.MustCompile(`(?i)\btype\s*=\s*["']?[^"'\s>]*(?:javascript|module)`)
 )
@@ -102,12 +106,38 @@ func scriptFaults(code, live string) []scriptFault {
 // earlyFaults are the uses of a const, let or class before its line (early.go), read from the scripts without their comments and texts.
 func earlyFaults(code, live string, parts []scriptPart) []scriptFault {
 	bare, _ := joinScripts(blankTexts(code), live)
-	place := func(at int) int { return widgetLine(&api.Location{Line: 1 + strings.Count(bare[:at], "\n")}, parts) }
 	var faults []scriptFault
 	for _, e := range earlyUses(bare) {
-		faults = append(faults, scriptFault{problem: alwaysThrows, says: "\"" + e.name + "\" is used before the line that declares it", line: place(e.use), cause: place(e.line)})
+		faults = append(faults, scriptFault{problem: alwaysThrows, says: "\"" + e.name + "\" is used before the line that declares it", line: lineOf(bare, e.use, parts), cause: lineOf(bare, e.line, parts)})
 	}
 	return faults
+}
+
+// undeclaredFaults are the names that nothing gives the script (names/undeclared.go), each at the first place that reads it.
+func undeclaredFaults(code, live string) []scriptFault {
+	script, parts := joinScripts(live, live)
+	bare, _ := joinScripts(blankTexts(code), live)
+	missing := names.Undeclared(live, script)
+	var faults []scriptFault
+	for _, name := range missing[:min(len(missing), maxFaults)] {
+		// In a template it is a part of a text, and only there.
+		at := firstUse(bare, name)
+		if at < 0 {
+			at = max(0, firstUse(script, name))
+		}
+		faults = append(faults, scriptFault{problem: isUndeclared, says: "\"" + name + "\" is not defined", line: lineOf(script, at, parts)})
+	}
+	return faults
+}
+
+// firstUse is where a script first reads a name, or else -1.
+func firstUse(script, name string) int {
+	for _, m := range identifier.FindAllStringIndex(script, -1) {
+		if script[m[0]:m[1]] == name && isRead(script, m[0], m[1]) {
+			return m[0]
+		}
+	}
+	return -1
 }
 
 // faultAt is the parser's message at its line of the widget.
@@ -117,6 +147,11 @@ func faultAt(m api.Message, problem string, parts []scriptPart) scriptFault {
 		f.cause = widgetLine(m.Notes[0].Location, parts)
 	}
 	return f
+}
+
+// lineOf is the line of the widget, from 1, for a byte of the joined scripts.
+func lineOf(script string, at int, parts []scriptPart) int {
+	return widgetLine(&api.Location{Line: 1 + strings.Count(script[:at], "\n")}, parts)
 }
 
 // widgetLine is the line of the widget, from 1, for a place in the joined scripts; one with no place is at their start.
