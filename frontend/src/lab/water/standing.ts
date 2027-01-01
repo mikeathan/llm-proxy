@@ -1,5 +1,5 @@
 import { Matrix4, type Scene } from 'three'
-import type { LabSceneShares, LabWaterWall } from '../../types/lab'
+import type { LabFlowingWater, LabSceneShares, LabWaterWall } from '../../types/lab'
 import type { LabSolid } from '../../types/lab/solids'
 import { holds } from '../physics/dams'
 import { solidsOf } from '../field/solids'
@@ -17,8 +17,10 @@ const THICK = 1
 /** A post narrower than this share of a cell is gone round unseen: the water is worked out so coarsely that it would stand there as a tower. */
 const POST = 0.5
 
-/** A house of the library's own is gone round where it is so many cells wide both ways: a smaller one would close the street beside it too. */
+/** A house of the library's own is gone round where it is so many cells wide both ways: a smaller one would close the street beside it too, and only narrows the way (narrows.ts). */
 const HOUSE = 2
+/** And no more than so many of those. */
+const SMALL = 3000
 /** With less than this share of its height left it is a heap, which water runs through. */
 const HEAP = 0.4
 
@@ -26,7 +28,7 @@ const place = new Matrix4()
 const given = (s: LabSolid) => { for (let o = s.of ?? null; o; o = o.parent) if (o.userData.inWorld) return true; return false }
 
 /** `lie` is called when it is known what lies and grows on the land, and when that has changed. */
-export function standingIn(scene: Scene, block: NonNullable<LabSceneShares['barrier']>, lie: () => void = () => {}) {
+export function standingIn(scene: Scene, block: NonNullable<LabSceneShares['barrier']>, lie: () => void = () => {}, narrow?: LabFlowingWater['narrow']) {
   const shares = scene.userData as LabSceneShares
   const solids = solidsOf(scene)
   let held = new Map<LabSolid, LabWaterWall>()
@@ -40,10 +42,14 @@ export function standingIn(scene: Scene, block: NonNullable<LabSceneShares['barr
     const cell = size / (cells - 1)
     const at = (v: number) => Math.max(0, Math.min(cells - 1, Math.round((v + size / 2) / cell)))
     const out: NonNullable<typeof houses> = []
+    let [large, small] = [0, 0]
     const add = (x: number, z: number, width: number, deep: number, turn: number, high: () => number) => {
       const tall = high()
-      if (out.length >= MOST || Math.min(width, deep) < HOUSE * cell || Math.max(Math.abs(x), Math.abs(z)) > size / 2 || !(tall > 0)) return
-      out.push({ stands: () => high() > HEAP * tall, wall: null, make: () => block(x, z, width, deep, turn, land[at(z) * cells + at(x)]! + tall, false) })
+      if (Math.max(Math.abs(x), Math.abs(z)) > size / 2 || !(tall > 0)) return
+      const whole = Math.min(width, deep) >= HOUSE * cell
+      if (whole ? large++ >= MOST : !narrow || small++ >= SMALL) return
+      const top = land[at(z) * cells + at(x)]! + tall
+      out.push({ stands: () => high() > HEAP * tall, wall: null, make: () => (whole ? block(x, z, width, deep, turn, top, false) : narrow!(x, z, width, deep, turn, top)) })
     }
     for (const b of shares.city?.standing ?? []) add(b.x, b.z, b.width, b.depth, b.turn, () => b.height)
     shares.land?.roots?.(0, 0, size, (root) => {

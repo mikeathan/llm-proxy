@@ -23,13 +23,14 @@ export interface LabOfferedPicture { canvas: HTMLCanvasElement; draw: () => bool
 export interface LabPictureHost { labPictures?: LabOfferedPicture[] }
 
 /** What an experiment may say to the page of itself: its inputs, the words it says of itself, its picture. A picture comes only as the answer to a number the page asked with; it is '' where there is none. */
-export type LabFrameMessage = { type: 'inputs'; inputs: LabInput[] } | { type: 'notes'; notes: string[] } | { type: 'figures'; lines: string[] } | { type: 'picture'; ask: number; url: string } | { type: 'camera' }
+export type LabFrameMessage = { type: 'inputs'; inputs: LabInput[] } | { type: 'notes'; notes: string[] } | { type: 'figures'; lines: string[] } | { type: 'picture'; ask: number; url: string } | { type: 'camera' } | { type: 'marks' }
 
 /** What the page says to an experiment: an input was moved, all go back to their start, how much room its picture has, or a wish for its picture. */
 export type LabPageMessage =
   | { type: 'lab-input'; id: string; value?: number | string | boolean }
   | { type: 'lab-inputs-reset' }
   | { type: 'lab-camera'; follow: boolean }
+  | { type: 'lab-marks'; show: boolean }
   | { type: 'lab-room'; height: number | null; most?: number; grow?: boolean; wide?: boolean }
   | { type: 'lab-picture'; ask: number; width: number }
 

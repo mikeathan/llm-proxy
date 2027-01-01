@@ -1,7 +1,7 @@
 ---
 id: SPEC-003
 title: Admin UI (formerly Discovery Panel)
-version: "2.206"
+version: "2.207"
 status: stable
 last_updated: 2027-01-01
 constitution_references: []
@@ -13,6 +13,10 @@ supersedes:
 
 ## Changelog
 
+- **2.207 (2027-01-01)** — **The Lab: water on land that runs and does not bob, light on what hangs in the air, and marks behind a switch (amends 2.206; ADR-0218).** (a) *Water.* The drawn surface of a flood is that of the flow, with a heap at its front that goes along with it; nothing in it rises and sinks
+  by the clock. A flood on land is brown and streaked with white; it is white, and throws spray as brown as itself, at its front.
+  A house smaller than two squares of the water shuts as much of the way between them as it stands across (`water/narrows.ts`), until it is down: a flood comes down the streets of a town first, is dammed up before its houses and leaves the yards behind them dry for a while. (b) *Weather.* Rain, snow and dust are lit by the sun of the scene, so by night they are dim. A little dust is a thin veil and not a few thick discs. (c) *Marks.* Rings, grids and the
+  like that a page draws over a scene are out of sight; *Show the marks over the scene*, among the inputs and off at first, is offered once there are any. In an experiment made to explain they are shown from the start.
 - **2.206 (2027-01-01)** — **The Lab: water that spreads evenly, roads that are ground, and nothing that flies through a loose thing (amends 2.205; plan `lab-one-engine`).** (a) *Water.* It carries its momentum both along and across its way, so it spreads in a circle and not a star. What it runs over
   counts: pavement, sand, grass, rock, snow, wood and houses each hold it back, and sand drinks it. A crater dug under it while it runs is filled by it. The white of a flood is at its front only. (b) *Roads.* A road is built level on banks and is the ground for what walks, rolls, lies or flows there; a bridge
   is solid. Where roads meet or lie over each other they have one height. No road is cut off for its length, turns tighter than it is wide, climbs in steps, cuts the corner of what the page built, or stands higher over its ground than a bank can be. (c) *Towns.* A road leaves a city straight on from a street, on

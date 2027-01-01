@@ -60,6 +60,13 @@ describe('LabInputs', () => {
     await w.get('[data-test="lab-camera-follows"] input').setValue(true)
     expect(w.emitted('camera')).toEqual([[true]])
   })
+  it('offers the marks over a scene only where it has any, off at first', async () => {
+    const w = mount(LabInputs, { props: { inputs: ALL } })
+    expect(w.find('[data-test="lab-marks-shown"]').exists()).toBe(false)
+    await w.setProps({ marks: false })
+    await w.get('[data-test="lab-marks-shown"] input').setValue(true)
+    expect(w.emitted('marks')).toEqual([[true]])
+  })
   it('offers the way back only once something was moved', async () => {
     const w = mount(LabInputs, { props: { inputs: ALL } })
     expect(w.find('[data-test="lab-inputs-reset"]').exists()).toBe(false)

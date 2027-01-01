@@ -384,6 +384,8 @@ export interface LabFlowingWater {
   displace: (x: number, z: number, radius: number, volume: number) => void
   wave: (side: LabWaterSide, height: number, width?: number) => void
   block: (x: number, z: number, width: number, deep: number, turn?: number, top?: number, thin?: boolean) => LabWaterWall
+  /** What is smaller than a cell: it shuts as much of the way between two cells as it stands across. */
+  narrow: (x: number, z: number, width: number, deep: number, turn?: number, top?: number) => LabWaterWall
   fill: (x: number, z: number, width: number, deep: number, to: number, turn?: number) => void
   readonly fresh: boolean
   /** Reads the land once more, before the water has moved; false after that. */

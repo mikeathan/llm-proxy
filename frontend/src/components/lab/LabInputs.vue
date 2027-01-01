@@ -5,7 +5,7 @@ import BaseToggle from "../common/buttons/BaseToggle.vue"
 import SelectInput from "../common/forms/SelectInput.vue"
 import { useResponsiveLayout } from "../../composables/ui/useResponsiveLayout"
 import { inputsMoved } from "../../domain/labMessages"
-import { LAB_CONTROLS, LAB_INPUTS, LAB_INPUTS_HIDE, LAB_PHONE_BELOW, LAB_INPUTS_RESET, LAB_INPUTS_SHOW, LAB_CAMERA_FOLLOWS } from "../../constants/lab"
+import { LAB_CONTROLS, LAB_INPUTS, LAB_INPUTS_HIDE, LAB_PHONE_BELOW, LAB_INPUTS_RESET, LAB_INPUTS_SHOW, LAB_CAMERA_FOLLOWS, LAB_MARKS_SHOWN } from "../../constants/lab"
 import { formatFigure } from "../../utils/format/units"
 import type { LabInput } from "../../types/lab/frame"
 
@@ -14,9 +14,10 @@ import type { LabInput } from "../../types/lab/frame"
 // experiment with no player has a small button of their own. Between the two widths they stand under the picture. On a phone the sliders and switches stand two
 // to a row under the actions, and pressing an action folds them away again, so that what it does is seen. Put away, they are hidden by a class and not by
 // v-show, which hides only after the page has measured them (usePictureMost). The words are the experiment's own and shown as text.
-// `camera` is left out for an experiment that would not move it: a yes-or-no that is left out would else be taken for no.
-const props = withDefaults(defineProps<{ inputs: LabInput[]; full?: boolean; shown?: boolean; inPlayer?: boolean; camera?: boolean }>(), { camera: undefined })
-const emit = defineEmits<{ set: [id: string, value: number | string | boolean]; press: [id: string]; reset: []; fold: [open: boolean]; camera: [follow: boolean] }>()
+// `camera` is left out for an experiment that would not move it, and `marks` for one that draws none over its scene: a yes-or-no that is left out would else be
+// taken for no.
+const props = withDefaults(defineProps<{ inputs: LabInput[]; full?: boolean; shown?: boolean; inPlayer?: boolean; camera?: boolean; marks?: boolean }>(), { camera: undefined, marks: undefined })
+const emit = defineEmits<{ set: [id: string, value: number | string | boolean]; press: [id: string]; reset: []; fold: [open: boolean]; camera: [follow: boolean]; marks: [show: boolean] }>()
 
 const base = useId()
 const { isMobile } = useResponsiveLayout()
@@ -62,6 +63,7 @@ function press(id: string) {
         </template>
       </div>
       <BaseToggle v-if="camera !== undefined" class="max-sm:min-h-11" :model-value="camera" :label="LAB_CAMERA_FOLLOWS" data-test="lab-camera-follows" @update:model-value="emit('camera', $event)" />
+      <BaseToggle v-if="marks !== undefined" class="max-sm:min-h-11" :model-value="marks" :label="LAB_MARKS_SHOWN" data-test="lab-marks-shown" @update:model-value="emit('marks', $event)" />
       <BaseButton v-if="moved" variant="ghost" size="sm" icon="refresh" class-name="self-start" data-test="lab-inputs-reset" @click="emit('reset')">{{ LAB_INPUTS_RESET }}</BaseButton>
     </div>
   </section>

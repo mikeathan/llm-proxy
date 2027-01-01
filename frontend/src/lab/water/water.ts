@@ -1,4 +1,5 @@
 import { give, settle } from './lakes'
+import { narrowsOf } from './narrows'
 import type { Lake, LabFlowingWater, LabIncomingWave, LabWaterOptions, LabWaterSide } from '../../types/lab'
 
 // Water that flows, for the Lab's stage: the shallow water rules on a square grid, as columns with a flow between each two, after the pipes of Mei, Decaudin and Hu (2007). A wave goes at
@@ -122,6 +123,8 @@ export function shallowWater(size: number, n: number, level: number, ground: Non
   const tops = new Float32Array(n * n).fill(-Infinity)
   /** What the water of a cell stands on: its land, or the top of what stands there. It never rises over what has no known top, which is Infinity. */
   const floor = Float32Array.from(land)
+  /** What is smaller than a cell and shuts a part of the way from one to the next. */
+  const narrows = narrowsOf(n, cell, size)
   /** What stands on each cell. */
   const walls = new Map<number, { top: number; thin: boolean }[]>()
   /** Works a cell out anew when what stands on it comes or goes: water that stood over it stays over it. */
@@ -284,10 +287,11 @@ export function shallowWater(size: number, n: number, level: number, ground: Non
     wasZ.set(paceZ)
     speedUp(h, paceX, wasX, alongX, wasZ, alongZ, 1, n)
     speedUp(h, paceZ, wasZ, alongZ, wasX, alongX, n, 1)
-    for (const [pace, flow, step] of [[paceX, alongX, 1], [paceZ, alongZ, n]] as const) for (let i = 0; i + step < depth.length; i++) {
+    for (const [pace, flow, step, way] of [[paceX, alongX, 1, 0], [paceZ, alongZ, n, 1]] as const) for (let i = 0; i + step < depth.length; i++) {
       const speed = pace[i]!
       // As deep as the water it comes from: dry ground gives none.
-      const deep = speed === 0 ? 0 : Math.min(runsOver(i, i + step), depth[speed > 0 ? i : i + step]!)
+      const from = speed > 0 ? i : i + step
+      const deep = speed === 0 ? 0 : narrows.passes(way, i, Math.min(runsOver(i, i + step), depth[from]!), floor[from]! + depth[from]!)
       if (!(deep > 0)) pace[i] = flow[i] = 0
       else flow[i] = speed * deep * cell
     }
@@ -463,6 +467,12 @@ export function shallowWater(size: number, n: number, level: number, ground: Non
           cells = []
         },
       }
+    },
+    /** Something solid that is smaller than a cell, or not much wider: it shuts as much of the way between two cells as it stands across, up to its `top`. */
+    narrow(x: number, z: number, width: number, deep: number, turn = 0, top = Infinity) {
+      stir()
+      const house = narrows.add(x, z, width, deep, turn, top)
+      return { remove() { stir(); house.remove() } }
     },
     /** Whether it has not been stepped yet. */
     get fresh() { return !begun },

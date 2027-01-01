@@ -8,6 +8,7 @@ import { flightOf } from '../camera/flight'
 import { holding, keepWhileRun, sceneCameraOf } from '../camera/hold'
 import { steadyLights } from './lights'
 import { lowPoly } from '../looks/lowPoly'
+import { marksOf } from '../looks/marks'
 import { ownerMoves, quietly, watchListeners } from '../camera/ownerMoves'
 import { meterOf } from './meter'
 import { paceOf, startOf } from './pace'
@@ -292,7 +293,9 @@ function makeStage(host: Element, options: LabStageOptions): LabStage {
 
   let rig: SceneRig | null = null
   steadyLights(scene)
+  const marks = marksOf(scene)
   const draw = () => {
+    marks.keep()
     floor.keep()
     reach()
     const plain = () => { if (rig) rig.render(); else renderer.render(scene, camera) }
@@ -474,6 +477,7 @@ function makeStage(host: Element, options: LabStageOptions): LabStage {
         shadowed = now
         giveShadows(scene)
         breakTies(scene)
+        marks.look()
         stillOn()
       }
       drawn = now

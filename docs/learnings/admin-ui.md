@@ -1,6 +1,6 @@
 ---
 subsystem: admin-ui
-last_updated: 2026-12-31
+last_updated: 2027-01-01
 ---
 
 # Learnings — Admin UI and chat rendering (SPEC-003)
@@ -499,3 +499,11 @@ eval, audit or merged phase teaches something (newest last within each section).
   ground agree and not how high the road stands. A rule that raises something needs a limit and a test of that limit.
 - **2027-01-01, Lab, physics that stood still or sank wrongly** — the engine puts to sleep what goes slowly, so slow movers froze; a raft was floated by its radius and not its height; a page's push was an impulse for each picture and so went by the frame rate. See `physics/forces.ts`.
 - **2027-01-01, tests** — Vitest swallows `console.log` here: write probes to a file. The specs `netaudit-timeline` and `newsroom-briefs` fail shortly after midnight (pass with `TZ=Pacific/Auckland`). A browser run whose tests all fail in 5.1 s has lost its web server.
+- **2027-01-01, Lab, water that bobbed on land** — the flow was right: at a shore cell it turned 2 to 4 times in a whole tsunami, the drawn surface up to 124 times, by 6 to 8 m. `churn()` in `water/bore.ts` added lumps by `sin(time)` wherever land is dry at rest. Still pictures do not show it: log the flow's surface and the
+  drawn one for some cells at every step and count the turns. Roughness belongs in the shader, where it goes along with the flow.
+- **2027-01-01, Lab, a town under cotton** — less white in the water's shader alone changed little: most of it was spray (`water/frontSpray.ts`), thrown wherever the flood ran hard. Over land only its front throws now.
+- **2027-01-01, Lab, smoke before the camera by night** — it was not the plume but `fx.weather`'s dust, drawn round the camera with no light on it, and a tenth of full dust was a tenth of the discs, each as thick as ever. Found by hiding one mesh at a time in the saved scene.
+- **2027-01-01, Lab, rings again** — the prompt forbade marks "unless the request asks", and the ready-made request in `constants/lab.ts` asked. Read the saved experiment's request before blaming the builder.
+- **2027-01-01, Lab, a build of 18 minutes that seemed stuck** — the connection to the model closed after 8 minutes of thinking and the second try took 9 more. The journal's `experiment build reply` lines tell each try.
+- **2027-01-01, Lab, a flood that crossed a town as one sheet** — town houses are narrower than two squares of the water (7 m each in the saved dam scene), and were left out of it, so their squares were wet in the same second as the street beside them. `water/narrows.ts` shuts the share of a side a house stands across: streets then lead by 1 to 5 s. Before a
+  row of houses the water now rises to some 9 to 13 m for 2 to 3 s, once: that is what a sheet of 1.5 m at 16 m/s does against a wall. Better looks alone had passed for a fix; a map of when each square gets wet, seen from above, showed it was none.
