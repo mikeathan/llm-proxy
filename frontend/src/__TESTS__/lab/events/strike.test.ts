@@ -219,14 +219,3 @@ describe('a bomb that goes off in the air or on the ground', () => {
     expect(s.city.crater).not.toHaveBeenCalled()
   })
 })
-
-describe('the camera of a blast that a button sets off', () => {
-  it('is the scene moving the view by itself, though the owner pressed', () => {
-    const s = scene({ kilotons: 100 })
-    let itself = 0
-    ;(s.stage.scene.userData as LabSceneShares).byItself = (run) => { itself++; run() }
-    s.out.go()
-    expect(itself).toBeGreaterThan(0)
-    expect(s.flights).toHaveLength(1)
-  })
-})

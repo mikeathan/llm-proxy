@@ -17,9 +17,9 @@ export function pressesOf(canvas: HTMLElement, { find, placeOf, wake }: { find: 
     const hit = find(placeOf(x, y), true)
     if (!hit) return
     const press: LabPress = { on: hit.on, at: hit.at, object: hit.object ?? hit.thing?.mesh ?? null, thing: hit.thing ?? null, index: hit.index ?? null }
-    // It is the page's own code, which may set the camera, and the owner asked for it (hold.ts).
-    const keep = (globalThis as { labHold?: (run: () => void, asked?: boolean) => void }).labHold ?? ((run: () => void) => run())
-    for (const run of runs) try { keep(() => run(press), true) } catch (e) { globalThis.reportError(e) }
+    // It is the page's own code, which may set the camera only where the owner lets the scene (hold.ts).
+    const keep = (globalThis as { labHold?: (run: () => void) => void }).labHold ?? ((run: () => void) => run())
+    for (const run of runs) try { keep(() => run(press)) } catch (e) { globalThis.reportError(e) }
     if (clock && clock.time === 0 && !clock.seeking) clock.playing = true
     clock?.look(true)
     wake()

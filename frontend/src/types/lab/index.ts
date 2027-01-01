@@ -261,8 +261,6 @@ export type LabSplash = (at: { x: number; y: number; z: number; speed: number; r
 export interface LabSceneShares {
   /** Whether the camera stays where it is whatever the scene does with it (lab/camera/hold.ts). */
   stays?: () => boolean
-  /** Runs a move of the view that is the scene's own idea, though it follows from an input the owner took: it asks for no more than a step may. */
-  byItself?: (run: () => void) => void
   /** Whether the water has yet to find the hollows of its lakes: the picture that stands still waits for it. */
   unsettled?: () => boolean
   /** Gives a stage that was asked for without light the light of a sky, 1 as bright as a day's. */

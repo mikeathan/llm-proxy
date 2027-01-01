@@ -279,8 +279,6 @@ export function strike(stage: LabStage, given: LabStrikeOptions = {}, clock = (g
       cap.emit({ position: at.clone().addScaledVector(way, wide * 0.6 * Math.random()), size: wide * (0.2 + 0.2 * Math.random()), grow: 1, life: 6, color: n % 2 ? HOT : WARM, opacity: 0.95, heat: 4 })
     }
   }
-  /** The view it draws back to is its own idea, also where the owner's press set it off. */
-  const itself = (run: () => void) => (shares.byItself ? shares.byItself(run) : run())
   function draw() {
     if (options.camera === false || shares.held || !stage.fly) return
     const target = stage.controls.target
@@ -295,7 +293,7 @@ export function strike(stage: LabStage, given: LabStrikeOptions = {}, clock = (g
     const look = at.clone().setY(at.y + shape.height * (rock ? 0.42 : 0.35))
     const eye = look.clone().add(from)
     eye.y = at.y + (rock ? off * METEOR_UP : Math.max(shape.height * 0.6, off * UP))
-    itself(() => stage.fly!(eye, look, FLATTENS_S / 2))
+    stage.fly(eye, look, FLATTENS_S / 2)
   }
   const meteor = () => !!options.meteor || (options.kilotons === undefined && options.bomb === undefined)
   /** Where the falling rock is, `left` of its way (1 to 0) from where it strikes. */
@@ -365,12 +363,11 @@ export function strike(stage: LabStage, given: LabStrikeOptions = {}, clock = (g
     ruins.reset()
     // A view that is held is not taken back to where it stood before the strike either.
     const back = home
-    if (back) itself(() => {
-      if (shares.held || shares.stays?.()) return
+    if (back && !shares.held && !shares.stays?.()) {
       stage.camera.position.copy(back.eye)
       stage.controls.target.copy(back.target)
       stage.controls.update()
-    })
+    }
     home = null
     age = falling = -1
     rock.visible = false

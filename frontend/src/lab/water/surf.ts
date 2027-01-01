@@ -11,6 +11,9 @@ export const STEEP = 0.28
  * is the same for a ripple in a tank and a tsunami. A front that breaks goes on from 0.15 of it and begins by 0.65 (Kennedy and others, 2000). */
 const [RISES, RISING] = [0.15, 0.5]
 export const FOAM_KEPT = 0.75
+/** The front of a great wave has a white crest over the deepest sea too, where by that ratio it is far from breaking: from ten kilometres off nothing else told a wave of 15 m from a flat
+ * sea. So high over the still sea it begins, in metres, and over how much more it is whole; how much of its own height it falls in two cells, and over how much more; and how white. */
+const [STANDS, TALL, DROPS, DROPPING, CREST] = [1.5, 5, 0.15, 0.35, 0.8]
 /** Even a breaking wave shows water through its foam. */
 export const MOST_FOAM = 0.85
 /** A flood whose speed is so much of that of its own waves is white at its front, and by so much more it is as white as that gets. */
@@ -37,6 +40,8 @@ const HILL = [0.2, 0.45] as const
 const SHEET = 25
 /** Its front is so many cells deep: farther behind it a flood is brown, and white only where it breaks. All of it was white, as a field of snow. */
 const FRONT = 3
+/** So many cells at each edge of the square are pushed from outside. */
+const OUTER = 4
 /** So many cells each way are looked at to tell how far ashore a place lies. */
 const ROUND = 2
 
@@ -139,7 +144,7 @@ export function carriedBy(flow: LabFlowingWater, n: number, tops: Float32Array, 
         // Water that runs together breaks; the back of a wave, which runs apart, is as steep at times and smooth.
         const together = -(runs[2 * r]! - runs[2 * l]! + runs[2 * f + 1]! - runs[2 * b + 1]!) / (2 * cell)
         // The outer cells are pushed from outside, which is no breaking.
-        const inside = x > 3 && z > 3 && x < n - 4 && z < n - 4
+        const inside = x >= OUTER && z >= OUTER && x < n - OUTER && z < n - OUTER
         let breaks = 0
         if (inside && together > 0) {
           const rises = (together * d) / Math.sqrt(gravity * d)
@@ -149,6 +154,8 @@ export function carriedBy(flow: LabFlowingWater, n: number, tops: Float32Array, 
           const steep = Math.sqrt(dx * dx + dz * dz) / (2 * cell)
           // What only runs together and is flat, such as two streams that meet, does not break.
           breaks = (flooded ? CLOUDY : 1) * share(rises - RISES, RISING) * Math.min(1, steep / RISES)
+          const lifted = top - level
+          if (rest[i]! > 0 && lifted > STANDS * flow.metre) breaks = Math.max(breaks, CREST * share(lifted / flow.metre - STANDS, TALL) * share((steep * 2 * cell) / lifted - DROPS, DROPPING))
         }
         const races = (flooded ? MURKY : 1) * 0.5 * Math.max(0, pace - 1.1)
         // A film that runs off a hill is as steep and as fast, and is no breaking wave.
@@ -166,6 +173,13 @@ export function carriedBy(flow: LabFlowingWater, n: number, tops: Float32Array, 
         const silted = soil * SILTED * Math.min(1, d / (SILTS * film)) * (1 - sheet)
         mud[i] = Math.max(silted, Math.min(flooded ? soil : churns, mud[i]! * mudKept + scour * dt * 1.6))
         fading ||= foam[i]! > FAINT_FOAM || mud[i]! > FAINT_MUD
+      }
+      // The outer cells, where no breaking is seen, are as white as the water beside them: the crest of a wave ended short of the edge, in a straight cut.
+      const within = (k: number) => Math.max(OUTER, Math.min(n - 1 - OUTER, k))
+      for (let z = 0; z < n; z++) for (let x = 0; x < n; x++) {
+        if (x === within(x) && z === within(z)) { x = n - 1 - OUTER; continue }
+        const i = z * n + x
+        if (rest[i]! > 0 && depth[i]! > DRY) foam[i] = foam[within(z) * n + within(x)]!
       }
     },
     reset() { for (const field of [foam, mud, runs, stain]) field.fill(0); fading = false },
@@ -406,6 +420,7 @@ export function seaRound(size: number, n: number, level: number, fathom: number,
     }
     const { left, right, back, front } = { left: flow.offshore('left'), right: flow.offshore('right'), back: flow.offshore('back'), front: flow.offshore('front') }
     const comes = !!(left || right || back || front)
+    const inward = (left ? 1 : 0) | (right ? 2 : 0) | (back ? 4 : 0) | (front ? 8 : 0)
     const at = position.array
     const liftOf = (v: number): number | null => {
       const side = beyond[v]!
@@ -446,7 +461,8 @@ export function seaRound(size: number, n: number, level: number, fathom: number,
       normals[3 * v + 2] = -dz * long
       at[3 * v + 1] = level + lifts[drawn[v]!]!
       const share = near[v]!
-      foams[v] = carried.foam[c]! * share
+      // Beside a wave that runs along the edge its crest goes on outside, and dies away with its height; over a side that one comes in by, it is not drawn out behind it.
+      foams[v] = carried.foam[c]! * (comes && !(beyond[v]! & inward) ? fade[v]! ** 2 : share)
       flows[2 * v] = carried.runs[2 * c]! * share
       flows[2 * v + 1] = carried.runs[2 * c + 1]! * share
       // Dry land at the edge has the open sea beyond it, where nothing is known of a land there.

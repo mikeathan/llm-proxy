@@ -134,6 +134,24 @@ Each rule has one owner in `frontend/src`; the contracts are in
 -   **Buttons are `BaseButton`** (icon-only needs `label`); a raw `<button>`
     only where it is not an action (tree rows, tabs, list items).
 
+## The Lab (`frontend/src/lab/`): one engine for every scene
+
+The owner's main rule: **physics, looks and the camera behave the same in every scene.** Nothing is tied to one scene or to one
+kind of environment (island, city, dam, hillside, open sea) or to one kind of thing that is hit.
+
+-   **Fix the engine, never a scene.** No check for a scene's name, id, title or form, and no number tuned until one scene looks right.
+    Saved scenes must get the fix without being built again.
+-   **Write the rule of nature, not the place.** Ask what the physics asks (depth, slope, speed, what is solid), not what the place is.
+    A condition such as "only at the shore" or "not on land" ties the rule to a place: leave it out, or write down why nature makes
+    that difference.
+-   **The reported scene is the example, not the scope.** Before the change, list where else the same law acts. For water: open sea, shore,
+    beach, a wall in the sea, large and small houses, a hillside, a lake or a dam, a small and a very wide scene.
+-   **Prove it in several of them.** Add a test that runs one check over those places and fails without the fix (precedent:
+    "whatever a wave or a flood strikes" in `__TESTS__/lab/water/settles.test.ts`), and run `e2e/lab-scenes.visual.spec.ts`.
+-   **Measure movement, before and after, in the reported scene too.** Still pictures do not show bouncing, and passing tests do not show that what
+    was reported is gone. Measure also what the fix may cost elsewhere, such as how much land a flood still reaches.
+-   **The view is the owner's.** Nothing moves the camera unless the switch "Let the scene move the camera" is on.
+
 ## State
 
 -   Prefer local state.

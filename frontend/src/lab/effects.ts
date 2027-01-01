@@ -474,8 +474,9 @@ function water(stage: LabStage, options: LabWaterOptions = {}) {
       const wet = !hung[i] && stain > 0 && (deep > DRY ? deep < film && floor[i] === land[i] : onLand(top, land[i]!, cell))
       // Where it is drawn under the land its stain is not: between the two it stood off the ground as a brown sheet.
       stains[i] = wet || deep > DRY ? stain : 0
-      // Less the deeper it is, or the water jumped by all of that as it grew past a film.
-      places[3 * i + 1] = wet ? Math.max(top, land[i]!) + cell * STAIN_LIFT * (1 - Math.min(1, deep / film)) : top
+      // Less the deeper it is, or the water jumped by all of that as it grew past a film; and never by more than a film: by a share of the cell alone it stood 7 m
+      // over the land of a wide scene, and the edge of the water rose as it ran off.
+      places[3 * i + 1] = wet ? Math.max(top, land[i]!) + Math.min(cell * STAIN_LIFT, film) * (1 - Math.min(1, deep / film)) : top
     }
     // Without a ground that it flows over, nothing but the surface and its foam ever changes: the rest is not sent to the card again.
     for (const a of flow ? [at, normal, ...Object.values(own)] : [at, normal, own.foam]) a.needsUpdate = true

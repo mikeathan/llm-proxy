@@ -1031,7 +1031,7 @@ stage.scene.add(ball)
 ${move}
 onRestart(() => {})
 </script>`
-for (const [name, move, end] of [['a flight', 'stage.fly([20, 8, 0], [0, 0, 0], 2)', [20, 8, 0]], ['following', 'stage.follow(ball, [0, 6, 18], 2)', [0, 6, 18]]] as const) {
+for (const [name, move, end] of [['following', 'stage.follow(ball, [0, 6, 18], 2)', [0, 6, 18]]] as const) {
   test(`${name} that a page asks for as it is built begins with the whole scene in view, arrives, and is made again at Start again`, async ({ page }) => {
     test.setTimeout(60_000)
     await openLab(page, travelling(move))
@@ -1040,19 +1040,40 @@ for (const [name, move, end] of [['a flight', 'stage.fly([20, 8, 0], [0, 0, 0], 
     const opened = await read()
     expect(Math.hypot(...opened)).toBeGreaterThan(4)
     await page.locator('[data-test="lab-play"]').click()
-    // A flight to the opening view is let through by itself; to follow something is the scene moving the camera, which the owner lets it.
-    if (name === 'following') await letSceneMove(page)
+    // To follow something is the scene moving the camera, which the owner lets it.
+    await letSceneMove(page)
     const arrives = () => expect.poll(async () => (await read()).map((v) => Number(v.toFixed(1))), { timeout: 20_000 }).toEqual(end)
     await arrives()
     await page.locator('[data-test="lab-play"]').click()
     await page.locator('[data-test="lab-again"]').click()
     // The view stays where it is unless the scene may move it.
-    if (name === 'following') await expect.poll(async () => Math.hypot(...(await read()).map((v, i) => v - opened[i]!)), { timeout: 20_000 }).toBeLessThan(0.5)
-    else expect((await read()).map((v) => Number(v.toFixed(1)))).toEqual(end)
+    await expect.poll(async () => Math.hypot(...(await read()).map((v, i) => v - opened[i]!)), { timeout: 20_000 }).toBeLessThan(0.5)
     await page.locator('[data-test="lab-play"]').click()
     await arrives()
   })
 }
+
+test('a page that flies the camera as it is built or for a button opens at the end of its flight and stays there until the owner lets the scene move the view', async ({ page }) => {
+  test.setTimeout(60_000)
+  await openLab(page, travelling("stage.fly([20, 8, 0], [0, 0, 0], 2); stage.onFrame(() => {}); inputs.button('Send the wave', () => { globalThis.sent = true; stage.fly([0, 30, 5], [0, 0, 0], 0.3) })"))
+  await openStill(page)
+  const read = () => frameOf(page).evaluate(() => (globalThis as unknown as { stage: { camera: { position: { toArray(): number[] } } } }).stage.camera.position.toArray().map((v) => Number(v.toFixed(1)) + 0))
+  await expect.poll(read).toEqual([20, 8, 0])
+  const wave = page.getByRole('button', { name: 'Send the wave', exact: true })
+  const press = async () => {
+    if (!await wave.isVisible()) await page.locator('[data-test="lab-inputs-toggle"]').click()
+    // The banner of this test's page leaves the button under a phone's player row, and a press in the moment of a scroll lands on the picture.
+    await wave.evaluate((button) => button.scrollIntoView({ block: 'center' }))
+    await page.waitForTimeout(700)
+    await wave.click()
+  }
+  await press()
+  await expect.poll(() => frameOf(page).evaluate(() => (globalThis as unknown as { sent?: boolean }).sent)).toBe(true)
+  await page.waitForTimeout(1000)
+  expect(await read()).toEqual([20, 8, 0])
+  await letSceneMove(page)
+  await expect.poll(read, { timeout: 15_000 }).toEqual([0, 30, 5])
+})
 
 const FRACTAL = `<div id="code"></div><script>
 codepad(document.getElementById('code'), { height: 300, code: [

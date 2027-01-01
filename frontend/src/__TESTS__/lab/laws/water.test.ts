@@ -47,11 +47,12 @@ describe('a wave onto a shore', () => {
   it.each([0.1, 0.5, 5])('is the same where a metre is %s units long: depth, reach, foam and front', (metre) => {
     const other = flood({ metre, seconds: 34 })
     for (const x of [-300, -100, 0, 50, 90, 120]) expect(Math.abs(topAt(other, x) - topAt(life, x))).toBeLessThan(0.3)
-    expect(Math.abs(reach(other) - reach(life))).toBeLessThan(20)
+    // Within one square: with the friction of the ground wrong by the metre it came 13 m less far at 5 units, and farther at a tenth.
+    expect(Math.abs(reach(other) - reach(life))).toBeLessThan(7)
     const white = ({ foam }: { foam: Float32Array }) => foam.reduce((a, b) => a + b, 0) / foam.length
     expect(Math.abs(white(other) - white(life))).toBeLessThan(0.02)
     const fronts = (s: ReturnType<typeof flood>) => { let n = 0; for (let i = 0; i < s.water.depth.length; i++) n += boreAt({ n: 128, cell: s.water.cell, film: s.water.film, depth: s.water.depth, rest: s.water.rest, runs: s.runs, gravity: s.water.gravity }, i); return n }
-    expect(Math.abs(fronts(other) - fronts(life))).toBeLessThan(0.15 * fronts(life) + 3)
+    expect(Math.abs(fronts(other) - fronts(life))).toBeLessThan(1)
   })
   it.each([96, 200])('is much the same on a grid of %s', (cells) => {
     const other = flood({ cells, seconds: 34 })
@@ -84,6 +85,29 @@ describe('a great wave out at sea', () => {
   it.each([[1, 12], [0.5, 12], [3, 20]])('is white along its top: a metre of %s, %s m high', (metre, height) => {
     expect(seen({ metre, height }).white).toBeGreaterThan(0.2)
   })
+})
+
+describe('a great wave over a very deep sea', () => {
+  const crest = (height: number) => {
+    const [n, size, metre] = [128, 2400, 0.3]
+    const water = shallowWater(size, n, 0, () => -500 * metre)
+    Object.assign(water, { gravity: 9.8 * metre, metre, film: filmOf(size, metre) })
+    const tops = new Float32Array(n * n)
+    const carried = carriedBy(water, n, tops)
+    water.wave('left', height * metre, 1500)
+    for (let k = 0; k < 25 * 30; k++) {
+      water.advance(1 / 30)
+      for (let i = 0; i < tops.length; i++) tops[i] = water.land[i]! + water.depth[i]!
+      carried.update(1 / 30)
+    }
+    return Array.from({ length: n - 16 }, (_v, x) => carried.foam[64 * n + x + 8]!)
+  }
+  it('has a white crest that is seen from far off, and is no white sea behind it', () => {
+    const line = crest(15)
+    expect(Math.max(...line)).toBeGreaterThan(0.5)
+    expect(line.filter((f) => f > 0.3).length).toBeLessThan(line.length / 4)
+  })
+  it('has none where it is no higher than a swell', () => { expect(Math.max(...crest(1))).toBeLessThan(0.05) })
 })
 
 describe('a lake behind a broken dam', () => {

@@ -41,6 +41,13 @@ describe('the inputs of an experiment', () => {
     expect(go).toHaveBeenCalledOnce()
     expect(clock.playing).toBe(true)
   })
+  it('lets time run for a button pressed in a picture that was paused', () => {
+    const { inputs, clock } = setUp()
+    clock.time = 42
+    inputs.button('Send the wave', () => {})
+    inputs.hear({ type: 'lab-input', id: '0' })
+    expect(clock.playing).toBe(true)
+  })
   it('takes no value that the input cannot have', () => {
     const { inputs } = setUp()
     const run = vi.fn()
@@ -89,17 +96,20 @@ describe('the inputs of an experiment', () => {
   })
 })
 
-describe('an input that may move the view', () => {
+describe('what the page does for an input', () => {
   afterEach(() => { delete (globalThis as { labHold?: unknown }).labHold })
-  it('is a choice or a button, which the owner takes to see something, and no slider or switch', () => {
-    const asked: unknown[] = []
-    ;(globalThis as { labHold?: unknown }).labHold = (run: () => void, by?: boolean) => { asked.push(by); run() }
+  it('runs under the hold of the view, whatever kind the input is: a button that sends a wave does not fly the camera', () => {
+    const kept: number[] = []
+    ;(globalThis as { labHold?: unknown }).labHold = (run: () => void, ...more: unknown[]) => { kept.push(more.length); run() }
     const { inputs } = setUp()
-    inputs.choice('View', ['a', 'b'] as never, () => {})
-    inputs.button('From above', () => {})
-    inputs.slider('Wind', { min: 0, max: 9 }, () => {})
-    inputs.switch('Rain', {}, () => {})
+    const ran = vi.fn()
+    inputs.choice('View', ['a', 'b'] as never, ran)
+    inputs.button('Send the wave', ran)
+    inputs.slider('Wind', { min: 0, max: 9 }, ran)
+    inputs.switch('Rain', {}, ran)
     for (const [id, value] of [['0', 'b'], ['1', undefined], ['2', 5], ['3', true]]) inputs.hear({ type: 'lab-input', id, value })
-    expect(asked).toEqual([true, true, false, false])
+    expect(ran).toHaveBeenCalledTimes(4)
+    // Nothing is said of who asked: no input lets the scene past it.
+    expect(kept).toEqual([0, 0, 0, 0])
   })
 })

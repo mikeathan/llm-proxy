@@ -1,5 +1,5 @@
 import { expect, type Page, test } from '@playwright/test'
-import { frameOf, openLab, openStill } from './support/lab'
+import { frameOf, letSceneMove, openLab, openStill } from './support/lab'
 import { inFrame } from './support/widgetFrame'
 import { LAB_BROWSER } from './support/labBrowser'
 
@@ -29,6 +29,10 @@ test('a scene that turns by itself stands while its time stands', async ({ page 
   await page.waitForTimeout(1000)
   expect(await at()).toEqual(stands)
   await play(page)
+  // Turning is the scene moving the view: not until the owner lets it.
+  await page.waitForTimeout(1000)
+  expect(await at()).toEqual(stands)
+  await letSceneMove(page)
   await expect.poll(at).not.toEqual(stands)
 })
 

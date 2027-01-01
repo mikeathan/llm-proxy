@@ -9,7 +9,7 @@ const [AHEAD, BEGINS, WHOLE] = [3, 0.3, 0.8]
 const [SLOW, FAST] = [0.15, 0.7]
 /** How many films deep water has to be to have a front to speak of. */
 const DEEP = 8
-/** How high the heap stands, as a share of its depth and at most of two cells. */
+/** How high the heap stands, as a share of what stands above the still water and at most of two cells: by the whole depth, a wave at a steep shore was heaped up by the sea under it. */
 const HEAP = 0.45
 
 interface Flood { n: number; cell: number; film: number; depth: Float32Array; rest: Float32Array; runs: Float32Array; gravity: number }
@@ -35,13 +35,13 @@ export function boreAt({ n, film, depth, rest, runs, gravity }: Flood, i: number
  * and has no movement of its own: lumps that rose and sank by the clock made all the water on land bob up and down by metres, where the flow itself only ran. How
  * rough running water is, is drawn in its light alone, which goes along with it (effects.ts). */
 export function churn(water: Flood & { tops: Float32Array; foam: Float32Array }) {
-  const { cell, film, depth, tops, foam } = water
+  const { cell, film, depth, rest, tops, foam } = water
   for (let i = 0; i < depth.length; i++) {
     const d = depth[i]!
     if (d < DEEP * film) continue
     const front = boreAt(water, i)
     if (!front) continue
-    tops[i]! += Math.min(d, cell * 2) * front * HEAP
+    tops[i]! += Math.max(0, Math.min(d - rest[i]!, cell * 2)) * front * HEAP
     foam[i] = Math.max(foam[i]!, 0.85 * front)
   }
 }

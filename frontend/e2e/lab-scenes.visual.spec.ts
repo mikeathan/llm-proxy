@@ -22,8 +22,9 @@ const HOLDS: Record<string, { calm?: string; go?: string; holds: string }> = {
     go: 'breakDam()',
     holds: 'houses().some((b) => sea.depthAt(b.x + city.group.position.x, b.z + city.group.position.z) > 0.1)',
   },
-  // Some ground over the sea is wet as the page is built, so the wave has to wet a place that was dry.
-  tsunami: { go: 'sendWave()', holds: 'asked_wetted !== null && grid((x, z) => asked_flooded(x, z) && !asked_wetted.has(x + " " + z))' },
+  // Some ground over the sea is wet as the page is built, so the wave has to wet places that were dry: 50 of them at once, 20 apart, over the whole island. Its middle alone was
+  // asked about before, which no wave reaches: what held there were single squares of water that bounced in its gorges two minutes after (ADR-0219).
+  tsunami: { go: 'sendWave()', holds: 'asked_wetted !== null && asked_coast().filter((at) => !asked_wetted.has(at)).length > 50' },
   quake: { go: 'startQuake()', holds: 'houses().some((b, i) => b.height < stood[i])' },
   'forest-fire': { holds: 'land.burning > 0' },
   nuclear: { go: 'strike.go()', holds: 'houses().filter((b, i) => b.height < stood[i]).length > 10' },
@@ -36,9 +37,10 @@ function probeOf({ calm = 'true', go = '', holds }: (typeof HOLDS)[string]) {
   let stood = []
   let asked_wetted = null
   const asked_flooded = (x, z) => land.heightAt(x, z) > 0.2 && sea.depthAt(x, z) > 0.05
+  const asked_coast = () => { const wet = []; for (let x = -1000; x <= 1000; x += 20) for (let z = -1000; z <= 1000; z += 20) if (asked_flooded(x, z)) wet.push(x + ' ' + z); return wet }
   const houses = () => stage.scene.userData.city?.standing ?? []
   globalThis.calm = () => ${calm}
-  globalThis.go = () => { if (typeof sea !== 'undefined' && typeof land !== 'undefined') { asked_wetted = new Set(); grid((x, z) => { if (asked_flooded(x, z)) asked_wetted.add(x + ' ' + z) }) }; stood = houses().map((b) => b.height); ${go} }
+  globalThis.go = () => { if (typeof sea !== 'undefined' && typeof land !== 'undefined') asked_wetted = new Set(asked_coast()); stood = houses().map((b) => b.height); ${go} }
   globalThis.holds = () => ${holds}
   `
 }
