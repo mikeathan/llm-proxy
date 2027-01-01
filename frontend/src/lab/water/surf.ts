@@ -152,6 +152,8 @@ export function carriedBy(flow: LabFlowingWater, n: number, tops: Float32Array, 
   }
   /** Whether any foam or mud is left that is seen to fade. */
   let fading = false
+  /** Whether any is there at all, for the water to take along: over a sea that only swells there is none. */
+  let laden = false
   return {
     foam, mud, runs, stain,
     /** How white the water is being churned just now, which throws spray: foam that is left over from before throws none. */
@@ -160,21 +162,24 @@ export function carriedBy(flow: LabFlowingWater, n: number, tops: Float32Array, 
     update(dt: number) {
       if (!surveyed && dt > 0) survey()
       fading = false
-      for (let i = 0; i < depth.length; i++) {
+      /** Whether any water stands on land that is dry at rest. */
+      let floods = false
+      for (let i = 0, z = 0; z < n; z++) for (let x = 0; x < n; x++, i++) {
         // Nothing is known of what flows over the edge itself: the outer cells go as the ones beside them.
-        const x = i % n
-        const inner = i + (x === 0 ? 1 : x === n - 1 ? -1 : 0) + (i < n ? n : i >= n * (n - 1) ? -n : 0)
+        const inner = i + (x === 0 ? 1 : x === n - 1 ? -1 : 0) + (z === 0 ? n : z === n - 1 ? -n : 0)
         runs[2 * i] = flow.runX(inner)
         runs[2 * i + 1] = flow.runZ(inner)
+        floods ||= rest[i] === 0 && depth[i]! > DRY
       }
-      along(dt)
+      if (laden) along(dt)
+      laden = false
       const [foamKept, mudKept] = [CHURNED_KEPT ** dt, MUD_KEPT ** dt]
       const stained = STAIN_KEPT ** dt
       // Whether there is water here to flood from: a sea or a river, or on a land a lake that the page filled, which may be after this was made. What is only
       // poured onto a dry floor, or let out of a tank, stays clear.
       const waters = sea || (natural() && flow.start.some((d) => d > DRY))
       const { film, gravity, land, start, level } = flow
-      if (waters) findFronts(film)
+      if (waters && floods) findFronts(film)
       made.fill(0)
       let churning = false
       for (let i = 0; i < depth.length; i++) {
@@ -187,12 +192,22 @@ export function carriedBy(flow: LabFlowingWater, n: number, tops: Float32Array, 
         const r = x < n - 1 ? i + 1 : i
         const b = z > 0 ? i - n : i
         const f = z < n - 1 ? i + n : i
-        const [runX, runZ] = [runs[2 * i]!, runs[2 * i + 1]!]
-        const speed = Math.sqrt(runX * runX + runZ * runZ)
-        const pace = speed / Math.sqrt(gravity * d)
-        const flooded = waters && rest[i] === 0 && start[i]! <= DRY
+        const runX = runs[2 * i]!
+        const runZ = runs[2 * i + 1]!
+        const swift = runX * runX + runZ * runZ
         // Water that runs together breaks; the back of a wave, which runs apart, is as steep at times and smooth.
         const together = -(runs[2 * r]! - runs[2 * l]! + runs[2 * f + 1]! - runs[2 * b + 1]!) / (2 * cell)
+        // Most of a sea is deep and slow and breaks nowhere: what follows would come to nothing there, and only what it carries fades.
+        if (together <= 0 && rest[i]! > 0 && d > SHEET * film && swift < gravity * d && swift < (SCOURS * flow.metre) ** 2 && flow.rough[i]! * swift < RAPID * d * Math.min(flow.metre, d)) {
+          foam[i]! *= foamKept
+          mud[i] = Math.min(churns, mud[i]! * mudKept)
+          fading ||= foam[i]! > FAINT_FOAM || mud[i]! > FAINT_MUD
+          laden ||= foam[i]! > 0 || mud[i]! > 0
+          continue
+        }
+        const speed = Math.sqrt(swift)
+        const pace = speed / Math.sqrt(gravity * d)
+        const flooded = waters && rest[i] === 0 && start[i]! <= DRY
         // The outer cells are pushed from outside, which is no breaking.
         const inside = x >= OUTER && z >= OUTER && x < n - OUTER && z < n - OUTER
         let breaks = 0
@@ -240,9 +255,11 @@ export function carriedBy(flow: LabFlowingWater, n: number, tops: Float32Array, 
         const silted = soil * SILTED * Math.min(1, d / (SILTS * film)) * (1 - sheet)
         mud[i] = Math.max(silted, Math.min(flooded ? soil : churns, mud[i]! * mudKept + scour * dt * 1.6))
         fading ||= foam[i]! > FAINT_FOAM || mud[i]! > FAINT_MUD
+        laden ||= foam[i]! > 0 || mud[i]! > 0
       }
       // Most of the time no water is white anywhere.
       if (churning) spread()
+      laden ||= churning
       for (let i = 0; churning && i < foam.length; i++) {
         const more = made[i]! - foam[i]!
         if (more > 0) foam[i]! += more * churnedIn(dt, cell, Math.sqrt(gravity * depth[i]!))
@@ -256,7 +273,7 @@ export function carriedBy(flow: LabFlowingWater, n: number, tops: Float32Array, 
         if (rest[i]! > 0 && depth[i]! > DRY) foam[i] = foam[within(z) * n + within(x)]!
       }
     },
-    reset() { for (const field of [foam, mud, runs, stain, made]) field.fill(0); fading = false },
+    reset() { for (const field of [foam, mud, runs, stain, made]) field.fill(0); fading = laden = false },
   }
 }
 

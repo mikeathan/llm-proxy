@@ -151,11 +151,15 @@ export function shallowWater(size: number, n: number, level: number, ground: Non
   const stir = () => { calm = 0 }
 
   const cellOf = (side: LabWaterSide, k: number) => (side === 'left' ? k * n : side === 'right' ? k * n + n - 1 : side === 'back' ? k : n * (n - 1) + k)
+  /** How far on the cell beside one of a side lies, towards the middle. */
+  const inFrom = (side: LabWaterSide) => ({ left: 1, right: -1, back: n, front: -n })[side]
   /** How high a wave lifts the water where it has gone `way` since it began: a front, its top, and a back that may be far longer. */
   const liftOf = (wave: LabIncomingWave, way: number) => {
     const past = way - AHEAD * wave.front
     return wave.height * Math.exp(-((past / (past < 0 ? wave.front : wave.back)) ** 2))
   }
+  /** How fast a wave comes in over a sea so deep: as its top goes, which has the wave's own height under it as well. By the still sea alone one of 300 m over 40 m of water took minutes to come. */
+  const comesAt = (wave: LabIncomingWave, deep: number) => Math.sqrt(gravity * (deep + Math.max(0, wave.height)))
   /** Waves on their way in: each lifts the water of its side's outer cells as it passes them. */
   let coming: LabIncomingWave[] = []
   /** How far each side gives way, from 0 to 1. The sides a wave runs along do not, or they would eat its ends. */
@@ -172,7 +176,7 @@ export function shallowWater(size: number, n: number, level: number, ground: Non
       for (let k = 0; k < n; k++) {
         const i = cellOf(wave.side, k)
         if (rest[i]! <= 0) continue
-        const way = Math.sqrt(gravity * rest[i]!) * wave.time
+        const way = comesAt(wave, rest[i]!) * wave.time
         if (way < AHEAD * wave.front + BEHIND * wave.back) gone = false
         // Waves that come in over the same side together add up.
         lift[k]! += liftOf(wave, way)
@@ -190,7 +194,7 @@ export function shallowWater(size: number, n: number, level: number, ground: Non
       const lift = lifts.get(side)
       if (!lift && gives[side] <= 0) continue
       const [flow, pace, at, way] = { left: [alongX, paceX, 0, 1], right: [alongX, paceX, -1, -1], back: [alongZ, paceZ, 0, 1], front: [alongZ, paceZ, -n, -1] }[side] as [Float32Array, Float32Array, number, number]
-      const within = { left: 1, right: -1, back: n, front: -n }[side]
+      const within = inFrom(side)
       for (let k = 0; k < n; k++) {
         const i = cellOf(side, k)
         // A lake filled above the sea ends here: it does not run off over the edge.
@@ -210,6 +214,15 @@ export function shallowWater(size: number, n: number, level: number, ground: Non
           flow[i + at] = pace[i + at]! * depth[i]! * cell
         } else depth[i] = Math.max(0, depth[i]! - (gives[side] * h * 2 * (Math.sqrt(gravity * depth[i]!) - still) * depth[i]!) / cell)
       }
+    }
+  }
+  /** Where a wave comes in the sea outside stands as high as it: what ran in from the outer cells in this step has come after. Left without it they stood metres lower than the water beside them, and
+   * a dark crease lay along the edge. Where a wave that was thrown back goes out over the same side, the water within is higher still, and they go by that. */
+  function refill(lifts: Map<LabWaterSide, Float32Array>) {
+    for (const [side, lift] of lifts) for (let k = 0; k < n; k++) {
+      const i = cellOf(side, k)
+      const j = i + inFrom(side)
+      if (rest[i]! > 0) depth[i] = Math.max(0, rest[i]! + lift[k]!, rest[j]! > 0 ? floor[j]! + depth[j]! - floor[i]! : 0)
     }
   }
   /** Which sides give way now: not the one a wave comes in over, nor those it runs along until it is through. */
@@ -327,7 +340,8 @@ export function shallowWater(size: number, n: number, level: number, ground: Non
     return Math.max(from(gives.left, x), from(gives.right, n - 1 - x), from(gives.back, z), from(gives.front, n - 1 - z))
   }
   function step(h: number) {
-    openSides(h, comeIn(h))
+    const lifts = comeIn(h)
+    openSides(h, lifts)
     push(h)
     limit(h)
     const area = cell * cell
@@ -352,6 +366,7 @@ export function shallowWater(size: number, n: number, level: number, ground: Non
       // The flows are calmed as much: with the height alone, much of a high wave came back off the edge.
       for (const of of [alongX, alongZ, paceX, paceZ]) of[i]! *= 1 - pull * edge
     }
+    refill(lifts)
   }
   function advance(dt: number) {
     if (!(dt > 0)) return
@@ -441,8 +456,7 @@ export function shallowWater(size: number, n: number, level: number, ground: Non
       if (!here.length) return null
       let deep = 0
       for (let k = 0; k < n; k++) deep = Math.max(deep, rest[cellOf(side, k)]!)
-      const speed = Math.sqrt(gravity * deep)
-      return (off) => here.reduce((sum, wave) => sum + liftOf(wave, speed * wave.time + off), 0)
+      return (off) => here.reduce((sum, wave) => sum + liftOf(wave, comesAt(wave, deep) * wave.time + off), 0)
     },
     /** Something solid that water goes round, never through, and over where it stands higher than its `top`: `width` along x and `deep` along z, turned round y as
      * a mesh is. What is `thin` holds no lake. `remove` takes it away again. */
