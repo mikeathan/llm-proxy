@@ -332,9 +332,9 @@ export function worldOf(starting: Promise<Engine>, stage: LabStage, options: Lab
     const { city } = shares
     if (!city) return
     // On a land of the page's own the land is the ground (around.ts): the city lays none, and its houses stand on what it stands on.
-    const onLand = !city.ground.open && !!shares.land
+    const onLand = !!city.ground.hilly || (!city.ground.open && !!shares.land)
     if (!onLand && (!soil.length || city.ground.dug !== dug)) layGround(city)
-    const floorOf = (s: LabStanding) => (onLand ? city.ground.heightAt(s.x, s.z) : 0)
+    const floorOf = (s: LabStanding) => s.foot ?? (onLand ? city.ground.heightAt(s.x, s.z) : 0)
     if (!standing.length) {
       standing = city.standing.map((s) => (s.height > 0.02 * s.width ? stand(planOf(s, floorOf(s))) : null))
       city.changed.clear()
@@ -351,6 +351,12 @@ export function worldOf(starting: Promise<Engine>, stage: LabStage, options: Lab
   /** A flat floor of the page on a land would close the holes that are dug in it. */
   function meetHoles() {
     const { land, city } = shares
+    // Level as it is, it would lie over the valleys of a place with hills.
+    if (city?.ground.hilly) {
+      for (const { floor } of laid) world!.removeCollider(floor, true)
+      laid = []
+      return
+    }
     if (!land || city?.ground.open || !laid.length) return
     holes ??= land.dug
     if (land.dug === holes) return

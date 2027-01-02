@@ -14,7 +14,6 @@ const MOST_CARS = 420
 const DRIVEN = 1.25
 const CAR_ROADS = 8
 const PAINTS = ['#d8d9da', '#1c1d20', '#6d7175', '#8c1f1c', '#23406e', '#b9bcbf', '#3b3d40', '#e6e4de']
-const UP = new Vector3(0, 1, 0)
 const NONE = new Matrix4().makeScale(0, 0, 0)
 
 /** How high a car stands, in metres; then how deep water stops one, how deep it lifts one, and how much of one that floats is under water. */
@@ -77,7 +76,7 @@ function bodyOfCar(): BufferGeometry {
   ])
 }
 
-interface Car { track: CityTrack; at: number; speed: number; now: number; stopped: boolean; x: number; z: number; swept: boolean; y: number; turn: number; runX: number; runZ: number; afloat: number; looks: number; blocked: number; waits: number; lent?: LabLooseHandle | null | undefined; loose?: boolean }
+interface Car { track: CityTrack; at: number; speed: number; now: number; stopped: boolean; x: number; z: number; swept: boolean; y: number; climb: number; turn: number; runX: number; runZ: number; afloat: number; looks: number; blocked: number; waits: number; lent?: LabLooseHandle | null | undefined; loose?: boolean }
 /** The share of a way to go that is gone after `dt`, whatever the steps are. */
 const nearer = (dt: number, takes: number) => 1 - Math.exp(-dt / takes)
 const [spot, front, back] = [{ x: 0, z: 0 }, { x: 0, z: 0 }, { x: 0, z: 0 }]
@@ -87,7 +86,7 @@ const stopsIn = (far: number) => Math.sqrt(2 * BRAKES * Math.max(0, far))
 /** The crossing a place of a track lies in, or -1. */
 const crossingAt = (track: CityTrack, s: number) => track.crossing[Math.floor((((s % track.long) + track.long) % track.long) / NOTED)] ?? -1
 
-export function carsOf(plan: CityPlan, traffic: number, random: () => number) {
+export function carsOf(plan: CityPlan, traffic: number, random: () => number, rise: (x: number, z: number) => number = () => 0) {
   const near = plan.roads.filter((r) => r.width >= CAR_ROADS && r.line.some((_v, i) => i % 2 === 0 && Math.hypot(r.line[i]!, r.line[i + 1]!) < plan.half * DRIVEN))
   const { tracks, crossings } = tracksOf(near, LEAST)
   const total = tracks.reduce((sum, t) => sum + t.long, 0)
@@ -111,7 +110,7 @@ export function carsOf(plan: CityPlan, traffic: number, random: () => number) {
       while (at < track.long + first && [-LONG / 2, LONG / 2].some((e) => crossingAt(track, at + e) >= 0)) at += NOTED
       if (at > first + track.long - LONG - GAP) break
       last = at
-      row.push({ track, at: at % track.long, speed: 7 + 6 * random(), now: 0, stopped: false, x: 0, z: 0, swept: false, y: ROAD, turn: 0, runX: 0, runZ: 0, afloat: 0, looks: random() * LOOKS, blocked: Infinity, waits: 0 })
+      row.push({ track, at: at % track.long, speed: 7 + 6 * random(), now: 0, stopped: false, x: 0, z: 0, swept: false, y: ROAD, climb: 0, turn: 0, runX: 0, runZ: 0, afloat: 0, looks: random() * LOOKS, blocked: Infinity, waits: 0 })
     }
     cars.push(...row)
     return row
@@ -129,15 +128,20 @@ export function carsOf(plan: CityPlan, traffic: number, random: () => number) {
     car.x = (front.x + back.x) / 2
     car.z = (front.z + back.z) / 2
     car.turn = Math.atan2(-(front.z - back.z), front.x - back.x)
-    m.compose(new Vector3(car.x, ROAD, car.z), q.setFromAxisAngle(UP, car.turn), one)
+    const [high, low] = [rise(front.x, front.z), rise(back.x, back.z)]
+    car.y = (high + low) / 2 + ROAD
+    car.climb = Math.atan2(high - low, 2 * ENDS)
+    m.compose(new Vector3(car.x, car.y, car.z), turned(car, q), one)
     body.setMatrixAt(i, m)
     cab.setMatrixAt(i, m)
   }
   const lean = new Euler(0, 0, 0, 'YXZ')
+  /** Which way it points, also up and down a hill. */
+  const turned = (car: Car, to: Quaternion) => to.setFromEuler(lean.set(0, car.turn, car.climb))
   /** A car that water has lifted: it goes where the water goes, round what stands, and lies where it is let down. */
   function drift(car: Car, i: number, dt: number, { waterAt, topAt }: CityWaters) {
     const water = waterAt(car.x, car.z)
-    const floor = Math.max((water?.land ?? 0) + ROAD, topAt(car.x, car.z))
+    const floor = Math.max((water?.land ?? rise(car.x, car.z)) + ROAD, rise(car.x, car.z) + topAt(car.x, car.z))
     const floats = !!water?.depth && water.top - floor > DRAUGHT
     car.y += ((floats ? water.top - DRAUGHT : floor) - car.y) * nearer(dt, SETTLES)
     const own = (i * GOLDEN) % 1
@@ -147,7 +151,7 @@ export function carsOf(plan: CityPlan, traffic: number, random: () => number) {
       car.runZ += (water.runZ - car.runZ) * share
       car.afloat += dt
       car.turn += (own - 0.5) * 2 * TURNS * Math.min(1, Math.hypot(car.runX, car.runZ) / BRISK) * dt
-      const free = (x: number, z: number) => !!waterAt(x, z) && topAt(x, z) <= car.y + CLEARS
+      const free = (x: number, z: number) => !!waterAt(x, z) && rise(x, z) + topAt(x, z) <= car.y + CLEARS
       const [x, z] = [car.x + car.runX * dt, car.z + car.runZ * dt]
       // Along a wall it slides.
       if (free(x, z)) [car.x, car.z] = [x, z]
@@ -167,7 +171,7 @@ export function carsOf(plan: CityPlan, traffic: number, random: () => number) {
     const [at, turn] = [new Vector3(), new Quaternion()]
     car.lent = give({
       material: 'metal', size: BOX, weight: WEIGHT, carried: true,
-      read(p, r) { r.setFromAxisAngle(UP, car.turn); p.set(car.x, ROAD, car.z).add(MIDDLE) },
+      read(p, r) { turned(car, r); p.copy(MIDDLE).applyQuaternion(r); p.x += car.x; p.y += car.y; p.z += car.z },
       write(p, r) {
         at.copy(MIDDLE).applyQuaternion(turn.copy(r)).negate().add(p)
         car.x = p.x
@@ -293,7 +297,7 @@ export function carsOf(plan: CityPlan, traffic: number, random: () => number) {
         if (car.loose) continue
         if (!car.swept) {
           const water = around.waterAt(car.x, car.z)
-          const deep = water?.depth ? water.top - ROAD : 0
+          const deep = water?.depth ? water.top - ROAD - rise(car.x, car.z) : 0
           if (deep > STALLS) car.stopped = true
           car.swept = deep > FLOATS
           if (car.swept && car.lent) { car.lent.free(); continue }

@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest'
 import { reliefOf } from '../../../lab/land/relief'
 import { settleOf } from '../../../lab/land/settle'
-import { crossingsOf, pathsOf, streetsOf } from '../../../lab/city/streets'
+import { crossingsOf, streetsOf } from '../../../lab/city/streets'
 import type { LabLandPlan } from '../../../types/lab/land'
 
 const level = { heightAt: () => 0, slopeAt: () => 0 }
@@ -47,6 +47,20 @@ describe('where people live on the land', () => {
   })
 })
 
+describe('the roads round a real city', () => {
+  it('end at its own streets, and none is made up inside it', () => {
+    const plan = { size: 1500, metre: 1, seed: 4, villages: 1, level: null, town: 750, height: () => 0, suburbs: { seed: 4, half: 750, mapped: true }, crowded: () => 0 } as unknown as LabLandPlan
+    // One street ends in the middle of the fields, and the next village lies beyond them.
+    const ends = [[420, 40, 1, 0]] as const
+    // The map says that nobody lives on the land in and round it.
+    const fields = { builtOn: (x: number, z: number) => (Math.hypot(x, z) < 2000 ? 0 : null), wetAt: () => false, parkAt: () => false, seed: 4 }
+    const flat = { heightAt: () => 0, slopeAt: () => 0 }
+    const at = settleOf(plan, fields as never).roads(flat as never, () => false, ends.map((e) => [...e] as never))!.geometry.attributes.position!
+    expect(at.count).toBeGreaterThan(40)
+    for (let i = 0; i < at.count; i++) expect(Math.max(Math.abs(at.getX(i)), Math.abs(at.getZ(i)))).toBeGreaterThan(850)
+  })
+})
+
 describe('the streets of a city', () => {
   const roads = [{ width: 12, line: [-100, 0, 0, 0, 100, 0] }, { width: 16, line: [20, -80, 20, 80] }, { width: 12, line: [100, 0, 200, 4] }]
   it('know where others cross them, and not where they only go on', () => {
@@ -61,7 +75,10 @@ describe('the streets of a city', () => {
     expect(own.find((p) => Math.abs(p[0] - 80) < 0.01)![1]).toBeLessThan(0)
     expect(own.find((p) => Math.abs(p[0]) < 0.01)![1]).toBeCloseTo(80 - 6 - 2.5)
   })
-  it('have paths across a park with four corners', () => {
-    expect(pathsOf([[[0, 0, 50, 0, 50, 40, 0, 40]], [[0, 0, 1, 0, 1, 1]]])).toHaveLength(2)
+  it('end both parts of a bend on one line, so that no edge of it is broken', () => {
+    const at = streetsOf([{ width: 10, line: [0, 0, 40, 0, 70, 30] }], 0.3).attributes.position!
+    const near = Array.from({ length: at.count }, (_v, i) => [at.getX(i), at.getZ(i)] as const).filter(([x, z]) => Math.hypot(x - 40, z) < 8)
+    expect(near).toHaveLength(4)
+    for (const [x, z] of near) expect(near.filter(([a, b]) => Math.hypot(a - x, b - z) < 1e-3)).toHaveLength(2)
   })
 })

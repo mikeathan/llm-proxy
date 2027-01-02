@@ -1,5 +1,6 @@
 import { BufferAttribute, BufferGeometry, ShapeUtils, Vector2 } from 'three'
 import type { CityPart, CityPlan, CityRoad, CitySolid } from '../../types/lab/city'
+import { wingsOf } from './homes/wings'
 
 // The shapes of a city's plan (ADR-0192), real or invented: all its walls and roofs in one mesh, whose points know their building, and what lies flat.
 
@@ -15,7 +16,7 @@ const WALLS = [0xc9b79c, 0xb8a58a, 0x9d8f80, 0xd6cdbd, 0xa8765a, 0x8c8f93, 0xbcb
 const GLASS = [0x6f8698, 0x5f7484, 0x8494a0, 0x7f9196]
 
 
-const chance = (x: number, z: number, k = 0) => {
+export const chance = (x: number, z: number, k = 0) => {
   const v = Math.sin(x * 12.9898 + z * 78.233 + k * 37.719) * 43758.5453
   return v - Math.floor(v)
 }
@@ -136,7 +137,6 @@ export function farOf(s: CitySolid): CitySolid {
   return { ...s, parts: levels.map((l, i) => ({ rings: [ring], ...l, color: top.color, pitched: i === levels.length - 1 && top.pitched })) }
 }
 
-/** `whoOf`: the number each has in the city's table, where these are only some of them. `bare`: with nothing on the flat roofs. */
 /** The colour of a part's walls: the map's own, or one by what it is and by its chance. */
 function wallOf(part: CityPart, s: CitySolid, seed: number, bar: boolean): number {
   if (part.color >= 0) return part.color
@@ -148,9 +148,10 @@ export function paintOf(s: CitySolid): { wall: number; roof: number } {
   const top = s.parts.reduce((a, b) => (b.height > a.height ? b : a))
   const seed = chance(s.x, s.z, s.parts.indexOf(top) ? 1 : 0)
   const roofs = top.pitched ? TILES : ROOFS
-  return { wall: wallOf(top, s, seed, false), roof: roofs[Math.floor(seed * 613) % roofs.length]! }
+  return { wall: wallOf(top, s, seed, false), roof: top.pitched && top.roof !== undefined ? top.roof : roofs[Math.floor(seed * 613) % roofs.length]! }
 }
 
+/** `whoOf`: the number each has in the city's table, where these are only some of them. `bare`: with nothing on the flat roofs. */
 export function shapeOf(solids: readonly CitySolid[], whoOf: (i: number) => number = (i) => i, bare = false): BufferGeometry {
   const [position, normal, color, wall, look, foot] = [growing(3), growing(3), growing(3), growing(2), growing(4), growing(4)]
   const lights = new Map<number, readonly [number, number, number]>()
@@ -174,7 +175,9 @@ export function shapeOf(solids: readonly CitySolid[], whoOf: (i: number) => numb
     const [e, f] = [[b[0] - a[0], b[1] - a[1], b[2] - a[2]], [d[0] - a[0], d[1] - a[1], d[2] - a[2]]] as [number[], number[]]
     const n = [e[1]! * f[2]! - e[2]! * f[1]!, e[2]! * f[0]! - e[0]! * f[2]!, e[0]! * f[1]! - e[1]! * f[0]!]
     const long = Math.hypot(...n) || 1
-    const at = corners.map((p) => point(...p, n.map((v) => v / long), c, [0, p[1]], [1, kind, seed, p[1]]))
+    // How far along it each corner is as well as how high, or the grain of a gable is drawn out into stripes.
+    const way = Math.hypot(n[0]!, n[2]!) || 1
+    const at = corners.map((p) => point(...p, n.map((v) => v / long), c, [((p[0] - a[0]) * n[2]! - (p[2] - a[2]) * n[0]!) / way, p[1]], [1, kind, seed, p[1]]))
     for (let i = 1; i < at.length - 1; i++) index.push(at[0]!, at[i]!, at[i + 1]!)
   }
   const box = (x: number, y: number, z: number, w: number, h: number, d: number, turn: number, c: number, seed: number) => {
@@ -200,7 +203,10 @@ export function shapeOf(solids: readonly CitySolid[], whoOf: (i: number) => numb
       // Blue-grey walls of something high are glass.
       const kind = bar ? KIND.plain : tall && (c & 255) >= ((c >> 16) & 255) ? KIND.glass : KIND.wall
       const four = part.pitched && outline.length === 8 && part.rings.length === 1
-      const rise = four ? Math.min(Math.min(span.width, span.depth) * 0.42, (part.height - part.base) * 0.45, 5) : 0
+      // A house of several wings has a ridge over each.
+      const wings = part.pitched && !four && part.rings.length === 1 ? wingsOf(outline) : []
+      const riseOf = (across: number) => Math.min(across * 0.42, (part.height - part.base) * 0.45, 5)
+      const rise = four ? riseOf(Math.min(span.width, span.depth)) : Math.max(0, ...wings.map((w) => riseOf(w.across)))
       const top = part.height - rise
       const rings = part.rings.map((ring, r) => {
         const points = pointsOf(ring)
@@ -228,25 +234,34 @@ export function shapeOf(solids: readonly CitySolid[], whoOf: (i: number) => numb
           index.push(from + a, from + (down ? b : d), from + (down ? d : b))
         }
       }
-      if (four) {
-        // The ridge runs the long way, from the middle of one short side to that of the other.
-        const p = [...rings[0]!].reverse()
-        if (p[0]!.distanceTo(p[1]!) < p[1]!.distanceTo(p[2]!)) p.push(p.shift()!)
+      /** A roof over four corners, the first two along a long side: the ridge runs the long way, from the middle of one short side to that of the other. */
+      const pitch = (p: readonly Vector2[], ridge: number) => {
         const low = p.map((v) => [v.x, top, v.y] as const)
-        const mid = (a: Vector2, b: Vector2) => [(a.x + b.x) / 2, part.height, (a.y + b.y) / 2] as const
+        const mid = (a: Vector2, b: Vector2) => [(a.x + b.x) / 2, ridge, (a.y + b.y) / 2] as const
         const [e, w] = [mid(p[1]!, p[2]!), mid(p[3]!, p[0]!)]
-        const tile = TILES[Math.floor(seed * 613) % TILES.length]!
+        const tile = part.roof ?? TILES[Math.floor(seed * 613) % TILES.length]!
         face([low[0]!, low[1]!, e, w], tile, KIND.roof, seed)
         face([low[2]!, low[3]!, w, e], tile, KIND.roof, seed)
         face([low[1]!, low[2]!, e], c, KIND.plain, seed)
         face([low[3]!, low[0]!, w], c, KIND.plain, seed)
+      }
+      if (four) {
+        const p = [...rings[0]!].reverse()
+        if (p[0]!.distanceTo(p[1]!) < p[1]!.distanceTo(p[2]!)) p.push(p.shift()!)
+        pitch(p, part.height)
         return
+      }
+      for (const { corners, across } of wings) {
+        const p = corners.map(([x, z]) => new Vector2(x, z))
+        // Seen from above they go the way those of a box do, whichever way the map has them.
+        pitch(ShapeUtils.area(p) > 0 ? [p[1]!, p[0]!, p[3]!, p[2]!] : p, top + riseOf(across))
       }
       const [first, ...holes] = rings as [Vector2[], ...Vector2[][]]
       const roof = ROOFS[Math.floor(seed * 613) % ROOFS.length]!
       const all = rings.flat()
       const from = position.count
-      const flatTop = part.height - part.base > 5 ? part.height - PARAPET : part.height
+      // Under the ridges it is closed at the height of the eaves, where a bay sticks out from under them.
+      const flatTop = wings.length ? top : part.height - part.base > 5 ? part.height - PARAPET : part.height
       for (const p of all) point(p.x, flatTop, p.y, [0, 1, 0], roof, [p.x, p.y], [0, KIND.roof, seed, part.height])
       for (const [a, b, d] of ShapeUtils.triangulateShape(first, holes) as [number, number, number][]) {
         const [p, q, r] = [all[a]!, all[b]!, all[d]!]
@@ -254,7 +269,7 @@ export function shapeOf(solids: readonly CitySolid[], whoOf: (i: number) => numb
         index.push(from + a, from + (up ? b : d), from + (up ? d : b))
       }
       // What stands on a flat roof: a lift's housing, plant, a mast on the highest.
-      if (bare || bar || part.height < 9 || span.width * span.depth < 110 || part.height < s.height || Math.abs(sx) + Math.abs(sz) > 1700) return
+      if (bare || bar || wings.length || part.height < 9 || span.width * span.depth < 110 || part.height < s.height || Math.abs(sx) + Math.abs(sz) > 1700) return
       for (let b = 0; b < 1 + (Math.abs(sx) + Math.abs(sz) > 1100 ? 0 : 1 + 5 * chance(sx, sz, 3)) * Math.min(1, (span.width * span.depth) / 420); b++) {
         const [u, v] = [(chance(sx, sz, b + 5) - 0.5) * 0.72 * span.width, (chance(sx, sz, b + 9) - 0.5) * 0.72 * span.depth]
         const [cos, sin] = [Math.cos(span.turn), Math.sin(span.turn)]
@@ -309,20 +324,47 @@ function flat(position: number[], index: number[]): BufferGeometry {
   return geometry
 }
 
+/** At a sharp bend the outer corner goes out no farther than this, against half the width. */
+const MITRE = 1.8
+/** Which way is aside at each place of a line, and how much longer than half its width its edge is from there: across a bend both of its parts end on one line. Laid
+ * as boards, each a little over the next, every bend was a saw's tooth and its kerb line broke. */
+export function asidesOf(line: readonly number[]): (readonly [number, number])[] {
+  const n = line.length / 2
+  const closed = n > 3 && line[0] === line[2 * n - 2] && line[1] === line[2 * n - 1]
+  const way = (i: number): readonly [number, number] | null => {
+    if (i < 0 || i > n - 2) return null
+    const [dx, dz] = [line[2 * i + 2]! - line[2 * i]!, line[2 * i + 3]! - line[2 * i + 1]!]
+    const long = Math.hypot(dx, dz)
+    return long ? [-dz / long, dx / long] : null
+  }
+  return Array.from({ length: n }, (_v, i): readonly [number, number] => {
+    const after = way(i) ?? (closed ? way(0) : null)
+    const before = way(i - 1) ?? (closed ? way(n - 2) : null)
+    const [p, q]: (readonly [number, number])[] = [before ?? after ?? [0, 1], after ?? before ?? [0, 1]]
+    const [x, z] = [p[0] + q[0], p[1] + q[1]]
+    const long = Math.hypot(x, z)
+    if (long < 1e-3) return q
+    const out = Math.min(MITRE, 2 / long) / long
+    return [x * out, z * out]
+  })
+}
+
 /** The streets as ribbons, each `more` metres wider than it is. */
 export function ribbonsOf(roads: readonly CityRoad[], more: number, y: number): BufferGeometry {
   const position: number[] = []
   const index: number[] = []
   for (const { width, line } of roads) {
     const w = (width + more) / 2
-    for (let i = 0; i + 3 < line.length; i += 2) {
+    const aside = asidesOf(line)
+    const last = line.length - 4
+    for (let i = 0; i <= last; i += 2) {
       const [ax, az, bx, bz] = [line[i]!, line[i + 1]!, line[i + 2]!, line[i + 3]!]
       const long = Math.hypot(bx - ax, bz - az)
       if (!long) continue
       const [ux, uz] = [((bx - ax) / long) * w, ((bz - az) / long) * w]
       const k = position.length / 3
-      // A little longer than it is, so that no gap shows where it bends.
-      for (const [x, z, e, s] of [[ax, az, -0.5, 1], [ax, az, -0.5, -1], [bx, bz, 0.5, 1], [bx, bz, 0.5, -1]] as const) position.push(x + ux * e - uz * s, y, z + uz * e + ux * s)
+      // Only at its two ends is it a little longer than it is, to lie under what it meets.
+      for (const [x, z, e, [jx, jz]] of [[ax, az, i ? 0 : -0.5, aside[i / 2]!], [bx, bz, i < last ? 0 : 0.5, aside[i / 2 + 1]!]] as const) for (const s of [1, -1]) position.push(x + ux * e + jx * w * s, y, z + uz * e + jz * w * s)
       index.push(k, k + 2, k + 1, k + 1, k + 2, k + 3)
     }
   }

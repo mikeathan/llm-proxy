@@ -1,5 +1,5 @@
 import { BufferAttribute, type BufferGeometry, PlaneGeometry } from 'three'
-import type { CityPlan, CitySolid } from '../../types/lab/city'
+import type { CityGround, CityPlan, CitySolid } from '../../types/lab/city'
 
 // A city on a ground of the scene's own (ADR-0192) is made level at nought, and a land of the same scene may lie far above that, or rise and fall under it: the
 // city was then under all of it, or hills stood in its streets. So it is lifted to where most of it can stand, the land is levelled under it as people do, and
@@ -53,7 +53,21 @@ export function fitted(plan: CityPlan, highAt: (x: number, z: number) => number)
   }
   const parts = plan.parts.filter((p) => all(p.rings[0]!))
   if (!parts.length) return plan
-  return { ...plan, roads: cutTo(plan.roads, fits), parts, green: plan.green.filter((a) => all(a[0]!)), water: plan.water.filter((a) => all(a[0]!)) }
+  return { ...plan, roads: cutTo(plan.roads, fits), parts, green: plan.green.filter((a) => all(a[0]!)), yards: (plan.yards ?? []).filter((a) => all(a[0]!)), water: plan.water.filter((a) => all(a[0]!)), ...(plan.bare ? { bare: bareWithin(plan.bare, fits) } : {}) }
+}
+
+/** What share of a town's square is under its houses, from a place in the country (0) to the middle of a great city (1). */
+const COVERED = { open: 0.18, full: 0.42 }
+export function densityOf({ parts, half }: Pick<CityPlan, 'parts' | 'half'>): number {
+  const within = (ring: readonly number[]) => Math.abs(ring[0]!) < half && Math.abs(ring[1]!) < half
+  const sum = parts.filter(({ rings, base }) => !base && within(rings[0]!)).reduce((all, { rings: [ring] }) => all + Math.abs(ring!.reduce((a, x, i, r) => (i % 2 ? a : a + x * r[(i + 3) % r.length]! - r[(i + 2) % r.length]! * r[i + 1]!), 0)) / 2, 0)
+  return Math.max(0, Math.min(1, (sum / (4 * half * half) - COVERED.open) / (COVERED.full - COVERED.open)))
+}
+
+/** What the map knows of its ground, as far as `may` says. */
+export function bareWithin({ walks, trails, rails, sand, rock, wild }: CityGround, may: (x: number, z: number) => boolean): CityGround {
+  const all = ([ring]: readonly number[][]) => ring!.every((v, i) => i % 2 === 1 || may(v, ring![i + 1]!))
+  return { walks: cutTo(walks, may), trails: cutTo(trails, may), rails: cutTo(rails, may), sand: sand.filter(all), rock: rock.filter(all), wild }
 }
 
 /** So many squares a side has the paved ground of a town, and so far round its houses it goes, in metres. */
@@ -81,12 +95,44 @@ export function pavedOf(plan: CityPlan, may: (x: number, z: number) => boolean):
   return geometry
 }
 
-/** The streets where they may be: each in as many pieces as that leaves of it. */
+/** How much of the ground about a place is under houses, 0 to 1, looked at in squares so wide, in metres, and even from one to the next. */
+const CROWD = 40
+export function crowdOf({ parts }: CityPlan): (x: number, z: number) => number {
+  const squares = new Map<string, number>()
+  for (const { rings: [ring], base } of parts) {
+    if (base > 0) continue
+    const [xs, zs] = [0, 1].map((k) => ring!.filter((_v, i) => i % 2 === k)) as [number[], number[]]
+    const mid = (v: number[]) => Math.floor(v.reduce((sum, a) => sum + a, 0) / v.length / CROWD)
+    const key = `${mid(xs)},${mid(zs)}`
+    squares.set(key, (squares.get(key) ?? 0) + Math.abs(xs.reduce((sum, x, i) => { const j = (i + 1) % xs.length; return sum + x * zs[j]! - xs[j]! * zs[i]! }, 0)) / 2)
+  }
+  const of = (i: number, k: number) => Math.min(1, (squares.get(`${i},${k}`) ?? 0) / CROWD ** 2)
+  return (x, z) => {
+    const [a, b] = [x / CROWD - 0.5, z / CROWD - 0.5]
+    const [i, k] = [Math.floor(a), Math.floor(b)]
+    const [u, v] = [a - i, b - k]
+    return (of(i, k) * (1 - u) + of(i + 1, k) * u) * (1 - v) + (of(i, k + 1) * (1 - u) + of(i + 1, k + 1) * u) * v
+  }
+}
+
+/** Where a street goes over from where it may be to where it may not is found in so many halvings. */
+const HALVINGS = 12
+/** The streets where they may be: each in as many pieces as that leaves of it, and each up to where it ends. */
 export function cutTo(roads: CityPlan['roads'], may: (x: number, z: number) => boolean): CityPlan['roads'] {
   return roads.flatMap(({ width, line }) => {
     const runs: number[][] = [[]]
     for (let i = 0; i < line.length; i += 2) {
-      if (may(line[i]!, line[i + 1]!)) runs[runs.length - 1]!.push(line[i]!, line[i + 1]!)
+      const [x, z] = [line[i]!, line[i + 1]!]
+      const here = may(x, z)
+      if (i > 0) {
+        const [px, pz] = [line[i - 2]!, line[i - 1]!]
+        if (may(px, pz) !== here) {
+          let [good, bad] = here ? [1, 0] : [0, 1]
+          for (let k = 0; k < HALVINGS; k++) { const t = (good + bad) / 2; if (may(px + (x - px) * t, pz + (z - pz) * t)) good = t; else bad = t }
+          if (good > 0 && good < 1) runs[runs.length - 1]!.push(px + (x - px) * good, pz + (z - pz) * good)
+        }
+      }
+      if (here) runs[runs.length - 1]!.push(x, z)
       else runs.push([])
     }
     return runs.filter((run) => run.length > 2).map((run) => ({ width, line: run }))

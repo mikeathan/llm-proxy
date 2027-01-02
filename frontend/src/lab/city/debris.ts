@@ -30,8 +30,8 @@ export function debrisOf(chance: () => () => number) {
   let lentOut: LabLooseHandle[] = []
   return {
     mesh,
-    /** Throws pieces off the walls of a house, in metres, away from a place. */
-    throwFrom(house: { x: number; z: number; width: number; depth: number; height: number; turn: number }, from: { x: number; z: number }, hard: number, lend: (spec: LabLoose) => LabLooseHandle | null, colours?: { wall: number; roof: number }) {
+    /** Throws pieces off the walls of a house, in metres, away from a place. `foot` is how high the house stands. */
+    throwFrom(house: { x: number; z: number; width: number; depth: number; height: number; turn: number }, from: { x: number; z: number }, hard: number, lend: (spec: LabLoose) => LabLooseHandle | null, foot = 0, colours?: { wall: number; roof: number }) {
       for (let n = 0; n < PER_HOUSE && lentOut.length < MOST; n++) {
         const i = lentOut.length
         const size = new Vector3(1.2 + 3 * random(), 0.6 + 1.6 * random(), 0.8 + 2 * random())
@@ -42,7 +42,7 @@ export function debrisOf(chance: () => () => number) {
         const [u, v] = side < 2 ? [(side ? 1 : -1) * (house.width / 2 + off), across * house.depth] : [across * house.width, (side > 2 ? 1 : -1) * (house.depth / 2 + off)]
         const [c, s] = [Math.cos(house.turn), Math.sin(house.turn)]
         const out = new Vector3(u * c + v * s, 0, -u * s + v * c)
-        const at = new Vector3(house.x, Math.max(size.y, house.height * (0.25 + 0.7 * random())), house.z).add(out)
+        const at = new Vector3(house.x, foot + Math.max(size.y, house.height * (0.25 + 0.7 * random())), house.z).add(out)
         const away = new Vector3(at.x - from.x, 0, at.z - from.z).normalize().multiplyScalar(4 + 14 * hard * random()).add(out.normalize().multiplyScalar(4)).setY(6 * hard * random())
         const m = new Matrix4()
         const start = new Quaternion().setFromAxisAngle(new Vector3(0, 1, 0), house.turn)

@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest'
 import type { DataTexture } from 'three'
-import { grainOf, photosOf } from '../../../lab/looks/grain'
+import { grainOf, photosOf, packedGrain } from '../../../lab/looks/grain'
 import { surface } from '../../../lab/looks/surfaces'
 
 const SIDE = 64
@@ -62,6 +62,24 @@ describe('the photographs', () => {
     photos.texture('wood')
     photos.when('wood', () => { throw new Error('nothing was read') })
     expect(reads).toBe(1)
+  })
+})
+
+describe('the grain of four materials in one picture', () => {
+  it('has each in a channel of its own, is one picture for all, and changes nothing until it has been read', () => {
+    const arrive = new Map<string, (grain: Float32Array) => void>()
+    Object.assign(globalThis, { labPhotos: photosOf(2, (name, done) => { arrive.set(name, done) }) })
+    try {
+      const pack = packedGrain('ground')
+      const bytes = pack.image.data as Uint8Array
+      expect(Array.from(bytes)).toEqual(Array(16).fill(128))
+      arrive.get('stone')!(Float32Array.from([1.5, 1, 1, 0.5]))
+      expect([bytes[2], bytes[14], bytes[0], bytes[3]]).toEqual([192, 64, 128, 128])
+      expect(packedGrain('ground')).toBe(pack)
+      expect(packedGrain('wall')).not.toBe(pack)
+    } finally {
+      for (const name of ['labPhotos', 'labPacks']) delete (globalThis as Record<string, unknown>)[name]
+    }
   })
 })
 

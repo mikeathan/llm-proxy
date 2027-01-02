@@ -165,14 +165,14 @@ export interface LabWorldShare {
   outOf(x: number, y: number, z: number, out: Vector3, goes: Vector3): boolean
 }
 /** One building or another box that stands, in the scene's units. */
-export interface LabStanding { x: number; z: number; width: number; depth: number; height: number; turn: number }
+export interface LabStanding { x: number; z: number; width: number; depth: number; height: number; turn: number; /** How high its foot lies, where that is not the ground at its middle. */ foot?: number }
 /** How hard a place so far from a blast is met: over 1 nothing is left to stand, under 0.45 nothing comes down. `ground` is how far the land round a town is
  * buried so far. */
 export type LabCityForce = ((distance: number) => number) & { id?: number; ground?: number; up?: number; near?: number; hidden?: LabHidden }
 
 export interface LabCityShare {
   /** `dug` counts its craters; with one, its ground is no longer flat (`heightAt`). */
-  ground: { half: number; open: boolean; readonly dug: number; heightAt(x: number, z: number): number }
+  ground: { half: number; open: boolean; /** A real place on its own hills: its ground is the land, and is nowhere flat. */ hilly?: boolean; readonly dug: number; heightAt(x: number, z: number): number }
   /** Whether the trunk of one of its trees stands within so far of a place. */
   trunk?(x: number, z: number, room: number): boolean
   /** Calls with its trees there, as something to run into. */

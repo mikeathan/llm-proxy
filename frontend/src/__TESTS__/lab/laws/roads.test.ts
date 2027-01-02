@@ -88,9 +88,12 @@ describe('a thing let fall on a road', () => {
     const decks = all.share.decks?.()
     const over: Vector3[] = [places[Math.floor(places.length / 2)]!]
     if (decks) {
-      const p = decks.geometry.attributes.position!
-      const tops = [...decks.index].map((i) => new Vector3().fromBufferAttribute(p, i)).sort((a, b) => b.y - a.y)
-      over.push(tops[0]!)
+      // On its paving: its highest corner is the rim of a wall, from which a ball falls off.
+      const [p, c, ix] = [decks.geometry.attributes.position!, decks.geometry.attributes.color!, [...decks.index]]
+      const paved = Array.from({ length: ix.length / 3 }, (_v, t) => ix.slice(3 * t, 3 * t + 3)).filter((three) => three.every((i) => c.getX(i) <= 0.2))
+      const tops = paved.map((three) => three.reduce((sum, i) => sum.add(new Vector3().fromBufferAttribute(p, i)), new Vector3()).divideScalar(3)).sort((a, b) => b.y - a.y)
+      expect(tops.length).toBeGreaterThan(0)
+      over.push(tops[Math.floor(tops.length / 2)]!)
     } else expect(options.form).not.toBe('river')
     const balls = over.map((at) => {
       const ball = new Mesh(new SphereGeometry(0.4 * metre), new MeshStandardMaterial())

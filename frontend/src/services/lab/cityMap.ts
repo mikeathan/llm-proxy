@@ -2,7 +2,8 @@ import { CITY_FEW, CITY_NOT_FOUND, CITY_NOT_READ, CITY_PLACE_MAX } from '../../c
 import type { CityFound, CityPlan } from '../../types/lab/city'
 import { errorMessage } from '../../utils/errors'
 import { mapSquares, planOf, waterSquares } from '../../utils/lab/cityTiles'
-import { heightSquares, landOfMap, landSquares, riseOfMap } from '../../utils/lab/cityLand'
+import { climateAt } from '../../utils/lab/cityClimate'
+import { heightSquares, highOf, landOfMap, landSquares, riseOfMap } from '../../utils/lab/cityLand'
 import type { HeightTile } from '../../types/lab/city'
 import type { GeoPoint, MapLayer, MapTile } from '../../types/places'
 import { apiFetch } from '../httpClient'
@@ -55,18 +56,19 @@ async function heightsOf({ square, body }: { square: MapTile; body: Uint8Array }
   return { square, side, metres }
 }
 
-/** The country round the city, or null: without it the city still has its own streets, and what lies round it is made up. */
+/** The country round the city and how high it lies, or null: without it the city still has its own streets, and what lies round it is made up. */
 async function countryOf(at: GeoPoint) {
+  let high = 0
   try {
     const hills = tilesOf('terrain', heightSquares(at))
       .then((tiles) => Promise.all(tiles.filter((t) => t.body.length).map(heightsOf)))
-      .then((tiles) => riseOfMap(at, tiles))
+      .then((tiles) => { high = highOf(at, tiles); return riseOfMap(at, tiles) })
       .catch((e) => { console.warn('The Lab: no heights of the country round the city', e); return null })
     const [tiles, rise] = await Promise.all([tilesOf('streets', landSquares(at)), hills])
-    return landOfMap(at, tiles, rise)
+    return { land: landOfMap(at, tiles, rise), high }
   } catch (e) {
     console.warn('The Lab: no map of the country round the city', e)
-    return null
+    return { land: null, high }
   }
 }
 
@@ -78,8 +80,9 @@ async function read(place: string): Promise<CityFound> {
   const plan: CityPlan = planOf(at, tiles)
   const label = found.where ? `${found.name}, ${found.where}` : found.name
   if (plan.parts.length < FEW) return { plan: null, label: '', note: CITY_FEW(label) }
-  const land = await countryOf(at)
+  const { land, high } = await countryOf(at)
   if (land) plan.land = land
+  Object.assign(plan, climateAt(at, high))
   return { plan, label, note: '' }
 }
 

@@ -1,4 +1,4 @@
-import { DataTexture, LinearFilter, LinearMipmapLinearFilter, RedFormat, RepeatWrapping } from 'three'
+import { DataTexture, LinearFilter, LinearMipmapLinearFilter, RedFormat, RepeatWrapping, RGBAFormat } from 'three'
 import type { LabPhoto, LabPhotoHeld, LabPhotos } from '../../types/lab'
 
 // The grain of photographs of real things (ambientCG, CC0: photos/SOURCES.md), laid over colours that are worked out: how much lighter or darker each point is
@@ -53,6 +53,36 @@ export function grainFor(name: LabPhoto): DataTexture {
   return none
 }
 
+/** What the ground is made of and what walls and roofs are, each in a channel of its own. */
+const PACKS = { ground: ['grass', 'gravel', 'stone', 'earth'], wall: ['plaster', 'stone', 'asphalt', 'gravel'] } as const satisfies Record<string, readonly LabPhoto[]>
+/** The grain of four materials in one picture, for a shader that has little room for more of them: it reads all four at once, and a texel times 2 is what to
+ * multiply by. */
+export function packedGrain(pack: keyof typeof PACKS): DataTexture {
+  const shared = globalThis as { labPhotos?: LabPhotos; labPacks?: Partial<Record<keyof typeof PACKS, DataTexture>> }
+  const packs = (shared.labPacks ??= {})
+  const known = packs[pack]
+  if (known) return known
+  const side = shared.labPhotos?.side ?? 1
+  const data = new Uint8Array(side * side * 4).fill(128)
+  const texture = repeating(new DataTexture(data, side, side, RGBAFormat))
+  PACKS[pack].forEach((name, channel) => shared.labPhotos?.when(name, (grain) => {
+    for (let i = 0; i < grain.length; i++) data[4 * i + channel] = byteOf(grain[i]!)
+    texture.needsUpdate = true
+  }))
+  return (packs[pack] = texture)
+}
+
+const byteOf = (grain: number) => Math.max(0, Math.min(255, grain * 128))
+function repeating(texture: DataTexture): DataTexture {
+  texture.wrapS = texture.wrapT = RepeatWrapping
+  texture.magFilter = LinearFilter
+  texture.minFilter = LinearMipmapLinearFilter
+  texture.generateMipmaps = true
+  texture.anisotropy = 8
+  texture.needsUpdate = true
+  return texture
+}
+
 /** Keeps the photographs; `read` gives the grain of one when it has it, or never. */
 export function photosOf(side: number, read: (name: LabPhoto, done: (grain: Float32Array) => void) => void): LabPhotos {
   const held = new Map<LabPhoto, LabPhotoHeld>()
@@ -60,25 +90,20 @@ export function photosOf(side: number, read: (name: LabPhoto, done: (grain: Floa
     const known = held.get(name)
     if (known) return known
     // Half grey until it is read, which a shader takes to change nothing.
-    const texture = new DataTexture(new Uint8Array(side * side).fill(128), side, side, RedFormat)
-    texture.wrapS = texture.wrapT = RepeatWrapping
-    texture.magFilter = LinearFilter
-    texture.minFilter = LinearMipmapLinearFilter
-    texture.generateMipmaps = true
-    texture.anisotropy = 8
-    texture.needsUpdate = true
+    const texture = repeating(new DataTexture(new Uint8Array(side * side).fill(128), side, side, RedFormat))
     const one: LabPhotoHeld = { texture, waiting: [] }
     held.set(name, one)
     read(name, (grain) => {
       one.grain = grain
       const data = texture.image.data as Uint8Array
-      for (let i = 0; i < data.length; i++) data[i] = Math.max(0, Math.min(255, grain[i]! * 128))
+      for (let i = 0; i < data.length; i++) data[i] = byteOf(grain[i]!)
       texture.needsUpdate = true
       for (const use of one.waiting.splice(0)) use(grain)
     })
     return one
   }
   return {
+    side,
     texture: (name) => of(name).texture,
     when(name, use) {
       const one = of(name)

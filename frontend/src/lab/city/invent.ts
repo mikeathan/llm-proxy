@@ -1,5 +1,7 @@
 import { noise } from '../looks/noise'
 import { MOST_REACH, outlineOf } from '../land/outline'
+import { insideRing } from './shapes'
+import { DRIVE, luck, plotOf, UNBUILT } from './homes/plot'
 import type { CityPart, CityPlan, CityRoad, CityStyle, InventOptions } from '../../types/lab/city'
 
 // A city nobody built (ADR-0192), in the same plain numbers as a real one: streets on lines that are not evenly spaced, the whole of it bent a little, blocks
@@ -14,10 +16,14 @@ const WALLS = [0xb9aa94, 0xa8968a, 0x8d5a47, 0x9b6a55, 0xc9bfae, 0x7f7a75, 0xb5a
 const PLASTER = [0xe2d3b4, 0xd9b98c, 0xcfa98a, 0xe6dcc8, 0xd8c7a8, 0xc9967a, 0xbfb6a4, 0xe0c69e, 0xb7a58c]
 const GLASS = [0x7f97a6, 0x6d8494, 0x8fa3a8, 0x5f7688, 0x9aa7a6, 0x7d8c85]
 const PAVEMENT = 3
+const GARAGE = 2.7
 const RIVER = 75
 const BANK = 14
 /** A street is drawn through a place every so many metres, and no block is built that is narrower than this. */
 const [BENDS, LEAST_BLOCK] = [30, 12]
+
+/** A yard among houses that is narrower than this, in metres, is a paved one. */
+const LEAST_YARD = 9
 
 interface Streets { across: [number, number]; along: [number, number]; wide: number; usual: [number, number]; boulevards: number; bend: number; loose: number }
 const STREETS: Record<CityStyle, Streets> = {
@@ -52,16 +58,17 @@ export function randomOf(seed: number): () => number {
 }
 
 /** A block between four streets, with u and v from 0 to 1 along its sides, and its sides in metres. */
-interface Block { at: (u: number, v: number) => Point; wide: number; deep: number; off: number; near: boolean; high: number }
+interface Block { at: (u: number, v: number) => Point; wide: number; deep: number; off: number; near: boolean; high: number; /** Whether there is a street along its first and its last side. */ streets: readonly [boolean, boolean] }
 
 export function invent({ style, tallest = TALLEST[style], park, river, seed, width: across = 2 * HALF }: InventOptions): CityPlan {
   const half = across / 2
   /** A small town's river does not swing as far as a great one's. */
   const swings = Math.min(1, half / HALF)
   const random = randomOf(seed)
+  const drives: CityRoad[] = []
   const between = (a: number, b: number) => a + (b - a) * random()
   const pick = (list: readonly number[]) => list[Math.floor(random() * list.length)]!
-  const plan: CityPlan = { half, parts: [], roads: [], water: [], green: [] }
+  const plan: CityPlan = { half, parts: [], roads: [], water: [], green: [], yards: [] }
   const streets = STREETS[style]
   // How far it goes is another way each way: no town is round.
   const { reach } = outlineOf(seed)
@@ -187,18 +194,39 @@ export function invent({ style, tallest = TALLEST[style], park, river, seed, wid
       house([0, wide, a, b])
       house([1 - wide, 1, a, b])
     }
+    if (Math.min((1 - 2 * wide) * block.wide, (1 - 2 * deep) * block.deep) > LEAST_YARD) plan.yards!.push([[block.at(wide, deep), block.at(1 - wide, deep), block.at(1 - wide, 1 - deep), block.at(wide, 1 - deep)].flat()])
   }
   function low(block: Block) {
-    plan.green.push([[block.at(0, 0), block.at(1, 0), block.at(1, 1), block.at(0, 1)].flat()])
+    const whole = [block.at(0, 0), block.at(1, 0), block.at(1, 1), block.at(0, 1)].flat()
+    plan.green.push([whole])
     for (const [u0, u1] of lots(block.wide, 14, 21)) for (const side of [0, 1]) {
       if (random() < 0.06) continue
-      const room = (u1 - u0) * 0.13
-      const front = 6 / block.deep
-      const back = front + between(8, 11) / block.deep
-      add(block, side ? [u0 + room, u1 - room, 1 - back, 1 - front] : [u0 + room, u1 - room, front, back], 0, Math.min(tallest, between(5.5, 8)), random() < 0.5 ? pick(PLASTER) : pick(WALLS), true)
+      const [deep, height, color] = [between(8, 11), Math.min(tallest, between(5.5, 8)), random() < 0.5 ? pick(PLASTER) : pick(WALLS)]
+      if (!block.streets[side as 0 | 1]) continue
+      // Square to its street, whatever the form of the block: a house whose corners were off the square had no roof for its wings.
+      const [[px, pz], [qx, qz], [bx, bz]] = [block.at(u0, side), block.at(u1, side), block.at((u0 + u1) / 2, 1 - side)]
+      const front = Math.hypot(qx - px, qz - pz) || 1
+      const [ux, uz] = [(qx - px) / front, (qz - pz) / front]
+      const into = Math.sign((bx - px) * -uz + (bz - pz) * ux)
+      const place = (u: number, v: number): Point => [px + ux * u - uz * v * into, pz + uz * u + ux * v * into]
+      const { house, garage, drive } = plotOf(front, deep, (k) => luck(px, pz, k))
+      // Seen from the other side of the street the corners go round the other way.
+      const ring = (corners: readonly (readonly [number, number])[]) => (side ? [...corners].reverse() : corners).flatMap(([u, v]) => place(u, v))
+      // At a corner that is not square one may not fit: there the garden goes on to the street.
+      const within = (corners: readonly number[]) => corners.every((x, i) => i % 2 === 1 || insideRing(whole, x, corners[i + 1]!))
+      if (!within(ring(house))) continue
+      plan.parts.push({ rings: [ring(house)], base: 0, height, color, pitched: true })
+      if (!block.near) continue
+      if (garage && within(ring(garage))) plan.parts.push({ rings: [ring(garage)], base: 0, height: GARAGE, color })
+      drives.push({ width: DRIVE, line: drive.flatMap(([u, v]) => place(u, v)) })
     }
   }
   const fill = { modern, old, low }[style]
+  /** Whether a street was built from one crossing to the next: a suburb has dead ends and long blocks, and is no net. Its main streets run through. */
+  const built = (way: 'across' | 'along', i: number, j: number) => {
+    const { width } = way === 'across' ? xs[i]! : zs[j]!
+    return style !== 'low' || width === streets.wide || i % 5 === 0 && way === 'across' || luck(i + seed * 0.37, j, way === 'across' ? 1 : 2) > UNBUILT[way]
+  }
 
   for (let i = 0; i < xs.length - 1; i++) for (let j = 0; j < zs.length - 1; j++) {
     const corners = blockOf(i, j)
@@ -209,20 +237,33 @@ export function invent({ style, tallest = TALLEST[style], park, river, seed, wid
     // Ragged as well: one block is built where the next is still a field.
     const off = Math.hypot(middle[0], middle[1]) / half / reach(middle[0], middle[1]) + 0.5 * Math.max(0, noise(middle[0] / 240, seed, middle[1] / 240, 3))
     if (off > FAR) continue
+    // Where a street was left out its ground is part of the gardens.
+    for (const [way, p, q, line] of [['across', node(i, j), node(i, j + 1), xs[i]!], ['along', node(i, j), node(i + 1, j), zs[j]!]] as const) {
+      if (built(way, i, j)) continue
+      const wide = line.width / 2 + PAVEMENT + streets.loose
+      const beside = ([x, z]: Point, by: number) => (way === 'across' ? bend(x + by, z) : bend(x, z + by))
+      const along = [p, ...between1(p, q).slice(1), q]
+      plan.green.push([[...along.map((o) => beside(o, -wide)), ...along.map((o) => beside(o, wide)).reverse()].flat()])
+    }
     const [z0, z1] = [zs[j]!.at + zs[j]!.width / 2 + PAVEMENT, zs[j + 1]!.at - zs[j + 1]!.width / 2 - PAVEMENT]
     const wet = river && [xs[i]!, xs[i + 1]!].some(({ at: x }) => z0 < riverAt(x) + RIVER / 2 + BANK && z1 > riverAt(x) - RIVER / 2 - BANK)
     if (wet || (random() < park && off > 0.15)) { plan.green.push([[a, b, d, c].flat()]); continue }
-    fill({ at, wide: Math.hypot(b[0] - a[0], b[1] - a[1]), deep: Math.hypot(c[0] - a[0], c[1] - a[1]), off, near: off < NEAR, high: highAt(middle) })
+    fill({ at, wide: Math.hypot(b[0] - a[0], b[1] - a[1]), deep: Math.hypot(c[0] - a[0], c[1] - a[1]), off, near: off < NEAR, high: highAt(middle), streets: [built('along', i, j), built('along', i, j + 1)] })
   }
 
   const wetAt = (x: number, z: number) => river && Math.abs(z - riverAt(x)) < RIVER / 2 + BANK
   /** A street through its crossings, bent between them as the blocks beside it are. It ends at the river unless it has a bridge. */
-  const run = (width: number, nodes: readonly Point[], bridge: boolean) => {
+  const run = (width: number, nodes: readonly Point[], bridge: boolean, there: (k: number) => boolean) => {
     let line: number[] = []
     const end = () => { if (line.length > 2) plan.roads.push({ width, line } satisfies CityRoad); line = [] }
     nodes.forEach((p, k) => {
       const q = nodes[k + 1]
       if (!q) return
+      if (!there(k)) {
+        if (line.length) line.push(...bend(...p))
+        end()
+        return
+      }
       for (const [x, z] of between1(p, q)) {
         const at = bend(x, z)
         if (Math.hypot(at[0], at[1]) < half * FAR * reach(at[0], at[1]) && (bridge || !wetAt(x, z))) line.push(at[0], at[1])
@@ -231,8 +272,9 @@ export function invent({ style, tallest = TALLEST[style], park, river, seed, wid
     })
     end()
   }
-  xs.forEach(({ width }, i) => run(width, zs.map((_z, j) => node(i, j)), width === streets.wide || i % 5 === 0))
-  zs.forEach(({ width }, j) => run(width, xs.map((_x, i) => node(i, j)), false))
+  xs.forEach(({ width }, i) => run(width, zs.map((_z, j) => node(i, j)), width === streets.wide || i % 5 === 0, (j) => built('across', i, j)))
+  zs.forEach(({ width }, j) => run(width, xs.map((_x, i) => node(i, j)), false, (i) => built('along', i, j)))
+  if (drives.length) plan.bare = { walks: drives, trails: [], rails: [], sand: [], rock: [], wild: [] }
   if (river) {
     const bank = (side: number) => Array.from({ length: 81 }, (_v, k) => { const x = (k / 40 - 1) * far * 1.6; return bend(x, riverAt(x) + (side * RIVER) / 2) })
     plan.water.push([[...bank(-1), ...bank(1).reverse()].flat()])

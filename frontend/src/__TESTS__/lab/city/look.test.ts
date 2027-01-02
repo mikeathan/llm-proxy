@@ -8,6 +8,8 @@ describe('the windows of a near house', () => {
     const shader = { uniforms: {}, vertexShader: '#include <common>\n#include <begin_vertex>', fragmentShader: '#include <common>\n#include <color_fragment>\n#include <roughnessmap_fragment>\n#include <opaque_fragment>' }
     walls.onBeforeCompile(shader as never, null as never)
     expect(shader.fragmentShader).toContain('vec3 roomBehind(')
+    // A cottage has windows, and no band of glass from side to side.
+    expect(shader.fragmentShader).toMatch(/manner < 0\.2 && top > 14\.0/)
     expect(shader.fragmentShader).toMatch(/if \(near2 > 0\.0\)[^\n]*roomBehind\(/)
   })
 })

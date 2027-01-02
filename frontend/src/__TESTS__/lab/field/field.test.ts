@@ -206,7 +206,7 @@ describe('fire', () => {
   it('sets a house of a city alight, which rain or water puts out', () => {
     const s = scene()
     const fires = cityFires(s.stage, 1)
-    const at = { x: 0, z: 0, width: 8, depth: 8, height: 9, stands: 9, index: 1, turn: 0, harm: 0 }
+    const at = { x: 0, z: 0, width: 8, depth: 8, height: 9, stands: 9, index: 1, turn: 0, harm: 0, y: 0 }
     fires.light([at], 90)
     expect(fires.near(5, 0, 12)).not.toBeNull()
     fires.step(0.1, () => true)
