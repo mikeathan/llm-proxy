@@ -503,6 +503,27 @@ describe('the sea round the water', () => {
     expect(highest(() => true)).toBeLessThan(0.1)
   })
 
+  it('has no crease in line with the corners of the square where a wave still comes in and one thrown back goes out', () => {
+    const water = shallowWater(SIZE, CELLS, 0, (x) => (x > -5 ? 6 : -4))
+    const tops = new Float32Array(CELLS * CELLS)
+    const carried = carriedBy(water, CELLS, tops)
+    const sea = seaRound(SIZE, CELLS, 0, 4, water)
+    const at = sea.geometry.attributes.position!
+    water.wave('left', 2, 60)
+    let steepest = 0
+    for (let s = 0; s < 6; s++) {
+      run(water, 1)
+      for (let i = 0; i < tops.length; i++) tops[i] = water.land[i]! + water.depth[i]!
+      carried.update(1 / 60)
+      sea.update(tops, carried)
+      // What lies beyond the side it comes over, line by line along that side and on past both corners.
+      const rows = new Map<number, { z: number; y: number }[]>()
+      for (let v = 0; v < at.count; v++) if (at.getX(v) < -SIZE / 2 - 0.01 && Math.abs(at.getZ(v)) < SIZE * 0.8) rows.set(at.getX(v), [...(rows.get(at.getX(v)) ?? []), { z: at.getZ(v), y: at.getY(v) }])
+      for (const row of rows.values()) row.sort((p, q) => p.z - q.z).forEach(({ y }, i) => { if (i) steepest = Math.max(steepest, Math.abs(y - row[i - 1]!.y)) })
+    }
+    expect(steepest).toBeLessThan(0.3)
+  })
+
   it.each([0, 0.4, Math.PI / 4])('lets nothing through a wall thinner than its cells, turned by %s', (turn) => {
     const water = shallowWater(SIZE, CELLS, 0, () => -2)
     water.block(0.1, 0, 0.01, 4 * SIZE, turn)
@@ -556,11 +577,24 @@ describe('water that a scene of a known scale stands in', () => {
     expect(felt(10, 3)).toMatchObject({ depth: 0, land: 1, flood: false })
     expect(felt(SIZE, 0)).toBeNull()
     water.depth[water.indexOf(10, 3)] = 0.5
+    tops[water.indexOf(10, 3)]! += 0.5
     expect(felt(10, 3)!.flood).toBe(true)
     // Half way between two cells the surface is half way between theirs.
     const [i, half] = [water.indexOf(-10, 3), water.cell / 2]
     tops[i + 1] = 1
     expect(felt(water.xOf(i) + half, water.zOf(i))!.top).toBeCloseTo(0.5)
+  })
+
+  it('reaches up the face of a cliff beside deep water only as far as it stands, and is no flood above that', () => {
+    const water = shallowWater(SIZE, CELLS, 0, (x) => (x > 0 ? 20 : -10))
+    const tops = water.land.map((h, i) => h + water.depth[i]!)
+    runAshore(CELLS, water.depth, tops, () => [0, 0], () => {})
+    const felt = feltIn(water, SIZE, CELLS, tops, new Float32Array(CELLS * CELLS * 2).fill(3))
+    const foot = water.xOf(CELLS / 2 - 1)
+    const at = (share: number) => felt(foot + share * water.cell, 0)!
+    expect(at(0).depth).toBeCloseTo(10)
+    expect(at(0.2).depth).toBeCloseTo(4)
+    for (const share of [0.4, 0.5, 0.7, 0.9]) expect(at(share)).toMatchObject({ depth: 0, flood: false })
   })
 
   it('never carries anything faster than such water can run, however thin it is', () => {
@@ -651,6 +685,25 @@ describe('water held back and let go', () => {
     expect(held(water)[1]).toBeGreaterThan(0)
     water.reset()
     expect(held(water)[1]).toBe(0)
+  })
+
+  it('makes no water where the higher of two things on dry ground goes', () => {
+    const water = shallowWater(20, 21, 0, () => 5)
+    const volume = () => water.depth.reduce((sum, d) => sum + d, 0)
+    water.block(0, 0, 3, 3, 0, 9)
+    const high = water.block(0, 0, 3, 3, 0, 15)
+    high.remove()
+    expect(volume()).toBe(0)
+  })
+
+  it('lets water that ran over the higher of two things down on the lower, and makes no more of it', () => {
+    const water = shallowWater(20, 21, 0, () => 5)
+    water.block(0, 0, 3, 3, 0, 9)
+    const high = water.block(0, 0, 3, 3, 0, 15)
+    const here = water.indexOf(0, 0)
+    water.depth[here] = 2
+    high.remove()
+    expect(water.depth[here]).toBe(2)
   })
 
   it('does not run off over the edge of the sea it is filled above', () => {

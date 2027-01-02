@@ -1,9 +1,9 @@
 ---
 id: SPEC-003
 title: Admin UI (formerly Discovery Panel)
-version: "2.214"
+version: "2.215"
 status: stable
-last_updated: 2027-01-01
+last_updated: 2027-01-02
 constitution_references: []
 related_specs: [SPEC-006, SPEC-007, SPEC-008]
 supersedes:
@@ -13,6 +13,7 @@ supersedes:
 
 ## Changelog
 
+- **2.215 (2027-01-02)** — **The Lab stays quick where a wave strikes (ADR-0227).** The physics engine gets the ground in as few triangles as come within 3 cm of it. Taking away one of several blocks on a place makes no water above the level that stands round it, and water beside a cliff is no flood on its face above where it stands: houses high over the sea fell before any wave came. The sea round the square has no crease in line with its corners and no dark bank where a wave thrown back goes out, and the front of a wave is not black from above.
 - **2.214 (2027-01-01)** — **The Lab's builder is told of names that are declared nowhere (ADR-0226, extends ADR-0204).** A script that reads a name which neither it, nor the page, nor the frame has goes back to the model with that name and its line, in the one repair a build has. In any doubt nothing is said.
 - **2.213 (2027-01-01)** — **The Lab: a shelf by the shore that a scene asks for (ADR-0225).** `fx.land` takes `shelf: { width, depth }`: shallow sea floor off the beaches of a form in the sea, next to none under cliffs. Without it the land is as before. The builder gives one only when the request asks for it, with the numbers of the request.
   The ready-made requests have two tsunamis, one without a shelf and one over a shallow reef, both with waves of 1 to 100 m.

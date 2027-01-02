@@ -145,8 +145,8 @@ export function shallowWater(size: number, n: number, level: number, ground: Non
     breaking.moved()
     tops[i] = thick.length && top < Infinity ? top : -Infinity
     floor[i] = Math.max(land[i]!, top)
-    // Where the last of it goes, what ran over it falls.
-    if (here.length) depth[i] = Math.max(0, stood - floor[i]!)
+    // Where it goes down, what ran over it falls, and is no more than it was: kept at the height it stood at, water came out of nothing up to the old top of a thing on dry ground.
+    if (here.length && floor[i]! + depth[i]! > stood) depth[i] = Math.max(0, stood - floor[i]!)
     rest[i] = here.length ? Math.max(0, still - floor[i]!) : sea[i]!
   }
   let gravity = G

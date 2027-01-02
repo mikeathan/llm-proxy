@@ -391,11 +391,14 @@ export function feltIn(flow: LabFlowingWater, size: number, n: number, tops: Flo
     const [a, b] = [(x + size / 2) / flow.cell, (z + size / 2) / flow.cell]
     if (!(a >= 0 && b >= 0 && a <= n - 1 && b <= n - 1)) return null
     const mix = (field: Float32Array, wide = 1, off = 0) => between(field, n, a, b, wide, off)
-    const deep = mix(flow.depth)
+    const [top, land] = [mix(tops), mix(flow.land)]
+    // Between deep water and the dry top of a cliff beside it lies the face of the cliff, and water only as far up that as it stands: by the mean of their depths alone a village over the sea
+    // stood in a flood, and was washed away before any wave came.
+    const deep = Math.min(mix(flow.depth), top - land)
     const depth = deep > DRY ? deep : 0
     const [runX, runZ] = [mix(runs, 2), mix(runs, 2, 1)]
     const slowed = Math.min(1, (FASTEST * Math.sqrt(flow.gravity * depth)) / (Math.hypot(runX, runZ) || 1))
-    return { top: mix(tops), depth, land: mix(flow.land), runX: runX * slowed, runZ: runZ * slowed, flood: depth > 0 && flow.rest[flow.indexOf(x, z)] === 0 }
+    return { top, depth, land, runX: runX * slowed, runZ: runZ * slowed, flood: depth > 0 && flow.rest[flow.indexOf(x, z)] === 0 }
   }
 }
 
@@ -405,6 +408,8 @@ const LINES = [...Array.from({ length: 24 }, (_l, k) => ((k + 1) / 24) ** 1.3 * 
 const CALM = 0.9
 /** So far out, in sizes, what the water is like at the edge has gone over into the open sea. */
 const OPEN = 0.12
+/** And what stands at the edge otherwise than the wave that comes in over it, such as one thrown back that goes out there: over a shorter way it stood off the edge as a dark bank. */
+const SETTLES = 0.5
 const WIDE = { normal: 3, runs: 2, foam: 1, mud: 1, stain: 1, deepness: 1 } as const
 
 /** What is left of the height of a flood one cell further along the edge of the square, inside the land that stands out of it there. */
@@ -448,8 +453,10 @@ export function seaRound(size: number, n: number, level: number, fathom: number,
   const beside = new Uint32Array(drawn.length)
   const fade = new Float32Array(drawn.length)
   const near = new Float32Array(drawn.length)
-  /** How much a place still goes by the edge where a wave comes in: whole there, and nothing a few cells out. */
-  const joined = new Float32Array(drawn.length)
+  /** The same where a wave comes in over a side, by how far out a place lies over that side alone, along x and z: how white it still is, and how much of what stands otherwise at the edge than
+   * the wave does is still there. By how far out it lies in all, the line through each corner of the square went by another rule than the ones beside it, and stood in the sea as a crease. */
+  const nears = new Float32Array(drawn.length * 2)
+  const joined = new Float32Array(drawn.length * 2)
   drawn.forEach((i, v) => {
     const [a, b] = [i % across, Math.floor(i / across)]
     const [x, z] = [lines[a]!, lines[b]!]
@@ -461,8 +468,13 @@ export function seaRound(size: number, n: number, level: number, fathom: number,
     const left = 1 - Math.min(1, far / CALM)
     fade[v] = left * left * (3 - 2 * left)
     near[v] = 1 - Math.min(1, far / OPEN)
-    // Level at the edge itself, or the water would fall off steeply right where the two meet.
-    joined[v] = near[v]! * near[v]! * (3 - 2 * near[v]!)
+    ;[x, z].forEach((o, k) => {
+      const out1 = Math.max(0, Math.abs(o) - e) / size
+      const held = 1 - Math.min(1, out1 / SETTLES)
+      nears[2 * v + k] = 1 - Math.min(1, out1 / OPEN)
+      // Level at the edge itself, or the water would fall off steeply right where the two meet.
+      joined[2 * v + k] = held * held * (3 - 2 * held)
+    })
   })
   const index: number[] = []
   for (let b = 0; b < across - 1; b++) for (let a = 0; a < across - 1; a++) {
@@ -528,23 +540,24 @@ export function seaRound(size: number, n: number, level: number, fathom: number,
     const comes = !!(left || right || back || front)
     const inward = (left ? 1 : 0) | (right ? 2 : 0) | (back ? 4 : 0) | (front ? 8 : 0)
     const at = position.array
-    const liftOf = (v: number): number | null => {
-      const side = beyond[v]!
-      if (left && side & 1) return left(-at[3 * v]! - e)
-      if (right && side & 2) return right(at[3 * v]! - e)
-      if (back && side & 4) return back(-at[3 * v + 2]! - e)
-      if (front && side & 8) return front(at[3 * v + 2]! - e)
-      return null
-    }
+    /** The waves that come in over each side, along which way a place lies out from it, how far, and how high they stand at the edge itself. */
+    const sides = [[left, 1, 0, -1], [right, 2, 0, 1], [back, 4, 1, -1], [front, 8, 1, 1]] as const
+    const atEdge = sides.map(([wave]) => wave?.(0) ?? 0)
+    /** The first of those sides that a place lies beyond; -1 where none does. */
+    const sideOf = (v: number) => (beyond[v]! & inward ? sides.findIndex(([wave, bit]) => wave && beyond[v]! & bit) : -1)
     const [foams, muds, flows, normals, deeps, stains] = [own.foam.array, own.mud.array, own.runs.array, own.normal.array, own.deepness.array, own.stain.array]
     let moved = false
     for (let v = 0; v < drawn.length; v++) {
       const c = beside[v]!
       const here = (!!land || rest[c]! > 0) && depth[c]! > DRY
       const edge = land ? spread.at(c, outs[2 * v]!, outs[2 * v + 1]!, edges[c]!) : here ? tops[c]! - level : 0
-      const coming = comes ? liftOf(v) : null
-      // It begins at what is drawn at the edge, whatever that is, and is the wave on its way from a little farther out.
-      const lift = (coming === null ? edge : coming + (edge - coming) * joined[v]!) * fade[v]!
+      const side = comes ? sideOf(v) : -1
+      let lift = edge * fade[v]!
+      if (side >= 0) {
+        const [wave, , along, way] = sides[side]!
+        // It begins at what is drawn at the edge, whatever that is, and goes over into the wave on its way.
+        lift = (wave!(way * at[3 * v + 2 * along]! - e) + (edge - atEdge[side]!) * joined[2 * v + along]!) * fade[v]!
+      }
       const mud = land ? muddy[c]! * fade[v]! ** 2 : here ? carried.mud[c]! * fade[v]! ** 2 : 0
       if (lift > 1e-4 || lift < -1e-4 || mud > 1e-3) moved = true
       lifts[drawn[v]!] = lift
@@ -568,7 +581,8 @@ export function seaRound(size: number, n: number, level: number, fathom: number,
       at[3 * v + 1] = level + lifts[drawn[v]!]!
       const share = near[v]!
       // Beside a wave that runs along the edge its crest goes on outside, and dies away with its height; over a side that one comes in by, it is not drawn out behind it.
-      foams[v] = carried.foam[c]! * (comes && !(beyond[v]! & inward) ? fade[v]! ** 2 : share)
+      const side = comes ? sideOf(v) : -1
+      foams[v] = carried.foam[c]! * (comes ? fade[v]! ** 2 * (side < 0 ? 1 : nears[2 * v + sides[side]![2]]!) : share)
       flows[2 * v] = carried.runs[2 * c]! * share
       flows[2 * v + 1] = carried.runs[2 * c + 1]! * share
       stains[v] = land ? stained[c]! * fade[v]! ** 2 : 0
