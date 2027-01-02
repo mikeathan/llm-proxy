@@ -155,6 +155,7 @@ Architecture Decision Records: **why** the system is the way it is. One short fi
 | [ADR-0215](ADR-0215-what-happens-in-a-lab-scene-is-written-into-one-field-that-every-kind-of-thing-reads.md) | What happens in a Lab scene is written into one field that every kind of thing reads | proposed |
 | [ADR-0216](ADR-0216-a-places-history-is-received-from-the-owners-phone-and-kept-sealed.md) | A places history is received from the owner's phone and kept sealed | proposed | 2026-12-31 | places, platform |
 | [ADR-0217](ADR-0217-what-stands-in-a-lab-scene-is-asked-for-in-one-place-and-is-solid-for-whatever-comes-near.md) | What stands in a Lab scene is asked for in one place, and is solid for whatever comes near | proposed | 2026-12-31 | admin-ui |
+| [ADR-0227](ADR-0227-the-labs-ground-is-few-triangles-to-the-engine.md) | The Lab's ground is few triangles to the physics engine | proposed | 2027-01-02 | admin-ui |
 | [ADR-0226](ADR-0226-a-lab-build-is-told-of-names-that-are-declared-nowhere.md) | A Lab build is told of names that are declared nowhere | proposed | 2027-01-01 | admin-ui, mcp |
 | [ADR-0225](ADR-0225-a-lab-land-has-a-shelf-by-its-shore-only-where-a-scene-asks-for-one.md) | A Lab land has a shelf by its shore only where a scene asks for one | proposed | 2027-01-01 | admin-ui |
 | [ADR-0224](ADR-0224-what-is-let-go-in-the-lab-gets-a-little-play.md) | What is let go in the Lab gets a little play | proposed | 2027-01-01 | admin-ui |

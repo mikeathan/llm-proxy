@@ -242,6 +242,8 @@ void main() {
   // One that stands metres over the still sea is as long as it is high, and its face leans little: it is told by less.
   float tall = flooding < 1.0 ? smoothstep(1.5, 6.0, (place.y - still) / metre) : 0.0;
   float wall = smoothstep(mix(0.06, 0.01, tall), mix(0.3, 0.09, tall), lean) * smoothstep(0.6, 2.5, depth) * (1.0 - flooding);
+  // It stands so only before an eye that is low. From high above one looks down into the same deep water on it as beside it: as dark there, a front crossed the sea as a black bar.
+  wall *= 1.0 - 0.85 * smoothstep(0.1, 0.7, view.y);
   body *= 1.0 - 0.5 * wall;
   mirror = mix(mirror, deep * (0.4 + 0.6 * light), 0.85 * wall);
   // Its edge is as ragged as the water is.

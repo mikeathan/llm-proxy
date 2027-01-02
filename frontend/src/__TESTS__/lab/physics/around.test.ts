@@ -2,6 +2,7 @@ import RAPIER from '@dimforge/rapier3d-compat'
 import { BoxGeometry, type BufferGeometry, CylinderGeometry, DoubleSide, Group, LatheGeometry, Mesh, MeshBasicMaterial, MeshStandardMaterial, PlaneGeometry, SphereGeometry, TorusGeometry, Vector2 } from 'three'
 import { beforeAll, describe, expect, it, vi } from 'vitest'
 import { land as landOn } from '../../../lab/land/land'
+import { groundOf } from '../../../lab/physics/around'
 import { worldOf } from '../../../lab/physics/world'
 import type { LabLandOptions, LabRoot } from '../../../types/lab/land'
 import type { LabWorldOptions } from '../../../types/lab/physics'
@@ -171,5 +172,54 @@ describe('the land of the library', () => {
     run(0.6)
     expect(small.position.x).toBeLessThan(light.x)
     expect([light.state, heavy.state]).toEqual([0, 4])
+  })
+})
+
+describe('the ground of the engine', () => {
+  const most = 32
+  const over = (heightAt: (x: number, z: number) => number) => Float32Array.from({ length: (most + 1) ** 2 }, (_v, i) => heightAt(Math.floor(i / (most + 1)) / 2, (i % (most + 1)) / 2))
+  /** How high the triangles lie at a place. */
+  const laid = ({ points, index }: ReturnType<typeof groundOf>, x: number, z: number) => {
+    for (let t = 0; t < index.length; t += 3) {
+      const [a, b, c] = [0, 1, 2].map((k) => points.subarray(3 * index[t + k]!, 3 * index[t + k]! + 3)) as [Float32Array, Float32Array, Float32Array]
+      const all = (b[0]! - a[0]!) * (c[2]! - a[2]!) - (c[0]! - a[0]!) * (b[2]! - a[2]!)
+      const u = ((x - a[0]!) * (c[2]! - a[2]!) - (c[0]! - a[0]!) * (z - a[2]!)) / all
+      const v = ((b[0]! - a[0]!) * (z - a[2]!) - (x - a[0]!) * (b[2]! - a[2]!)) / all
+      if (Math.min(u, v, 1 - u - v) >= -1e-6) return a[1]! + u * (b[1]! - a[1]!) + v * (c[1]! - a[1]!)
+    }
+    return NaN
+  }
+  it('is two triangles where it is even, on a slope too, and small ones only along a break', () => {
+    expect(groundOf(over(() => 3), most, 16, 0.03).index.length).toBe(6)
+    expect(groundOf(over((x, z) => x / 2 - z), most, 16, 0.03).index.length).toBe(6)
+    const kerb = groundOf(over((x) => (x > 5 ? 0.2 : 0)), most, 16, 0.03).index.length / 3
+    expect(kerb).toBeGreaterThan(64)
+    expect(kerb).toBeLessThan((2 * most * most) / 4)
+  })
+  it('comes as near as it is told to what is drawn, everywhere', () => {
+    const hills = (x: number, z: number) => 2 * Math.sin(x / 3) * Math.cos(z / 4) + (x + z > 20 ? 0.5 : 0)
+    const made = groundOf(over(hills), most, 16, 0.03)
+    for (let a = 0; a <= most; a++) for (let b = 0; b <= most; b++) expect(Math.abs(laid(made, a / 2, b / 2) - hills(a / 2, b / 2))).toBeLessThan(0.03 * 1.6)
+  })
+  it('lets what rolls and what slides go on over the lines between large and small triangles, and from square to square', async () => {
+    const all = await scene({ metre: 1, air: 0 })
+    const { start, shares, run } = all
+    // Even but for a ditch beside the way, so that large triangles lie against small ones all along it.
+    Object.assign(shares, { land: { size: 400, level: null, metre: 1, dug: 0, heightAt: (x: number, z: number) => (z > 3.2 && z < 6 && Math.floor(x / 10) % 2 ? -1 : 0) } })
+    const world = await start()
+    const rolls = world.add(at(ball(0.3), -40, 0.3, 2.5), { material: 'metal', speed: [8, 0, 0] })
+    const slides = world.add(at(new Mesh(new BoxGeometry(0.8, 0.4, 0.8), new MeshStandardMaterial()), -40, 0.2, 1), { material: 'ice', speed: [8, 0, 0] })
+    let [high, low, turned] = [0, 1, 0]
+    for (let i = 0; i < 240; i++) {
+      run(1 / 60)
+      high = Math.max(high, rolls.position.y, slides.position.y + 0.1)
+      low = Math.min(low, rolls.position.y, slides.position.y + 0.1)
+      turned = Math.max(turned, Math.abs(slides.position.z - 1), Math.abs(rolls.position.z - 2.5))
+    }
+    expect(high).toBeLessThan(0.33)
+    expect(low).toBeGreaterThan(0.27)
+    expect(turned).toBeLessThan(0.1)
+    expect(rolls.position.x).toBeGreaterThan(-20)
+    expect(slides.position.x).toBeGreaterThan(-20)
   })
 })

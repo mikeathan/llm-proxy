@@ -19,8 +19,11 @@ import type { Thing } from './thing'
 const [ROOM, AHEAD] = [6, 3]
 /** And every so many steps, for what was taken away, dug or moved. */
 const LOOKS = 15
-/** The ground is laid in squares of this many metres, or as wide as the widest loose thing, with so many cells along each side. */
+/** The ground is laid in squares of this many metres, or as wide as the widest loose thing, with at most so many cells along each side. */
 const [SQUARE, CELLS] = [16, 32]
+/** It is laid in as few triangles as come so near to it, in metres, straight out from its face. Each thing is held against every triangle under it: in cells of half a metre everywhere a
+ * ship lay on thousands, and the wreckage of a flood on a shore took most of the time of a picture (ADR-0227). */
+const WITHIN = 0.03
 /** What lies this deep in a loose thing when it is first met, as a share of that thing's thinnest half, is a part of its looks or holds it, and stops nothing. */
 const [INSIDE, LEAST] = [0.25, 0.02]
 /** What sets off beside a loose thing at that thing's own speed, to this share, is carried by the page along with it. */
@@ -31,6 +34,45 @@ const [TRUNK, BUILT] = [2e6, 400]
 /** Only what comes from the side brings down: the upright part of a hit's direction may be no more. */
 const SIDEWAYS = 0.7
 const UP = new Vector3(0, 1, 0)
+
+/** The ground of a square as few triangles that come `within` so much of all of its `heights`, which lie `most` cells along each side (a power of 2): large ones where it is even, and small
+ * ones only along a break in it, such as the edge of a road. Points are in those cells, each there once, for the engine to know which triangles go on into each other. */
+export function groundOf(heights: Float32Array, most: number, side: number, within: number): { points: Float32Array; index: Uint32Array } {
+  const n = most + 1
+  const [points, index]: [number[], number[]] = [[], []]
+  const known = new Map<number, number>()
+  const corner = (a: number, b: number) => {
+    const c = a * n + b
+    const has = known.get(c)
+    if (has !== undefined) return has
+    known.set(c, points.length / 3)
+    return points.push((a / most) * side, heights[c]!, (b / most) * side) / 3 - 1
+  }
+  const lay = (a: number, b: number, by: number) => {
+    if (by > 1 && !isEven(heights, n, a, b, by, side / most, within)) {
+      const half = by / 2
+      for (const i of [a, a + half]) for (const k of [b, b + half]) lay(i, k, half)
+      return
+    }
+    const [p, q, r, s] = [corner(a, b), corner(a + by, b), corner(a, b + by), corner(a + by, b + by)]
+    index.push(p, s, q, p, r, s)
+  }
+  lay(0, 0, most)
+  return { points: new Float32Array(points), index: new Uint32Array(index) }
+}
+/** Whether all of the heights of a part, `by` cells wide from `a`, `b` on, lie on the two triangles that its corners make. */
+function isEven(heights: Float32Array, n: number, a: number, b: number, by: number, cell: number, within: number): boolean {
+  const [p, q, r, s] = [heights[a * n + b]!, heights[(a + by) * n + b]!, heights[a * n + b + by]!, heights[(a + by) * n + b + by]!]
+  const wide = 2 * by * cell
+  // Straight out from a slope the ground is nearer than straight up.
+  const off = within * Math.hypot(1, (q + s - p - r) / wide, (r + s - p - q) / wide)
+  for (let i = 0; i <= by; i++) for (let k = 0; k <= by; k++) {
+    const [u, v] = [i / by, k / by]
+    const laid = u >= v ? p + (q - p) * u + (s - q) * v : p + (s - r) * u + (r - p) * v
+    if (Math.abs(laid - heights[(a + i) * n + b + k]!) > off) return false
+  }
+  return true
+}
 
 interface Stood { c: RAPIER.Collider; state: number }
 interface Page { c: RAPIER.Collider | null; of: Mesh }
@@ -73,7 +115,8 @@ export function aroundOf(R: Engine, world: RAPIER.World, stage: LabStage, metre:
     const n = CELLS + 1
     const heights = new Float32Array(n * n)
     for (let a = 0; a < n; a++) for (let b = 0; b < n; b++) heights[a * n + b] = heightAt((i + a / CELLS) * side, (k + b / CELLS) * side)
-    return world.createCollider(like(R.ColliderDesc.heightfield(CELLS, CELLS, heights, { x: side, y: 1, z: side })).setTranslation((i + 0.5) * side, 0, (k + 0.5) * side))
+    const { points, index } = groundOf(heights, CELLS, side, WITHIN * metre)
+    return world.createCollider(like(R.ColliderDesc.trimesh(points, index, R.TriMeshFlags.FIX_INTERNAL_EDGES)).setTranslation(i * side, 0, k * side))
   }
   /** The bridges of the land, laid as they are drawn once there is anything that may cross one. */
   let bridges: { of: unknown; c: RAPIER.Collider | null } = { of: null, c: null }
