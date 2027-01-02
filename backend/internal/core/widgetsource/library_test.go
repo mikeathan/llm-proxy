@@ -6,7 +6,12 @@ import (
 )
 
 func TestNamesTheLibraryLacks(t *testing.T) {
-	page := func(script string) string { return "<div id=\"v\"></div>\n<script>\n" + script + "\n</script>" }
+	// What the scripts use and do not make are elements, which a page has by their ids.
+	var made strings.Builder
+	for _, id := range strings.Fields("v a go grow label list make mesh other say sea") {
+		made.WriteString("<i id=\"" + id + "\"></i>")
+	}
+	page := func(script string) string { return made.String() + "\n<script>\n" + script + "\n</script>" }
 	const stage = "const stage = stage3d(document.getElementById('v'), { height: 500 })\n"
 	for name, c := range map[string]struct {
 		script string

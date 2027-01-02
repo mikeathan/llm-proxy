@@ -20,6 +20,23 @@ export function boxOf(solids: readonly LabSolid[]): { half: Vector3; middle: Vec
   return { half: high.clone().sub(low).multiplyScalar(0.5), middle: high.add(low).multiplyScalar(0.5) }
 }
 
+/** What was built to stay fits its neighbours to the last digit, or runs into them a little. Once it is let go it has so much play, as a share of its size: without any, those gripped it from all
+ * sides, and the released part of a dam stood where it was while the lake ran through it (ADR-0224). */
+export const PLAY = 0.99
+
+/** Shapes with that play all round, about their common middle. */
+export function eased(solids: readonly LabSolid[]): LabSolid[] {
+  const { middle } = boxOf(solids)
+  const to = (v: Vector3) => v.clone().sub(middle).multiplyScalar(PLAY).add(middle)
+  return solids.map((solid) => {
+    const points = Float32Array.from(solid.points, (v, i) => { const m = middle.getComponent(i % 3); return m + (v - m) * PLAY })
+    const { form } = solid
+    const less = !form ? form : form.kind === 'box' ? { ...form, half: form.half.clone().multiplyScalar(PLAY) }
+      : form.kind === 'ball' ? { ...form, radius: form.radius * PLAY } : { ...form, half: form.half * PLAY, radius: form.radius * PLAY }
+    return { ...solid, points, form: less, at: to(solid.at) }
+  })
+}
+
 /** The points of a flat shape as a sheet, so that it can break; any other as they are. */
 export function thickened(points: Float32Array, metre: number): Float32Array {
   const sides = boxOf([{ points } as LabSolid]).half.toArray()

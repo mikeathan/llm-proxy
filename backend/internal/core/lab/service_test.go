@@ -248,7 +248,7 @@ func TestChange_StartsFromTheVersionItNames(t *testing.T) {
 
 func TestFix_TellsTheKindOfErrorAndNothingElse(t *testing.T) {
 	b := bench(t, newStore())
-	b.says("<script>\nnothing.here()\n</script>")
+	b.says("<script>\ndocument.here()\n</script>")
 	made, _ := b.Create("a cube", "", "")
 	b.settled(t, made.ID)
 	b.says(page)
@@ -256,7 +256,7 @@ func TestFix_TellsTheKindOfErrorAndNothingElse(t *testing.T) {
 		t.Fatal(err)
 	}
 	e := b.settled(t, made.ID)
-	if v := *last(&e); v.Request != "" || v.Fix == nil || !strings.Contains(b.asked[1], "a TypeError at this line of its script: nothing.here()") {
+	if v := *last(&e); v.Request != "" || v.Fix == nil || !strings.Contains(b.asked[1], "a TypeError at this line of its script: document.here()") {
 		t.Errorf("%+v, asked %q", v, b.asked[1])
 	}
 	if _, err := b.Fix(made.ID, 2, Fault{Name: "the owner's data"}); !errors.Is(err, ErrInvalid) {

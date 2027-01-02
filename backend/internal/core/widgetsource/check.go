@@ -65,7 +65,11 @@ func (a Ask) Check(code string) Doubt {
 			doubt(r.problem, r.pattern.FindStringIndex(live))
 		}
 	}
-	for _, fault := range scriptFaults(code, live) {
+	faults := scriptFaults(code, live)
+	if a.Experiment {
+		faults = append(faults, undeclaredFaults(code, live)...)
+	}
+	for _, fault := range faults {
 		said, shown := fault.doubt(code)
 		words, quoted = append(words, said), append(quoted, shown)
 	}

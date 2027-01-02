@@ -13,6 +13,10 @@ const PEAK: Record<LabLandForm, number> = { island: 0.13, 'great-island': 0.12, 
 /** How deep the sea floor lies away from a coast, and over how far it gets there. */
 const DEEP = 0.07
 const DROPS = 0.16
+/** A shelf that a scene asks for (ADR-0225) is no wider than this. From its end the floor goes down to the deep over this share of its width, and that of an island ends so far before the edge of its square. */
+const WIDEST = 0.3
+const FALLS = 0.5
+const MARGIN = [0.01, 0.06] as const
 /** How high the sand lies, and how far in it reaches. */
 const SAND = 0.008
 const BEACH = 0.016
@@ -44,12 +48,19 @@ const WORN = 0.12
 const ridge = (u: number, v: number, seed: number) => (1 - Math.min(1, rounded(wander(u, v, seed + 11, 5.5) * 1.8))) ** 2
 
 /** What a shape is multiplied by: 1 is its own. */
-interface Shaped { rough: number; cliffs: number; beach: number; islets: number }
+interface Shaped { rough: number; cliffs: number; beach: number; islets: number; shelf: Shelf | null }
+/** In sizes. `endless` is that of a coast, which goes on beyond its square. */
+interface Shelf { width: number; depth: number; endless: boolean }
 
 const part = (v: number | undefined) => (typeof v === 'number' && Number.isFinite(v) ? Math.max(0, Math.min(1, v)) : 0.5)
-function shapedBy({ rough, cliffs, beach, islets }: LabLandShaping): Shaped {
+const above = (v: unknown) => (typeof v === 'number' && Number.isFinite(v) && v > 0 ? v : 0)
+function shelfOf(shelf: LabLandShaping['shelf'], size: number, endless: boolean): Shelf | null {
+  const [width, depth] = [above(shelf?.width) / size, above(shelf?.depth) / size]
+  return width > 0 && depth > 0 ? { width: Math.min(WIDEST, width), depth, endless } : null
+}
+function shapedBy({ rough, cliffs, beach, islets, shelf }: LabLandShaping, size: number, endless: boolean): Shaped {
   const count = typeof islets === 'number' && Number.isFinite(islets) ? Math.round(Math.max(0, Math.min(ISLETS.length, islets))) : OWN_ISLETS
-  return { rough: 0.2 + 1.6 * part(rough), cliffs: 2 * part(cliffs), beach: 0.2 + 1.6 * part(beach), islets: count }
+  return { rough: 0.2 + 1.6 * part(rough), cliffs: 2 * part(cliffs), beach: 0.2 + 1.6 * part(beach), islets: count, shelf: shelfOf(shelf, size, endless) }
 }
 
 /** How far inland a place lies of a coast that wanders round a middle: below 0 out at sea. A rougher one is drawn in, to stay in its square. */
@@ -59,11 +70,25 @@ function inland(u: number, v: number, radius: number, seed: number, rough = 1) {
   return (radius / (1 + Math.max(0, rough - 1) * 0.3)) * (1 + bays) + wander(u, v, seed + 3, 7) * radius * 0.2 * rough - Math.hypot(u, v)
 }
 
+/** Where a coast has its cliffs: 1 there, 0 at a beach. */
+const steepAt = (u: number, v: number, seed: number) => smooth(0.08, 0.28, wander(u, v, seed + 5, 3.2))
+
+/** The floor of the sea so far `out` from the shore, with the shelf that was asked for: wide off the beaches, and next to nothing under the cliffs. */
+function floorAt(u: number, v: number, out: number, seed: number, by: Shaped) {
+  const own = -DEEP * smooth(0, DROPS, out) - 0.004 * smooth(0, 0.01, out)
+  if (!by.shelf || -own <= by.shelf.depth) return own
+  const { depth, endless } = by.shelf
+  const width = by.shelf.width * (1 - Math.min(1, by.cliffs) * steepAt(u, v, seed))
+  if (out >= width * (1 + FALLS)) return own
+  const room = endless ? 1 : smooth(...MARGIN, 0.5 - Math.max(Math.abs(u), Math.abs(v)))
+  return own + (-depth - own) * (1 - smooth(width, width * (1 + FALLS), out)) * room
+}
+
 /** Land by how far inland: sea floor, sand, a cliff here and there, and hills that rise to `rise` with their ridges. */
 function ashore(u: number, v: number, d: number, rise: number, seed: number, by: Shaped) {
-  if (d < 0) return -DEEP * smooth(0, DROPS, -d) - 0.004 * smooth(0, 0.01, -d)
+  if (d < 0) return floorAt(u, v, -d, seed, by)
   const sand = BEACH * by.beach
-  const steep = smooth(0.08, 0.28, wander(u, v, seed + 5, 3.2))
+  const steep = steepAt(u, v, seed)
   const hills = rise * smooth(BEACH * 0.6, 0.3, d) * (0.3 + 0.5 * ridge(u, v, seed) * by.rough + 0.2 * (0.5 + wander(u, v, seed + 7, 13)))
   return SAND * smooth(0, sand, d) + BANK * smooth(sand * 0.7, sand * 4, d) * Math.min(1, rise * 12) + CLIFF * by.cliffs * steep * smooth(0, WALL, d) + hills
 }
@@ -296,18 +321,18 @@ const AROUND: Partial<Record<LabLandForm, LabAround>> = { coast: 'hills', mounta
 
 export function formShape(form: LabLandForm, size: number, level: number, seed: number, peak?: number, settings: LabLandShaping = {}): LabLandShape {
   const high = (peak ?? PEAK[form] * size) / size
-  const by = shapedBy(settings)
-  const shape = shapeOf(form, high, seed, by)
   const around = AROUND[form] ?? 'sea'
   const dry = form === 'mountains' || form === 'valley' || form === 'hills'
+  // A height that is said everywhere goes on as it says: an edge that is high was drawn out into bars.
+  const endless = form === 'coast' || form === 'lake' || form === 'river' || dry
+  const shape = shapeOf(form, high, seed, shapedBy(settings, size, endless))
   // Beside a great island those on the horizon were flat cut-outs.
   const horizon = around === 'sea' && form !== 'great-island' ? horizonOf(seed) : null
   return {
     height: (x, z) => level + size * shape(x / size, z / size),
     beyond: horizon ? (x, z) => size * horizon(x / size, z / size) : undefined,
     around,
-    // A height that is said everywhere goes on as it says: an edge that is high was drawn out into bars.
-    endless: form === 'coast' || form === 'lake' || form === 'river' || dry,
+    endless,
     dry,
     inner: form === 'lake' ? [0, 0] : form === 'river' ? [0, course(0, seed) * size] : undefined,
     snow: form === 'mountains' ? high * SNOWY : undefined,

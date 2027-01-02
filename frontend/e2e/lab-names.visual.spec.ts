@@ -33,3 +33,20 @@ test('the builder\'s check knows every name of the library, and no other', async
   if (process.env.WRITE_NAMES) console.log(JSON.stringify(found))
   expect(found).toEqual(LIST)
 })
+
+// What a script reads and nothing declares stops it, and the check sends such a page back (ADR-0226). A name of the frame that is missing in its list would send good ones back; one too many, such as
+// another browser's, only lets a mistake through.
+const GLOBALS = new Set(readFileSync(fileURLToPath(new URL('../../backend/internal/core/widgetsource/names/globals.txt', import.meta.url)), 'utf8').split(/\s+/))
+
+test('the builder\'s check knows every name that a page finds in the frame', async ({ page }) => {
+  await openLab(page, '<div id="v"></div><script>const s = stage3d(document.getElementById("v")); void [fx.sky, inputs, stage2d, plot2d, THREE, OrbitControls]</script>')
+  await openStill(page)
+  const names = await frameOf(page).evaluate(() => {
+    const found = new Set<string>()
+    for (let o: object | null = globalThis; o; o = Object.getPrototypeOf(o) as object | null) for (const name of Object.getOwnPropertyNames(o)) found.add(name)
+    return [...found]
+  })
+  expect(names.length).toBeGreaterThan(900)
+  // The element of this page is there by its id.
+  expect(names.filter((name) => /^[A-Za-z_$][\w$]*$/.test(name) && name !== 'v' && !GLOBALS.has(name))).toEqual([])
+})

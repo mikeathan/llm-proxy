@@ -1,4 +1,5 @@
 import { breakingIn } from './flow/breaking'
+import { channelsIn } from './flow/channels'
 import { give, settle } from './lakes'
 import { narrowsOf } from './narrows'
 import type { Lake, LabFlowingWater, LabIncomingWave, LabWaterOptions, LabWaterSide } from '../../types/lab'
@@ -38,6 +39,8 @@ const LONGEST = 1.5
 const AHEAD = 2
 /** How far back the front of a wave still lifts the water at the edge, in its lengths, before it is over. */
 const BEHIND = 2.2
+/** Land that rises to the edge of the square is taken to go on rising for so many cells beyond it. */
+const UPHILL = 3
 const SIDES = ['left', 'right', 'back', 'front'] as const
 /** How long the sides beside a wave take to give way again once it is through, in seconds. */
 const EASES = 4
@@ -127,6 +130,7 @@ export function shallowWater(size: number, n: number, level: number, ground: Non
   /** What is smaller than a cell and shuts a part of the way from one to the next. */
   const narrows = narrowsOf(n, cell, size)
   const breaking = breakingIn({ n, film: () => film, cell, depth, sea, solid, alongX, alongZ })
+  const channels = channelsIn(n, sea, depth)
   /** What stands on each cell. */
   const walls = new Map<number, { top: number; thin: boolean }[]>()
   /** Works a cell out anew when what stands on it comes or goes: water that stood over it stays over it. */
@@ -200,8 +204,13 @@ export function shallowWater(size: number, n: number, level: number, ground: Non
         // A lake filled above the sea ends here: it does not run off over the edge.
         if (!lift && start[i]! > rest[i]!) continue
         if (rest[i]! <= 0) {
-          // The land goes on beyond the edge: what floods it runs on, and does not stand there as against a wall. Not where it rises to the edge, which holds it.
-          if (land[i]! <= land[i + within]! + FLAT * cell) depth[i]! *= 1 - Math.min(1, (h * Math.sqrt(gravity * depth[i]!)) / cell)
+          // The land goes on beyond the edge: what floods it runs on, and does not stand there as against a wall. Not where it rises steeply to the edge, which holds it.
+          // As fast as it came, where that is faster than its own waves: let out at their speed alone, a flood heaped up before the edge to three times its depth. And by a rise of a hand's breadth
+          // the edge was a wall, with 20 m of water at it: what is deep or fast enough to get over the land beyond goes out.
+          const ran = Math.max(0, -way * pace[i + at]!)
+          const rise = Math.max(0, land[i]! - land[i + within]! - FLAT * cell)
+          const over = Math.max(0, 1 - (UPHILL * rise) / (depth[i]! + (ran * ran) / (2 * gravity) + DRY))
+          depth[i]! *= 1 - Math.min(1, (h * over * Math.max(Math.sqrt(gravity * depth[i]!), ran)) / cell)
           continue
         }
         const still = Math.sqrt(gravity * rest[i]!)
@@ -212,7 +221,13 @@ export function shallowWater(size: number, n: number, level: number, ground: Non
           depth[i] = Math.max(0, rest[i]! + lift[k]!)
           pace[i + at] = way * Math.max(0, speed)
           flow[i + at] = pace[i + at]! * depth[i]! * cell
-        } else depth[i] = Math.max(0, depth[i]! - (gives[side] * h * 2 * (Math.sqrt(gravity * depth[i]!) - still) * depth[i]!) / cell)
+        } else {
+          // A river under a flood goes on under it beyond the edge, and so goes out as the flood does.
+          const [own, drowned] = [2 * (Math.sqrt(gravity * depth[i]!) - still), channels.drowned(i)]
+          // Only there: below nought it is the sea that comes in again where it has drawn back.
+          const out = drowned > 0 ? Math.max(own, -way * pace[i + at]! * drowned) : own
+          depth[i] = Math.max(0, depth[i]! - (gives[side] * h * out * depth[i]!) / cell)
+        }
       }
     }
   }
@@ -360,7 +375,8 @@ export function shallowWater(size: number, n: number, level: number, ground: Non
       // Only the outer cells are drawn to rest.
       if (x >= SHORE_CELLS && z >= SHORE_CELLS && x < n - SHORE_CELLS && z < n - SHORE_CELLS) continue
       if (!drawnIn(i)) continue
-      const edge = shoreOf(x, z)
+      // Nor is a river that a flood has gone over, which was swallowed there between banks that stood under metres of it.
+      const edge = shoreOf(x, z) * (1 - channels.drowned(i))
       if (edge <= 0) continue
       depth[i]! += (rest[i]! - depth[i]!) * pull * edge
       // The flows are calmed as much: with the height alone, much of a high wave came back off the edge.
@@ -426,6 +442,7 @@ export function shallowWater(size: number, n: number, level: number, ground: Non
     rest,
     start,
     level,
+    drowned: channels.drowned,
     /** Set where the scene has a world whose things fall at another speed (fx.world). */
     get gravity() { return gravity },
     set gravity(to: number) { if (to > 0 && to !== gravity) { gravity = to; stir() } },
@@ -503,6 +520,7 @@ export function shallowWater(size: number, n: number, level: number, ground: Non
       for (let i = 0; i < was.length; i++) was[i] = Number(ground(xOf(i), zOf(i))) || 0
       for (const i of walls.keys()) build(i)
       breaking.moved()
+      channels.moved()
       deepestRest = rest.reduce((most, d) => Math.max(most, d), DRY)
       const again = asked
       ;[lakes, unsought, asked] = [[], [], []]
@@ -520,6 +538,7 @@ export function shallowWater(size: number, n: number, level: number, ground: Non
         if (sea[i]! > 0) sea[i] = Math.max(0, level - land[i]!)
         build(i)
       }
+      channels.moved()
       // At a new start the land is put back, before or after its water: that stands as it did.
       if (rested) water.reset()
       stir()
