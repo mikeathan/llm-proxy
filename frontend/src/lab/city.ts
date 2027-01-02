@@ -1,6 +1,7 @@
-import { type BufferGeometry, BoxGeometry, CircleGeometry, Color, Group, InstancedMesh, Matrix4, Mesh, MeshStandardMaterial, PlaneGeometry, Quaternion, Vector3 } from 'three'
+import { type BufferGeometry, type ColorRepresentation, BoxGeometry, CircleGeometry, Color, Group, InstancedMesh, Matrix4, Mesh, MeshStandardMaterial, PlaneGeometry, Quaternion, Vector3 } from 'three'
 import type { LabSceneShares, LabStage, LabWaterFelt } from '../types/lab'
 import type { LabCityForce, LabLoose, LabStanding } from '../types/lab/physics'
+import type { LabNet } from '../types/lab/hills'
 import type { CityPlan, CityStyle, CityWaters, LabCityBuilding, LabCityOptions, SlabPlace } from '../types/lab/city'
 import { blocksOf, NEAR } from './city/blocks'
 import { streetEndsOf } from './city/ends'
@@ -9,7 +10,7 @@ import { collapseOf } from './city/collapse'
 import { cityDust } from './city/dust'
 import { cityFires } from './city/fires'
 import { groundOf } from './city/ground'
-import { bears, cutTo, fitted, liftOf, madeAt, pavedOf, placed } from './city/perch'
+import { bareWithin, bears, crowdOf, densityOf, cutTo, fitted, liftOf, madeAt, pavedOf, placed } from './city/perch'
 import { invent, randomOf, seedOf } from './city/invent'
 import { outlineOf } from './land/outline'
 import { lookOf, tableOf } from './city/look'
@@ -20,9 +21,16 @@ import { fieldOf, wrecksTo } from './field/field'
 import { floodedCity } from './water/washaway'
 import { ruinsOf } from './events/ruin'
 import type { LabCause, LabHidden, LabReactor } from '../types/lab/field'
-import { pathsOf, pave, streetsOf } from './city/streets'
+import { pathsOf } from './city/parks'
+import { pave, streetsOf } from './city/streets'
 import { isSmall } from './small'
-import { realHeight } from './land/use'
+import { NET } from './land/soil'
+import { decksOf } from './city/hills/decks'
+import { drape, drapeAreas } from './city/hills/drape'
+import { footOf } from './city/hills/feet'
+import { dressedFor } from './city/homes/climate'
+import { CLIMATES, climateOf } from './land/climates'
+import { groundUnder } from './city/hills/level'
 import { footingOf } from './field/footing'
 import { solidsOf as thingsOf } from './field/solids'
 import { paintOf, areasOf, flatOf, gridOf, insideRing, ribbonsOf, solidsOf } from './city/shapes'
@@ -78,9 +86,12 @@ const SHADOW_MAP = 4096
  * lower stays a hillside. */
 const [BLENDS, GRADED] = [0.25, 0.08]
 /** What lies flat is a little one above the other, in metres. */
-const LEVEL = { ground: -0.1, green: 0.02, path: 0.07, pavement: 0.12, water: 0.2, street: 0.32 }
+const LEVEL = { ground: -0.1, green: 0.02, bare: 0.04, path: 0.07, walk: 0.09, pavement: 0.12, water: 0.2, rails: 0.26, street: 0.32 }
 /** From far off those levels are too near each other to tell apart, and a ground of the page's own just under them shows through in stripes: each is drawn this much nearer. */
-const NEARER = { ground: 2, green: 4, path: 5, pavement: 6, water: 8, street: 10 }
+const NEARER = { ground: 2, green: 4, bare: 4.5, path: 5, pavement: 6, water: 8, rails: 9, street: 10 }
+/** The grass of its parks, and how much of that of a drier or colder country shows in it: a park is watered. */
+const [GREEN, WATERED] = ['#55693a', 0.3]
+const BRIDGE = '#8d8a82'
 /** The squares in which the walls of its houses are looked up, in metres. */
 const WALLS = 10
 /** The air of a city, in its sizes: clear to behind its last house, which stands 0.875 from the middle, and gone some way beyond it. Thick haze begins nearer and ends sooner. */
@@ -99,7 +110,7 @@ const amount = (v: unknown, usual: number) => (typeof v === 'number' && Number.i
 function squareOf(plan: CityPlan): CityPlan {
   const within = (x: number, z: number) => Math.abs(x) <= plan.half && Math.abs(z) <= plan.half
   const all = (ring: readonly number[]) => ring.every((_v, i) => i % 2 === 1 || within(ring[i]!, ring[i + 1]!))
-  return { ...plan, roads: cutTo(plan.roads, within), parts: plan.parts.filter((p) => all(p.rings[0]!)), green: plan.green.filter((a) => all(a[0]!)), water: plan.water.filter((a) => all(a[0]!)) }
+  return { ...plan, roads: cutTo(plan.roads, within), parts: plan.parts.filter((p) => all(p.rings[0]!)), green: plan.green.filter((a) => all(a[0]!)), yards: (plan.yards ?? []).filter((a) => all(a[0]!)), water: plan.water.filter((a) => all(a[0]!)), ...(plan.bare ? { bare: bareWithin(plan.bare, within) } : {}) }
 }
 
 /** Level under the city and its water, and low hills beyond its last house. */
@@ -124,7 +135,9 @@ function city(stage: LabStage, options: LabCityOptions = {}) {
   const declared = shares.metre ?? shares.land?.scaled
   const width = Math.max(WIDTHS.least, Math.min(WIDTHS.most, amount(options.width, declared ? size / declared : WIDTHS.usual)))
   const whole = real ? given : invent({ style, tallest: options.tallest ? amount(options.tallest, 190) : undefined, park: share(options.park, 0.07), river: !!options.river, seed, width })
-  const square = open ? whole : squareOf(whole)
+  // One that a page asks for, or that of the place.
+  const climate = climateOf(options.climate ?? whole.climate)
+  const square = { ...(open ? whole : squareOf(whole)), climate }
   const metre = size / (2 * square.half)
   const root = new Group()
   root.scale.setScalar(metre)
@@ -160,24 +173,49 @@ function city(stage: LabStage, options: LabCityOptions = {}) {
     plan = fit(lift)
   }
   if (grade) bed?.relay?.()
-  const solids = solidsOf(plan.parts)
   root.position.y = lift
+  /** The triangles of its ground, for a real place on its own hills. */
+  let net: LabNet | undefined
+  /** How high the ground of the city lies over its middle, in metres: on the very triangle that is drawn. */
+  const rise = (x: number, z: number) => (net ? net.heightAt(x, z) - LEVEL.ground : 0)
+  const soil = groundOf(plan.half, rise)
+  root.add(soil.group)
+  const wet = areasOf(plan.water)
+  const landOf = (globalThis as unknown as { fx: { land?: { of?: LabLandMaker } } }).fx.land?.of
+  const country = real ? plan.land : undefined
+  // A real place lies on its own hills, as far as the heights of its map are known (ADR-0229).
+  const under = country && groundUnder(country, plan.half, plan.water, (plan.half * 2) / (NET[isSmall() ? 'few' : 'full'].inside - 1))
+  const around = open && landOf ? landOf(stage, {
+    size: plan.half * 2, reach: AROUND / (plan.half * 2), level: null, climate, seed: seed % 97, town: country ? plan.half : plan.half * BUILT, scale: metre, parent: root, colors: {}, paint: undefined,
+    height: country ? (x: number, z: number) => LEVEL.ground + under!(x, z) : riseOf(plan.half, real ? HIGH.real : HIGH.invented, seed, wet), map: country, flat: plan.flat, ...(country ? { crowded: crowdOf(plan) } : {}), trees: 0.55, rocks: 0.1, grass: 0, treeHeight: 14, fields: 0.9, lakes: share(options.lakes, real ? 0 : 0.6), forests: share(options.forests, 0.5 * Math.min(1, CLIMATES[climate].grows)), parks: 0.5 * Math.min(1, CLIMATES[climate].grows), metre: 1, villages: country ? 0 : 1, suburbs: { seed, half: plan.half, mapped: real, flats: style === 'modern' || real, ...(country ? { dense: densityOf(plan) } : {}) },
+    // Round a real city its real country begins at the edge of its square.
+    allows: (x, z) => (country ? Math.max(Math.abs(x), Math.abs(z)) > plan.half * 1.03 : Math.hypot(x, z) > plan.half * (BUILT + 0.08) * outline.reach(x, z)) && !wet(x, z), dress: (m: MeshStandardMaterial) => soil.dress(m, 'land'),
+  }) : null
+  if (country?.rise && around) net = around.net
+  const bare = plan.bare
+  const decks = net && decksOf({ water: plan.water, roads: [...plan.roads, ...(bare ? [...bare.rails, ...bare.walks] : [])] }, rise)
+  /** The same for who goes along its streets, and over its bridges. */
+  const way = decks ? (x: number, z: number) => Math.max(rise(x, z), decks.at(x, z)) : rise
+  const solids = dressedFor(solidsOf(plan.parts), climate, plan.flat)
   const table = tableOf(solids.length)
+  const feet = net && solids.map((s) => footOf(s, rise))
+  feet?.forEach((foot, who) => table.foot(who, foot))
   const air = (stage.scene.userData.air as { top: Color; horizon: Color } | undefined) ?? { top: new Color('#2a68b8'), horizon: new Color('#bcd6e8') }
   const look = lookOf(table, air, metre)
   look.night.value = share(options.night, 0)
   // The camera is framed by what may be asked for; the rest of the city goes on behind it.
   const within = (s: { x: number; z: number }) => Math.abs(s.x) < plan.half && Math.abs(s.z) < plan.half
   const usual = solids.filter(within).map((s) => s.height).sort((a, b) => b - a)[Math.floor(solids.length / 60)] ?? 20
-  const blocks = blocksOf(solids, { walls: look.walls, shadow: look.shadow, low: (on) => { look.low.value = on ? 1 : 0 } }, isSmall() ? NEAR.few : NEAR.full)
+  const blocks = blocksOf(solids, { walls: look.walls, shadow: look.shadow, low: (on) => { look.low.value = on ? 1 : 0 } }, isSmall() ? NEAR.few : NEAR.full, feet)
   root.add(blocks.group)
   const frame = new Mesh(new BoxGeometry(plan.half * 2, usual, plan.half * 2).translate(0, usual / 2, 0), new MeshStandardMaterial({ colorWrite: false, depthWrite: false }))
   frame.userData.shadowed = true
   root.add(frame)
 
-  const soil = groundOf(plan.half)
-  root.add(soil.group)
-  const lay = (geometry: BufferGeometry, color: string, nearer: number, look?: Parameters<typeof pave>[1], roughness = 0.95, as: 'town' | 'water' = 'town', thins = false) => {
+  /** Laid on its hills where it has any. */
+  const onHills = (geometry: BufferGeometry, over?: (x: number, z: number) => number) => (net ? drape(geometry, net, LEVEL.ground, over) : geometry)
+  const areas = (of: readonly number[][][], y: number) => (net ? drapeAreas(of, y, net, LEVEL.ground) : flatOf([...of], y))
+  const lay = (geometry: BufferGeometry, color: ColorRepresentation, nearer: number, look?: Parameters<typeof pave>[1], roughness = 0.95, as: 'town' | 'water' = 'town', thins = false) => {
     const material = soil.dress(new MeshStandardMaterial({ color, roughness, vertexColors: thins, transparent: thins, depthWrite: !thins, polygonOffset: true, polygonOffsetUnits: -nearer }), as)
     const mesh = new Mesh(geometry, look ? pave(material, look) : material)
     mesh.receiveShadow = true
@@ -185,24 +223,28 @@ function city(stage: LabStage, options: LabCityOptions = {}) {
     mesh.userData = { shadowed: true, backdrop: true, low: () => {} }
     root.add(mesh)
   }
-  const wet = areasOf(plan.water)
-  const landOf = (globalThis as unknown as { fx: { land?: { of?: LabLandMaker } } }).fx.land?.of
-  const country = real ? plan.land : undefined
-  const around = open && landOf ? landOf(stage, {
-    size: plan.half * 2, reach: AROUND / (plan.half * 2), level: null, climate: 'meadow', seed: seed % 97, town: country ? plan.half : plan.half * BUILT, scale: metre, parent: root, colors: {}, paint: undefined,
-    height: country ? realHeight(country, plan.half, LEVEL.ground) : riseOf(plan.half, real ? HIGH.real : HIGH.invented, seed, wet), map: country, trees: 0.55, rocks: 0.1, grass: 0, treeHeight: 14, fields: 0.9, lakes: share(options.lakes, real ? 0 : 0.6), forests: share(options.forests, 0.5), parks: 0.5, metre: 1, villages: country ? 0 : 1, suburbs: { seed, half: plan.half, mapped: real, flats: style === 'modern' || real },
-    // Round a real city its real country begins at the edge of its square.
-    allows: (x, z) => (country ? Math.max(Math.abs(x), Math.abs(z)) > plan.half * 1.03 : Math.hypot(x, z) > plan.half * (BUILT + 0.08) * outline.reach(x, z)) && !wet(x, z), dress: (m: MeshStandardMaterial) => soil.dress(m, 'land'),
-  }) : null
   if (land) lay(pavedOf(plan, (x, z) => bears(highOver(lift)(x, z))).translate(0, LEVEL.ground, 0), GROUND, NEARER.ground, undefined, 0.95, 'town', true)
   else if (!around) lay((open ? new CircleGeometry(plan.half * 40, 64) : new PlaneGeometry(plan.half * 2, plan.half * 2)).rotateX(-Math.PI / 2).translate(0, LEVEL.ground, 0), GROUND, NEARER.ground)
-  lay(flatOf(plan.green, LEVEL.green), '#55693a', NEARER.green, 'park')
-  const paths = !real && style !== 'low' ? pathsOf(plan.green) : []
-  if (paths.length) lay(ribbonsOf(paths, 0, LEVEL.path), '#a3937a', NEARER.path, 'path')
-  lay(ribbonsOf(plan.roads.filter((r) => r.width >= 8), 6, LEVEL.pavement), '#8f8c85', NEARER.pavement, 'pavement')
-  lay(flatOf(plan.water, LEVEL.water), '#2b4c5c', NEARER.water, undefined, 0.12, 'water')
-  if (plan.streams?.length) lay(ribbonsOf(plan.streams, 0, LEVEL.water), '#2b4c5c', NEARER.water, undefined, 0.12, 'water')
-  lay(streetsOf(plan.roads, LEVEL.street), '#46474a', NEARER.street, 'street')
+  // Where the summers are dry only a park is watered: other grass is as the land is, and laid on it was a lawn with straight edges.
+  const grows = (CLIMATES[climate].dry && bare ? plan.green.filter((a) => !bare.wild.includes(a)) : plan.green)
+  lay(areas([...grows, ...(plan.yards ?? [])], LEVEL.green), climate === 'meadow' ? GREEN : `#${new Color(GREEN).lerp(new Color(CLIMATES[climate].grass), WATERED).getHexString()}`, NEARER.green, 'park')
+  if (bare?.sand.length) lay(areas(bare.sand, LEVEL.bare), CLIMATES[climate].sand, NEARER.bare, 'sand')
+  if (bare?.rock.length) lay(areas(bare.rock, LEVEL.bare), CLIMATES[climate].rock, NEARER.bare, 'rock')
+  const paths = bare ? bare.trails : !real && style !== 'low' ? pathsOf(plan.green) : []
+  if (paths.length) lay(onHills(ribbonsOf(paths, 0, LEVEL.path)), '#a3937a', NEARER.path, 'path')
+  if (bare?.walks.length) lay(onHills(ribbonsOf(bare.walks, 0, LEVEL.walk), decks?.at), '#8f8c85', NEARER.path, 'pavement')
+  lay(onHills(ribbonsOf(plan.roads.filter((r) => r.width >= 8), 6, LEVEL.pavement), decks?.at), '#8f8c85', NEARER.pavement, 'pavement')
+  lay(areas(plan.water, LEVEL.water), '#2b4c5c', NEARER.water, undefined, 0.12, 'water')
+  if (plan.streams?.length) lay(onHills(ribbonsOf(plan.streams, 0, LEVEL.water)), '#2b4c5c', NEARER.water, undefined, 0.12, 'water')
+  lay(onHills(streetsOf(plan.roads, LEVEL.street), decks?.at), '#46474a', NEARER.street, 'street')
+  if (bare?.rails.length) lay(onHills(streetsOf(bare.rails, LEVEL.rails), decks?.at), '#6e6861', NEARER.rails, 'rails')
+  const bridges = decks?.shape(rise)
+  if (bridges) {
+    const mesh = new Mesh(bridges, new MeshStandardMaterial({ color: BRIDGE, roughness: 0.9 }))
+    mesh.castShadow = mesh.receiveShadow = true
+    mesh.userData = { shadowed: true, backdrop: true, low: () => {} }
+    root.add(mesh)
+  }
   const thicker = AIR.thicker * share(options.haze, 0)
   if (open && options.haze !== 0 && !stage.scene.fog) {
     hazeOver(stage.scene, root, air.horizon, size * (AIR.clear - thicker), size * (AIR.fades - thicker))
@@ -213,7 +255,7 @@ function city(stage: LabStage, options: LabCityOptions = {}) {
   /** Those of the setting round it: a page is not told of them, but what reaches them harms them too, or the ruin would end in a straight line. */
   const beyond: LabCityBuilding[] = []
   solids.forEach((s, index) => {
-    (within(s) ? buildings : beyond).push({ x: s.x * metre, z: s.z * metre, width: s.width * metre, depth: s.depth * metre, height: s.height * metre, turn: s.turn, harm: 0, stands: s.height * metre, index })
+    (within(s) ? buildings : beyond).push({ x: s.x * metre, z: s.z * metre, width: s.width * metre, depth: s.depth * metre, height: s.height * metre, turn: s.turn, harm: 0, stands: s.height * metre, index, y: (feet?.[index]!.lift ?? 0) * metre })
   })
   const known = new Map(buildings.map((b) => [b.index, b]))
   const houses = [...buildings, ...beyond]
@@ -227,17 +269,18 @@ function city(stage: LabStage, options: LabCityOptions = {}) {
       walls.add({ house: all.get(i)!, high, whole: s.height, rings, x0: Math.min(...xs), x1: Math.max(...xs), z0: Math.min(...zs), z1: Math.max(...zs) }, rings[0]!)
     }
   })
+  /** How high what stands at a place is over the ground there, and over its bridges. */
   const topAt = (x: number, z: number) => {
     let top = 0
     for (const w of walls.at(x, z)) {
       if (x < w.x0 || x > w.x1 || z < w.z0 || z > w.z1) continue
-      const high = w.high - (w.whole - w.house.stands / metre)
+      const high = w.high - (w.whole - w.house.stands / metre) + (net ? w.house.y / metre - way(x, z) : 0)
       if (high > top && insideRing(w.rings[0]!, x, z) && !w.rings.some((hole, k) => k > 0 && insideRing(hole, x, z))) top = high
     }
     return top
   }
-  const cars = carsOf(plan, share(options.traffic, 0.5), random)
-  const trees = treesOf(plan, (x, z) => topAt(x, z) > 0, random, paths)
+  const cars = carsOf(plan, share(options.traffic, 0.5), random, way)
+  const trees = treesOf(plan, (x, z) => topAt(x, z) > 0, random, bare ? [...paths, ...bare.walks, ...bare.rails] : paths, rise)
   const debris = debrisOf(() => randomOf(seed + 2000))
   // Broken walls and floors, as slabs. A house has its share of them from when it first falls, so that they lie where houses came down.
   const most = Math.min(isSmall() ? MOST_RUBBLE.few : MOST_RUBBLE.full, houses.length * RUBBLE) + PILES
@@ -270,7 +313,7 @@ function city(stage: LabStage, options: LabCityOptions = {}) {
   root.add(trees.stands.group)
   const makeHerd = (globalThis as unknown as { fx: { life?: { of?: LabHerdMaker } } }).fx.life?.of
   const many = Math.round((isSmall() ? FOLK.few : FOLK.many) * share(options.people, 0.5) * 2)
-  const folk = makeHerd && many && stage.camera ? folkOf(makeHerd('person', many, 1, seed), plan, () => randomOf(seed + 3000)) : null
+  const folk = makeHerd && many && stage.camera ? folkOf(makeHerd('person', many, 1, seed), plan, () => randomOf(seed + 3000), way) : null
   if (folk) root.add(folk.herd.mesh)
   const [eye, aim] = [new Vector3(), new Vector3()]
   /** What the page has set on the streets, who else goes about there, and the city's own people and cars for all the others. */
@@ -302,7 +345,7 @@ function city(stage: LabStage, options: LabCityOptions = {}) {
   const lending = () => (shares.world ? lend : undefined)
   const changed = new Set<number>()
   let [buried, buriedAt] = [0, '']
-  const standing = buildings.map((b): LabStanding => ({ x: b.x, z: b.z, width: b.width, depth: b.depth, turn: b.turn, get height() { return b.stands } }))
+  const standing = buildings.map((b): LabStanding => ({ x: b.x, z: b.z, width: b.width, depth: b.depth, turn: b.turn, ...(net ? { foot: b.y } : {}), get height() { return b.stands } }))
   const own = new Map(houses.map((b, k) => [b, k]))
   const show = (b: LabCityBuilding, leanX = 0, leanZ = 0) => {
     table.set(b.index, b.harm, b.stands / b.height, leanX, leanZ)
@@ -327,14 +370,14 @@ function city(stage: LabStage, options: LabCityOptions = {}) {
     heap.lies.forEach(({ x, z, within, turn, size }, r) => {
       const big = grown * size
       // Within its walls on what still stands of the house, or it lies hidden inside it; outside them on the ground.
-      const stump = within ? b.stands / metre : 0
+      const stump = within ? (b.y + b.stands) / metre : rise(x, z)
       rubble.setMatrixAt(heap.first + r, m.compose(slabAt.set(x, stump + big * SLAB.lies, z), turn, slabSize.set(big, big * SLAB.thick, big * SLAB.deep)))
     })
     // Until something has fallen, none of it is drawn at all.
     rubble.visible = rubble.instanceMatrix.needsUpdate = true
   }
   const dust = cityDust(stage, metre, root.position)
-  const collapse = collapseOf({ show: (b, leanX, leanZ, fallen) => { show(b, leanX, leanZ); pile(b, fallen) }, wear: table.wear, dust: dust.at, metre, crowd: dust.crowd })
+  const collapse = collapseOf({ show: (b, leanX, leanZ, fallen) => { show(b, leanX, leanZ); pile(b, fallen) }, wear: table.wear, dust: (b, fallen, many) => dust.at(b, fallen, many, b.y), metre, crowd: dust.crowd })
 
   // The stage fits its shadow to the scene; the lift that keeps a surface from shading itself goes by the size of the shadow's own dots, or it eats every small one.
   let aimed = false
@@ -400,7 +443,7 @@ function city(stage: LabStage, options: LabCityOptions = {}) {
       const lean = (0.03 + 0.14 * ((own.get(b)! * 0.37) % 1)) / (Math.hypot(dx, dz) || 1)
       const give = lending()
       // What water brings down it takes with it: hundreds of pieces rolling under a flood hold the picture up and hardly show.
-      if (give && known.has(b.index) && left < b.stands && !swept) debris.throwFrom({ ...solids[b.index]!, height: b.stands / metre }, { x: x / metre, z: z / metre }, hard, give, paintOf(solids[b.index]!))
+      if (give && known.has(b.index) && left < b.stands && !swept) debris.throwFrom({ ...solids[b.index]!, height: b.stands / metre }, { x: x / metre, z: z / metre }, hard, give, b.y / metre, paintOf(solids[b.index]!))
       if (left < b.stands) collapse.bring(b, { to: left, leanX: dx * lean, leanZ: dz * lean })
     }
     if (!collapse.has(b)) show(b)
@@ -436,7 +479,7 @@ function city(stage: LabStage, options: LabCityOptions = {}) {
     const hidden = blast ? (blast.hidden ?? field.shelter(x + root.position.x, z + root.position.z, blast.near ?? radius, blast.up, id)) : undefined
     for (const b of houses) {
       const met = force(b.x, b.z)
-      if (!harm(b, x, z, met > 0 && hidden?.(b.x + root.position.x, b.z + root.position.z, root.position.y, b.height) ? 0 : met, false, !!blast)) continue
+      if (!harm(b, x, z, met > 0 && hidden?.(b.x + root.position.x, b.z + root.position.z, root.position.y + b.y, b.height) ? 0 : met, false, !!blast)) continue
       any = true
       if (known.has(b.index)) now.push(b)
     }
@@ -545,8 +588,8 @@ function city(stage: LabStage, options: LabCityOptions = {}) {
     return true
   }
 
-  const surface = { half: size / 2, open, get dug() { return soil.dug }, heightAt: (x: number, z: number) => lift + soil.heightAt(x / metre, z / metre) * metre }
-  const highest = (x: number, z: number) => lift + (topAt(x / metre, z / metre) || soil.heightAt(x / metre, z / metre)) * metre
+  const surface = { half: size / 2, open, get dug() { return soil.dug }, hilly: !!net, heightAt: (x: number, z: number) => lift + (rise(x / metre, z / metre) + soil.heightAt(x / metre, z / metre)) * metre }
+  const highest = (x: number, z: number) => lift + (way(x / metre, z / metre) + (topAt(x / metre, z / metre) || soil.heightAt(x / metre, z / metre))) * metre
   shares.city = {
     ground: surface, roots: trees.roots, trunk: (x, z, room) => trees.trunk((x - root.position.x) / metre, (z - root.position.z) / metre, room / metre), topAt: highest, standing, changed, hit, wash, crater, tap, reset: () => made.reset(),
     streetEnds: () => streetEndsOf(plan.roads).map(([x, z, wayX, wayZ]) => [x * metre + root.position.x, z * metre + root.position.z, wayX, wayZ]),
@@ -568,6 +611,8 @@ function city(stage: LabStage, options: LabCityOptions = {}) {
     /** Shakes all, by so much at 100 metres of height, in the scene's units: for a quake or a storm, at every step (city/shake.ts). */
     sway(x: number, z: number) { shake.set(x, z) },
     heightAt: highest,
+    /** How high the ground is, also under a house: 0 but in a real place with hills. */
+    groundAt: surface.heightAt,
     /** Stands the camera so that the city fills the picture, whatever its width, with room for what rises `above` units over its middle. */
     view(above = 0) {
       const seen = new Group()
@@ -579,11 +624,11 @@ function city(stage: LabStage, options: LabCityOptions = {}) {
     },
     /** One of the longest streets near the middle, for a camera at eye height or for something that goes along it. */
     street(k = 0) {
-      const near = plan.roads.filter((r) => r.width >= 8 && Math.hypot(r.line[0]!, r.line[1]!) < plan.half * 1.8).sort((a, b) => long(b) * b.width - long(a) * a.width)
+      // Only what lies in the city of each: one that only touched it had both of its ends out in the country.
+      const near = cutTo(plan.roads.filter((r) => r.width >= 8), (x, z) => Math.max(Math.abs(x), Math.abs(z)) < plan.half * 0.8).sort((a, b) => long(b) * b.width - long(a) * a.width)
       const line = near[Math.abs(Math.floor(k)) % (near.length || 1)]?.line ?? [-plan.half / 2, 0, plan.half / 2, 0]
-      const inner = Array.from({ length: line.length / 2 }, (_v, i) => [line[2 * i]!, line[2 * i + 1]!] as const).filter(([x, z]) => Math.max(Math.abs(x), Math.abs(z)) < plan.half * 0.8)
-      const [a, b] = inner.length > 1 ? [inner[0]!, inner[inner.length - 1]!] : [[line[0]!, line[1]!], [line[line.length - 2]!, line[line.length - 1]!]]
-      return { from: [a![0]! * metre, 0, a![1]! * metre], to: [b![0]! * metre, 0, b![1]! * metre] }
+      const at = (x: number, z: number) => [x * metre, way(x, z) * metre, z * metre]
+      return { from: at(line[0]!, line[1]!), to: at(line[line.length - 2]!, line[line.length - 1]!) }
     },
     reset() {
       collapse.clear()

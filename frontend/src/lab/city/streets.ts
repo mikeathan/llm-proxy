@@ -1,7 +1,7 @@
 import { grainFor } from '../looks/grain'
 import { BufferAttribute, BufferGeometry, type MeshStandardMaterial } from 'three'
 import type { CityRoad } from '../../types/lab/city'
-import { gridOf } from './shapes'
+import { asidesOf, gridOf } from './shapes'
 
 // What is painted on the ground of a city (ADR-0192): lanes, stop lines and crossings on its streets, slabs on its pavements, and grass with trodden places in
 // its parks. A street knows how far the next crossing is, so its lines end where another street comes in.
@@ -58,6 +58,7 @@ export function streetsOf(roads: readonly CityRoad[], y: number): BufferGeometry
     const cuts = crossings[road]!
     const nextTo = (near: readonly Cut[], at: number) => near.reduce((least, c) => Math.min(least, Math.abs(at - c.at) - c.half - CORNER), FAR)
     const w = width / 2
+    const aside = asidesOf(line)
     let from = 0
     for (let i = 0; i + 3 < line.length; i += 2) {
       const [ax, az, bx, bz] = line.slice(i, i + 4) as [number, number, number, number]
@@ -71,10 +72,11 @@ export function streetsOf(roads: readonly CityRoad[], y: number): BufferGeometry
       near.forEach((c, k) => { const next = near[k + 1]; const at = next ? (c.at + c.half + next.at - next.half) / 2 - from : 0; if (at > 0 && at < long) marks.push(at) })
       marks.sort((a, b) => a - b)
       marks.forEach((at, k) => {
-        // A little longer than it is, so that no gap shows where it bends.
-        const end = k === 0 ? -w / 2 : k === marks.length - 1 ? w / 2 : 0
+        // At a bend it ends on the line that it shares with its next part.
+        const [jx, jz] = k === 0 ? aside[i / 2]! : k === marks.length - 1 ? aside[i / 2 + 1]! : [-uz, ux]
+        const end = k === 0 && !i ? -w / 2 : k === marks.length - 1 && i + 4 >= line.length ? w / 2 : 0
         for (const s of [1, -1]) {
-          position.push(ax + ux * (at + end) - uz * w * s, y, az + uz * (at + end) + ux * w * s)
+          position.push(ax + ux * (at + end) + jx * w * s, y, az + uz * (at + end) + jz * w * s)
           lane.push(s * w, from + at, width, nextTo(near, from + at))
         }
         const n = position.length / 3
@@ -91,13 +93,15 @@ export function streetsOf(roads: readonly CityRoad[], y: number): BufferGeometry
   return g
 }
 
+/** A lane or a way into a yard that is narrower than this, in metres, has nothing painted on it. */
+const LINED = 6.5
 const STREET = `
   { float across = vLane.x, wide1 = vLane.z, next = vLane.w, px = max(fwidth(vLane.x), fwidth(vLane.y));
     float tar = n2(vGround * 0.22) * 0.5 + n2(vGround * 1.7) * 0.3 + n2(vGround * 11.0) * 0.2;
     // Where the wheels go it is worn pale, and between them it is dark with oil.
     float wheel = 1.0 - smoothstep(0.25, 0.7, abs(abs(abs(across) - wide1 * 0.25) - 0.8));
     diffuseColor.rgb *= 0.72 + 0.5 * tar + 0.10 * wheel;
-    diffuseColor.rgb *= 1.0 - 0.35 * step(0.80, n2(floor(vGround * 0.12) * 7.0)) * step(0.5, n2(vGround * 0.3));
+    diffuseColor.rgb *= 1.0 - 0.16 * smoothstep(0.62, 0.70, n2(vGround * 0.11 + 17.0) + 0.06 * tar);
     float worn = 0.62 + 0.38 * n2(vGround * 3.0), seen = 1.0 - smoothstep(0.6, 2.4, px), line = 0.0;
     float on = smoothstep(4.6, 5.0, next), half1 = 0.075 + px * 0.4;
     line = max(line, on * (1.0 - smoothstep(half1, half1 + px, abs(across))) * (wide1 > 14.0 ? 1.0 : bar(vLane.y / 9.0, 0.0, 0.45, px / 9.0)));
@@ -107,7 +111,7 @@ const STREET = `
     float zebra = smoothstep(0.4, 0.5, next) * (1.0 - smoothstep(3.3, 3.4, next)) * bar(across / 1.15, 0.0, 0.5, fwidth(across) / 1.15) * step(abs(across), wide1 * 0.5 - 0.5);
     line = max(line, zebra * step(9.0, wide1));
     line = max(line, smoothstep(4.0, 4.1, next) * (1.0 - smoothstep(4.45, 4.6, next)) * step(abs(across), wide1 * 0.5 - 0.5));
-    diffuseColor.rgb = mix(diffuseColor.rgb, vec3(0.62, 0.61, 0.57), line * worn * seen * 0.85); }`
+    diffuseColor.rgb = mix(diffuseColor.rgb, vec3(0.62, 0.61, 0.57), line * worn * seen * 0.85 * step(LINED, wide1)); }`.replace('LINED', LINED.toFixed(1))
 const SLABS = `
   { float px = length(fwidth(vGround)); vec2 slab = vGround / 1.4;
     float tone = h1(floor(slab)) * (1.0 - smoothstep(0.4, 1.4, px));
@@ -115,13 +119,25 @@ const SLABS = `
     diffuseColor.rgb *= (0.80 + 0.16 * tone + 0.24 * n2(vGround * 0.35)) * (1.0 - 0.35 * joint) * (1.0 - 0.25 * smoothstep(0.62, 0.8, n2(vGround * 1.1 + 5.0))); }`
 const GRASS = `
   { float broad = n2(vGround * 0.045), fine2 = n2(vGround * 0.6) * 0.6 + n2(vGround * 4.0) * 0.4;
-    diffuseColor.rgb = mix(vec3(0.085, 0.125, 0.04), vec3(0.175, 0.19, 0.075), smoothstep(0.3, 0.7, broad * 0.7 + fine2 * 0.3)) * (0.78 + 0.44 * fine2);
-    diffuseColor.rgb = mix(diffuseColor.rgb, vec3(0.22, 0.17, 0.11), 0.7 * smoothstep(0.72, 0.84, n2(vGround * 0.11 + 31.0) + 0.1 * fine2)); }`
+    diffuseColor.rgb = mix(vec3(0.085, 0.125, 0.04), vec3(0.175, 0.19, 0.075), smoothstep(0.3, 0.7, broad * 0.7 + fine2 * 0.3)) * (0.78 + 0.44 * fine2) * diffuse / vec3(0.0908, 0.1413, 0.0423);
+    diffuseColor.rgb = mix(diffuseColor.rgb, vec3(0.22, 0.17, 0.11), 0.45 * smoothstep(0.80, 0.92, n2(vGround * 0.11 + 31.0) + 0.1 * fine2)); }`
 const GRAVEL = `
   diffuseColor.rgb *= 0.8 + 0.4 * n2(vGround * 2.3) * n2(vGround * 9.0) + 0.1 * n2(vGround * 0.2);`
-const LOOKS = { street: STREET, pavement: SLABS, park: GRASS, path: GRAVEL } as const
+const SAND = `
+  diffuseColor.rgb *= 0.84 + 0.2 * n2(vGround * 0.16) + 0.12 * n2(vGround * 3.1);`
+const ROCK = `
+  { float beds2 = n2(vGround * 0.09) * 0.5 + n2(vGround * 0.5) * 0.3 + n2(vGround * 2.7) * 0.2; diffuseColor.rgb *= 0.6 + 0.75 * beds2; }`
+/** Broken stone, sleepers on it, and two rails worn bright, each only as near as it can be told. */
+const RAILS = `
+  { float across = vLane.x, px = max(fwidth(vLane.x), fwidth(vLane.y)), near3 = 1.0 - smoothstep(0.15, 0.6, px);
+    diffuseColor.rgb *= 0.7 + 0.6 * n2(vGround * 5.0);
+    float beam = bar(vLane.y / 0.65, 0.0, 0.4, px / 0.65) * step(abs(across), 1.25);
+    diffuseColor.rgb = mix(diffuseColor.rgb, vec3(0.085, 0.07, 0.058), beam * near3);
+    float rail1 = 1.0 - smoothstep(0.045, 0.045 + px, abs(abs(across) - 0.72));
+    diffuseColor.rgb = mix(diffuseColor.rgb, vec3(0.34, 0.33, 0.32), rail1 * (1.0 - smoothstep(0.5, 1.6, px))); }`
+const LOOKS = { street: STREET, pavement: SLABS, park: GRASS, path: GRAVEL, sand: SAND, rock: ROCK, rails: RAILS } as const
 /** Whose grain lies on each (looks/grain.ts). */
-const GRAIN = { street: 'asphalt', pavement: 'earth', park: 'earth', path: 'earth' } as const
+const GRAIN = { street: 'asphalt', pavement: 'plaster', park: 'grass', path: 'gravel', sand: 'earth', rock: 'stone', rails: 'gravel' } as const
 
 /** Paints a flat part of the city. What else is laid on it, its own `onBeforeCompile`, comes on top. */
 export function pave(material: MeshStandardMaterial, look: keyof typeof LOOKS): MeshStandardMaterial {
@@ -129,7 +145,7 @@ export function pave(material: MeshStandardMaterial, look: keyof typeof LOOKS): 
   material.onBeforeCompile = (s, gl) => {
     laid(s, gl)
     // The ground's own part brings vGround and the noise with it (ground.ts).
-    if (look === 'street') {
+    if (look === 'street' || look === 'rails') {
       s.vertexShader = s.vertexShader.replace('#include <common>', '#include <common>\nattribute vec4 lane; varying vec4 vLane;').replace('#include <begin_vertex>', '#include <begin_vertex>\nvLane = lane;')
       s.fragmentShader = s.fragmentShader.replace('#include <common>', '#include <common>\nvarying vec4 vLane;')
     }
@@ -140,19 +156,4 @@ export function pave(material: MeshStandardMaterial, look: keyof typeof LOOKS): 
   }
   material.customProgramCacheKey = () => `lab-${look}`
   return material
-}
-
-/** Ways across a park with four corners, from corner to corner, a little bent. */
-export function pathsOf(green: readonly number[][][]): CityRoad[] {
-  return green.flatMap(([ring]) => {
-    if (ring?.length !== 8) return []
-    const at = (k: number) => [ring[2 * k]!, ring[2 * k + 1]!] as const
-    const middle = [0, 1].map((k) => (at(0)[k]! + at(1)[k]! + at(2)[k]! + at(3)[k]!) / 4)
-    return [[0, 2], [1, 3]].map(([a, b]) => {
-      const [p, q] = [at(a!), at(b!)]
-      const near = (k: number, t: number) => p[k]! + (middle[k]! - p[k]!) * t
-      const far = (k: number, t: number) => middle[k]! + (q[k]! - middle[k]!) * t
-      return { width: 2.6, line: [near(0, 0.06), near(1, 0.06), near(0, 0.6) + 2, near(1, 0.6) - 2, middle[0]!, middle[1]!, far(0, 0.4) - 2, far(1, 0.4) + 2, far(0, 0.94), far(1, 0.94)] }
-    })
-  })
 }

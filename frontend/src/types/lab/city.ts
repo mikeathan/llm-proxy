@@ -1,6 +1,8 @@
+import type { CityFoot } from './hills'
 import type { LabAlarm } from './field'
 import type { LabWaterFelt } from '.'
 import type { MapTile } from '../places'
+import type { LabClimate, LabPlant, LabStreetMap } from './land'
 import type { LabLoose, LabLooseHandle } from './physics'
 import type { Color, DataTexture, Material, MeshStandardMaterial, Quaternion, Vector2 } from 'three'
 
@@ -15,13 +17,21 @@ export interface CityPart {
   /** 0xrrggbb, or -1 where nothing is known. */
   color: number
   pitched?: boolean
+  /** The colour of a pitched roof, where its country has one of its own (lab/city/homes/climate.ts). */
+  roof?: number
 }
+/** What its map knows of the ground of a real place beside its parks and its water (ADR-0231): ways on foot, paved or trodden, railways, and bare sand and rock. */
+export interface CityGround { walks: CityRoad[]; trails: CityRoad[]; rails: CityRoad[]; sand: number[][][]; rock: number[][][]; /** Which of its green is grass or wood that grows by itself, and no park. */ wild: number[][][] }
+/** A box of a house, seen from above: its four corners in turn, the first side a long one (lab/city/homes/wings.ts). */
+export interface CityWing { corners: [number, number][]; long: number; across: number }
+/** A kind of tree of a city, how many of a hundred are it, and its colours (lab/city/homes/climate.ts). */
+export type CityGrowing = readonly [kind: LabPlant, share: number, colours: readonly string[]]
 export interface CityRoad { width: number; line: number[] }
 /**
  * A city as plain numbers: what the page reads from the map for a real place, and what the frame makes up for an invented one (ADR-0192). It holds no name and
  * no position. `half` is half the side of the square whose buildings can be asked for and changed; what lies beyond is a setting.
  */
-export interface CityPlan { half: number; parts: CityPart[]; roads: CityRoad[]; water: number[][][]; green: number[][][]; /** Woods, which are green as well. */ woods?: number[][][]; streams?: CityRoad[]; land?: CityLand }
+export interface CityPlan { half: number; parts: CityPart[]; roads: CityRoad[]; water: number[][][]; green: number[][][]; /** Woods, which are green as well. */ woods?: number[][][]; /** Yards behind the houses of a block: gardens, with no ways through them. */ yards?: number[][][]; streams?: CityRoad[]; land?: CityLand; bare?: CityGround; climate?: LabClimate; /** Its houses have flat roofs. */ flat?: boolean }
 /** The country round a real city, far past its square (utils/lab/cityLand.ts): what each place is, and how high it lies. */
 export interface CityLand {
   /** Half the side of what is covered, in metres. */
@@ -32,6 +42,8 @@ export interface CityLand {
   /** Places along each side of the heights, in metres above the middle; null where no heights could be had. */
   m: number
   rise: Float32Array | null
+  /** Its real streets, as far as they are drawn one by one. */
+  streets?: LabStreetMap
 }
 
 /** A square of the map as it came, and one of its heights as read from its picture: metres above the sea, rows from north to south. */
@@ -52,6 +64,8 @@ export interface LabCityOptions {
   lakes?: number
   forests?: number
   river?: boolean
+  /** What grows there and how its houses look; a real place has that of where it lies. */
+  climate?: LabClimate
   seed?: number
   night?: number
   traffic?: number
@@ -76,7 +90,7 @@ export interface CityWaters {
   /** Where the scene has a world (fx.world): hands it a box of the city, in metres, for it to move. */
   lend?: ((spec: LabLoose) => LabLooseHandle | null) | undefined
 }
-export interface LabCityBuilding { x: number; z: number; width: number; depth: number; height: number; turn: number; harm: number; stands: number; index: number }
+export interface LabCityBuilding { x: number; z: number; width: number; depth: number; height: number; turn: number; harm: number; stands: number; index: number; /** How high its foot lies: 0 but in a real place with hills. */ y: number }
 /** What the page found for the place an experiment names: its map with the place's full name, or why the city is an invented one. */
 export interface CityFound { plan: CityPlan | null; label: string; note: string }
 
@@ -91,6 +105,8 @@ export interface CityTable {
   tint(who: number, color: Color | null): void
   /** What share of a house is still whole, and how black it is, both 0 to 1. */
   wear(who: number, held: number, char: number): void
+  /** Where it stands on a hill; that stays when all is made whole. */
+  foot(who: number, foot: CityFoot): void
   clear(): void
 }
 /** What a falling house tells the city that draws it (lab/city/collapse.ts). `metre` is in the units of its sizes. */

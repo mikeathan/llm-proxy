@@ -1,8 +1,8 @@
 import { DataTexture, NearestFilter, RedFormat, UnsignedByteType, Vector4 } from 'three'
 import { randomOf } from '../city/invent'
+import { STREET_GLSL, streetUniforms } from './road/field'
 import type { LabLandPlan, LabLandUse } from '../../types/lab/land'
 import type { CityLand } from '../../types/lab/city'
-import { smooth } from './relief'
 
 // What the land round a scene is used for (ADR-0211): lakes, forests and parks, by the plan's seed. The houses, the roads and the trees ask here, and the
 // shader of the ground paints by the same sums (GLSL below), so that no house stands in a lake and no street crosses what is painted as a wood.
@@ -38,7 +38,7 @@ export function builtBlock(i: number, k: number, built: number, s: number): bool
 }
 
 /** The kinds of the real map (utils/lab/cityLand.ts, LAND): the frame does not take that file, which reads tiles. */
-const [WATER, WOOD, PARK, BUILT, ROAD, WORKS] = [1, 2, 3, 4, 6, 7]
+const [WATER, WOOD, PARK, BUILT, ROAD, WORKS, BARE] = [1, 2, 3, 4, 6, 7, 8]
 /** How closely houses stand among works and yards. */
 const AT_WORKS = 0.5
 
@@ -57,9 +57,6 @@ export function riseAt({ half, m, rise }: CityLand, x: number, z: number): numbe
   const at = (p: number, q: number) => rise[q * m + p]!
   return (at(i, j) * (1 - u) + at(i + 1, j) * u) * (1 - w) + (at(i, j + 1) * (1 - u) + at(i + 1, j + 1) * u) * w
 }
-
-/** Level under the city, which is drawn flat, and as the real ground lies from a little way out. */
-export const realHeight = (map: CityLand, half: number, flat: number) => (x: number, z: number) => flat + riseAt(map, x, z) * smooth(1.15, 2.4, Math.max(Math.abs(x), Math.abs(z)) / half)
 
 function textureOf(map: CityLand): DataTexture {
   const texture = new DataTexture(map.kinds, map.n, map.n, RedFormat, UnsignedByteType)
@@ -109,13 +106,14 @@ export function landUseOf(plan: LabLandPlan): LabLandUse {
     forestAt: (x, z) => { const kind = real(x, z); return kind >= 0 ? kind === WOOD : !wetAt(x, z, 8) && forestField(x / metre, z / metre, s) > forest },
     // A real road is no place for a house either.
     parkAt: (x, z) => { const kind = real(x, z); return kind >= 0 ? kind === PARK || kind === ROAD : parkField(x / metre, z / metre, s) > park },
+    bareAt: (x, z) => real(x, z) >= BARE,
     builtOn: (x, z) => { const kind = real(x, z); return kind < 0 ? null : kind === BUILT ? 1 : kind === WORKS ? AT_WORKS : 0 },
-    uniforms: { lake: { value: Array.from({ length: MOST_LAKES }, (_v, i) => lakes[i] ?? new Vector4(0, 0, 0, 0)) }, forestFrom: { value: forest }, parkFrom: { value: park }, useSeed: { value: s }, mapKinds: { value: map ? textureOf(map) : null }, mapHalf: { value: map ? map.half : 0 } },
+    uniforms: { ...streetUniforms(map?.streets), lake: { value: Array.from({ length: MOST_LAKES }, (_v, i) => lakes[i] ?? new Vector4(0, 0, 0, 0)) }, forestFrom: { value: forest }, parkFrom: { value: park }, useSeed: { value: s }, mapKinds: { value: map ? textureOf(map) : null }, mapHalf: { value: map ? map.half : 0 } },
   }
 }
 
 /** The same sums for the ground's shader; `metre` is declared there. */
-export const USE_GLSL = `
+export const USE_GLSL = `${STREET_GLSL}
 uniform vec4 lake[${MOST_LAKES}]; uniform float forestFrom; uniform float parkFrom; uniform float useSeed; uniform sampler2D mapKinds; uniform float mapHalf;
 // The kind of the real map at a place in metres, or -1. Its cells are bent a little, so their squares do not show.
 float realKind(vec2 m) {

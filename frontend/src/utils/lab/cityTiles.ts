@@ -2,6 +2,8 @@ import { VectorTile, type VectorTileFeature } from '@mapbox/vector-tile'
 import { PbfReader } from 'pbf'
 import type { GeoPoint, MapTile } from '../../types/places'
 import type { CityPart, CityPlan } from '../../types/lab/city'
+import { homesOf } from './cityHomes'
+import { wingsOf } from '../../lab/city/homes/wings'
 
 // A real place as a plan of plain numbers (ADR-0192), from the tiles that draw the map of Around me: outlines, heights, streets, water and parks round a point,
 // in metres. No name, number or position goes on. The tiles are another server's, so all of it is bounded and what cannot be read is left out.
@@ -29,6 +31,21 @@ const FARTHEST = 5000
 const SMALL = 320
 const STREAMS: Readonly<Record<string, number>> = { river: 24, canal: 12, stream: 4 }
 const ROADS: Readonly<Record<string, number>> = { motorway: 22, trunk: 18, primary: 16, secondary: 13, tertiary: 11, minor: 8, service: 4 }
+
+/** A street that goes one way only is so much narrower than one of its class that goes both, and no narrower than this, in metres: under it a street has no pavement
+ * (lab/city.ts) and is no main one (lab/city/ends.ts). */
+const ONE_WAY = { share: 0.6, least: 8 }
+/** How wide a street of the map is, in metres; nothing where it is none. */
+export function widthOf({ properties: { class: kind, oneway } }: VectorTileFeature): number {
+  const whole = ROADS[String(kind)] ?? 0
+  return whole && oneway ? Math.min(whole, Math.max(ONE_WAY.least, whole * ONE_WAY.share)) : whole
+}
+/** A corner this near the line from the one before it to the next is none, in metres: the map has many along a straight wall. */
+const STRAIGHT = 0.25
+
+/** How wide the ways on foot and on rails are, in metres, and how many lines of them are read: they never take the place of a street or of water. */
+const ON_FOOT: Readonly<Record<string, number>> = { footway: 2, cycleway: 2.4, pedestrian: 5, steps: 2.2, path: 1.6, bridleway: 2, corridor: 0 }
+const [TRACK, RAIL, MOST_WAYS] = [3, 3.4, 4000]
 
 type Point = readonly [number, number]
 const clamp = (v: number, a: number, b: number) => Math.max(a, Math.min(b, v))
@@ -94,9 +111,12 @@ const chance = (x: number, z: number) => {
 }
 
 export function planOf(at: GeoPoint, tiles: readonly { square: MapTile; body: Uint8Array }[]): CityPlan {
-  const plan: CityPlan = { half: HALF, parts: [], roads: [], water: [], green: [], woods: [], streams: [] }
+  const plan: CityPlan = { half: HALF, parts: [], roads: [], water: [], green: [], woods: [], streams: [], bare: { walks: [], trails: [], rails: [], sand: [], rock: [], wild: [] } }
   let corners = 0
-  let lines = 0
+  let [lines, ways] = [0, 0]
+  const bare = plan.bare!
+  /** Where the map says that people live. */
+  const lived: number[][][] = []
   const near = (line: readonly number[]) => line.some((_v, i) => i % 2 === 0 && Math.abs(line[i]!) < HALF && Math.abs(line[i + 1]!) < HALF)
 
   for (const { square, body } of tiles) {
@@ -140,8 +160,17 @@ export function planOf(at: GeoPoint, tiles: readonly { square: MapTile; body: Ui
         plan.parts.push({ rings, base, height: height === UNKNOWN && !base ? 0 : clamp(height, base + 1, TALLEST), color })
       }
     })
+    /** A way on foot or on rails, by what the map calls it. */
+    const way = (f: VectorTileFeature) => {
+      const [kind, sub] = [String(f.properties.class), String(f.properties.subclass)]
+      const width = kind === 'rail' ? RAIL : kind === 'track' ? TRACK : kind === 'path' ? ON_FOOT[sub] ?? ON_FOOT.path! : 0
+      if (f.type !== 2 || !width || f.properties.brunnel === 'tunnel') return
+      const into = kind === 'rail' ? bare.rails : kind === 'track' || sub === 'path' || sub === 'bridleway' || f.properties.surface === 'unpaved' ? bare.trails : bare.walks
+      for (const line of ringsOf(f).map(metres)) if (near(line) && line.every((v) => Math.abs(v) < FARTHEST) && ways++ < MOST_WAYS) into.push({ width, line })
+    }
     each('transportation', (f) => {
-      const width = ROADS[String(f.properties.class)]
+      way(f)
+      const width = widthOf(f)
       if (f.type !== 2 || !width || f.properties.brunnel === 'tunnel') return
       for (const line of ringsOf(f).map(metres)) if (near(line) && line.every((v) => Math.abs(v) < FARTHEST) && lines++ < MOST_LINES) plan.roads.push({ width, line })
     })
@@ -151,9 +180,16 @@ export function planOf(at: GeoPoint, tiles: readonly { square: MapTile; body: Ui
     }
     each('water', (f) => { if (f.properties.brunnel !== 'tunnel') flat(plan.water)(f) })
     each('park', flat(plan.green))
+    each('landuse', (f) => { if (f.properties.class === 'residential') flat(lived)(f) })
     each('landcover', (f) => {
-      if (['grass', 'wood'].includes(String(f.properties.class))) flat(plan.green)(f)
+      if (['grass', 'wood'].includes(String(f.properties.class))) {
+        const before = plan.green.length
+        flat(plan.green)(f)
+        bare.wild.push(...plan.green.slice(before))
+      }
       if (f.properties.class === 'wood') flat(plan.woods!)(f)
+      if (f.properties.class === 'sand') flat(bare.sand)(f)
+      if (f.properties.class === 'rock') flat(bare.rock)(f)
     })
     // A stream is a line on the map and no area; a river that has its area is not drawn twice to any harm.
     each('waterway', (f) => {
@@ -163,7 +199,20 @@ export function planOf(at: GeoPoint, tiles: readonly { square: MapTile; body: Ui
     })
   }
   guessHeights(plan.parts)
+  plan.parts.push(...homesOf(plan, lived))
   return plan
+}
+
+/** An outline without the points that only lie along its walls. */
+function cornersOf(outline: readonly number[]): number[] {
+  let ring = [...outline]
+  for (let i = 0; i < ring.length && ring.length > 8;) {
+    const n = ring.length
+    const [ax, az, bx, bz] = [ring[(i + n - 2) % n]!, ring[(i + n - 1) % n]!, ring[(i + 2) % n]!, ring[(i + 3) % n]!]
+    const off = Math.abs((ring[i]! - ax) * (bz - az) - (ring[i + 1]! - az) * (bx - ax)) / (Math.hypot(bx - ax, bz - az) || 1)
+    if (off < STRAIGHT) { ring = ring.filter((_v, k) => k !== i && k !== i + 1); i = 0 } else i += 2
+  }
+  return ring
 }
 
 /** Where the map knows no height a building is given one like those of its city, or that of a house where the map knows hardly any. */
@@ -179,6 +228,9 @@ function guessHeights(parts: CityPart[]): void {
       else if (usual) p.height = usual * (0.7 + 0.6 * luck)
       else p.height = area < 200 ? 6 + 2.5 * luck : 7 + 5 * luck
     }
-    if (!p.base && p.rings.length === 1 && outline.length === 8 && p.height <= LOW && area > 25 && area < SMALL) p.pitched = true
+    if (p.base || p.rings.length > 1 || p.height > LOW || area <= 25 || area >= SMALL) continue
+    const corners = cornersOf(outline)
+    // A house of several wings has a ridge over each; one of another form keeps its flat roof.
+    if (corners.length === 8 || wingsOf(corners).length) { p.rings = [corners]; p.pitched = true }
   }
 }

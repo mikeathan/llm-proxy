@@ -50,7 +50,8 @@ export function craterAt(q: number): number {
   return RIM * ((THROWN - q) / (THROWN - 1)) ** 2
 }
 
-export function groundOf(half: number) {
+/** `rise`: how high the ground lies before anything is dug into it. */
+export function groundOf(half: number, rise: (x: number, z: number) => number = () => 0) {
   const span = half * 2 * REACH
   const data = new Uint8Array(SIDE * SIDE)
   const harmed = new DataTexture(data, SIDE, SIDE, RedFormat)
@@ -98,7 +99,8 @@ export function groundOf(half: number) {
     return craterAt(q) * depth + rough(x, z, radius) * depth * 0.09 * uneven
   }
 
-  function shapeOf(c: Pick<Crater, 'radius' | 'depth'>) {
+  function shapeOf(c: Pick<Crater, 'x' | 'z' | 'radius' | 'depth'>) {
+    const middle = rise(c.x, c.z)
     const [position, color, index]: [number[], number[], number[]] = [[], [], []]
     for (let r = 0; r <= RINGS; r++) for (let s = 0; s <= SPOKES; s++) {
       const turn = ((s % SPOKES) / SPOKES) * Math.PI * 2
@@ -108,7 +110,7 @@ export function groundOf(half: number) {
       const out = (q < 1 ? q : 1 + ((q - 1) / (THROWN - 1)) * (far - 1)) * c.radius
       const [x, z] = [Math.cos(turn) * out, Math.sin(turn) * out]
       const end = Math.max(0, (q - 1.25) / (THROWN - 1.25))
-      position.push(x, heightIn(c, x, z) * (1 - end) + UNDER * end, z)
+      position.push(x, heightIn(c, x, z) * (1 - end) + UNDER * end + rise(c.x + x, c.z + z) - middle, z)
       const spot = 0.5 + 0.5 * rough(x * 1.7, z * 1.7, c.radius)
       const tone = (q < 1 ? 0.035 + 0.075 * q : 0.11 - 0.05 * end) * (0.55 + 0.9 * spot)
       color.push(tone * 1.12, tone * 0.93, tone * 0.76)
@@ -151,8 +153,8 @@ export function groundOf(half: number) {
   function dig(x: number, z: number, radius: number, depth: number): boolean {
     if (craters.length >= MOST_CRATERS) return false
     const heat = { value: 1 }
-    const mesh = new Mesh(shapeOf({ radius, depth }), matterOf(heat, radius))
-    mesh.position.set(x, 0, z)
+    const mesh = new Mesh(shapeOf({ x, z, radius, depth }), matterOf(heat, radius))
+    mesh.position.set(x, rise(x, z), z)
     mesh.receiveShadow = true
     mesh.userData = { shadowed: true, backdrop: true, low: () => {} }
     group.add(mesh)
@@ -170,7 +172,7 @@ export function groundOf(half: number) {
       const [i, k] = [x, z].map((v) => Math.floor(((v + span / 2) / span) * SIDE)) as [number, number]
       return i < 0 || k < 0 || i >= SIDE || k >= SIDE ? 0 : data[k * SIDE + i]! / 255
     },
-    /** How high the ground is: 0 but in and round a crater, where the deepest counts. */
+    /** How much higher the ground is than before anything was dug: 0 but in and round a crater, where the deepest counts. */
     heightAt(x: number, z: number) {
       let [low, high] = [0, 0]
       for (const c of craters) { const y = heightIn(c, x - c.x, z - c.z); low = Math.min(low, y); high = Math.max(high, y) }

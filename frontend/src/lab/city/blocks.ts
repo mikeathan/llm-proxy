@@ -1,4 +1,5 @@
 import { Group, Mesh, Sphere, Vector3 } from 'three'
+import type { CityFoot } from '../../types/lab/hills'
 import type { CityLooks, CitySolid } from '../../types/lab/city'
 import { farOf, shapeOf } from './shapes'
 
@@ -12,7 +13,8 @@ const SQUARE = 260
 const AT_A_TIME = 2
 /** As near as this, in metres from the camera to the edge of a square, its buildings are drawn in full. */
 export const NEAR = { full: 750, few: 450 }
-export function blocksOf(solids: readonly CitySolid[], looks: CityLooks, near: number) {
+/** `feet`: where each house stands on its hill. Their points know nothing of it, so what is drawn and how far off it is goes by spheres made here. */
+export function blocksOf(solids: readonly CitySolid[], looks: CityLooks, near: number, feet?: readonly CityFoot[]) {
   const group = new Group()
   const squares = new Map<string, number[]>()
   solids.forEach((s, i) => {
@@ -22,6 +24,13 @@ export function blocksOf(solids: readonly CitySolid[], looks: CityLooks, near: n
   })
   const meshOf = (own: number[], bare: boolean) => {
     const mesh = new Mesh(shapeOf(own.map((i) => (bare ? farOf(solids[i]!) : solids[i]!)), (i) => own[i]!, bare), looks.walls)
+    if (feet) {
+      mesh.geometry.computeBoundingBox()
+      const box = mesh.geometry.boundingBox!
+      box.min.y += Math.min(...own.map((i) => feet[i]!.lift - feet[i]!.skirt))
+      box.max.y += Math.max(...own.map((i) => feet[i]!.lift))
+      mesh.geometry.boundingSphere = box.getBoundingSphere(new Sphere())
+    }
     mesh.customDepthMaterial = looks.shadow
     mesh.castShadow = mesh.receiveShadow = true
     mesh.userData = { shadowed: true, backdrop: true, low: looks.low }
@@ -30,7 +39,7 @@ export function blocksOf(solids: readonly CitySolid[], looks: CityLooks, near: n
   }
   const blocks = [...squares.values()].map((own) => {
     const far = meshOf(own, true)
-    far.geometry.computeBoundingSphere()
+    if (!feet) far.geometry.computeBoundingSphere()
     return { own, far, full: null as Mesh | null, around: far.geometry.boundingSphere ?? new Sphere() }
   })
   const seen = new Vector3().setScalar(NaN)

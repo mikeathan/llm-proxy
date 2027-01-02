@@ -45,6 +45,8 @@ here. The Lab draws with `three.js` (WebGL) in a sandboxed page, on phones as we
 The blast follows published fits and the water is a shallow-water approximation. They are good to look at and right in order of
 size; they are not engineering tools.
 
+Land and cities go on in [their own handoff](lab-land-and-cities-handoff-2027-01-02.md).
+
 ## Left
 1. Flood: the body behind the front is still a muddy sheet; houses a page makes itself do not break.
 2. Roofs and walls of village houses are flat colour.

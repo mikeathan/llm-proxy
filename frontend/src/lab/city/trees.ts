@@ -1,9 +1,12 @@
 import { Color, Matrix4, Quaternion, Vector3 } from 'three'
 import type { CityPlan, CityRoad } from '../../types/lab/city'
+import type { LabPlant } from '../../types/lab/land'
+import { CLIMATES } from '../land/climates'
+import { growingIn } from './homes/climate'
 import { shapesOf } from '../land/shapes'
 import { CHARRED, GONE, WHOLE } from '../land/stand/states'
 import { standsOf } from '../land/stands'
-import { gridOf, insideRing } from './shapes'
+import { chance, gridOf, insideRing } from './shapes'
 
 // The trees of a city (ADR-0192), in its parks and along the wide streets.
 
@@ -44,22 +47,24 @@ function roomAt(x: number, z: number, most: number, taken: (x: number, z: number
   return most
 }
 
-/** `paths`: the ways through its parks, which stay clear as its streets do. */
-export function treesOf(plan: CityPlan, taken: (x: number, z: number) => boolean, random: () => number, paths: readonly CityRoad[] = []) {
+/** How far out trees stand one by one, in halves of the city. */
+const REACH = 1.3
+/** `paths`: the ways through its parks, which stay clear as its streets do. `rise`: how high the ground lies. */
+export function treesOf(plan: CityPlan, taken: (x: number, z: number) => boolean, random: () => number, paths: readonly CityRoad[] = [], rise: (x: number, z: number) => number = () => 0) {
   const at: [number, number, number][] = []
-  const near = (x: number, z: number) => Math.hypot(x, z) < plan.half * 1.3
+  const near = (x: number, z: number) => Math.hypot(x, z) < plan.half * REACH
   const wet = gridOf<number[]>(80)
   for (const [outline] of plan.water) if (outline) wet.add(outline, outline)
   const paved = pavedOf([...plan.roads, ...paths])
   const free = (x: number, z: number) => near(x, z) && !taken(x, z) && !paved(x, z) && !wet.at(x, z).some((ring) => insideRing(ring, x, z))
   // A wood is in the green as well, and is planted again far closer.
-  const areas = [...plan.green.map((a) => [a, 160] as const), ...(plan.woods ?? []).map((a) => [a, 45] as const)]
+  const areas = [...plan.green.map((a) => [a, 160] as const), ...(plan.yards ?? []).map((a) => [a, 190] as const), ...(plan.woods ?? []).map((a) => [a, 45] as const)]
   for (const [area, apart] of areas) {
     const ring = area[0]
     if (!ring) continue
     const [xs, zs] = [ring.filter((_v, i) => i % 2 === 0), ring.filter((_v, i) => i % 2 === 1)]
     // Only the part of a large park that is near is planted.
-    const side = (list: number[]) => [Math.max(-plan.half * 1.3, Math.min(...list)), Math.min(plan.half * 1.3, Math.max(...list))] as const
+    const side = (list: number[]) => [Math.max(-plan.half * REACH, Math.min(...list)), Math.min(plan.half * REACH, Math.max(...list))] as const
     const [[x0, x1], [z0, z1]] = [side(xs), side(zs)]
     if (x1 <= x0 || z1 <= z0) continue
     for (let k = 0; k < Math.min(500, ((x1 - x0) * (z1 - z0)) / apart); k++) {
@@ -82,9 +87,13 @@ export function treesOf(plan: CityPlan, taken: (x: number, z: number) => boolean
   }
   while (at.length > MOST_TREES) at[Math.floor(random() * at.length)] = at.pop()!
   // The trees of the land (lab/land), one by one where a park or a street has them.
-  const stands = standsOf<'broadleaf'>(plan.half * 2)
+  const stands = standsOf<LabPlant>(plan.half * 2)
   const trunks = gridOf<{ x: number; z: number; r: number }>(8)
-  const stand = stands.add('broadleaf', shapesOf('broadleaf'), at.length, NEAR_TREES)
+  // By its place and not by the next number, so that the trees of a temperate city stand as they always did.
+  const slim = CLIMATES[plan.climate ?? 'meadow'].slim ?? 1
+  const growing = growingIn(plan.climate ?? 'meadow', LEAVES)
+  const kindAt = (x: number, z: number) => { let pick = chance(x, z, 3); return Math.max(0, growing.findIndex(([, share]) => (pick -= share) < 0)) }
+  const kinds = growing.map(([kind], i) => stands.add(kind, shapesOf(kind), at.reduce((n, [x, z]) => n + Number(kindAt(x, z) === i), 0), NEAR_TREES))
   const [m, q, color] = [new Matrix4(), new Quaternion(), new Color()]
   for (const [x, z, k] of at) {
     // Its crown has room beside the walls, or it is a smaller tree; where there is none for any, none is planted.
@@ -93,8 +102,11 @@ export function treesOf(plan: CityPlan, taken: (x: number, z: number) => boolean
     const high = Math.min(asked, (room + BRUSHES) / CROWN)
     if (room < OFF_A_WALL || high < TREE * SAPLING) continue
     trunks.add({ x, z, r: high * TRUNK }, [x - WALKER, z - WALKER, x + WALKER, z + WALKER])
-    m.compose(new Vector3(x, 0, z), q.setFromAxisAngle(UP, random() * 6.3), new Vector3(high * (0.8 + 0.3 * random()), high, high * (0.8 + 0.3 * random())))
-    stands.put(stand!, m, color.set(LEAVES[Math.floor(random() * LEAVES.length)]!).offsetHSL((random() - 0.5) * 0.04, (random() - 0.5) * 0.1, (random() - 0.5) * 0.06))
+    const kind = kindAt(x, z)
+    const wide = growing[kind]![0] === 'conifer' ? high * slim : high
+    m.compose(new Vector3(x, rise(x, z), z), q.setFromAxisAngle(UP, random() * 6.3), new Vector3(wide * (0.8 + 0.3 * random()), high, wide * (0.8 + 0.3 * random())))
+    const colours = growing[kind]![2]
+    stands.put(kinds[kind]!, m, color.set(colours[Math.floor(random() * colours.length)]!).offsetHSL((random() - 0.5) * 0.04, (random() - 0.5) * 0.1, (random() - 0.5) * 0.06))
   }
   return {
     stands,

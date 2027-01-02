@@ -1,7 +1,7 @@
 ---
 id: SPEC-003
 title: Admin UI (formerly Discovery Panel)
-version: "2.215"
+version: "2.217"
 status: stable
 last_updated: 2027-01-02
 constitution_references: []
@@ -13,6 +13,8 @@ supersedes:
 
 ## Changelog
 
+- **2.217 (2027-01-02)** — **A real place in the Lab has its hills, its climate and the streets round it (ADR-0229, ADR-0230, ADR-0231; amends 2.187 and 2.216).** (a) *Hills.* A named place stands on the heights of its map, with level water and bridges over it; a made-up city stays level. `city.groundAt(x, z)` is the ground and each building has its `y`. (b) *Climate.* It follows from where the place lies, with nothing more asked from outside; `climate` on `fx.city` gives a made-up city one. `mediterranean` and `boreal` are new. (c) *Streets.* Out to 4 km round a real city its real streets are drawn, with houses along them, in place of a made-up grid. (d) *Houses* stand along real streets where the map says people live and shows none, and each wing of a house has its own ridge. (e) *Map.* Paths, railways, bare rock and sand are drawn. (f) *Made-up suburbs* have dead ends, and no two plots alike, with wings, garages and drives. (g) *Detail.* Less is drawn only on a phone: a narrow picture in a window on a computer gets all of it.
+- **2.216 (2027-01-02)** — **The Lab's land and cities look more real (ADR-0228, extends ADR-0192 and ADR-0211).** (a) *Ground.* From near it is grass, gravel, rock and sand from photographs, in metres and with no repeat to be seen, and a cliff is no longer drawn out into streaks. Fields have their real size, unlike forms and colours that are mostly green. (b) *Walls* are of brick, stone blocks or render, by their colour, and low houses have no bands of windows. (c) *Parks* of a made-up city have different ways through them, or none, and never a cross from corner to corner; the courts of an old town are gardens. (d) *Real places.* Inside the square of a real city nothing is made up: no painted roofs, streets or country roads among its own, and its streets end with its level ground. One-way streets are narrower, lanes under 6.5 m have no markings, and more houses have a ridge. (e) *Streets* bend without steps in their edges, and `street()` gives one inside the city.
 - **2.215 (2027-01-02)** — **The Lab stays quick where a wave strikes (ADR-0227).** The physics engine gets the ground in as few triangles as come within 3 cm of it. Taking away one of several blocks on a place makes no water above the level that stands round it, and water beside a cliff is no flood on its face above where it stands: houses high over the sea fell before any wave came. The sea round the square has no crease in line with its corners and no dark bank where a wave thrown back goes out, and the front of a wave is not black from above.
 - **2.214 (2027-01-01)** — **The Lab's builder is told of names that are declared nowhere (ADR-0226, extends ADR-0204).** A script that reads a name which neither it, nor the page, nor the frame has goes back to the model with that name and its line, in the one repair a build has. In any doubt nothing is said.
 - **2.213 (2027-01-01)** — **The Lab: a shelf by the shore that a scene asks for (ADR-0225).** `fx.land` takes `shelf: { width, depth }`: shallow sea floor off the beaches of a form in the sea, next to none under cliffs. Without it the land is as before. The builder gives one only when the request asks for it, with the numbers of the request.

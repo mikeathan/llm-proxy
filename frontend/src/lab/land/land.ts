@@ -261,6 +261,7 @@ export function landOf(stage: LabStage, plan: LabLandPlan) {
   if (stands.group.children.length || settled.any || plan.guessed) stage.onFrame((dt, time) => { stands.blow(time, shares.wind, quake); quake = quake > 0.01 ? quake * Math.exp(-4 * dt) : 0 })
   return {
     mesh: soil.mesh,
+    net: soil.net,
     heightAt: bed.heightAt,
     decks: () => (decks.length ? { geometry: road.geometry, index: decks } : null),
     taken: (x: number, z: number, room: number) => marked()(x, z, room),

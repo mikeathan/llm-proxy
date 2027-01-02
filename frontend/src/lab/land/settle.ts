@@ -6,13 +6,24 @@ import type { LabLandPlan, LabLandUse, LabRoadsMade, LabRouteSpec, LabStreetEnd,
 import { smooth } from './relief'
 import { roadsOf } from './road/roads'
 import { leadsOf, routesOf } from './road/routes'
+import { offStreet } from './road/field'
+import { plotsOf } from './road/plots'
 
 // Where people live on the land (ADR-0195): a town that thins out into its suburbs, and villages, each round a church, with roads between them to the horizon.
 // All houses stand on one net of bent streets, worked out here for the houses and in the shader for the streets, so that neither need be told of the other.
 
+/** So far out, in halves of a real city, its map has the streets, and none are made up. */
+const OWN_STREETS = 1.15
+
 /** The net, in metres: from street to street, from side street to side street, how wide a lot is and how far a house stands from the middle of its street. */
 export const NET = { street: 64, side: 160, lot: 20, off: 16, bend: 26, over: 190, turn: 0.31, half: 3.4 }
 const LOTS = NET.side / NET.lot
+/** How much farther back the fronts of one street stand than those of another, in metres. */
+export const FRONTS = 7
+/** The same sum as in the shader (soil.ts), whose painted roofs stand where the houses do. */
+const frontOf = (i: number, k: number, side: number) => FRONTS * (0.5 + 0.5 * Math.sin(i * 1.9 + k * 2.3 + side * 0.8))
+/** The same number from 0 to 1 for the same lot each time. */
+const lotLuck = (i: number, k: number, n: number) => { const v = Math.sin(i * 12.9898 + k * 78.233 + n * 37.719) * 43758.5453; return v - Math.floor(v) }
 /** No house stands nearer to the edge of a street than this, in metres. */
 const VERGE = 1
 /** Suburbs begin here and end about there, in halves of the town; the town of a map goes on further, as it is a piece of one. */
@@ -21,6 +32,8 @@ const VILLAGES = 9
 const GOLDEN = 2.39996
 const [COS, SIN] = [Math.cos(NET.turn), Math.sin(NET.turn)]
 const STEEP = 0.16
+/** By a real street people have built on steeper ground than where a place is made up. */
+const STREET_STEEP = 1.8
 /** Where houses stand this closely a road from outside ends. */
 const BUILT_UP = 0.25
 /** Where houses stand more thinly than this no street is drawn; and a road that comes so near the middle of one, in metres, has met it. */
@@ -43,7 +56,7 @@ const TRIED = 6
 const [GREAT_VILLAGES, GREAT_TOWNS, GREAT_TOWN] = [2.5, 2, 4]
 
 interface Village { x: number; z: number; r: number }
-interface House { x: number; z: number; turn: number; built: number; chance: number; church?: boolean }
+interface House { x: number; z: number; turn: number; built: number; chance: number; church?: boolean; wide?: number }
 type Land = { heightAt(x: number, z: number): number; slopeAt(x: number, z: number): number }
 
 export function settleOf(plan: LabLandPlan, use?: LabLandUse) {
@@ -51,6 +64,10 @@ export function settleOf(plan: LabLandPlan, use?: LabLandUse) {
   const town: LabTown | null = plan.suburbs ?? null
   const much = Math.max(0, Math.min(1, plan.villages))
   const villages: Village[] = []
+  /** The real streets round a real city: its houses stand by them, and neither a net nor a road nor a village is made up. */
+  const streets = plan.map?.streets
+  /** How far a place is from the edge of a real street, in metres. */
+  const off = (x: number, z: number) => (streets ? offStreet(streets, x / metre, z / metre) : null) ?? Infinity
   const random = randomOf(seed + 5)
   // On an island people live low, by the shore, and inland of the sand.
   const above = (plan.isle ? ISLE_DRY : 0.03) * size
@@ -59,7 +76,7 @@ export function settleOf(plan: LabLandPlan, use?: LabLandUse) {
   const grown = !!plan.isle && !town
   /** And they keep to the low ground: not on a summit, however level, or in a crater. */
   const low = (x: number, z: number) => !grown || height(x, z) < (level ?? 0) + ISLE_HIGH * size
-  const many = Math.round(VILLAGES * much * (plan.fine ? GREAT_VILLAGES : 1))
+  const many = streets ? 0 : Math.round(VILLAGES * much * (plan.fine ? GREAT_VILLAGES : 1))
   const tries = many * (plan.isle ? ISLE_TRIES : 3)
   for (let k = 0; k < tries && villages.length < many; k++) {
     // A great island has a town or two among its villages, the first and largest of them.
@@ -127,6 +144,7 @@ export function settleOf(plan: LabLandPlan, use?: LabLandUse) {
   function houses(most: number, land: Land, allows: (x: number, z: number) => boolean): House[] {
     if (!any) return []
     if (grown) return grownHouses(most, land, allows)
+    if (streets) return mappedHouses(most, land, allows)
     const draw = randomOf(seed + 9)
     const out: House[] = []
     const discs = [...(town ? [{ x: 0, z: 0, r: town.half * ((town.mapped ? SUBURBS.mapped : SUBURBS.to) + 1.5) * MOST_REACH }] : []), ...villages.map((v) => ({ ...v, r: v.r * 1.4 * MOST_REACH }))]
@@ -142,14 +160,15 @@ export function settleOf(plan: LabLandPlan, use?: LabLandUse) {
         if (builtAt(bx, bz) < 0.04 && !villages.some((v) => Math.hypot(v.x - bx, v.z - bz) < v.r + NET.side * metre)) continue
         for (let lot = 0; lot < LOTS; lot++) for (const side of [1, -1]) {
           const chance = draw()
-          const [u, v] = [(i + (lot + 0.5) / LOTS) * NET.side, k * NET.street + side * (NET.off + 3 * draw())]
+          // Each side of each street has its own line of fronts.
+          const [u, v] = [(i + (lot + 0.5) / LOTS) * NET.side, k * NET.street + side * (NET.off + 3 * draw() + frontOf(i, k, side))]
           const [x, z] = fromNet(u, v)
           const built = builtAt(x, z)
           // A block that is built on is built up; one that is not stays open. A village is all of one piece.
           const whole = !use || use.builtOn(x, z) !== null || wholeAt(x, z)
           if (chance > (whole ? built * 1.15 - 0.03 : builtBlock(i, k, built, use.seed) ? 0.88 : -1) || use?.parkAt(x, z) || !allows(x, z) || !dry(x, z) || land.slopeAt(x, z) > STEEP) continue
           const [ax, az] = fromNet(u + 5, v)
-          out.push({ x, z, built, chance: draw(), turn: Math.atan2(-(az - z), ax - x) + (side > 0 ? Math.PI : 0) })
+          out.push({ x, z, built, wide: 0.82 + 0.5 * lotLuck(i * LOTS + lot, k, side * 4), chance: draw(), turn: Math.atan2(-(az - z), ax - x) + (side > 0 ? Math.PI : 0) })
         }
       }
     }
@@ -162,6 +181,17 @@ export function settleOf(plan: LabLandPlan, use?: LabLandUse) {
     // The villages keep theirs, and the town its nearest: further out the ground's own paint has the roofs (soil.ts). Thinned all over, they were a speckle.
     const rank = (h: House) => (h.church || villages.some((v) => Math.hypot(h.x - v.x, h.z - v.z) < v.r * 1.4) ? 0 : Math.hypot(h.x, h.z) / (0.4 + h.built))
     return out.map((h) => [rank(h), h] as const).sort((a, b) => a[0] - b[0]).slice(0, most).map(([, h]) => h)
+  }
+  /** By the real streets. Those nearest to the city first: farther out the ground's own paint has the roofs. */
+  function mappedHouses(most: number, land: Land, allows: (x: number, z: number) => boolean): House[] {
+    const out: House[] = []
+    const plots = plotsOf(streets!, (x, z) => (off(x * metre, z * metre) < VERGE || use?.parkAt(x * metre, z * metre) ? 0 : builtAt(x * metre, z * metre)), town?.dense, (x, z) => off(x * metre, z * metre))
+    for (const [, p] of plots.map((p) => [Math.hypot(p.x, p.z) / (0.4 + p.built), p] as const).sort((a, b) => a[0] - b[0])) {
+      if (out.length >= most) break
+      const [x, z] = [p.x * metre, p.z * metre]
+      if (allows(x, z) && dry(x, z) && land.slopeAt(x, z) <= STEEP * STREET_STEEP) out.push({ ...p, x, z, chance: 1 - ((out.length * GOLDEN) % 1) })
+    }
+    return out
   }
   /** Where the houses of a grown village stand, by squares, so that none is put on another and no tree through one. */
   const stood = new Map<string, { x: number; z: number }[]>()
@@ -203,6 +233,7 @@ export function settleOf(plan: LabLandPlan, use?: LabLandUse) {
   function busy(x: number, z: number): boolean {
     if (onRoad(x, z)) return true
     if (grown) return near(x, z, APART * metre * 0.6)
+    if (streets) return off(x, z) < VERGE * 2
     if (builtAt(x, z) < 0.05) return false
     const [u, v] = onNet(x, z)
     const away = Math.abs(v - Math.round(v / NET.street) * NET.street)
@@ -210,6 +241,7 @@ export function settleOf(plan: LabLandPlan, use?: LabLandUse) {
   }
   /** Whether a place is on one of the net's streets. Only where people live are they drawn; a grown village has none. */
   function onStreet(x: number, z: number): boolean {
+    if (streets) return off(x, z) < VERGE
     if (grown || !any) return false
     const [u, v] = onNet(x, z)
     return Math.abs(v - Math.round(v / NET.street) * NET.street) < NET.half + VERGE || Math.abs(u - Math.round(u / NET.side) * NET.side) < NET.half + VERGE
@@ -237,7 +269,7 @@ export function settleOf(plan: LabLandPlan, use?: LabLandUse) {
   }
   /** The roads between the villages, to the town and to where a city's streets end, planned over the land (road/routes.ts) and laid on it. */
   function roads(land: Land, taken: (x: number, z: number, room: number) => boolean, ends: readonly LabStreetEnd[], built?: (x: number, z: number) => boolean): LabRoadsMade | null {
-    if (!villages.length && !ends.length) return null
+    if (streets || (!villages.length && !ends.length)) return null
     const wet = (x: number, z: number) => !!use?.wetAt(x, z)
     const spec: LabRouteSpec = {
       metre, level, heightAt: (x, z) => land.heightAt(x, z), villages: grown ? villages : villages.map(crossingOf), lanes: grown,
@@ -252,6 +284,8 @@ export function settleOf(plan: LabLandPlan, use?: LabLandUse) {
       const t = Math.max(0, Math.min(1, ((x - end[0]) * wx + (z - end[1]) * wz) / (wx * wx + wz * wz || 1)))
       return Math.hypot(x - end[0] - wx * t, z - end[1] - wz * t) < JOINS * metre
     })
+    /** Inside a real city the map's own streets are all there are: made-up ones ran across them and ended in its fields. */
+    const mapped = (x: number, z: number) => !!plan.crowded && Math.max(Math.abs(x), Math.abs(z)) < plan.town * OWN_STREETS - 2 * metre
     paved.clear()
     lines.forEach(pave)
     return roadsOf(lines, {
@@ -261,7 +295,7 @@ export function settleOf(plan: LabLandPlan, use?: LabLandUse) {
       street: (x, z) => leads.some(({ end }) => Math.hypot(x - end[0], z - end[1]) < metre),
       meets: grown ? undefined : meetsStreet,
       // By a street's end the road runs up to the street, on the town's own ground.
-      own: (x, z) => (taken(x, z, 0) && !leaves(x, z)) || wet(x, z),
+      own: (x, z) => mapped(x, z) || (taken(x, z, 0) && !leaves(x, z)) || wet(x, z),
     }, land)
   }
   return { any, villages, builtAt, wholeAt, busy, houses, roads, onRoad, onStreet, onNet, fromNet }

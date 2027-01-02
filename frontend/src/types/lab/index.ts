@@ -424,8 +424,10 @@ export interface LabShipOptions { kind?: 'cargo' | 'tanker' | 'cruise' | 'yacht'
 export interface LabVehicleOptions { kind?: 'car' | 'truck' | 'bus'; color?: ColorRepresentation }
 
 /** A photograph whose grain is laid on surfaces (looks/grain.ts). */
-export type LabPhoto = 'stone' | 'wood' | 'asphalt' | 'earth'
+export type LabPhoto = 'stone' | 'wood' | 'asphalt' | 'earth' | 'plaster' | 'grass' | 'gravel'
 export interface LabPhotos {
+  /** Points along each side of a picture. */
+  side: number
   /** Its grain as a picture, half grey until it has been read. */
   texture(name: LabPhoto): DataTexture
   /** Calls with its grain, at once or when it has been read; never if it cannot be. */

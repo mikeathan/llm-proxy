@@ -127,8 +127,10 @@ export function aroundOf(R: Engine, world: RAPIER.World, stage: LabStage, metre:
     bridges = { of: made?.index, c: made && world.createCollider(like(R.ColliderDesc.trimesh(made.geometry.attributes.position!.array as Float32Array, made.index, R.TriMeshFlags.FIX_INTERNAL_EDGES))) }
   }
   function ground(things: readonly Thing[]) {
-    const { land, city } = shares
-    if (!land || city?.ground.open) return
+    const { city } = shares
+    // A real place on its own hills is a land too, and its city is the ground there.
+    const land = city?.ground.hilly ? city.ground : city?.ground.open ? null : shares.land
+    if (!land) return
     if (things.length) span()
     const widest = things.reduce((most, t) => Math.max(most, t.radius), 0)
     if (land.dug !== dug || side < widest) {

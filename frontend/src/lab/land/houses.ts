@@ -74,3 +74,4 @@ const MAKE: Record<LabHouse, () => LabPlantShapes> = {
 export const houseOf = (kind: LabHouse) => MAKE[kind]()
 export const HOUSE_WALLS = ['#d8cfbd', '#c9b698', '#e3ddd0', '#b98f73', '#a9634a', '#cdbfa6', '#bdb7ab', '#d6c08f'] as const
 export const ADOBE_WALLS = ['#c79c6c', '#d3b083', '#b98858', '#dcc4a0'] as const
+export const WHITE_WALLS = ['#f0ede5', '#ebe6da', '#f3f1eb', '#e4dbc6'] as const

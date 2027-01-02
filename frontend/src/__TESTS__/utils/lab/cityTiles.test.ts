@@ -41,6 +41,15 @@ describe('a real place as a plan', () => {
     expect(JSON.stringify(plan)).not.toContain('house')
   })
 
+  it('reads the ways on foot and on rails, and bare ground, each as what it is, and leaves tunnels out', () => {
+    const line = (tags: Record<string, string>): Feature => ({ type: 2, rings: [[[2000, 2048], [2100, 2048]]], tags })
+    const { bare, roads } = read({
+      transportation: [line({ class: 'path', subclass: 'footway' }), line({ class: 'path', subclass: 'path' }), line({ class: 'track' }), line({ class: 'rail', subclass: 'rail' }), line({ class: 'rail', brunnel: 'tunnel' }), line({ class: 'minor' })],
+      landcover: [{ type: 3, rings: [box(2000, 2000)], tags: { class: 'sand' } }, { type: 3, rings: [box(2000, 2000)], tags: { class: 'rock' } }],
+    })
+    expect([bare!.walks.length, bare!.trails.length, bare!.rails.length, bare!.sand.length, bare!.rock.length, roads.length]).toEqual([1, 2, 1, 1, 1, 1])
+  })
+
   it('takes several buildings of one feature apart', () => {
     expect(read({ building: [{ type: 3, rings: [box(2000, 2000), box(2100, 2000), box(2200, 2000)], tags: { render_height: 9 } }] }).parts).toHaveLength(3)
   })
@@ -55,6 +64,23 @@ describe('a real place as a plan', () => {
     const [house] = read({ building: [{ type: 3, rings: [box(2048, 2048, 16)], tags: { render_height: 5 } }] }).parts
     expect(house!.height).toBeLessThan(9)
     expect(house!.pitched).toBe(true)
+  })
+
+  it('gives a house a ridge though the map has a point too many along its wall, also over each wing, and none to one of another form', () => {
+    const tags = { render_height: 5 }
+    const house = (ring: [number, number][]) => read({ building: [{ type: 3, rings: [ring], tags }] }).parts[0]!
+    const more = house([[2048, 2048], [2056, 2048], [2064, 2048], [2064, 2064], [2048, 2064]])
+    expect([more.pitched, more.rings[0]!.length]).toEqual([true, 8])
+    expect(house([[2048, 2048], [2064, 2048], [2064, 2056], [2056, 2056], [2056, 2064], [2048, 2064]]).pitched).toBe(true)
+    expect(house([[2048, 2048], [2064, 2052], [2068, 2062], [2056, 2070], [2044, 2062]]).pitched).toBeUndefined()
+  })
+
+  it('draws a street that goes one way only narrower', () => {
+    const road = (tags: object) => read({ transportation: [{ type: 2, rings: [[[2000, 2048], [2100, 2048]]], tags: { class: 'primary', ...tags } }] }).roads[0]!.width
+    expect(road({ oneway: 1 })).toBeLessThan(road({}))
+    // Of 8 metres or more: narrower ones have no pavement.
+    for (const name of ['secondary', 'tertiary', 'minor']) expect(road({ class: name, oneway: 1 })).toBeGreaterThanOrEqual(8)
+    expect(road({ class: 'service', oneway: 1 })).toBe(road({ class: 'service' }))
   })
 
   it('has a building on the edge of two tiles once, and a cut one in two pieces that do not overlap', () => {

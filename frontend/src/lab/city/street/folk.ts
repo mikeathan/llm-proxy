@@ -29,7 +29,7 @@ const [PASSES, CAR_NEAR] = [0.8, 2.4]
 interface Walk { road: CityRoad; leg: number; at: number; way: number; side: number; pace: number; usual: number; aside: number; goal: number; looks: number; waits: number }
 type Around = Pick<CityWaters, 'waterAt' | 'topAt' | 'alarm' | 'shaken' | 'stands' | 'near'>
 
-export function folkOf(herd: LabHerd, plan: CityPlan, draw: () => () => number) {
+export function folkOf(herd: LabHerd, plan: CityPlan, draw: () => () => number, rise: (x: number, z: number) => number = () => 0) {
   const paces = draw()
   // Drawn anew at each start, so that it is the same start.
   let random = draw()
@@ -68,7 +68,7 @@ export function folkOf(herd: LabHerd, plan: CityPlan, draw: () => () => number) 
   function place(m: LabMember, w: Walk) {
     const [ax, az, bx, bz] = legOf(w)
     const [x, z] = spotOf(w, w.at, w.aside)
-    Object.assign(m, { x, z, y: KERB, turn: Math.atan2(-(bz - az) * w.way, (bx - ax) * w.way) })
+    Object.assign(m, { x, z, y: KERB + rise(x, z), turn: Math.atan2(-(bz - az) * w.way, (bx - ax) * w.way) })
   }
   /** Whether one could stand there: no wall, no trunk, nobody else, and no car that comes. One who is too near already may go away. */
   function clear(m: LabMember, x: number, z: number, around: Around): boolean {
@@ -161,7 +161,7 @@ export function folkOf(herd: LabHerd, plan: CityPlan, draw: () => () => number) 
       // What is looked at may be far beyond the street the camera stands in.
       const along = Math.min(1, ABOUT * 0.6 / (far || 1))
       const [x, z] = far < ABOUT ? [aim.x, aim.z] : [eye.x + (aim.x - eye.x) * along, eye.z + (aim.z - eye.z) * along]
-      const now = roads.length > 0 && eye.y < SEEN
+      const now = roads.length > 0 && eye.y - rise(x, z) < SEEN
       if (!now && !seen) return
       let tries = 14
       herd.members.forEach((m, i) => {

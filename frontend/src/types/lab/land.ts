@@ -1,10 +1,11 @@
+import type { LabNet } from './hills'
 import type { BufferGeometry, ColorRepresentation, InstancedMesh, Matrix4, MeshStandardMaterial, Object3D, Vector4, Color, Vector3 } from 'three'
 import type { LabStage } from '.'
-import type { CityLand } from './city'
+import type { CityLand, CityRoad } from './city'
 
 // The land round a scene of the Lab (ADR-0195, lab/land/land.ts).
 
-export type LabClimate = 'meadow' | 'autumn' | 'tropical' | 'savanna' | 'desert' | 'snow' | 'volcanic' | 'moon' | 'mars'
+export type LabClimate = 'meadow' | 'autumn' | 'mediterranean' | 'boreal' | 'tropical' | 'savanna' | 'desert' | 'snow' | 'volcanic' | 'moon' | 'mars'
 export type LabAround = 'plain' | 'hills' | 'mountains' | 'sea'
 /** Names of what grows or lies about; each has a shape for near and one for far (lab/land/shapes.ts). */
 export type LabPlant = 'broadleaf' | 'conifer' | 'palm' | 'acacia' | 'cactus' | 'dead' | 'rock' | 'tuft'
@@ -83,7 +84,11 @@ export interface LabLandOptions extends LabLandShaping {
 }
 
 /** A town on the land: half its side, whether it is the piece of a real one, and whether blocks of flats stand at its edge. */
-export interface LabTown { half: number; mapped: boolean; flats: boolean; /** What its edge is shaped by (outline.ts). */ seed?: number }
+export interface LabTown { half: number; mapped: boolean; flats: boolean; /** 0 to 1: how closely it is built, which its suburbs take after. */ dense?: number; /** What its edge is shaped by (outline.ts). */ seed?: number }
+/** The streets round a town (lab/land/road/field.ts): how far each of n by n points is from the edge of the nearest, and the lines themselves, all in metres. */
+export interface LabStreetMap { half: number; n: number; edge: Uint8Array; lines: CityRoad[] }
+/** Where a house stands by a street, which way it is turned, how closely others stand round it and how wide it is against the usual. */
+export interface LabPlot { x: number; z: number; turn: number; built: number; wide: number }
 /** What the land is made from, in units of its own: fx.land gives the scene's, a city its metres. */
 export interface LabLandPlan {
   /** Its scale is a guess, and is told here when the page's other things say another. */
@@ -115,6 +120,10 @@ export interface LabLandPlan {
   seed: number
   /** The real country round a real city, in metres: it says what each place is, in place of what would be made up (lab/land/use.ts). */
   map?: CityLand | undefined
+  /** Its houses have flat white roofs, in a climate where others have tiles. */
+  flat?: boolean | undefined
+  /** How much of the ground is under houses in the square of that city, 0 to 1: its own houses stand there, so none are painted. */
+  crowded?: (x: number, z: number) => number
   /** 0 to 1: how much of the level ground is farmed, in fields. */
   fields?: number
   /** 0 to 1 each; none where left out (lab/land/use.ts). */
@@ -145,6 +154,8 @@ export interface LabLandUse {
   wetAt(x: number, z: number, by?: number): boolean
   forestAt(x: number, z: number): boolean
   parkAt(x: number, z: number): boolean
+  /** Whether the real map has bare sand, rock or ice there. */
+  bareAt(x: number, z: number): boolean
   /** How closely houses stand where the real map covers the place, 0 to 1; null where it does not. */
   builtOn(x: number, z: number): number | null
   uniforms: Record<string, { value: unknown }>
@@ -196,7 +207,7 @@ export interface LabGrading { half: number; y: number; blend: number; most: numb
 export type LabCover = 'paved' | 'sand' | 'grass' | 'rock' | 'snow'
 export interface LabLandShare { /** Levels the ground for what is built there. */ grade?(to: LabGrading): void; /** Whether a trunk, a rock or a house of it stands within so far of a place. */ stands?(x: number, z: number, room: number): boolean; /** Calls with what stands there, as something to run into. */ roots?: LabRoots; /** Whether a lake lies there, which is painted on the ground and has no water of its own to ask. */ lake?(x: number, z: number): boolean; /** Calls once the first picture has planted it, where that is still to come. */ planted?(run: () => void): void; /** As the land was before anything happened to it. */ reset?(): void; /** Lights a fire there, which spreads by itself; false where nothing there would burn. */ ignite?(x: number, z: number): boolean | void; /** The decks of its bridges, as shapes to stand on: under one the ground is the ground. */ decks?(): { geometry: BufferGeometry; index: Uint32Array } | null; /** What its ground is there, for what runs over it. */ cover?(x: number, z: number): LabCover; /** Which way and how fast, in units a second, a river runs at a place; 0 off its course. */ current?(x: number, z: number): { x: number; z: number }; size: number; level: number | null; /** One metre, in the scene's units, by its trees. */ metre: number; /** The same, where the page said how high its trees are: it then means a size. */ scaled?: number | undefined; /** Whether something of the page stands within so far of a place, as it was when this was first asked. */ taken?(x: number, z: number, room: number): boolean; readonly dug: number; heightAt(x: number, z: number): number; burn?(x: number, z: number, radius: number, power?: number): void; /** Knocks trees over, the way something goes, and says how many. */ fell?(x: number, z: number, radius: number, goesX: number, goesZ: number): number | void; /** The one thing that stands at a root. */ one?(x: number, z: number): LabStanding | null; /** Digs a hole, and burns what is round it. */ crater?(x: number, z: number, radius: number): void; /** The same of water, which when `hard` takes the houses too. */ wash?(x: number, z: number, radius: number, goesX: number, goesZ: number, hard: boolean): number | void }
 /** The land as a city stands on it: made from a plan, in the units of its parent. */
-export type LabLandMaker = (stage: LabStage, plan: LabLandPlan) => { mesh: Object3D; heightAt(x: number, z: number): number; burn(x: number, z: number, radius: number, power?: number, open?: (x: number, z: number) => boolean): void; reset(): void }
+export type LabLandMaker = (stage: LabStage, plan: LabLandPlan) => { mesh: Object3D; net: LabNet; heightAt(x: number, z: number): number; burn(x: number, z: number, radius: number, power?: number, open?: (x: number, z: number) => boolean): void; reset(): void }
 /** The edge of a town or a village (lab/land/outline.ts). */
 export interface LabOutline { /** Height and turn of each wave. */ waves: [number, number][]; /** Which way each arm goes, and how far beyond the rest. */ arms: [number, number][]; /** How far it reaches towards a place, in times the usual. */ reach(x: number, z: number): number }
 
